@@ -246,3 +246,28 @@ test("laporan: pendapatan dipisah makanan & minuman", async ({ page, request }) 
   const baris = page.locator("tbody tr").filter({ hasText: "🍛" });
   await expect(baris).toHaveCount(0);
 });
+
+/**
+ * LAPORAN SELISIH PEMAKAIAN (permintaan pemilik 2026-12-01): resep vs nyata.
+ * Data dibuat verify-api §335 (kuah +20%, seledri −80%) pada hari ini.
+ */
+test("laporan selisih pemakaian: angka server, status, dan saran resep", async ({ page, request }) => {
+  const { token } = await sesiApi(request, OWNER_EMAIL, OWNER_PASS);
+  const lap = (await (
+    await request.get(`${BASE}/api/laporan/selisih-pemakaian?branch_id=all`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  ).json()) as { jumlah_lewat_ambang: number; rows: { nama: string; status: string; saran: unknown[] }[] };
+
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
+  await page.goto("/laporan/selisih-pemakaian");
+  await expect(page.getByTestId("jumlah-lewat-ambang")).toHaveText(`${lap.jumlah_lewat_ambang} bahan`);
+  await expect(page.getByTestId("baris-selisih")).toHaveCount(lap.rows.length);
+  const denganSaran = lap.rows.find((r) => r.saran.length > 0);
+  if (denganSaran) {
+    const baris = page.getByTestId("baris-selisih").filter({ hasText: denganSaran.nama });
+    await baris.getByTestId("tombol-saran").click();
+    await expect(page.getByTestId("saran-resep")).toContainText("→");
+    await expect(page.getByTestId("saran-resep").getByRole("link", { name: /Ubah resep/ }).first()).toBeVisible();
+  }
+});

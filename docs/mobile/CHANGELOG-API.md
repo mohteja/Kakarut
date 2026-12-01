@@ -25,6 +25,24 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Laporan Selisih Pemakaian (`GET /laporan/selisih-pemakaian`)
+
+🟢 **BARU** — rute tambahan (owner/admin).
+
+**Belum tayang.**
+
+- Query: `dari`, `sampai`, `branch_id` (atau `all`), `ambang` (persen 0–100,
+  bawaan 5; selain angka → 400).
+- `LaporanSelisihPemakaian` → per bahan ber-"Lacak stok"
+  (`SelisihPemakaianRow`): `pakai_resep` (Σ resep penjualan), `waste`,
+  `koreksi`, `selisih` (−Σ selisih opname DISETUJUI di luar waste & koreksi;
+  positif = terpakai lebih), `pakai_nyata` (null bila belum ada opname),
+  `persen`, `nilai_selisih`, `nilai_waste`, `kali_opname`, `status`
+  (`wajar|lebih|kurang|belum_dihitung|tanpa_resep`), `faktor`, `saran`
+  (`SaranTakaranRow[]`: takaran resep per menu → takaran saran).
+
+---
+
 ## 🟢 Menu terlaris menghitung isi paket & add-on (`GET /laporan/menu-laris`)
 
 🟢 **BARU** — medan tambahan; klien lama tetap jalan (peringkatnya saja yang berbeda).

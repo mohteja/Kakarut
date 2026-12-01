@@ -1,8 +1,16 @@
-import { and, desc, eq, gte, isNotNull, isNull, lte, sql, sum } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql, sum } from "drizzle-orm";
 import { Hono } from "hono";
 import { alias } from "drizzle-orm/pg-core";
 import { HTTPException } from "hono/http-exception";
-import { lewatTargetDurasi, urutMenuLaris } from "@kakarut/shared";
+import {
+  AMBANG_SELISIH_PERSEN,
+  hargaPerUnit,
+  KATEGORI_WASTE,
+  lewatTargetDurasi,
+  nilaiSelisihPemakaian,
+  takaranSaran,
+  urutMenuLaris,
+} from "@kakarut/shared";
 import type {
   BasisBep,
   BepResult,
@@ -11,6 +19,8 @@ import type {
   LaporanHarian,
   LaporanPembelian,
   LaporanPerJenisRow,
+  LaporanSelisihPemakaian,
+  SelisihPemakaianRow,
   MenuLaris,
   MenuLarisRow,
   AddonLarisRow,
@@ -21,6 +31,7 @@ import {
   companies,
   ingredients,
   menuCategories,
+  menuComponents,
   menus,
   productions,
   saleConsumptions,
@@ -567,6 +578,158 @@ export const laporanRoutes = new Hono<AppEnv>()
    * laporan lain di berkas ini, supaya satu layar tak mencampur dua definisi
    * periode.
    */
+  /**
+   * LAPORAN SELISIH PEMAKAIAN (permintaan pemilik 2026-12-01): pemakaian
+   * bahan menurut RESEP vs NYATA (opname). "Kuah 150 ml di resep, nyatanya
+   * lebih"; "seledri kadang tak dipakai, tapi stok aplikasi tetap berkurang".
+   *
+   * - pakai_resep  : Σ sale_consumptions penjualan pada rentang (sale_date)
+   * - waste        : −Σ selisih opname berkategori waste_* (DISETUJUI)
+   * - koreksi      : −Σ selisih berkategori koreksi_pencatatan (penjelas saja)
+   * - selisih      : −Σ selisih opname lainnya (DISETUJUI) — pemakaian yang
+   *                  tak tercatat resep; positif = dipakai lebih banyak
+   * - pakai_nyata  : pakai_resep + selisih
+   * Opname dihitung pada TANGGAL opname-nya. Bahan tanpa opname pada rentang
+   * berstatus `belum_dihitung` — selisihnya tak diketahui, BUKAN nol.
+   * Hanya bahan ber-"Lacak stok" (yang lain memang tak dihitung stoknya).
+   */
+  .get("/selisih-pemakaian", async (c) => {
+    const auth = c.get("auth");
+    const semua = auth.role !== "cashier" && c.req.query("branch_id") === "all";
+    const branchId = semua ? null : await resolveBranchId(c);
+    const [company] = await db
+      .select({ timezone: companies.timezone })
+      .from(companies)
+      .where(eq(companies.id, auth.company_id!));
+    const today = tanggalDi(company?.timezone ?? "Asia/Jakarta");
+    const sampai = tglValid(c, "sampai") ?? today;
+    const dari = tglValid(c, "dari") ?? sampai;
+    const ambangMentah = c.req.query("ambang");
+    const ambang = ambangMentah === undefined ? AMBANG_SELISIH_PERSEN : Number(ambangMentah);
+    if (!Number.isFinite(ambang) || ambang < 0 || ambang > 100) {
+      throw new HTTPException(400, { message: "ambang harus angka 0–100 (persen)" });
+    }
+    const condSale = branchId ? sql`AND s.branch_id = ${branchId}` : sql``;
+    const condSo = branchId ? sql`AND o.branch_id = ${branchId}` : sql``;
+    const waste = sql.raw(KATEGORI_WASTE.map((k) => `'${k}'`).join(","));
+    const hasil = await db.execute(sql`
+      WITH resep AS (
+        SELECT sc.ingredient_id, SUM(sc.qty)::float8 AS qty
+        FROM sale_consumptions sc
+        JOIN sales s ON s.id = sc.sale_id
+        WHERE s.company_id = ${auth.company_id!} AND s.deleted_at IS NULL
+          AND s.sale_date BETWEEN ${dari}::date AND ${sampai}::date ${condSale}
+        GROUP BY sc.ingredient_id
+      ), so AS (
+        SELECT o.ingredient_id,
+          SUM(CASE WHEN o.penyesuaian_kategori IN (${waste}) THEN -o.selisih ELSE 0 END)::float8 AS waste,
+          SUM(CASE WHEN o.penyesuaian_kategori = 'koreksi_pencatatan' THEN -o.selisih ELSE 0 END)::float8 AS koreksi,
+          SUM(CASE WHEN o.penyesuaian_kategori IS NULL
+                     OR o.penyesuaian_kategori NOT IN (${waste}, 'koreksi_pencatatan')
+                   THEN -o.selisih ELSE 0 END)::float8 AS selisih,
+          SUM(CASE WHEN o.penyesuaian_kategori IS NULL OR o.penyesuaian_kategori NOT IN (${waste})
+                   THEN 1 ELSE 0 END)::int AS kali
+        FROM stock_opnames o
+        WHERE o.company_id = ${auth.company_id!} AND o.penyesuaian_status = 'disetujui'
+          AND o.selisih IS NOT NULL
+          AND o.opname_date BETWEEN ${dari}::date AND ${sampai}::date ${condSo}
+        GROUP BY o.ingredient_id
+      )
+      SELECT i.id, i.nama, i.satuan, i.harga_beli::float8 AS harga_beli, i.isi::float8 AS isi,
+        COALESCE(r.qty, 0)::float8 AS pakai_resep,
+        COALESCE(so.waste, 0)::float8 AS waste,
+        COALESCE(so.koreksi, 0)::float8 AS koreksi,
+        COALESCE(so.selisih, 0)::float8 AS selisih,
+        COALESCE(so.kali, 0)::int AS kali
+      FROM ingredients i
+      LEFT JOIN resep r ON r.ingredient_id = i.id
+      LEFT JOIN so ON so.ingredient_id = i.id
+      WHERE i.company_id = ${auth.company_id!} AND i.track_stok
+        AND (r.ingredient_id IS NOT NULL OR so.ingredient_id IS NOT NULL)
+    `);
+    type Baris = {
+      id: string; nama: string; satuan: string; harga_beli: number; isi: number;
+      pakai_resep: number; waste: number; koreksi: number; selisih: number; kali: number;
+    };
+    const baris = hasil.rows as unknown as Baris[];
+    const rows: SelisihPemakaianRow[] = baris.map((b) => {
+      const pakaiResep = Number(b.pakai_resep);
+      const kali = Number(b.kali);
+      const selisihQty = kali > 0 ? Number(b.selisih) : 0;
+      const hpu = hargaPerUnit(Number(b.harga_beli), Number(b.isi));
+      const st = nilaiSelisihPemakaian({ kaliOpname: kali, pakaiResep, selisih: selisihQty, ambangPersen: ambang });
+      return {
+        ingredient_id: b.id,
+        nama: b.nama,
+        satuan: b.satuan,
+        pakai_resep: pakaiResep,
+        waste: Number(b.waste),
+        koreksi: Number(b.koreksi),
+        selisih: selisihQty,
+        pakai_nyata: kali > 0 ? pakaiResep + selisihQty : null,
+        persen: st.persen,
+        nilai_selisih: Math.round(selisihQty * hpu),
+        nilai_waste: Math.round(Number(b.waste) * hpu),
+        kali_opname: kali,
+        status: st.status,
+        faktor: st.faktor === null ? null : Math.round(st.faktor * 1000) / 1000,
+        saran: [],
+      };
+    });
+
+    // Saran takaran: menu AKTIF yang resepnya memakai bahan lewat-ambang.
+    const lewat = rows.filter((r) => (r.status === "lebih" || r.status === "kurang") && r.faktor !== null);
+    if (lewat.length > 0) {
+      const komponen = await db
+        .select({
+          ingredient_id: menuComponents.ingredientId,
+          menu_id: menus.id,
+          menu_nama: menus.nama,
+          qty: menuComponents.qty,
+        })
+        .from(menuComponents)
+        .innerJoin(menus, eq(menuComponents.menuId, menus.id))
+        .where(
+          and(
+            eq(menus.companyId, auth.company_id!),
+            eq(menus.isActive, true),
+            inArray(menuComponents.ingredientId, lewat.map((r) => r.ingredient_id)),
+          ),
+        )
+        .orderBy(menus.nama);
+      for (const r of lewat) {
+        r.saran = komponen
+          .filter((k) => k.ingredient_id === r.ingredient_id)
+          .map((k) => ({
+            menu_id: k.menu_id,
+            menu_nama: k.menu_nama,
+            qty_resep: Number(k.qty),
+            qty_saran: takaranSaran(Number(k.qty), r.faktor!),
+          }));
+      }
+    }
+
+    const urutStatus: Record<SelisihPemakaianRow["status"], number> = {
+      lebih: 0, kurang: 1, tanpa_resep: 2, wajar: 3, belum_dihitung: 4,
+    };
+    rows.sort(
+      (a, b) =>
+        urutStatus[a.status] - urutStatus[b.status] ||
+        Math.abs(b.nilai_selisih) - Math.abs(a.nilai_selisih) ||
+        a.nama.localeCompare(b.nama),
+    );
+    const laporan: LaporanSelisihPemakaian = {
+      dari,
+      sampai,
+      ambang_persen: ambang,
+      total_nilai_selisih: rows.reduce((t, r) => t + r.nilai_selisih, 0),
+      total_nilai_waste: rows.reduce((t, r) => t + r.nilai_waste, 0),
+      jumlah_lewat_ambang: rows.filter((r) => r.status === "lebih" || r.status === "kurang").length,
+      jumlah_belum_dihitung: rows.filter((r) => r.status === "belum_dihitung").length,
+      rows,
+    };
+    return c.json(laporan);
+  })
   .get("/durasi-pesanan", async (c) => {
     const auth = c.get("auth");
     const branchCond = await branchCondLaporan(c);

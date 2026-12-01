@@ -1536,6 +1536,7 @@ Laporan:
   - **`jam` dihitung di ZONA PERUSAHAAN** (`companies.timezone`, bawaan `Asia/Jakarta`) — bukan UTC dan bukan zona perangkat, jadi klien tidak boleh menggesernya lagi. Server berjalan UTC: tanpa konversi ini seluruh grafik meleset tujuh jam di WIB, dan "jam ramai" yang dibaca pemilik warung jadi jam yang salah.
   - **`jumlah` memakai saringan yang sama dengan `jumlah_transaksi`**, jadi jumlah seluruh ember dijamin sama dengan kartu "Transaksi". `omzet` per ember adalah `SUM(sales.subtotal)` — sudah bersih dari refund, sama seperti `omzet` di tingkat laporan; jangan menguranginya lagi dengan `total_refund`.
 - `GET /api/laporan/pembelian` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanPembelian`
+- `GET /api/laporan/selisih-pemakaian` — **[owner/admin]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?`, `ambang?` (persen 0–100, bawaan 5; bukan angka → **400**) — res: `LaporanSelisihPemakaian` `{dari, sampai, ambang_persen, total_nilai_selisih, total_nilai_waste, jumlah_lewat_ambang, jumlah_belum_dihitung, rows: SelisihPemakaianRow[]}`. Per bahan ber-`track_stok`: `pakai_resep` = Σ `sale_consumptions` penjualan pada rentang (`sale_date`); dari baris `stock_opnames` **disetujui** ber-`opname_date` pada rentang: `waste` = −Σ selisih kategori `waste_*`, `koreksi` = −Σ selisih `koreksi_pencatatan`, `selisih` = −Σ selisih lainnya (positif = terpakai lebih dari resep); `pakai_nyata` = resep + selisih (**null** bila tak ada opname → `status: belum_dihitung`); `persen` = selisih ÷ resep × 100 (1 desimal); `nilai_selisih` = selisih × harga acuan (`harga_beli/isi`); `status` `wajar|lebih|kurang|belum_dihitung|tanpa_resep` (ambang ±`ambang`%); untuk `lebih|kurang`: `faktor` & `saran[]` `{menu_id, menu_nama, qty_resep, qty_saran}` (menu aktif yang resepnya memakai bahan itu). Urut: lebih, kurang, tanpa_resep, wajar, belum_dihitung; lalu |nilai| terbesar. **Baru 2026-12-01.**
 - `GET /api/laporan/menu-laris` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `MenuLaris`
   - **Sejak 2026-12-01:** baris membawa `qty_paket` (porsi menu ini sebagai isi paket = Σ porsi paket ditagih × `base_mult`, susunan paket SAAT INI, satu tingkat), `qty_total` (= qty + qty_paket; dasar urutan), `tipe`, `isi_paket`. Menu yang hanya terjual lewat paket ikut tampil dengan `qty` 0 & `omzet` 0. `total_qty` tetap Σ `qty`. Balasan membawa `addons: AddonLarisRow[]` `{grup, nama, jumlah, omzet}` (jumlah = pilihan × porsi ditagih; omzet sudah termasuk di omzet menunya).
 - `GET /api/laporan/bep` — query: `biaya_tetap` (wajib, >0), `branch_id?` (atau `all`), `dari?`, `sampai?` — res: perhitungan BEP — error: **400** (biaya_tetap hilang/invalid, margin ≤ 0, tak ada menu). **Margin kontribusi dihitung SESUDAH diskon**: `(Σ subtotal − Σ diskon − Σ total_hpp) ÷ Σ porsi ditagih` — definisi laba yang sama dengan `estimasi_profit` di `GET /laporan`, jadi kedua layar tak bisa berselisih. `rata_harga_jual` juga net diskon (harga yang benar-benar diterima). PB1 tidak dikurangkan: ia titipan pajak, dan `subtotal` memang belum memuatnya. Uangnya dari tingkat nota (diskon hanya ada di sana), porsinya dari tingkat baris; keduanya sudah menyusut sendiri saat refund.
@@ -4743,6 +4744,73 @@ export interface AddonLarisRow {
   jumlah: number;
   /** Σ harga add-on × jumlah × porsi ditagih (sudah termasuk di omzet menu) */
   omzet: number;
+}
+
+/**
+ * Status satu bahan di Laporan Selisih Pemakaian:
+ * - `wajar`          selisih dalam ambang
+ * - `lebih`          dipakai LEBIH banyak dari resep (lewat ambang)
+ * - `kurang`         dipakai LEBIH SEDIKIT dari resep (lewat ambang)
+ * - `belum_dihitung` tak ada opname pada rentang — pemakaian nyata tak diketahui
+ * - `tanpa_resep`    ada selisih tapi tak ada pemakaian resep untuk dibandingkan
+ */
+export type StatusSelisihPemakaian = "wajar" | "lebih" | "kurang" | "belum_dihitung" | "tanpa_resep";
+
+/** Saran takaran resep satu menu yang memakai bahan ini. */
+export interface SaranTakaranRow {
+  menu_id: string;
+  menu_nama: string;
+  /** takaran per porsi di resep sekarang (satuan bahan) */
+  qty_resep: number;
+  /** takaran per porsi menurut pemakaian nyata = qty_resep × faktor */
+  qty_saran: number;
+}
+
+/** Satu bahan di Laporan Selisih Pemakaian. Qty dalam satuan kerja bahan. */
+export interface SelisihPemakaianRow {
+  ingredient_id: string;
+  nama: string;
+  satuan: string;
+  /** Σ pemakaian menurut resep penjualan pada rentang */
+  pakai_resep: number;
+  /** Σ waste tercatat (kategori waste_*) — kerugian yang DIKETAHUI */
+  waste: number;
+  /** Σ koreksi pencatatan (bukan pemakaian; ditampilkan sebagai penjelas) */
+  koreksi: number;
+  /**
+   * Selisih opname di luar waste & koreksi = pakai_nyata − pakai_resep.
+   * Positif = dipakai lebih banyak dari resep. 0 bila belum dihitung.
+   */
+  selisih: number;
+  /** pakai_resep + selisih; null bila belum dihitung (tak diketahui) */
+  pakai_nyata: number | null;
+  /** selisih ÷ pakai_resep × 100, 1 desimal; null bila tak bisa dihitung */
+  persen: number | null;
+  /** selisih × harga acuan bahan (Rp); positif = kerugian */
+  nilai_selisih: number;
+  nilai_waste: number;
+  /** banyaknya baris opname (non-waste) bahan ini pada rentang */
+  kali_opname: number;
+  status: StatusSelisihPemakaian;
+  /** pakai_nyata ÷ pakai_resep; null bila tak bisa dihitung */
+  faktor: number | null;
+  /** hanya untuk status lebih/kurang: menu yang resepnya memakai bahan ini */
+  saran: SaranTakaranRow[];
+}
+
+/** `GET /laporan/selisih-pemakaian` — owner/admin. */
+export interface LaporanSelisihPemakaian {
+  dari: string;
+  sampai: string;
+  ambang_persen: number;
+  /** Σ nilai_selisih bahan yang SUDAH dihitung (Rp; positif = kerugian) */
+  total_nilai_selisih: number;
+  total_nilai_waste: number;
+  /** banyaknya bahan berstatus lebih/kurang */
+  jumlah_lewat_ambang: number;
+  /** banyaknya bahan berstatus belum_dihitung */
+  jumlah_belum_dihitung: number;
+  rows: SelisihPemakaianRow[];
 }
 
 /** Laporan menu terlaris pada rentang tanggal (urut `qty_total` terbanyak). */

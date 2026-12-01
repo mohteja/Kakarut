@@ -113,6 +113,7 @@ const BELUM_TAYANG = new Set([
   // dipasang pada commit yang SAMA.
   //
   // BELUM DI-MERGE (2026-11-11): ruangan denah meja.
+  "## 🟢 Laporan Selisih Pemakaian (`GET /laporan/selisih-pemakaian`)",
   "## 🟢 Menu terlaris menghitung isi paket & add-on (`GET /laporan/menu-laris`)",
   "## 🟢 Laporan pendapatan dipisah makanan & minuman (`GET /laporan` → `per_jenis`)",
   "## 🟢 Kunci perangkat — masuk lagi tanpa password (`/api/auth/perangkat`)",

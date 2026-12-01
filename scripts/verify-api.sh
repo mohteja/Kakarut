@@ -19443,6 +19443,48 @@ cek "§334 add-on terlaris: Extra urat 334 ×2, Rp6.000" "V == 1" \
 cek "§334 menu-laris laporan lama tetap: total_omzet = Σ items.omzet" "abs(V) < 0.01" \
   "$(echo "$ML334" | jq '([.items[].omzet]|add) - .total_omzet')"
 
+echo "── §335 laporan selisih pemakaian: resep vs nyata (opname) ──"
+# Permintaan pemilik (2026-12-01): resep kuah 150 ml tapi nyatanya lebih;
+# seledri sering tak dipakai tapi stok aplikasi tetap berkurang.
+KUAH335=$(bahan312 "Kuah 335" 15000 1000 ml)     # Rp15/ml
+SELEDRI335=$(bahan312 "Seledri 335" 2000 100 g)  # Rp20/g
+MIE335=$(bahan312 "Mie 335" 1000 100 g)
+CAT335=$(api "$OWNER" GET /kategori | jq -r '.[0].id')
+M335=$(api "$OWNER" POST /menu "$(jq -nc --arg c "$CAT335" --arg k "$KUAH335" --arg s "$SELEDRI335" --arg m "$MIE335" '{nama:"Bakso 335",category_id:$c,tipe:"regular",mult:1,harga_jual:15000,
+  komponen:[{ingredient_id:$k,qty:150},{ingredient_id:$s,qty:5},{ingredient_id:$m,qty:100}]}')" | jq -r '.id // ""')
+api "$OWNER" POST /stok/awal "{\"items\":[{\"ingredient_id\":\"$KUAH335\",\"qty\":5000},{\"ingredient_id\":\"$SELEDRI335\",\"qty\":500},{\"ingredient_id\":\"$MIE335\",\"qty\":5000}]}" > /dev/null
+api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M335\",\"qty\":10}]}" > /dev/null
+# Kuah: resep 1.500, fisik 3.200 → 300 ml lebih terpakai (+20%).
+# Seledri: resep 50, fisik 490 → nyatanya cuma 10 g terpakai (−80%).
+SO335=$(api "$REISS105" POST /stok/opname "{\"catatan\":\"opname 335\",\"items\":[{\"ingredient_id\":\"$KUAH335\",\"qty\":3200},{\"ingredient_id\":\"$SELEDRI335\",\"qty\":490}]}" | jq -r '.session_id // ""')
+LSP0=$(api "$OWNER" GET "/laporan/selisih-pemakaian?branch_id=all")
+cek "§335 opname MENUNGGU ACC belum dihitung (status belum_dihitung)" "V == 1" \
+  "$(echo "$LSP0" | jq --arg k "$KUAH335" '[.rows[]|select(.ingredient_id==$k)][0].status=="belum_dihitung"|if . then 1 else 0 end')"
+api "$OWNER" POST "/stok/opname/sesi/$SO335/acc" > /dev/null
+LSP=$(api "$OWNER" GET "/laporan/selisih-pemakaian?branch_id=all")
+row335() { echo "$LSP" | jq --arg i "$1" '[.rows[]|select(.ingredient_id==$i)][0]'; }
+cek "§335 kuah: resep 1.500, selisih +300, nyata 1.800, +20%, lebih" "V == 1" \
+  "$(row335 "$KUAH335" | jq '((.pakai_resep==1500) and (.selisih==300) and (.pakai_nyata==1800) and (.persen==20) and (.status=="lebih"))|if . then 1 else 0 end')"
+cek "§335 kuah: nilai selisih Rp4.500 (300 ml × Rp15)" "V == 4500" "$(row335 "$KUAH335" | jq '.nilai_selisih')"
+cek "§335 kuah: saran takaran Bakso 335 150 → 180 ml" "V == 1" \
+  "$(row335 "$KUAH335" | jq --arg m "$M335" '[.saran[]|select(.menu_id==$m)][0] | ((.qty_resep==150) and (.qty_saran==180))|if . then 1 else 0 end')"
+cek "§335 seledri: resep 50, selisih −40, nyata 10, −80%, kurang" "V == 1" \
+  "$(row335 "$SELEDRI335" | jq '((.pakai_resep==50) and (.selisih==-40) and (.pakai_nyata==10) and (.persen==-80) and (.status=="kurang"))|if . then 1 else 0 end')"
+cek "§335 seledri: saran takaran 5 → 1 g" "V == 1" \
+  "$(row335 "$SELEDRI335" | jq '.saran[0].qty_saran==1|if . then 1 else 0 end')"
+cek "§335 mie TANPA opname: belum_dihitung, nyata tak diketahui (null), tanpa saran" "V == 1" \
+  "$(row335 "$MIE335" | jq '((.status=="belum_dihitung") and (.pakai_nyata==null) and (.persen==null) and (.selisih==0) and (.saran==[]))|if . then 1 else 0 end')"
+cek "§335 ringkasan: lewat ambang ≥ 2, belum dihitung ≥ 1" "V == 1" \
+  "$(echo "$LSP" | jq '((.jumlah_lewat_ambang >= 2) and (.jumlah_belum_dihitung >= 1) and (.ambang_persen == 5))|if . then 1 else 0 end')"
+cek "§335 ambang 50%: kuah (+20%) jadi wajar" "V == 1" \
+  "$(api "$OWNER" GET "/laporan/selisih-pemakaian?branch_id=all&ambang=50" | jq --arg k "$KUAH335" '[.rows[]|select(.ingredient_id==$k)][0].status=="wajar"|if . then 1 else 0 end')"
+cek "§335 ambang bukan angka → 400" "V == 400" \
+  "$(status_code "$OWNER" GET "/laporan/selisih-pemakaian?ambang=abc")"
+cek "§335 kasir tak boleh membaca (403)" "V == 403" \
+  "$(status_code "$REISS105" GET "/laporan/selisih-pemakaian")"
+cek "§335 urutan: lewat ambang lebih dulu, belum dihitung paling akhir" "V == 0" \
+  "$(echo "$LSP" | jq '[.rows|to_entries[]|{i:.key,s:.value.status}] as $r | ([$r[]|select(.s=="belum_dihitung")|.i]|min // 1e9) as $b | [$r[]|select((.s=="lebih" or .s=="kurang") and .i > $b)]|length')"
+
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════

@@ -72,6 +72,7 @@ GET /api/laporan/bep
 GET /api/laporan/durasi-pesanan
 GET /api/laporan/menu-laris
 GET /api/laporan/pembelian
+GET /api/laporan/selisih-pemakaian
 GET /api/meja
 GET /api/meja/:id/log
 GET /api/meja/ruangan

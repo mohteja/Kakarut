@@ -3015,6 +3015,73 @@ export interface AddonLarisRow {
   omzet: number;
 }
 
+/**
+ * Status satu bahan di Laporan Selisih Pemakaian:
+ * - `wajar`          selisih dalam ambang
+ * - `lebih`          dipakai LEBIH banyak dari resep (lewat ambang)
+ * - `kurang`         dipakai LEBIH SEDIKIT dari resep (lewat ambang)
+ * - `belum_dihitung` tak ada opname pada rentang — pemakaian nyata tak diketahui
+ * - `tanpa_resep`    ada selisih tapi tak ada pemakaian resep untuk dibandingkan
+ */
+export type StatusSelisihPemakaian = "wajar" | "lebih" | "kurang" | "belum_dihitung" | "tanpa_resep";
+
+/** Saran takaran resep satu menu yang memakai bahan ini. */
+export interface SaranTakaranRow {
+  menu_id: string;
+  menu_nama: string;
+  /** takaran per porsi di resep sekarang (satuan bahan) */
+  qty_resep: number;
+  /** takaran per porsi menurut pemakaian nyata = qty_resep × faktor */
+  qty_saran: number;
+}
+
+/** Satu bahan di Laporan Selisih Pemakaian. Qty dalam satuan kerja bahan. */
+export interface SelisihPemakaianRow {
+  ingredient_id: string;
+  nama: string;
+  satuan: string;
+  /** Σ pemakaian menurut resep penjualan pada rentang */
+  pakai_resep: number;
+  /** Σ waste tercatat (kategori waste_*) — kerugian yang DIKETAHUI */
+  waste: number;
+  /** Σ koreksi pencatatan (bukan pemakaian; ditampilkan sebagai penjelas) */
+  koreksi: number;
+  /**
+   * Selisih opname di luar waste & koreksi = pakai_nyata − pakai_resep.
+   * Positif = dipakai lebih banyak dari resep. 0 bila belum dihitung.
+   */
+  selisih: number;
+  /** pakai_resep + selisih; null bila belum dihitung (tak diketahui) */
+  pakai_nyata: number | null;
+  /** selisih ÷ pakai_resep × 100, 1 desimal; null bila tak bisa dihitung */
+  persen: number | null;
+  /** selisih × harga acuan bahan (Rp); positif = kerugian */
+  nilai_selisih: number;
+  nilai_waste: number;
+  /** banyaknya baris opname (non-waste) bahan ini pada rentang */
+  kali_opname: number;
+  status: StatusSelisihPemakaian;
+  /** pakai_nyata ÷ pakai_resep; null bila tak bisa dihitung */
+  faktor: number | null;
+  /** hanya untuk status lebih/kurang: menu yang resepnya memakai bahan ini */
+  saran: SaranTakaranRow[];
+}
+
+/** `GET /laporan/selisih-pemakaian` — owner/admin. */
+export interface LaporanSelisihPemakaian {
+  dari: string;
+  sampai: string;
+  ambang_persen: number;
+  /** Σ nilai_selisih bahan yang SUDAH dihitung (Rp; positif = kerugian) */
+  total_nilai_selisih: number;
+  total_nilai_waste: number;
+  /** banyaknya bahan berstatus lebih/kurang */
+  jumlah_lewat_ambang: number;
+  /** banyaknya bahan berstatus belum_dihitung */
+  jumlah_belum_dihitung: number;
+  rows: SelisihPemakaianRow[];
+}
+
 /** Laporan menu terlaris pada rentang tanggal (urut `qty_total` terbanyak). */
 export interface MenuLaris {
   dari: string;

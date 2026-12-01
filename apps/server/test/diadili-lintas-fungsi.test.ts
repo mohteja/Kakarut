@@ -287,6 +287,10 @@ export function situsSatuHop(
  * pengukuran, bukan oleh argumen.
  */
 const DIKECUALIKAN_HOP = new Map<string, string>([
+  // Saran takaran resep (Laporan Selisih Pemakaian, 2026-12-01): `faktor` =
+  // 1 + selisih÷resep dipakai sebagai ANJURAN takaran 2 desimal untuk dibaca
+  // orang, bukan putusan; derau ~1e-16 tak menggeser pembulatan ke 0,01.
+  ["selisih-pemakaian.ts:takaranSaran", "anjuran takaran 2 desimal, bukan putusan"],
   // DIUKUR: 0 dari ~1,8 juta pasangan (subtotal, diskon, tarif) berskala-2
   // membuat derau `subtotal - diskon` mengubah hasil `Math.round` di
   // `hitungPb1`. Deraunya ≈1e-13; jarak ke batas pembulatan 0,5.
