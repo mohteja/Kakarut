@@ -51,12 +51,6 @@ const DASAR: Record<string, { berkas: number; alasan: string }> = {
     berkas: 2,
     alasan: "menjumlah panjang dua larik untuk hitungan tampilan",
   },
-  "qty - qty": {
-    berkas: 2,
-    alasan:
-      "dua hal BERBEDA yang bentuknya kebetulan sama: sisa qty di produksi, " +
-      "dan pembanding pengurut (b.qty − a.qty) di laporan",
-  },
   "saldo - saldo": {
     berkas: 2,
     alasan:

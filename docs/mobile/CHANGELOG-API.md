@@ -25,11 +25,105 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Laporan Selisih Pemakaian (`GET /laporan/selisih-pemakaian`)
+
+🟢 **BARU** — rute tambahan (owner/admin).
+
+**Belum tayang.**
+
+- Query: `dari`, `sampai`, `branch_id` (atau `all`), `ambang` (persen 0–100,
+  bawaan 5; selain angka → 400).
+- `LaporanSelisihPemakaian` → per bahan ber-"Lacak stok"
+  (`SelisihPemakaianRow`): `pakai_resep` (Σ resep penjualan), `waste`,
+  `koreksi`, `selisih` (−Σ selisih opname DISETUJUI di luar waste & koreksi;
+  positif = terpakai lebih), `pakai_nyata` (null bila belum ada opname),
+  `persen`, `nilai_selisih`, `nilai_waste`, `kali_opname`, `status`
+  (`wajar|lebih|kurang|belum_dihitung|tanpa_resep`), `faktor`, `saran`
+  (`SaranTakaranRow[]`: takaran resep per menu → takaran saran).
+
+---
+
+## 🟢 Menu terlaris menghitung isi paket & add-on (`GET /laporan/menu-laris`)
+
+🟢 **BARU** — medan tambahan; klien lama tetap jalan (peringkatnya saja yang berbeda).
+
+**Belum tayang.**
+
+- `MenuLarisRow` + `qty_paket` (porsi sebagai isi paket = porsi paket ×
+  pengali), `qty_total` (qty + qty_paket, dasar peringkat), `tipe`,
+  `isi_paket` (mis. "Bakso Biasa ×1"). Menu yang hanya terjual lewat paket
+  ikut muncul (qty 0). `total_qty` tetap Σ `qty` (tak dihitung dua kali).
+- `MenuLaris.addons: AddonLarisRow[]` — `{grup, nama, jumlah, omzet}`,
+  jumlah = pilihan × porsi ditagih; omzet sudah termasuk di omzet menu.
+- Urutan bawaan: `urutMenuLaris` (qty_total, lalu omzet).
+
+---
+
+## 🟢 Laporan pendapatan dipisah makanan & minuman (`GET /laporan` → `per_jenis`)
+
+🟢 **BARU** — medan tambahan; klien lama tak terpengaruh.
+
+**Belum tayang.**
+
+- `LaporanHarian.per_jenis: LaporanPerJenisRow[]` — selalu dua baris
+  (makanan, minuman): `qty`, `omzet` (harga × porsi ditagih, sebelum diskon
+  per transaksi & PB1), `hpp`, `laba_kotor`, `persen` (dihitung server).
+- `item_terjual[].jenis` — jenis kategori menunya (menu/kategori tiada → makanan).
+
+---
+
+## 🟢 Kunci perangkat — masuk lagi tanpa password (`/api/auth/perangkat`)
+
+🟢 **BARU** — rute tambahan; token akses tetap 12 jam, klien lama tak terpengaruh.
+
+**Belum tayang.**
+
+- `POST /auth/perangkat` (bertoken) → `{kunci_perangkat, kedaluwarsa_pada}`.
+- `POST /auth/perangkat/masuk` `{kunci_perangkat}` → sesi baru + kunci baru
+  (yang lama mati). 401 `kunci_perangkat_tidak_berlaku` → login password.
+- `POST /auth/perangkat/cabut` `{kunci_perangkat}` — saat keluar.
+- Simpan kunci di Keychain/Keystore dan buka dengan biometrik / sandi HP.
+
+---
+
+## 🟢 Kasir & Take Away wajib + nomor antrean take away + papan denah
+
+🟢 **BARU** — medan tambahan; klien lama tak terpengaruh (nomor tak tampil saja).
+
+**Belum tayang.**
+
+- Meja take away kini **tepat satu per cabang**, bernama "Kasir & Take Away"
+  (migrasi 0117 mengganti nama "Ruang Tunggu" & melengkapi cabang yang belum
+  punya). `POST /meja` take away kedua → **409**; `PATCH /meja/:id`
+  `is_active:false` pada take away → **400**.
+- `nomor_antrean: number|null` (TA-n per cabang per hari) di `OpenBillRow`,
+  `OpenBillDetail`, `PesananRow`; `SaleRow.nomorAntrean`. Diambil saat bill
+  disimpan di meja take away; penjualan dari bill mewarisinya; jual langsung
+  di take away mengambil nomor baru; pindah ke dine-in melepasnya.
+- `PesananRow.meja_id` — papan denah menaruh pesanan di mejanya.
+- Slip dapur & bon bill take away mencetak "Take Away TA-n"
+  (`labelMejaPesanan`).
+
+---
+
+## 🟢 Ruangan di denah meja (`/api/meja/ruangan`) + `MejaDto.ruangan_id`
+
+🟢 **BARU** — medan & rute tambahan; klien lama tak terpengaruh.
+
+**Belum tayang.**
+
+- `GET/POST/PATCH/DELETE /meja/ruangan` — kotak ruangan per cabang
+  (`RuanganDto`: `pos_x`, `pos_y`, `lebar`, `tinggi` dalam persen kanvas).
+- `PUT /meja/tata-letak` menerima `ruangan` (opsional) dan menghitung ulang
+  `ruangan_id` tiap meja dari posisinya. `MejaDto.ruangan_id` (string|null).
+
+---
+
 ## 🟢 Cek stok harian (`/api/stok/cek-harian`) — sesuai/tidak sesuai tanpa jumlah
 
 🟢 **BARU** — tak mengubah perilaku klien lama.
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#249 (`c3f0794`, CI production #530 hijau); ponsel lewat mohteja/kakarut-mobile#25.
 
 - `POST /stok/cek-harian` — tiap bahan `sesuai: true|false`, tanpa jumlah.
   Bahan tidak sesuai dihitung dulu lewat `POST /stok/opname` (jalur lama), lalu

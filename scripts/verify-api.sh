@@ -360,8 +360,8 @@ cek "tenant baru punya 0 bahan (isolasi)" "V == 0" "$(api "$UJI" GET /bahan | jq
 # Meja bawaan: cabang tenant baru langsung punya Ruang Tunggu + Meja 1
 UJI_MEJA=$(api "$UJI" GET /meja)
 cek "tenant baru: 2 meja bawaan" "V == 2" "$(echo "$UJI_MEJA" | jq 'length')"
-cek "tenant baru: ada Ruang Tunggu (takeaway) bawaan" "V == 1" \
-  "$(echo "$UJI_MEJA" | jq '([.[] | select(.tipe=="takeaway" and .nama=="Ruang Tunggu")] | length == 1) | if . then 1 else 0 end')"
+cek "tenant baru: ada Kasir & Take Away (takeaway) bawaan" "V == 1" \
+  "$(echo "$UJI_MEJA" | jq '([.[] | select(.tipe=="takeaway" and .nama=="Kasir & Take Away")] | length == 1) | if . then 1 else 0 end')"
 cek "tenant baru: ada Meja 1 (dine_in) bawaan" "V == 1" \
   "$(echo "$UJI_MEJA" | jq '([.[] | select(.tipe=="dine_in" and .nama=="Meja 1")] | length == 1) | if . then 1 else 0 end')"
 # Mode Lite (bawaan tenant baru) membatasi 1 cabang → cabang kedua ditolak.
@@ -1246,8 +1246,8 @@ echo "== 34. Menu terlaris (ranking qty & omzet) =="
 api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu_id\":\"$PYO_ID\",\"qty\":4}]}" > /dev/null
 ML=$(api "$OWNER" GET "/laporan/menu-laris?branch_id=all")
 cek "menu-laris: ada item" "V >= 1" "$(echo "$ML" | jq '.items | length')"
-cek "menu-laris: urut qty menurun" "V == 1" \
-  "$(echo "$ML" | jq 'if (.items|length) >= 2 then (if .items[0].qty >= .items[1].qty then 1 else 0 end) else 1 end')"
+cek "menu-laris: urut qty_total menurun" "V == 1" \
+  "$(echo "$ML" | jq 'if (.items|length) >= 2 then (if .items[0].qty_total >= .items[1].qty_total then 1 else 0 end) else 1 end')"
 cek "menu-laris: PYO qty >= 4" "V >= 4" \
   "$(echo "$ML" | jq --arg id "$PYO_ID" '[.items[] | select(.menu_id == $id)][0].qty // 0')"
 cek "menu-laris: PBA ber-kategori" "V == 1" \
@@ -17754,7 +17754,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 31 + SaleItemRow 17 + SaleResult 4)" "V == 52" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 32 + SaleItemRow 17 + SaleResult 4)" "V == 53" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19275,6 +19275,215 @@ cek "§329 semua sesuai → tanpa opname (201)" "V == 201" \
   "$(status_code_body "$REISS105" POST /stok/cek-harian "{\"sesi_id\":\"$(python3 -c 'import uuid;print(uuid.uuid4())')\",\"items\":[{\"ingredient_id\":\"$BH255\",\"sesuai\":true}]}")"
 cek "§329 HRD tak boleh cek stok (403)" "V == 403" \
   "$(status_code_body "$THRD" POST /stok/cek-harian "{\"sesi_id\":\"$(python3 -c 'import uuid;print(uuid.uuid4())')\",\"items\":[{\"ingredient_id\":\"$BH255\",\"sesuai\":true}]}")"
+
+echo "── §330 ruangan denah: diatur dulu, meja otomatis masuk ruangan tempat ia diletakkan ──"
+# Permintaan pemilik (2026-11-11): atur ruangan sebelum meja; ruangan bisa
+# dipanjangkan & dilebarkan. Keanggotaan meja DITURUNKAN server dari posisi.
+R330=$(api "$OWNER" POST /meja/ruangan "{\"branch_id\":\"$BR\",\"nama\":\"Ruang 330\",\"pos_x\":0,\"pos_y\":0,\"lebar\":50,\"tinggi\":50}")
+RID330=$(echo "$R330" | jq -r '.id // ""')
+cek "§330 ruangan dibuat (201) dengan kotaknya" "V == 1" \
+  "$(echo "$R330" | jq '(.nama=="Ruang 330" and .lebar==50 and .tinggi==50)|if . then 1 else 0 end')"
+cek "§330 nama ruangan kembar di cabang ditolak (409)" "V == 409" \
+  "$(status_code_body "$OWNER" POST /meja/ruangan "{\"branch_id\":\"$BR\",\"nama\":\"Ruang 330\"}")"
+M330=$(api "$OWNER" POST /meja "{\"branch_id\":\"$BR\",\"nama\":\"Meja 330\"}" | jq -r '.id // ""')
+TL330=$(api "$OWNER" PUT "/meja/tata-letak?branch_id=$BR" "{\"items\":[{\"id\":\"$M330\",\"pos_x\":20,\"pos_y\":20}],\"ruangan\":[{\"id\":\"$RID330\",\"pos_x\":10,\"pos_y\":10,\"lebar\":40,\"tinggi\":40}]}")
+cek "§330 meja di dalam kotak ruangan → ruangan_id terisi" "V == 1" \
+  "$(echo "$TL330" | jq --arg m "$M330" --arg r "$RID330" '[.[]|select(.id==$m and .ruangan_id==$r)]|length')"
+cek "§330 tiap meja membawa ruangan_id (string atau null)" "V == 0" \
+  "$(echo "$TL330" | jq '[.[]|select(has("ruangan_id")|not)]|length')"
+cek "§330 meja dipindah keluar ruangan → ruangan_id null" "V == 1" \
+  "$(api "$OWNER" PUT "/meja/tata-letak?branch_id=$BR" "{\"items\":[{\"id\":\"$M330\",\"pos_x\":80,\"pos_y\":80}]}" | jq --arg m "$M330" '[.[]|select(.id==$m and .ruangan_id==null)]|length')"
+cek "§330 ruangan diperbesar menutupi meja → meja masuk lagi (dihitung server)" "V == 1" \
+  "$(api "$OWNER" PUT "/meja/tata-letak?branch_id=$BR" "{\"items\":[],\"ruangan\":[{\"id\":\"$RID330\",\"pos_x\":10,\"pos_y\":10,\"lebar\":80,\"tinggi\":80}]}" | jq --arg m "$M330" --arg r "$RID330" '[.[]|select(.id==$m and .ruangan_id==$r)]|length')"
+api "$OWNER" PUT "/meja/tata-letak?branch_id=$BR" "{\"items\":[],\"ruangan\":[{\"id\":\"$RID330\",\"pos_x\":95,\"pos_y\":95,\"lebar\":1,\"tinggi\":1}]}" >/dev/null
+cek "§330 ukuran terlalu kecil & keluar kanvas dirapikan (≥ 8, tetap di dalam)" "V == 1" \
+  "$(api "$OWNER" GET "/meja/ruangan?branch_id=$BR" | jq --arg r "$RID330" '[.[]|select(.id==$r and .lebar>=8 and .tinggi>=8 and (.pos_x+.lebar)<=100 and (.pos_y+.tinggi)<=100)]|length')"
+cek "§330 ganti nama ruangan (200)" "V == 1" \
+  "$(api "$OWNER" PATCH "/meja/ruangan/$RID330?branch_id=$BR" '{"nama":"Teras 330"}' | jq '(.nama=="Teras 330")|if . then 1 else 0 end')"
+cek "§330 kasir membaca ruangan cabangnya (200)" "V == 200" "$(status_code "$REISS105" GET /meja/ruangan)"
+cek "§330 HRD tak boleh mengubah ruangan (403)" "V == 403" \
+  "$(status_code_body "$THRD" POST /meja/ruangan "{\"branch_id\":\"$BR\",\"nama\":\"HRD 330\"}")"
+cek "§330 hapus ruangan (200) — mejanya tetap ada, keluar dari ruangan" "V == 200" \
+  "$(status_code "$OWNER" DELETE "/meja/ruangan/$RID330?branch_id=$BR")"
+cek "§330 meja tetap ada dengan ruangan_id null" "V == 1" \
+  "$(api "$OWNER" GET "/meja?branch_id=$BR" | jq --arg m "$M330" '[.[]|select(.id==$m and .ruangan_id==null)]|length')"
+api "$OWNER" DELETE "/meja/$M330?branch_id=$BR" >/dev/null
+
+echo "── §331 Kasir & Take Away wajib satu per cabang + nomor antrean take away ──"
+# Permintaan pemilik (2026-11-11): meja take away wajib ada di semua
+# perusahaan, digabung dengan posisi kasir; banyak pesanan take away berjalan
+# bersamaan dibedakan nomor antrean TA-1, TA-2, … per cabang per hari.
+MJ331=$(api "$REISS105" GET /meja)
+TA331=$(echo "$MJ331" | jq -r '[.[]|select(.tipe=="takeaway")][0].id // ""')
+DI331=$(echo "$MJ331" | jq -r '[.[]|select(.tipe=="dine_in" and .is_active)][0].id // ""')
+cek "§331 cabang punya TEPAT satu meja take away" "V == 1" \
+  "$(echo "$MJ331" | jq '[.[]|select(.tipe=="takeaway")]|length')"
+cek "§331 namanya Kasir & Take Away (Ruang Tunggu lama diganti)" "V == 1" \
+  "$(echo "$MJ331" | jq '[.[]|select(.tipe=="takeaway" and .nama=="Kasir & Take Away")]|length')"
+cek "§331 meja take away KEDUA ditolak (409)" "V == 409" \
+  "$(status_code_body "$OWNER" POST /meja "{\"branch_id\":\"$BR\",\"nama\":\"TA Kedua 331\",\"tipe\":\"takeaway\"}")"
+cek "§331 Kasir & Take Away tak bisa dinonaktifkan (400)" "V == 400" \
+  "$(status_code_body "$OWNER" PATCH "/meja/$TA331" '{"is_active":false}')"
+KAT331=$(api "$OWNER" GET /kategori | jq -r '.[0].id')
+MN331=$(api "$OWNER" POST /menu "{\"nama\":\"Teh 331\",\"category_id\":\"$KAT331\",\"harga_jual\":5000,\"mult\":1}" | jq -r '.id // ""')
+OB331A=$(api "$REISS105" POST /open-bill "{\"meja_id\":\"$TA331\",\"customer_nama\":\"Ani\",\"items\":[{\"menu_id\":\"$MN331\",\"qty\":1}]}" | jq -r '.id // ""')
+OB331B=$(api "$REISS105" POST /open-bill "{\"meja_id\":\"$TA331\",\"customer_nama\":\"Budi\",\"items\":[{\"menu_id\":\"$MN331\",\"qty\":1}]}" | jq -r '.id // ""')
+DOB331=$(api "$REISS105" GET /open-bill)
+NA331=$(echo "$DOB331" | jq --arg b "$OB331A" '[.[]|select(.id==$b)][0].nomor_antrean // 0')
+NB331=$(echo "$DOB331" | jq --arg b "$OB331B" '[.[]|select(.id==$b)][0].nomor_antrean // 0')
+cek "§331 dua bill take away berjalan bersamaan (keduanya tersimpan)" "V == 1" \
+  "$([ -n "$OB331A" ] && [ -n "$OB331B" ] && echo 1 || echo 0)"
+cek "§331 bill take away bernomor antrean (≥ 1)" "V >= 1" "$NA331"
+cek "§331 bill take away berikutnya nomor +1" "V == 1" "$(( NB331 - NA331 ))"
+cek "§331 tiap baris daftar open bill membawa nomor_antrean" "V == 0" \
+  "$(echo "$DOB331" | jq '[.[]|select(has("nomor_antrean")|not)]|length')"
+cek "§331 detail bill membawa nomor_antrean yang sama" "V == $NA331" \
+  "$(api "$REISS105" GET "/open-bill/$OB331A" | jq '.nomor_antrean // 0')"
+PS331=$(api "$REISS105" GET /pesanan)
+cek "§331 papan: kartu take away membawa meja_id & nomor_antrean" "V == 1" \
+  "$(echo "$PS331" | jq --arg b "$OB331A" --arg m "$TA331" --argjson n "$NA331" '[.[]|select(.id==$b and .meja_id==$m and .nomor_antrean==$n)]|length')"
+cek "§331 papan: tiap kartu membawa meja_id & nomor_antrean" "V == 0" \
+  "$(echo "$PS331" | jq '[.[]|select((has("meja_id") and has("nomor_antrean"))|not)]|length')"
+cek "§331 slip dapur bill take away mencetak TA-nomornya" "V == 1" \
+  "$(api "$REISS105" GET "/open-bill/$OB331A/slip?paper=58" | jq --arg t "TA-$NA331" '((.teks // "") | contains($t)) | if . then 1 else 0 end')"
+cek "§331 dibayar → transaksinya mewarisi nomor antrean bill" "V == $NA331" \
+  "$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"meja_id\":\"$TA331\",\"open_bill_id\":\"$OB331A\",\"metode_bayar\":\"tunai\",\"uang_diterima\":20000,\"items\":[{\"menu_id\":\"$MN331\",\"qty\":1}]}" | jq '.sale.nomorAntrean // 0')"
+cek "§331 jual langsung di take away → nomor antrean baru (sesudah B)" "V == 1" \
+  "$(( $(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"meja_id\":\"$TA331\",\"metode_bayar\":\"tunai\",\"uang_diterima\":20000,\"items\":[{\"menu_id\":\"$MN331\",\"qty\":1}]}" | jq '.sale.nomorAntrean // 0') - NB331 ))"
+cek "§331 jual dine-in tak bernomor antrean" "V == 1" \
+  "$(api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"tunai\",\"uang_diterima\":20000,\"items\":[{\"menu_id\":\"$MN331\",\"qty\":1}]}" | jq '(.sale.nomorAntrean == null)|if . then 1 else 0 end')"
+cek "§331 bill take away dipindah ke meja dine-in → nomornya dilepas" "V == 1" \
+  "$(api "$REISS105" PUT "/open-bill/$OB331B" "{\"meja_id\":\"$DI331\",\"items\":[{\"menu_id\":\"$MN331\",\"qty\":1}]}" >/dev/null; api "$REISS105" GET "/open-bill/$OB331B" | jq '(.nomor_antrean == null)|if . then 1 else 0 end')"
+api "$REISS105" DELETE "/open-bill/$OB331B" >/dev/null
+
+echo "── §332 kunci perangkat: HP masuk lagi tanpa password (dibuka Face ID / sandi HP) ──"
+# Permintaan pemilik (2026-11-11): aplikasi HP sering logout tiap token 12 jam
+# habis. Perangkat menyimpan kunci berumur panjang (diputar tiap dipakai) untuk
+# menukar sesi baru; password diganti / akun nonaktif / dicabut → mati.
+KP332=$(api "$REISS105" POST /auth/perangkat '{"nama":"HP uji 332"}')
+K332A=$(echo "$KP332" | jq -r '.kunci_perangkat // ""')
+cek "§332 kunci perangkat terbit (≥ 40 karakter + kedaluwarsa)" "V == 1" \
+  "$(echo "$KP332" | jq '((.kunci_perangkat|length) >= 40 and (.kedaluwarsa_pada|type)=="string")|if . then 1 else 0 end')"
+M332=$(api "" POST /auth/perangkat/masuk "{\"kunci_perangkat\":\"$K332A\"}")
+K332B=$(echo "$M332" | jq -r '.kunci_perangkat // ""')
+T332=$(echo "$M332" | jq -r '.token // ""')
+cek "§332 tukar kunci → sesi baru (token + user) + kunci DIPUTAR" "V == 1" \
+  "$(echo "$M332" | jq --arg a "$K332A" '((.token|length) > 20 and .user.sub != null and .kunci_perangkat != $a)|if . then 1 else 0 end')"
+cek "§332 token hasil tukar dipakai (GET /auth/me 200)" "V == 200" "$(status_code "$T332" GET /auth/me)"
+cek "§332 kunci LAMA (sudah diputar) ditolak 401" "V == 401" \
+  "$(status_code_body "" POST /auth/perangkat/masuk "{\"kunci_perangkat\":\"$K332A\"}")"
+cek "§332 penolakan bersebab kunci_perangkat_tidak_berlaku" "V == 1" \
+  "$(api "" POST /auth/perangkat/masuk "{\"kunci_perangkat\":\"$K332A\"}" | jq '(.sebab=="kunci_perangkat_tidak_berlaku")|if . then 1 else 0 end')"
+cek "§332 kunci karangan ditolak 401" "V == 401" \
+  "$(status_code_body "" POST /auth/perangkat/masuk '{"kunci_perangkat":"bukan-kunci-yang-pernah-diterbitkan-xxxxxxxx"}')"
+cek "§332 tanpa token tak bisa menerbitkan kunci (401)" "V == 401" \
+  "$(status_code_body "" POST /auth/perangkat '{}')"
+TTAMU332=$(curl -s -X POST "$BASE/api/auth/guest" -H 'Content-Type: application/json' -d '{"peran":"kasir"}' | jq -r '.token // ""')
+cek "§332 akun demo tak mendapat kunci perangkat (403)" "V == 403" \
+  "$(status_code_body "$TTAMU332" POST /auth/perangkat '{}')"
+cek "§332 cabut kunci (200)" "V == 200" \
+  "$(status_code_body "" POST /auth/perangkat/cabut "{\"kunci_perangkat\":\"$K332B\"}")"
+cek "§332 kunci yang dicabut tak bisa dipakai (401)" "V == 401" \
+  "$(status_code_body "" POST /auth/perangkat/masuk "{\"kunci_perangkat\":\"$K332B\"}")"
+
+echo "── §333 laporan pendapatan dipisah makanan & minuman ──"
+# Permintaan pemilik (2026-11-12): pemisahan laporan pendapatan makanan dan
+# minuman — jenis dari kategori menu (`menu_categories.jenis`).
+lap333() { api "$OWNER" GET "/laporan?branch_id=all" | jq -r "$1"; }
+KM333=$(api "$OWNER" POST /kategori '{"nama":"Minuman 333","jenis":"minuman"}' | jq -r '.id // ""')
+KF333=$(api "$OWNER" POST /kategori '{"nama":"Makanan 333","jenis":"makanan"}' | jq -r '.id // ""')
+MM333=$(api "$OWNER" POST /menu "{\"nama\":\"Jus 333\",\"category_id\":\"$KM333\",\"harga_jual\":7000,\"mult\":1}" | jq -r '.id // ""')
+MF333=$(api "$OWNER" POST /menu "{\"nama\":\"Nasi 333\",\"category_id\":\"$KF333\",\"harga_jual\":11000,\"mult\":1}" | jq -r '.id // ""')
+OM0=$(lap333 '[.per_jenis[]|select(.jenis=="minuman")][0].omzet')
+OF0=$(lap333 '[.per_jenis[]|select(.jenis=="makanan")][0].omzet')
+api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"tunai\",\"uang_diterima\":100000,\"items\":[{\"menu_id\":\"$MM333\",\"qty\":2},{\"menu_id\":\"$MF333\",\"qty\":1}]}" >/dev/null
+LAP333=$(api "$OWNER" GET "/laporan?branch_id=all")
+cek "§333 per_jenis selalu dua baris: makanan & minuman" "V == 1" \
+  "$(echo "$LAP333" | jq '([.per_jenis[].jenis] == ["makanan","minuman"])|if . then 1 else 0 end')"
+cek "§333 omzet minuman naik tepat 2 × 7.000" "abs(V - 14000) < 0.001" \
+  "$(python3 -c "print($(echo "$LAP333" | jq '[.per_jenis[]|select(.jenis=="minuman")][0].omzet') - $OM0)")"
+cek "§333 omzet makanan naik tepat 11.000" "abs(V - 11000) < 0.001" \
+  "$(python3 -c "print($(echo "$LAP333" | jq '[.per_jenis[]|select(.jenis=="makanan")][0].omzet') - $OF0)")"
+cek "§333 Σ per_jenis.omzet = omzet kartu (selisih pembulatan float < Rp0,01)" "abs(V) < 0.01" \
+  "$(echo "$LAP333" | jq '([.per_jenis[].omzet]|add) - .omzet')"
+cek "§333 Σ per_jenis.hpp = HPP terpakai" "abs(V) < 0.01" \
+  "$(echo "$LAP333" | jq '([.per_jenis[].hpp]|add) - .total_hpp')"
+cek "§333 laba_kotor = omzet − hpp per jenis" "V == 0" \
+  "$(echo "$LAP333" | jq '[.per_jenis[]|select((.laba_kotor - (.omzet - .hpp))|fabs > 0.001)]|length')"
+cek "§333 persen kedua jenis berjumlah ±100 (dihitung server)" "V >= 99 and V <= 101" \
+  "$(echo "$LAP333" | jq '[.per_jenis[].persen]|add')"
+cek "§333 item terjual membawa jenis menunya" "V == 1" \
+  "$(echo "$LAP333" | jq '([.item_terjual[]|select(.menu_nama=="Jus 333" and .jenis=="minuman")]|length==1) and ([.item_terjual[]|select(.menu_nama=="Nasi 333" and .jenis=="makanan")]|length==1)|if . then 1 else 0 end')"
+cek "§333 tiap item terjual bersifat makanan/minuman" "V == 0" \
+  "$(echo "$LAP333" | jq '[.item_terjual[]|select(.jenis!="makanan" and .jenis!="minuman")]|length')"
+
+echo "── §334 menu terlaris menghitung isi paket & add-on ──"
+# Klaim karyawan (2026-12-01): menu terlaris "tidak benar" — porsi bakso yang
+# keluar lewat paket tak terhitung, dan add-on tak muncul sama sekali.
+CAT334=$(api "$OWNER" GET /kategori | jq -r '.[0].id')
+R334=$(api "$OWNER" POST /menu "$(jq -nc --arg c "$CAT334" '{nama:"Bakso 334",category_id:$c,tipe:"regular",mult:1,harga_jual:12000,komponen:[],
+  addon_groups:[{nama:"Tambahan 334",addons:[{nama:"Extra urat 334",harga:3000,maks_jumlah:5}]}]}')")
+B334=$(jq -r '.id // ""' <<<"$R334")
+AX334=$(jq -r '[.addon_groups[].addons[]|select(.nama=="Extra urat 334")][0].id // ""' <<<"$R334")
+P334=$(api "$OWNER" POST /menu "{\"nama\":\"Paket 334\",\"category_id\":\"$CAT334\",\"harga_jual\":30000,\"tipe\":\"paket\",\"base_menu_id\":\"$B334\",\"base_mult\":2,\"komponen\":[]}" | jq -r '.id // ""')
+api "$REISS105" POST /penjualan "$(jq -nc --arg b "$B334" --arg p "$P334" --arg x "$AX334" '{metode_bayar:"qris",items:[{menu_id:$b,qty:1,addons:[{id:$x,jumlah:2}]},{menu_id:$p,qty:3}]}')" >/dev/null
+ML334=$(api "$OWNER" GET "/laporan/menu-laris?branch_id=all")
+cek "§334 menu dasar: 1 langsung + 6 dari paket (3 paket × 2) = 7" "V == 1" \
+  "$(echo "$ML334" | jq --arg b "$B334" '[.items[]|select(.menu_id==$b)][0] | ((.qty==1) and (.qty_paket==6) and (.qty_total==7))|if . then 1 else 0 end')"
+cek "§334 omzet menu dasar tetap miliknya sendiri (12.000 + add-on 6.000)" "V == 18000" \
+  "$(echo "$ML334" | jq --arg b "$B334" '[.items[]|select(.menu_id==$b)][0].omzet')"
+cek "§334 baris paket: tipe paket, isi \"Bakso 334 ×2\", 3 porsi" "V == 1" \
+  "$(echo "$ML334" | jq --arg p "$P334" '[.items[]|select(.menu_id==$p)][0] | ((.tipe=="paket") and (.isi_paket=="Bakso 334 ×2") and (.qty==3) and (.qty_paket==0))|if . then 1 else 0 end')"
+cek "§334 total_qty TIDAK menghitung isi paket dua kali (= Σ qty)" "abs(V) < 0.001" \
+  "$(echo "$ML334" | jq '([.items[].qty]|add) - .total_qty')"
+cek "§334 urutan memakai qty_total" "V == 0" \
+  "$(echo "$ML334" | jq '[range(1; .items|length) as $i | select(.items[$i-1].qty_total < .items[$i].qty_total)]|length')"
+cek "§334 add-on terlaris: Extra urat 334 ×2, Rp6.000" "V == 1" \
+  "$(echo "$ML334" | jq '[.addons[]|select(.nama=="Extra urat 334" and .grup=="Tambahan 334")][0] | ((.jumlah==2) and (.omzet==6000))|if . then 1 else 0 end')"
+cek "§334 menu-laris laporan lama tetap: total_omzet = Σ items.omzet" "abs(V) < 0.01" \
+  "$(echo "$ML334" | jq '([.items[].omzet]|add) - .total_omzet')"
+
+echo "── §335 laporan selisih pemakaian: resep vs nyata (opname) ──"
+# Permintaan pemilik (2026-12-01): resep kuah 150 ml tapi nyatanya lebih;
+# seledri sering tak dipakai tapi stok aplikasi tetap berkurang.
+KUAH335=$(bahan312 "Kuah 335" 15000 1000 ml)     # Rp15/ml
+SELEDRI335=$(bahan312 "Seledri 335" 2000 100 g)  # Rp20/g
+MIE335=$(bahan312 "Mie 335" 1000 100 g)
+CAT335=$(api "$OWNER" GET /kategori | jq -r '.[0].id')
+M335=$(api "$OWNER" POST /menu "$(jq -nc --arg c "$CAT335" --arg k "$KUAH335" --arg s "$SELEDRI335" --arg m "$MIE335" '{nama:"Bakso 335",category_id:$c,tipe:"regular",mult:1,harga_jual:15000,
+  komponen:[{ingredient_id:$k,qty:150},{ingredient_id:$s,qty:5},{ingredient_id:$m,qty:100}]}')" | jq -r '.id // ""')
+api "$OWNER" POST /stok/awal "{\"items\":[{\"ingredient_id\":\"$KUAH335\",\"qty\":5000},{\"ingredient_id\":\"$SELEDRI335\",\"qty\":500},{\"ingredient_id\":\"$MIE335\",\"qty\":5000}]}" > /dev/null
+api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M335\",\"qty\":10}]}" > /dev/null
+# Kuah: resep 1.500, fisik 3.200 → 300 ml lebih terpakai (+20%).
+# Seledri: resep 50, fisik 490 → nyatanya cuma 10 g terpakai (−80%).
+SO335=$(api "$REISS105" POST /stok/opname "{\"catatan\":\"opname 335\",\"items\":[{\"ingredient_id\":\"$KUAH335\",\"qty\":3200},{\"ingredient_id\":\"$SELEDRI335\",\"qty\":490}]}" | jq -r '.session_id // ""')
+LSP0=$(api "$OWNER" GET "/laporan/selisih-pemakaian?branch_id=all")
+cek "§335 opname MENUNGGU ACC belum dihitung (status belum_dihitung)" "V == 1" \
+  "$(echo "$LSP0" | jq --arg k "$KUAH335" '[.rows[]|select(.ingredient_id==$k)][0].status=="belum_dihitung"|if . then 1 else 0 end')"
+api "$OWNER" POST "/stok/opname/sesi/$SO335/acc" > /dev/null
+LSP=$(api "$OWNER" GET "/laporan/selisih-pemakaian?branch_id=all")
+row335() { echo "$LSP" | jq --arg i "$1" '[.rows[]|select(.ingredient_id==$i)][0]'; }
+cek "§335 kuah: resep 1.500, selisih +300, nyata 1.800, +20%, lebih" "V == 1" \
+  "$(row335 "$KUAH335" | jq '((.pakai_resep==1500) and (.selisih==300) and (.pakai_nyata==1800) and (.persen==20) and (.status=="lebih"))|if . then 1 else 0 end')"
+cek "§335 kuah: nilai selisih Rp4.500 (300 ml × Rp15)" "V == 4500" "$(row335 "$KUAH335" | jq '.nilai_selisih')"
+cek "§335 kuah: saran takaran Bakso 335 150 → 180 ml" "V == 1" \
+  "$(row335 "$KUAH335" | jq --arg m "$M335" '[.saran[]|select(.menu_id==$m)][0] | ((.qty_resep==150) and (.qty_saran==180))|if . then 1 else 0 end')"
+cek "§335 seledri: resep 50, selisih −40, nyata 10, −80%, kurang" "V == 1" \
+  "$(row335 "$SELEDRI335" | jq '((.pakai_resep==50) and (.selisih==-40) and (.pakai_nyata==10) and (.persen==-80) and (.status=="kurang"))|if . then 1 else 0 end')"
+cek "§335 seledri: saran takaran 5 → 1 g" "V == 1" \
+  "$(row335 "$SELEDRI335" | jq '.saran[0].qty_saran==1|if . then 1 else 0 end')"
+cek "§335 mie TANPA opname: belum_dihitung, nyata tak diketahui (null), tanpa saran" "V == 1" \
+  "$(row335 "$MIE335" | jq '((.status=="belum_dihitung") and (.pakai_nyata==null) and (.persen==null) and (.selisih==0) and (.saran==[]))|if . then 1 else 0 end')"
+cek "§335 ringkasan: lewat ambang ≥ 2, belum dihitung ≥ 1" "V == 1" \
+  "$(echo "$LSP" | jq '((.jumlah_lewat_ambang >= 2) and (.jumlah_belum_dihitung >= 1) and (.ambang_persen == 5))|if . then 1 else 0 end')"
+cek "§335 ambang 50%: kuah (+20%) jadi wajar" "V == 1" \
+  "$(api "$OWNER" GET "/laporan/selisih-pemakaian?branch_id=all&ambang=50" | jq --arg k "$KUAH335" '[.rows[]|select(.ingredient_id==$k)][0].status=="wajar"|if . then 1 else 0 end')"
+cek "§335 ambang bukan angka → 400" "V == 400" \
+  "$(status_code "$OWNER" GET "/laporan/selisih-pemakaian?ambang=abc")"
+cek "§335 kasir tak boleh membaca (403)" "V == 403" \
+  "$(status_code "$REISS105" GET "/laporan/selisih-pemakaian")"
+cek "§335 urutan: lewat ambang lebih dulu, belum dihitung paling akhir" "V == 0" \
+  "$(echo "$LSP" | jq '[.rows|to_entries[]|{i:.key,s:.value.status}] as $r | ([$r[]|select(.s=="belum_dihitung")|.i]|min // 1e9) as $b | [$r[]|select((.s=="lebih" or .s=="kurang") and .i > $b)]|length')"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

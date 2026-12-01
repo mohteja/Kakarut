@@ -710,8 +710,50 @@ export const storageLocationIngredients = pgTable(
 /**
  * Master meja (per cabang) — dipilih kasir saat memulai transaksi. Posisi
  * posX/posY disimpan dalam persen (0..100) agar tata letak denah bebas resolusi.
- * Selalu ada minimal satu meja bertipe "takeaway" (Ruang Tunggu) per cabang.
+ * Selalu ada TEPAT satu meja bertipe "takeaway" per cabang — "Kasir & Take
+ * Away" (dulu "Ruang Tunggu"; permintaan pemilik 2026-11-11): tak bisa dihapus,
+ * dinonaktifkan, atau dibuat kedua. Migrasi 0117 melengkapi cabang lama.
  */
+/**
+ * RUANGAN di denah meja per cabang (permintaan pemilik 2026-11-11). Kotak
+ * dalam persen kanvas: `pos_x`/`pos_y` sudut kiri atas, `lebar`/`tinggi`.
+ */
+export const ruanganMeja = pgTable(
+  "ruangan_meja",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+    nama: text("nama").notNull(),
+    posX: integer("pos_x").notNull().default(5),
+    posY: integer("pos_y").notNull().default(5),
+    lebar: integer("lebar").notNull().default(40),
+    tinggi: integer("tinggi").notNull().default(40),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("ruangan_meja_cabang_nama_uq").on(t.branchId, t.nama)],
+);
+
+/**
+ * Penghitung nomor antrean take away per cabang per hari bisnis (zona
+ * perusahaan). Satu UPSERT … RETURNING = nomor berikutnya, atomik tanpa kunci.
+ */
+export const antreanTakeAway = pgTable(
+  "antrean_take_away",
+  {
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+    tanggal: date("tanggal").notNull(),
+    terakhir: integer("terakhir").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.branchId, t.tanggal] })],
+);
+
 export const meja = pgTable(
   "meja",
   {
@@ -726,6 +768,11 @@ export const meja = pgTable(
     tipe: mejaTipeEnum("tipe").notNull().default("dine_in"),
     posX: integer("pos_x").notNull().default(0),
     posY: integer("pos_y").notNull().default(0),
+    /**
+     * Ruangan tempat meja ini berada — DITURUNKAN dari posisinya saat tata
+     * letak disimpan (`ruanganUntukTitik`). Ruangan dihapus → null.
+     */
+    ruanganId: uuid("ruangan_id").references(() => ruanganMeja.id, { onDelete: "set null" }),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1698,6 +1745,12 @@ export const sales = pgTable(
      * bill bisa dibatalkan/dihapus permanen, dan jejak asalnya tetap berguna.
      */
     asalOpenBillId: uuid("asal_open_bill_id"),
+    /**
+     * Nomor antrean take away (TA-1, TA-2, …) — diwarisi dari open bill-nya,
+     * atau diambil baru saat penjualan langsung di meja take away. null =
+     * dine-in. Lihat `ambilNomorAntrean` (modules/meja/antrean.ts).
+     */
+    nomorAntrean: integer("nomor_antrean"),
     // soft-delete (Tempat Sampah): baris tetap disimpan sebagai catatan siapa yang menghapus
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedBy: uuid("deleted_by").references(() => users.id),
@@ -1943,6 +1996,12 @@ export const openBills = pgTable(
      * jejak asal pesanan.
      */
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    /**
+     * Nomor antrean take away per cabang per hari (TA-1, TA-2, …) — diambil
+     * saat bill disimpan di meja take away, supaya banyak pesanan bawa pulang
+     * yang berjalan bersamaan bisa dibedakan. null = dine-in.
+     */
+    nomorAntrean: integer("nomor_antrean"),
     /**
      * BILL INI PERNAH JADI PENJUALAN — fakta, bukan penunjuk.
      *
@@ -2864,6 +2923,33 @@ export const tokenDicabut = pgTable("token_dicabut", {
   kedaluwarsa: timestamp("kedaluwarsa", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * KUNCI PERANGKAT (permintaan pemilik 2026-11-11): aplikasi HP tak lagi
+ * meminta login ulang tiap token 12 jam habis — perangkat yang sudah login
+ * menyimpan kunci acak (Keychain/Keystore) yang dibuka dengan Face ID / sidik
+ * jari / sandi HP, lalu ditukar dengan sesi baru. Yang disimpan di sini hanya
+ * HASH-nya. Diputar tiap dipakai; berlaku 60 hari sejak terakhir dipakai;
+ * mati bila password diganti (`tv` ≠ `users.token_version`), akun
+ * dinonaktifkan/dihapus, atau dicabut saat keluar.
+ */
+export const kunciPerangkat = pgTable(
+  "kunci_perangkat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    hash: text("hash").notNull(),
+    nama: text("nama"),
+    tv: integer("tv").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    terakhirDipakai: timestamp("terakhir_dipakai", { withTimezone: true }),
+    kedaluwarsaPada: timestamp("kedaluwarsa_pada", { withTimezone: true }).notNull(),
+    dicabutPada: timestamp("dicabut_pada", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("kunci_perangkat_hash_uq").on(t.hash)],
+);
 
 export const bootFlags = pgTable("boot_flags", {
   key: text("key").primaryKey(),

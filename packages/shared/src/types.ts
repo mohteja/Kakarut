@@ -156,6 +156,20 @@ export interface SesiLogin extends SesiDto {
 }
 
 /**
+ * `POST /auth/perangkat` — kunci perangkat untuk masuk lagi tanpa password
+ * (dibuka Face ID / sidik jari / sandi HP di aplikasi). Nilai mentahnya hanya
+ * dikirim sekali; server menyimpan hash-nya.
+ */
+export interface KunciPerangkatDto {
+  kunci_perangkat: string;
+  /** ISO — 60 hari sejak terakhir dipakai */
+  kedaluwarsa_pada: string;
+}
+
+/** `POST /auth/perangkat/masuk` — sesi baru + kunci perangkat yang DIPUTAR. */
+export interface SesiPerangkat extends SesiLogin, KunciPerangkatDto {}
+
+/**
  * Satu baris `GET /cabang` — cabang milik perusahaan, semua peran.
  * Sampai 2026-09-05 dideklarasikan lokal di web (`Cabang` di BranchContext)
  * dan diurai ponsel (`BranchDto`) tanpa tipe bersama: 14 medan dikirim, nol
@@ -2082,6 +2096,28 @@ export interface MejaDto {
   pos_x: number;
   pos_y: number;
   is_active: boolean;
+  /**
+   * Ruangan tempat meja ini berada di denah — DITURUNKAN server dari posisi
+   * meja saat tata letak disimpan (`ruanganUntukTitik`). null = di luar
+   * semua ruangan.
+   */
+  ruangan_id: string | null;
+}
+
+/**
+ * RUANGAN di denah meja (permintaan pemilik 2026-11-11): diatur lebih dulu,
+ * lalu meja diletakkan di dalamnya. Kotak dalam persen kanvas denah (0..100):
+ * `pos_x`/`pos_y` = sudut kiri atas, `lebar`/`tinggi` = ukurannya — bisa
+ * dipanjangkan & dilebarkan sesuai perkiraan pemakai.
+ */
+export interface RuanganDto {
+  id: string;
+  branch_id: string;
+  nama: string;
+  pos_x: number;
+  pos_y: number;
+  lebar: number;
+  tinggi: number;
 }
 
 /** Meja sedang dipakai tamu, atau siap ditempati. */
@@ -2562,6 +2598,8 @@ export interface SaleRow {
   saleDate: string;
   shiftId: string | null;
   asalOpenBillId: string | null;
+  /** nomor antrean take away (tampil "TA-3", lihat `labelAntrean`); null = dine-in */
+  nomorAntrean: number | null;
   deletedAt: string | null;
   deletedBy: string | null;
 }
@@ -2786,6 +2824,20 @@ export interface BepResult {
   porsi_per_hari_30: number;
 }
 
+/** Satu baris `LaporanHarian.per_jenis` — pendapatan satu jenis menu. */
+export interface LaporanPerJenisRow {
+  jenis: JenisMenu;
+  /** porsi ditagih (sesudah refund) */
+  qty: number;
+  /** Σ harga × porsi ditagih, sebelum diskon per transaksi & PB1 */
+  omzet: number;
+  hpp: number;
+  /** omzet − hpp */
+  laba_kotor: number;
+  /** bagian omzet jenis ini dari Σ omzet kedua jenis, persen bulat 0..100 */
+  persen: number;
+}
+
 export interface LaporanHarian {
   dari: string;
   sampai: string;
@@ -2818,7 +2870,15 @@ export interface LaporanHarian {
   pb1_terkumpul: number;
   total_hpp: number;
   estimasi_profit: number;
-  item_terjual: { menu_nama: string; qty: number; omzet: number }[];
+  /**
+   * Pendapatan dipisah MAKANAN vs MINUMAN (permintaan pemilik 2026-11-12) —
+   * jenis dari kategori menu saat ini; menu/kategori yang tiada = makanan.
+   * Selalu dua baris (makanan, minuman), 0 bila tak terjual. `omzet` = Σ harga
+   * × porsi DITAGIH (sesudah refund, SEBELUM diskon per transaksi & PB1);
+   * `laba_kotor` = omzet − hpp.
+   */
+  per_jenis: LaporanPerJenisRow[];
+  item_terjual: { menu_nama: string; jenis: JenisMenu; qty: number; omzet: number }[];
   konsumsi_bahan: { nama: string; slug: string; qty: number }[];
   /**
    * Sebaran transaksi per JAM pada rentang, di zona waktu perusahaan.
@@ -2926,19 +2986,112 @@ export interface MenuLarisRow {
   nama: string;
   kode: string | null;
   kategori: string;
-  /** jumlah porsi terjual pada rentang */
+  /** jumlah porsi terjual pada rentang — sebagai menu ITU SENDIRI */
   qty: number;
-  /** omzet (Rp) dari menu ini pada rentang */
+  /** omzet (Rp) dari menu ini pada rentang (harga add-on ikut di dalamnya) */
+  omzet: number;
+  /**
+   * Porsi menu ini yang keluar sebagai ISI PAKET (permintaan pemilik
+   * 2026-12-01): Σ porsi paket × pengali menu dasarnya. Tidak menambah
+   * `omzet` (uangnya milik baris paket). Paket mengikuti susunan menu SAAT
+   * INI. 0 = tak pernah terjual lewat paket.
+   */
+  qty_paket: number;
+  /** qty + qty_paket — porsi yang benar-benar dibuat dapur; dasar peringkat */
+  qty_total: number;
+  /** menu ini sendiri sebuah paket */
+  tipe: "regular" | "paket";
+  /** isi paket untuk dibaca orang, mis. "Bakso Biasa ×1"; null bila bukan paket */
+  isi_paket: string | null;
+}
+
+/** Add-on yang terjual pada rentang — digabung per (grup, nama). */
+export interface AddonLarisRow {
+  grup: string;
+  nama: string;
+  /** Σ jumlah pilihan × porsi ditagih */
+  jumlah: number;
+  /** Σ harga add-on × jumlah × porsi ditagih (sudah termasuk di omzet menu) */
   omzet: number;
 }
 
-/** Laporan menu terlaris pada rentang tanggal (urut qty terbanyak). */
+/**
+ * Status satu bahan di Laporan Selisih Pemakaian:
+ * - `wajar`          selisih dalam ambang
+ * - `lebih`          dipakai LEBIH banyak dari resep (lewat ambang)
+ * - `kurang`         dipakai LEBIH SEDIKIT dari resep (lewat ambang)
+ * - `belum_dihitung` tak ada opname pada rentang — pemakaian nyata tak diketahui
+ * - `tanpa_resep`    ada selisih tapi tak ada pemakaian resep untuk dibandingkan
+ */
+export type StatusSelisihPemakaian = "wajar" | "lebih" | "kurang" | "belum_dihitung" | "tanpa_resep";
+
+/** Saran takaran resep satu menu yang memakai bahan ini. */
+export interface SaranTakaranRow {
+  menu_id: string;
+  menu_nama: string;
+  /** takaran per porsi di resep sekarang (satuan bahan) */
+  qty_resep: number;
+  /** takaran per porsi menurut pemakaian nyata = qty_resep × faktor */
+  qty_saran: number;
+}
+
+/** Satu bahan di Laporan Selisih Pemakaian. Qty dalam satuan kerja bahan. */
+export interface SelisihPemakaianRow {
+  ingredient_id: string;
+  nama: string;
+  satuan: string;
+  /** Σ pemakaian menurut resep penjualan pada rentang */
+  pakai_resep: number;
+  /** Σ waste tercatat (kategori waste_*) — kerugian yang DIKETAHUI */
+  waste: number;
+  /** Σ koreksi pencatatan (bukan pemakaian; ditampilkan sebagai penjelas) */
+  koreksi: number;
+  /**
+   * Selisih opname di luar waste & koreksi = pakai_nyata − pakai_resep.
+   * Positif = dipakai lebih banyak dari resep. 0 bila belum dihitung.
+   */
+  selisih: number;
+  /** pakai_resep + selisih; null bila belum dihitung (tak diketahui) */
+  pakai_nyata: number | null;
+  /** selisih ÷ pakai_resep × 100, 1 desimal; null bila tak bisa dihitung */
+  persen: number | null;
+  /** selisih × harga acuan bahan (Rp); positif = kerugian */
+  nilai_selisih: number;
+  nilai_waste: number;
+  /** banyaknya baris opname (non-waste) bahan ini pada rentang */
+  kali_opname: number;
+  status: StatusSelisihPemakaian;
+  /** pakai_nyata ÷ pakai_resep; null bila tak bisa dihitung */
+  faktor: number | null;
+  /** hanya untuk status lebih/kurang: menu yang resepnya memakai bahan ini */
+  saran: SaranTakaranRow[];
+}
+
+/** `GET /laporan/selisih-pemakaian` — owner/admin. */
+export interface LaporanSelisihPemakaian {
+  dari: string;
+  sampai: string;
+  ambang_persen: number;
+  /** Σ nilai_selisih bahan yang SUDAH dihitung (Rp; positif = kerugian) */
+  total_nilai_selisih: number;
+  total_nilai_waste: number;
+  /** banyaknya bahan berstatus lebih/kurang */
+  jumlah_lewat_ambang: number;
+  /** banyaknya bahan berstatus belum_dihitung */
+  jumlah_belum_dihitung: number;
+  rows: SelisihPemakaianRow[];
+}
+
+/** Laporan menu terlaris pada rentang tanggal (urut `qty_total` terbanyak). */
 export interface MenuLaris {
   dari: string;
   sampai: string;
+  /** Σ porsi terjual (TANPA isi paket — supaya tak terhitung dua kali) */
   total_qty: number;
   total_omzet: number;
   items: MenuLarisRow[];
+  /** add-on terlaris (permintaan pemilik 2026-12-01), urut jumlah terbanyak */
+  addons: AddonLarisRow[];
 }
 
 /** Satu baris item pada open bill (pesanan belum dibayar). */
@@ -2987,6 +3140,11 @@ export interface OpenBillRow {
    */
   meja_id: string | null;
   meja_label: string | null;
+  /**
+   * Nomor antrean take away per cabang per hari (tampil "TA-3"); null =
+   * dine-in. Banyak bill take away berjalan bersamaan dibedakan oleh ini.
+   */
+  nomor_antrean: number | null;
   customer_nama: string | null;
   jumlah_item: number;
   /** waktu terakhir diperbarui (ISO) */
@@ -2998,6 +3156,8 @@ export interface OpenBillDetail {
   id: string;
   meja_id: string | null;
   meja_label: string | null;
+  /** lihat `OpenBillRow.nomor_antrean` */
+  nomor_antrean: number | null;
   customer_nama: string | null;
   customer_wa: string | null;
   catatan: string | null;
@@ -3085,6 +3245,13 @@ export interface PesananRow {
   /** nomor struk; null selama masih open bill (belum ada transaksi) */
   nomor: string | null;
   meja: string | null;
+  /**
+   * Meja asal pesanan — papan denah menaruh kartunya di meja ini. null =
+   * tanpa meja / mejanya sudah dihapus.
+   */
+  meja_id: string | null;
+  /** nomor antrean take away (tampil "TA-3"); null = dine-in */
+  nomor_antrean: number | null;
   customer: string | null;
   /** waktu pesanan masuk (ISO) */
   waktu: string;

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BASE, OWNER_EMAIL, OWNER_PASS, absenMasuk, masukLewatSesi, pastikanShiftTerbuka, sesiApi, tampak } from "./util";
+import { BASE, KASIR_EMAIL, KASIR_PASS, OWNER_EMAIL, OWNER_PASS, absenMasuk, masukLewatSesi, pastikanShiftTerbuka, sesiApi, tampak } from "./util";
 
 /**
  * LAPORAN UJI 31 OKT 2026 — gelombang 1, yang hanya terlihat di layar:
@@ -153,6 +153,8 @@ test("papan Pesanan Masuk: owner lihat saja, tanpa tombol tanda", async ({ page,
   await expect(page.getByTestId("pesanan-lihat-saja")).toBeVisible();
   // Tombol tanda kini hidup di DETAIL (ketuk kotak grid) — periksa di sana.
   await page.getByTestId("saringan-semua").click();
+  // Papan kini bawaannya DENAH (2026-11-11); kotak grid ada di tampilan Grid.
+  await page.getByTestId("tampilan-grid").click();
   await page.getByTestId("kotak-pesanan").first().click();
   await expect(page.getByRole("button", { name: "Riwayat" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Pindahkan ke Selesai/ })).toHaveCount(0);
@@ -163,37 +165,48 @@ test("papan Pesanan Masuk: owner lihat saja, tanpa tombol tanda", async ({ page,
 /**
  * ALARM TENGGAT (permintaan pemilik 2026-11-11): pesanan yang belum selesai
  * dalam 10 menit → kotaknya merah berkedip + spanduk + suara. Jam peramban
- * dimajukan 11 menit (`clock.setFixedTime`) supaya sajian yang baru dibuat
- * verify-api terbaca sudah menunggu lewat tenggat.
+ * dimajukan 11 menit (`clock.setFixedTime`).
+ *
+ * Uji ini membuat PESANANNYA SENDIRI (open bill segar bernama unik) dan
+ * hanya menilai kotak itu. Versi lama mengandaikan papan bebas pesanan
+ * terlambat sebelum jam dimajukan — benar selama verify-api selesai < 10
+ * menit; begitu suitenya tumbuh, pesanan awalnya sudah terlambat sungguhan
+ * dan uji ini merah di CI (40 kotak terlambat) padahal alarmnya benar.
  */
 test("papan Pesanan Masuk: lewat 10 menit → kotak merah berkedip + spanduk alarm", async ({ page, request }) => {
-  const { token } = await sesiApi(request, OWNER_EMAIL, OWNER_PASS);
-  const papan = (await (
-    await request.get(`${BASE}/api/pesanan`, { headers: { Authorization: `Bearer ${token}` } })
-  ).json()) as { items: { status: string }[] }[];
-  expect(
-    papan.some((p) => p.items.some((it) => it.status === "dikerjakan")),
-    "PREMIS: ada sajian yang masih dikerjakan hari ini",
-  ).toBe(true);
+  const { token: tKasir } = await sesiApi(request, KASIR_EMAIL, KASIR_PASS);
+  const hKasir = { Authorization: `Bearer ${tKasir}` };
+  const menu = ((await (await request.get(`${BASE}/api/menu`, { headers: hKasir })).json()) as { id: string }[])[0];
+  const nama = `Alarm e2e ${Date.now() % 100000}`;
+  const buat = await request.post(`${BASE}/api/open-bill`, {
+    headers: hKasir,
+    data: { customer_nama: nama, items: [{ menu_id: menu.id, qty: 1 }] },
+  });
+  expect(buat.ok(), "PREMIS: pesanan segar tersimpan").toBeTruthy();
+  const billId = ((await buat.json()) as { id: string }).id;
+  try {
+    await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
+    await page.goto("/pesanan");
+    await page.getByTestId("tampilan-grid").click();
+    const kotak = page.getByTestId("kotak-pesanan").filter({ hasText: nama });
+    // Sebelum tenggat: pesanan segar ini BELUM terlambat.
+    await expect(kotak).toBeVisible();
+    await expect(kotak).not.toHaveAttribute("data-terlambat", "ya");
 
-  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
-  await page.goto("/pesanan");
-  // Sebelum tenggat: tak ada kotak terlambat.
-  await expect(page.getByTestId("kotak-pesanan").first()).toBeVisible();
-  await expect(page.locator('[data-terlambat="ya"]')).toHaveCount(0);
-
-  await page.clock.setFixedTime(Date.now() + 11 * 60_000);
-  await page.reload();
-  await expect(page.locator('[data-terlambat="ya"]').first()).toBeVisible();
-  await expect(page.locator('[data-terlambat="ya"]').first()).toHaveClass(/kedip-alarm/);
-  await expect(page.getByTestId("spanduk-terlambat")).toContainText("lewat 10 menit");
-  // Tombol suara bisa dimatikan & dinyalakan lagi.
-  const tombol = page.getByTestId("tombol-suara-alarm");
-  await expect(tombol).toContainText("nyala");
-  await tombol.click();
-  await expect(tombol).toContainText("mati");
-  await tombol.click();
-  await expect(tombol).toContainText("nyala");
+    await page.clock.setFixedTime(Date.now() + 11 * 60_000);
+    await page.reload();
+    await expect(kotak).toHaveAttribute("data-terlambat", "ya");
+    await expect(kotak).toHaveClass(/kedip-alarm/);
+    await expect(page.getByTestId("spanduk-terlambat")).toContainText("lewat 10 menit");
+    await expect(page.getByTestId("spanduk-terlambat")).toContainText(nama);
+    // Suara SELALU aktif: tak ada tombol mati — hanya pembuka kunci peramban.
+    await expect(page.getByText("Suara alarm mati")).toHaveCount(0);
+    const aktifkan = page.getByTestId("tombol-aktifkan-suara");
+    if (await aktifkan.isVisible()) await aktifkan.click();
+    await expect(page.getByTestId("suara-alarm-aktif")).toBeVisible();
+  } finally {
+    await request.delete(`${BASE}/api/open-bill/${billId}`, { headers: hKasir });
+  }
 });
 
 /**
@@ -216,6 +229,7 @@ test("papan Pesanan Masuk: grid kotak berhitungan makanan/minuman, ketuk membuka
   await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await page.goto("/pesanan");
   await page.getByTestId("saringan-semua").click();
+  await page.getByTestId("tampilan-grid").click();
   const kotak = page.getByTestId("kotak-pesanan");
   await expect(kotak.first()).toBeVisible();
   // Empat kotak sebaris di layar lebar (bila pesanannya cukup).

@@ -121,7 +121,7 @@ test.describe("laporan di browser = balasan API", () => {
     const q = `dari=${hari}&sampai=${hari}&branch_id=all`;
     const laris = (await (await request.get(`${BASE}/api/laporan/menu-laris?${q}`, { headers: h })).json()) as {
       total_qty: number;
-      items: { nama: string; qty: number }[];
+      items: { nama: string; qty_total: number }[];
     };
     const beli = (await (await request.get(`${BASE}/api/laporan/pembelian?${q}`, { headers: h })).json()) as {
       total_pengeluaran: number;
@@ -143,8 +143,11 @@ test.describe("laporan di browser = balasan API", () => {
       // Baris teratas = item pertama balasan, dengan porsinya.
       const teratas = page.getByText(laris.items[0].nama, { exact: true }).first();
       await expect(teratas).toBeVisible();
-      await expect(page.getByText(`${new Intl.NumberFormat("id-ID").format(laris.items[0].qty)} porsi`).first()).toBeVisible();
+      await expect(page.getByText(`${new Intl.NumberFormat("id-ID").format(laris.items[0].qty_total)} porsi`).first()).toBeVisible();
     }
+
+    // Add-on terlaris & keterangan isi paket selalu tampil (2026-12-01).
+    await expect(page.getByTestId("addon-laris")).toBeVisible();
 
     await page.goto("/laporan/pembelian");
     await pilihHariLaporan(page, "/laporan/pembelian", hari);
@@ -219,4 +222,52 @@ test.describe("laporan di browser = balasan API", () => {
     await expect(tgl.nth(1)).toHaveValue(r.sampai);
     await expect(periode).toHaveValue("");
   });
+});
+
+/**
+ * PENDAPATAN MAKANAN vs MINUMAN (permintaan pemilik 2026-11-12): dua kartu
+ * dengan angka SERVER apa adanya, dan tabel item bisa disaring per jenis.
+ */
+test("laporan: pendapatan dipisah makanan & minuman", async ({ page, request }) => {
+  const { token } = await sesiApi(request, OWNER_EMAIL, OWNER_PASS);
+  const lap = (await (
+    await request.get(`${BASE}/api/laporan?branch_id=all`, { headers: { Authorization: `Bearer ${token}` } })
+  ).json()) as { per_jenis: { jenis: string; omzet: number }[] };
+  expect(lap.per_jenis.map((j) => j.jenis)).toEqual(["makanan", "minuman"]);
+
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
+  await page.goto("/laporan");
+  const bagian = page.getByTestId("laporan-per-jenis");
+  await expect(bagian).toBeVisible();
+  await expect(bagian.getByTestId("jenis-makanan")).toContainText("Makanan");
+  await expect(bagian.getByTestId("jenis-minuman")).toContainText("Minuman");
+  // Saringan item: memilih Minuman hanya menyisakan baris 🥤 (atau kosong).
+  await page.getByTestId("saring-item-minuman").click();
+  const baris = page.locator("tbody tr").filter({ hasText: "🍛" });
+  await expect(baris).toHaveCount(0);
+});
+
+/**
+ * LAPORAN SELISIH PEMAKAIAN (permintaan pemilik 2026-12-01): resep vs nyata.
+ * Data dibuat verify-api §335 (kuah +20%, seledri −80%) pada hari ini.
+ */
+test("laporan selisih pemakaian: angka server, status, dan saran resep", async ({ page, request }) => {
+  const { token } = await sesiApi(request, OWNER_EMAIL, OWNER_PASS);
+  const lap = (await (
+    await request.get(`${BASE}/api/laporan/selisih-pemakaian?branch_id=all`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  ).json()) as { jumlah_lewat_ambang: number; rows: { nama: string; status: string; saran: unknown[] }[] };
+
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
+  await page.goto("/laporan/selisih-pemakaian");
+  await expect(page.getByTestId("jumlah-lewat-ambang")).toHaveText(`${lap.jumlah_lewat_ambang} bahan`);
+  await expect(page.getByTestId("baris-selisih")).toHaveCount(lap.rows.length);
+  const denganSaran = lap.rows.find((r) => r.saran.length > 0);
+  if (denganSaran) {
+    const baris = page.getByTestId("baris-selisih").filter({ hasText: denganSaran.nama });
+    await baris.getByTestId("tombol-saran").click();
+    await expect(page.getByTestId("saran-resep")).toContainText("→");
+    await expect(page.getByTestId("saran-resep").getByRole("link", { name: /Ubah resep/ }).first()).toBeVisible();
+  }
 });

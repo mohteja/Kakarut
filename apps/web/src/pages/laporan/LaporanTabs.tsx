@@ -2,7 +2,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { searchPeriode } from "../../lib/periode";
 
 const tab = ({ isActive }: { isActive: boolean }) =>
-  `-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+  `-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
     isActive
       ? "border-orange-600 text-orange-600"
       : "border-transparent text-stone-500 hover:text-stone-700"
@@ -19,7 +19,7 @@ const tab = ({ isActive }: { isActive: boolean }) =>
 export function LaporanTabs() {
   const search = searchPeriode(useLocation().search);
   return (
-    <div className="mb-4 flex gap-1 border-b border-stone-200">
+    <div className="mb-4 flex gap-1 overflow-x-auto border-b border-stone-200">
       <NavLink end to={{ pathname: "/laporan", search }} className={tab}>
         📊 Penjualan
       </NavLink>
@@ -31,6 +31,9 @@ export function LaporanTabs() {
       </NavLink>
       <NavLink to={{ pathname: "/laporan/durasi-pesanan", search }} className={tab}>
         ⏱ Lama Pesanan
+      </NavLink>
+      <NavLink to={{ pathname: "/laporan/selisih-pemakaian", search }} className={tab}>
+        ⚖️ Selisih Pemakaian
       </NavLink>
     </div>
   );
