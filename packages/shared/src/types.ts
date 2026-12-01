@@ -2986,19 +2986,45 @@ export interface MenuLarisRow {
   nama: string;
   kode: string | null;
   kategori: string;
-  /** jumlah porsi terjual pada rentang */
+  /** jumlah porsi terjual pada rentang — sebagai menu ITU SENDIRI */
   qty: number;
-  /** omzet (Rp) dari menu ini pada rentang */
+  /** omzet (Rp) dari menu ini pada rentang (harga add-on ikut di dalamnya) */
+  omzet: number;
+  /**
+   * Porsi menu ini yang keluar sebagai ISI PAKET (permintaan pemilik
+   * 2026-12-01): Σ porsi paket × pengali menu dasarnya. Tidak menambah
+   * `omzet` (uangnya milik baris paket). Paket mengikuti susunan menu SAAT
+   * INI. 0 = tak pernah terjual lewat paket.
+   */
+  qty_paket: number;
+  /** qty + qty_paket — porsi yang benar-benar dibuat dapur; dasar peringkat */
+  qty_total: number;
+  /** menu ini sendiri sebuah paket */
+  tipe: "regular" | "paket";
+  /** isi paket untuk dibaca orang, mis. "Bakso Biasa ×1"; null bila bukan paket */
+  isi_paket: string | null;
+}
+
+/** Add-on yang terjual pada rentang — digabung per (grup, nama). */
+export interface AddonLarisRow {
+  grup: string;
+  nama: string;
+  /** Σ jumlah pilihan × porsi ditagih */
+  jumlah: number;
+  /** Σ harga add-on × jumlah × porsi ditagih (sudah termasuk di omzet menu) */
   omzet: number;
 }
 
-/** Laporan menu terlaris pada rentang tanggal (urut qty terbanyak). */
+/** Laporan menu terlaris pada rentang tanggal (urut `qty_total` terbanyak). */
 export interface MenuLaris {
   dari: string;
   sampai: string;
+  /** Σ porsi terjual (TANPA isi paket — supaya tak terhitung dua kali) */
   total_qty: number;
   total_omzet: number;
   items: MenuLarisRow[];
+  /** add-on terlaris (permintaan pemilik 2026-12-01), urut jumlah terbanyak */
+  addons: AddonLarisRow[];
 }
 
 /** Satu baris item pada open bill (pesanan belum dibayar). */

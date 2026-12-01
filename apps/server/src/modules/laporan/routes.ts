@@ -1,7 +1,8 @@
 import { and, desc, eq, gte, isNotNull, isNull, lte, sql, sum } from "drizzle-orm";
 import { Hono } from "hono";
+import { alias } from "drizzle-orm/pg-core";
 import { HTTPException } from "hono/http-exception";
-import { lewatTargetDurasi } from "@kakarut/shared";
+import { lewatTargetDurasi, urutMenuLaris } from "@kakarut/shared";
 import type {
   BasisBep,
   BepResult,
@@ -11,6 +12,8 @@ import type {
   LaporanPembelian,
   LaporanPerJenisRow,
   MenuLaris,
+  MenuLarisRow,
+  AddonLarisRow,
 } from "@kakarut/shared";
 import { db } from "../../db/client";
 import { rapatkanJam } from "./per-jam";
@@ -21,6 +24,7 @@ import {
   menus,
   productions,
   saleConsumptions,
+  saleItemAddons,
   saleItems,
   saleRefunds,
   sales,
@@ -43,6 +47,9 @@ const BATAS_RIWAYAT_DURASI = 200;
 import { omzetDitagihSql, sumQtyDitagihSql } from "../../lib/porsi-ditagih";
 import { rataPerPorsi } from "../../lib/bep";
 import { loadKatalog, toMenuDto } from "../menu/service";
+
+/** Pengali paket untuk dibaca orang: 1 → "1", 1.5 → "1,5". */
+const formatPengali = (n: number) => String(Number(n.toFixed(3))).replace(".", ",");
 
 /** Terima hanya tanggal format YYYY-MM-DD; selain itu undefined. */
 /*
@@ -437,20 +444,112 @@ export const laporanRoutes = new Hono<AppEnv>()
       .groupBy(saleItems.menuId, menus.nama, menus.kode, menuCategories.nama)
       .orderBy(desc(sumQtyDitagihSql), desc(omzetDitagihSql));
 
-    const items = rows.map((r) => ({
-      menu_id: r.menu_id,
-      nama: r.nama,
-      kode: r.kode,
-      kategori: r.kategori,
-      qty: Number(r.qty ?? 0),
-      omzet: Number(r.omzet ?? 0),
-    }));
+    /*
+     * ISI PAKET (permintaan pemilik 2026-12-01: menu terlaris "tidak benar"
+     * karena paket & add-on tak terhitung). Paket = menu dasar × pengali +
+     * bahan tambahan; porsi menu dasar yang keluar lewat paket dihitung di
+     * `qty_paket` milik menu dasarnya. Susunan paket SAAT INI (tak ada
+     * snapshot), satu tingkat.
+     */
+    const menuDasar = alias(menus, "menu_dasar");
+    const kategoriDasar = alias(menuCategories, "kategori_dasar");
+    const paketRows = await db
+      .select({
+        menu_id: menuDasar.id,
+        nama: menuDasar.nama,
+        kode: menuDasar.kode,
+        kategori: sql<string>`COALESCE(${kategoriDasar.nama}, '')`,
+        qty: sql<number>`COALESCE(SUM(GREATEST(${saleItems.qty} - ${saleItems.qtyRefund}, 0) * ${menus.baseMult}), 0)::float8`,
+      })
+      .from(saleItems)
+      .innerJoin(sales, eq(saleItems.saleId, sales.id))
+      .innerJoin(menus, and(eq(saleItems.menuId, menus.id), eq(menus.tipe, "paket")))
+      .innerJoin(menuDasar, eq(menus.baseMenuId, menuDasar.id))
+      .leftJoin(kategoriDasar, eq(menuDasar.categoryId, kategoriDasar.id))
+      .where(saleFilter)
+      .groupBy(menuDasar.id, menuDasar.nama, menuDasar.kode, kategoriDasar.nama);
+
+    // Nama menu dasar tiap paket yang terjual — untuk keterangan "isi".
+    const isiPaket = await db
+      .select({ id: menus.id, dasar: menuDasar.nama, mult: menus.baseMult })
+      .from(menus)
+      .innerJoin(menuDasar, eq(menus.baseMenuId, menuDasar.id))
+      .where(and(eq(menus.companyId, auth.company_id!), eq(menus.tipe, "paket")));
+    const isiById = new Map(isiPaket.map((r) => [r.id, `${r.dasar} ×${formatPengali(Number(r.mult ?? 1))}`]));
+    const tipeRows = await db
+      .select({ id: menus.id, tipe: menus.tipe })
+      .from(menus)
+      .where(eq(menus.companyId, auth.company_id!));
+    const tipeById = new Map(tipeRows.map((r) => [r.id, r.tipe]));
+
+    const perMenu = new Map<string, MenuLarisRow>();
+    for (const r of rows) {
+      perMenu.set(r.menu_id, {
+        menu_id: r.menu_id,
+        nama: r.nama,
+        kode: r.kode,
+        kategori: r.kategori,
+        qty: Number(r.qty ?? 0),
+        omzet: Number(r.omzet ?? 0),
+        qty_paket: 0,
+        qty_total: Number(r.qty ?? 0),
+        tipe: tipeById.get(r.menu_id) ?? "regular",
+        isi_paket: isiById.get(r.menu_id) ?? null,
+      });
+    }
+    for (const p of paketRows) {
+      const qp = Number(p.qty ?? 0);
+      if (qp <= 0) continue;
+      const ada = perMenu.get(p.menu_id);
+      if (ada) {
+        ada.qty_paket = qp;
+        ada.qty_total = ada.qty + qp;
+      } else {
+        // Menu yang HANYA terjual lewat paket tetap masuk peringkat.
+        perMenu.set(p.menu_id, {
+          menu_id: p.menu_id,
+          nama: p.nama,
+          kode: p.kode,
+          kategori: p.kategori,
+          qty: 0,
+          omzet: 0,
+          qty_paket: qp,
+          qty_total: qp,
+          tipe: tipeById.get(p.menu_id) ?? "regular",
+          isi_paket: isiById.get(p.menu_id) ?? null,
+        });
+      }
+    }
+    const items = urutMenuLaris([...perMenu.values()]);
+
+    // ADD-ON terlaris: jumlah per porsi × porsi ditagih (porsi yang direfund
+    // tak dihitung), digabung per (grup, nama) snapshot transaksi.
+    const porsiSql = sql`GREATEST(${saleItems.qty} - ${saleItems.qtyRefund}, 0)`;
+    const jumlahAddonSql = sql<number>`COALESCE(SUM(${saleItemAddons.jumlah} * ${porsiSql}), 0)::float8`;
+    const addonRows = await db
+      .select({
+        grup: saleItemAddons.grupNama,
+        nama: saleItemAddons.nama,
+        jumlah: jumlahAddonSql,
+        omzet: sql<number>`COALESCE(SUM(${saleItemAddons.harga} * ${saleItemAddons.jumlah} * ${porsiSql}), 0)::float8`,
+      })
+      .from(saleItemAddons)
+      .innerJoin(saleItems, eq(saleItemAddons.saleItemId, saleItems.id))
+      .innerJoin(sales, eq(saleItems.saleId, sales.id))
+      .where(saleFilter)
+      .groupBy(saleItemAddons.grupNama, saleItemAddons.nama)
+      .orderBy(desc(jumlahAddonSql), saleItemAddons.nama);
+    const addons: AddonLarisRow[] = addonRows
+      .map((r) => ({ grup: r.grup, nama: r.nama, jumlah: Number(r.jumlah ?? 0), omzet: Number(r.omzet ?? 0) }))
+      .filter((r) => r.jumlah > 0);
+
     const laporan: MenuLaris = {
       dari,
       sampai,
       total_qty: items.reduce((a, r) => a + r.qty, 0),
       total_omzet: items.reduce((a, r) => a + r.omzet, 0),
       items,
+      addons,
     };
     return c.json(laporan);
   })

@@ -1537,6 +1537,7 @@ Laporan:
   - **`jumlah` memakai saringan yang sama dengan `jumlah_transaksi`**, jadi jumlah seluruh ember dijamin sama dengan kartu "Transaksi". `omzet` per ember adalah `SUM(sales.subtotal)` — sudah bersih dari refund, sama seperti `omzet` di tingkat laporan; jangan menguranginya lagi dengan `total_refund`.
 - `GET /api/laporan/pembelian` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanPembelian`
 - `GET /api/laporan/menu-laris` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `MenuLaris`
+  - **Sejak 2026-12-01:** baris membawa `qty_paket` (porsi menu ini sebagai isi paket = Σ porsi paket ditagih × `base_mult`, susunan paket SAAT INI, satu tingkat), `qty_total` (= qty + qty_paket; dasar urutan), `tipe`, `isi_paket`. Menu yang hanya terjual lewat paket ikut tampil dengan `qty` 0 & `omzet` 0. `total_qty` tetap Σ `qty`. Balasan membawa `addons: AddonLarisRow[]` `{grup, nama, jumlah, omzet}` (jumlah = pilihan × porsi ditagih; omzet sudah termasuk di omzet menunya).
 - `GET /api/laporan/bep` — query: `biaya_tetap` (wajib, >0), `branch_id?` (atau `all`), `dari?`, `sampai?` — res: perhitungan BEP — error: **400** (biaya_tetap hilang/invalid, margin ≤ 0, tak ada menu). **Margin kontribusi dihitung SESUDAH diskon**: `(Σ subtotal − Σ diskon − Σ total_hpp) ÷ Σ porsi ditagih` — definisi laba yang sama dengan `estimasi_profit` di `GET /laporan`, jadi kedua layar tak bisa berselisih. `rata_harga_jual` juga net diskon (harga yang benar-benar diterima). PB1 tidak dikurangkan: ia titipan pajak, dan `subtotal` memang belum memuatnya. Uangnya dari tingkat nota (diskon hanya ada di sana), porsinya dari tingkat baris; keduanya sudah menyusut sendiri saat refund.
 
 ## `/api/rekomendasi` — Rekomendasi beli & permintaan stok (`modules/rekomendasi/routes.ts`) — group guard **[owner/admin]**
@@ -4715,19 +4716,45 @@ export interface MenuLarisRow {
   nama: string;
   kode: string | null;
   kategori: string;
-  /** jumlah porsi terjual pada rentang */
+  /** jumlah porsi terjual pada rentang — sebagai menu ITU SENDIRI */
   qty: number;
-  /** omzet (Rp) dari menu ini pada rentang */
+  /** omzet (Rp) dari menu ini pada rentang (harga add-on ikut di dalamnya) */
+  omzet: number;
+  /**
+   * Porsi menu ini yang keluar sebagai ISI PAKET (permintaan pemilik
+   * 2026-12-01): Σ porsi paket × pengali menu dasarnya. Tidak menambah
+   * `omzet` (uangnya milik baris paket). Paket mengikuti susunan menu SAAT
+   * INI. 0 = tak pernah terjual lewat paket.
+   */
+  qty_paket: number;
+  /** qty + qty_paket — porsi yang benar-benar dibuat dapur; dasar peringkat */
+  qty_total: number;
+  /** menu ini sendiri sebuah paket */
+  tipe: "regular" | "paket";
+  /** isi paket untuk dibaca orang, mis. "Bakso Biasa ×1"; null bila bukan paket */
+  isi_paket: string | null;
+}
+
+/** Add-on yang terjual pada rentang — digabung per (grup, nama). */
+export interface AddonLarisRow {
+  grup: string;
+  nama: string;
+  /** Σ jumlah pilihan × porsi ditagih */
+  jumlah: number;
+  /** Σ harga add-on × jumlah × porsi ditagih (sudah termasuk di omzet menu) */
   omzet: number;
 }
 
-/** Laporan menu terlaris pada rentang tanggal (urut qty terbanyak). */
+/** Laporan menu terlaris pada rentang tanggal (urut `qty_total` terbanyak). */
 export interface MenuLaris {
   dari: string;
   sampai: string;
+  /** Σ porsi terjual (TANPA isi paket — supaya tak terhitung dua kali) */
   total_qty: number;
   total_omzet: number;
   items: MenuLarisRow[];
+  /** add-on terlaris (permintaan pemilik 2026-12-01), urut jumlah terbanyak */
+  addons: AddonLarisRow[];
 }
 
 /** Satu baris item pada open bill (pesanan belum dibayar). */

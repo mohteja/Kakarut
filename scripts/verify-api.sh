@@ -1246,8 +1246,8 @@ echo "== 34. Menu terlaris (ranking qty & omzet) =="
 api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu_id\":\"$PYO_ID\",\"qty\":4}]}" > /dev/null
 ML=$(api "$OWNER" GET "/laporan/menu-laris?branch_id=all")
 cek "menu-laris: ada item" "V >= 1" "$(echo "$ML" | jq '.items | length')"
-cek "menu-laris: urut qty menurun" "V == 1" \
-  "$(echo "$ML" | jq 'if (.items|length) >= 2 then (if .items[0].qty >= .items[1].qty then 1 else 0 end) else 1 end')"
+cek "menu-laris: urut qty_total menurun" "V == 1" \
+  "$(echo "$ML" | jq 'if (.items|length) >= 2 then (if .items[0].qty_total >= .items[1].qty_total then 1 else 0 end) else 1 end')"
 cek "menu-laris: PYO qty >= 4" "V >= 4" \
   "$(echo "$ML" | jq --arg id "$PYO_ID" '[.items[] | select(.menu_id == $id)][0].qty // 0')"
 cek "menu-laris: PBA ber-kategori" "V == 1" \
@@ -19416,6 +19416,32 @@ cek "§333 item terjual membawa jenis menunya" "V == 1" \
   "$(echo "$LAP333" | jq '([.item_terjual[]|select(.menu_nama=="Jus 333" and .jenis=="minuman")]|length==1) and ([.item_terjual[]|select(.menu_nama=="Nasi 333" and .jenis=="makanan")]|length==1)|if . then 1 else 0 end')"
 cek "§333 tiap item terjual bersifat makanan/minuman" "V == 0" \
   "$(echo "$LAP333" | jq '[.item_terjual[]|select(.jenis!="makanan" and .jenis!="minuman")]|length')"
+
+echo "── §334 menu terlaris menghitung isi paket & add-on ──"
+# Klaim karyawan (2026-12-01): menu terlaris "tidak benar" — porsi bakso yang
+# keluar lewat paket tak terhitung, dan add-on tak muncul sama sekali.
+CAT334=$(api "$OWNER" GET /kategori | jq -r '.[0].id')
+R334=$(api "$OWNER" POST /menu "$(jq -nc --arg c "$CAT334" '{nama:"Bakso 334",category_id:$c,tipe:"regular",mult:1,harga_jual:12000,komponen:[],
+  addon_groups:[{nama:"Tambahan 334",addons:[{nama:"Extra urat 334",harga:3000,maks_jumlah:5}]}]}')")
+B334=$(jq -r '.id // ""' <<<"$R334")
+AX334=$(jq -r '[.addon_groups[].addons[]|select(.nama=="Extra urat 334")][0].id // ""' <<<"$R334")
+P334=$(api "$OWNER" POST /menu "{\"nama\":\"Paket 334\",\"category_id\":\"$CAT334\",\"harga_jual\":30000,\"tipe\":\"paket\",\"base_menu_id\":\"$B334\",\"base_mult\":2,\"komponen\":[]}" | jq -r '.id // ""')
+api "$REISS105" POST /penjualan "$(jq -nc --arg b "$B334" --arg p "$P334" --arg x "$AX334" '{metode_bayar:"qris",items:[{menu_id:$b,qty:1,addons:[{id:$x,jumlah:2}]},{menu_id:$p,qty:3}]}')" >/dev/null
+ML334=$(api "$OWNER" GET "/laporan/menu-laris?branch_id=all")
+cek "§334 menu dasar: 1 langsung + 6 dari paket (3 paket × 2) = 7" "V == 1" \
+  "$(echo "$ML334" | jq --arg b "$B334" '[.items[]|select(.menu_id==$b)][0] | ((.qty==1) and (.qty_paket==6) and (.qty_total==7))|if . then 1 else 0 end')"
+cek "§334 omzet menu dasar tetap miliknya sendiri (12.000 + add-on 6.000)" "V == 18000" \
+  "$(echo "$ML334" | jq --arg b "$B334" '[.items[]|select(.menu_id==$b)][0].omzet')"
+cek "§334 baris paket: tipe paket, isi \"Bakso 334 ×2\", 3 porsi" "V == 1" \
+  "$(echo "$ML334" | jq --arg p "$P334" '[.items[]|select(.menu_id==$p)][0] | ((.tipe=="paket") and (.isi_paket=="Bakso 334 ×2") and (.qty==3) and (.qty_paket==0))|if . then 1 else 0 end')"
+cek "§334 total_qty TIDAK menghitung isi paket dua kali (= Σ qty)" "abs(V) < 0.001" \
+  "$(echo "$ML334" | jq '([.items[].qty]|add) - .total_qty')"
+cek "§334 urutan memakai qty_total" "V == 0" \
+  "$(echo "$ML334" | jq '[range(1; .items|length) as $i | select(.items[$i-1].qty_total < .items[$i].qty_total)]|length')"
+cek "§334 add-on terlaris: Extra urat 334 ×2, Rp6.000" "V == 1" \
+  "$(echo "$ML334" | jq '[.addons[]|select(.nama=="Extra urat 334" and .grup=="Tambahan 334")][0] | ((.jumlah==2) and (.omzet==6000))|if . then 1 else 0 end')"
+cek "§334 menu-laris laporan lama tetap: total_omzet = Σ items.omzet" "abs(V) < 0.01" \
+  "$(echo "$ML334" | jq '([.items[].omzet]|add) - .total_omzet')"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

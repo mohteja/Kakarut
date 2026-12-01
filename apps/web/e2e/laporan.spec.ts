@@ -121,7 +121,7 @@ test.describe("laporan di browser = balasan API", () => {
     const q = `dari=${hari}&sampai=${hari}&branch_id=all`;
     const laris = (await (await request.get(`${BASE}/api/laporan/menu-laris?${q}`, { headers: h })).json()) as {
       total_qty: number;
-      items: { nama: string; qty: number }[];
+      items: { nama: string; qty_total: number }[];
     };
     const beli = (await (await request.get(`${BASE}/api/laporan/pembelian?${q}`, { headers: h })).json()) as {
       total_pengeluaran: number;
@@ -143,8 +143,11 @@ test.describe("laporan di browser = balasan API", () => {
       // Baris teratas = item pertama balasan, dengan porsinya.
       const teratas = page.getByText(laris.items[0].nama, { exact: true }).first();
       await expect(teratas).toBeVisible();
-      await expect(page.getByText(`${new Intl.NumberFormat("id-ID").format(laris.items[0].qty)} porsi`).first()).toBeVisible();
+      await expect(page.getByText(`${new Intl.NumberFormat("id-ID").format(laris.items[0].qty_total)} porsi`).first()).toBeVisible();
     }
+
+    // Add-on terlaris & keterangan isi paket selalu tampil (2026-12-01).
+    await expect(page.getByTestId("addon-laris")).toBeVisible();
 
     await page.goto("/laporan/pembelian");
     await pilihHariLaporan(page, "/laporan/pembelian", hari);

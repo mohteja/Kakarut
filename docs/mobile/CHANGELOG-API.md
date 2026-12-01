@@ -25,6 +25,22 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Menu terlaris menghitung isi paket & add-on (`GET /laporan/menu-laris`)
+
+🟢 **BARU** — medan tambahan; klien lama tetap jalan (peringkatnya saja yang berbeda).
+
+**Belum tayang.**
+
+- `MenuLarisRow` + `qty_paket` (porsi sebagai isi paket = porsi paket ×
+  pengali), `qty_total` (qty + qty_paket, dasar peringkat), `tipe`,
+  `isi_paket` (mis. "Bakso Biasa ×1"). Menu yang hanya terjual lewat paket
+  ikut muncul (qty 0). `total_qty` tetap Σ `qty` (tak dihitung dua kali).
+- `MenuLaris.addons: AddonLarisRow[]` — `{grup, nama, jumlah, omzet}`,
+  jumlah = pilihan × porsi ditagih; omzet sudah termasuk di omzet menu.
+- Urutan bawaan: `urutMenuLaris` (qty_total, lalu omzet).
+
+---
+
 ## 🟢 Laporan pendapatan dipisah makanan & minuman (`GET /laporan` → `per_jenis`)
 
 🟢 **BARU** — medan tambahan; klien lama tak terpengaruh.

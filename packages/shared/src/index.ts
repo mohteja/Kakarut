@@ -30,3 +30,4 @@ export * from "./skala";
 export * from "./profil-usaha";
 export * from "./rute-web";
 export * from "./ruangan";
+export * from "./menu-laris";

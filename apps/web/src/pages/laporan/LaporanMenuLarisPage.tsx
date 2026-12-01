@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import type { MenuLaris } from "@kakarut/shared";
+import { urutMenuLaris, type MenuLaris } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, inputClass } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
@@ -29,10 +29,8 @@ export function LaporanMenuLarisPage() {
     queryFn: () => api<MenuLaris>(`/laporan/menu-laris?dari=${dari}&sampai=${sampai}${branchParam}`),
   });
 
-  const items = [...(lap?.items ?? [])].sort((a, b) =>
-    urut === "qty" ? b.qty - a.qty || b.omzet - a.omzet : b.omzet - a.omzet || b.qty - a.qty,
-  );
-  const maks = items.length > 0 ? (urut === "qty" ? items[0].qty : items[0].omzet) : 0;
+  const items = urutMenuLaris(lap?.items ?? [], urut);
+  const maks = items.length > 0 ? (urut === "qty" ? items[0].qty_total : items[0].omzet) : 0;
 
   return (
     <div>
@@ -111,7 +109,7 @@ export function LaporanMenuLarisPage() {
           ) : (
             <div className="space-y-1.5">
               {items.map((m, i) => {
-                const nilai = urut === "qty" ? m.qty : m.omzet;
+                const nilai = urut === "qty" ? m.qty_total : m.omzet;
                 const lebar = maks > 0 ? Math.max(4, Math.round((nilai / maks) * 100)) : 0;
                 return (
                   <Card key={m.menu_id} className="relative overflow-hidden p-3">
@@ -135,9 +133,21 @@ export function LaporanMenuLarisPage() {
                           <span className="truncate font-semibold text-stone-800">{m.nama}</span>
                         </div>
                         {m.kategori && <div className="text-xs text-stone-400">{m.kategori}</div>}
+                        {m.isi_paket && (
+                          <div className="text-xs text-stone-500" data-testid="isi-paket">
+                            📦 Isi paket: {m.isi_paket}
+                          </div>
+                        )}
                       </div>
                       <div className="shrink-0 text-right">
-                        <div className="font-bold text-stone-800">{formatAngka(m.qty)} porsi</div>
+                        <div className="font-bold text-stone-800" data-testid="porsi-total">
+                          {formatAngka(m.qty_total)} porsi
+                        </div>
+                        {m.qty_paket > 0 && (
+                          <div className="text-[11px] text-stone-500" data-testid="porsi-paket">
+                            {formatAngka(m.qty)} langsung + {formatAngka(m.qty_paket)} dari paket
+                          </div>
+                        )}
                         <div className="text-xs text-orange-600">{formatRupiah(m.omzet)}</div>
                       </div>
                     </div>
@@ -146,6 +156,41 @@ export function LaporanMenuLarisPage() {
               })}
             </div>
           )}
+          <p className="mt-3 text-xs text-stone-500">
+            Porsi menu yang keluar sebagai <b>isi paket</b> ikut dihitung di menu dasarnya
+            (mis. paket Bakso + Es Teh menambah porsi Bakso), tapi omzetnya tetap milik baris paket.
+            Kartu ringkasan di atas tidak menghitungnya dua kali.
+          </p>
+
+          {/* ADD-ON TERLARIS (permintaan pemilik 2026-12-01) */}
+          <div className="mt-6" data-testid="addon-laris">
+            <h2 className="mb-2 text-lg font-semibold text-stone-700">Add-on terlaris</h2>
+            {lap.addons.length === 0 ? (
+              <Card className="p-6 text-center text-sm text-stone-400">
+                Tidak ada add-on terjual pada rentang ini.
+              </Card>
+            ) : (
+              <Card className="divide-y divide-stone-100">
+                {lap.addons.map((a) => (
+                  <div key={`${a.grup}:${a.nama}`} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-stone-800">{a.nama}</div>
+                      <div className="text-xs text-stone-400">{a.grup}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="font-bold text-stone-800">{formatAngka(a.jumlah)}×</div>
+                      <div className="text-xs text-orange-600">
+                        {a.omzet > 0 ? formatRupiah(a.omzet) : "gratis"}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </Card>
+            )}
+            <p className="mt-2 text-xs text-stone-500">
+              Harga add-on sudah termasuk di omzet menunya — angka ini rinciannya, bukan tambahan.
+            </p>
+          </div>
         </>
       )}
     </div>

@@ -38,8 +38,8 @@ const BERALASAN: Record<string, string> = {
   // menjamin keduanya sama (§224, §286), dan justru itu yang dipertontonkan.
   "GrafikTransaksiPerJam.tsx:totalTransaksi": "Σ jumlah per jam, dicetak untuk dicocokkan dengan kartu Transaksi",
   "GrafikTransaksiPerJam.tsx:omzetGrafik": "Σ omzet per jam, dicetak untuk dicocokkan dengan kartu Omzet",
-  // Pembanding pengurutan (b.qty − a.qty): urutan, bukan angka yang dibaca.
-  "LaporanMenuLarisPage.tsx:items": "komparator pengurutan paling laris / paling cuan, bukan angka tampilan",
+  // (Komparator pengurutan menu terlaris pindah ke `urutMenuLaris` di shared,
+  // 2026-12-01 — dipakai server & layar bersama.)
   // Tinggi batang: proporsi VISUAL (jumlah/skala×100), bukan angka yang dibaca.
   "GrafikTransaksiPerJam.tsx:tinggi": "tinggi batang grafik, proporsi visual",
   /*
