@@ -26,7 +26,10 @@ import {
  * hanya memproduksi resep ber-divisi_produksi "bar" (kitchen hanya "kitchen").
  * cashier, tim, kitchen & bar terikat ke satu cabang. hrd = personalia
  * (lintas cabang): karyawan, absen, cuti, kebersihan, penggajian — tanpa
- * penjualan/stok/menu (dijaga `penjagaHrd` di app.ts).
+ * penjualan/stok/menu (dijaga `penjagaHrd` di app.ts). finance = keuangan
+ * (lintas cabang, mode Pro; 2026-12-02): beranda, laporan, riwayat
+ * transaksi, stok (baca), beli bahan baku & perlengkapan, master bahan baku —
+ * dijaga `penjagaFinance` di app.ts.
  */
 export const userRoleEnum = pgEnum("user_role", [
   "owner",
@@ -36,6 +39,7 @@ export const userRoleEnum = pgEnum("user_role", [
   "kitchen",
   "bar",
   "hrd",
+  "finance",
 ]);
 export const menuTipeEnum = pgEnum("menu_tipe", ["regular", "paket"]);
 /** jenis sajian kategori menu — hitungan Makanan/Minuman di papan pesanan */
