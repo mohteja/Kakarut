@@ -15,6 +15,10 @@ test("SO Harian: ada / tidak ada tanpa jumlah → tersimpan; yang tidak ada jadi
   await page.goto("/stok/cek-harian");
   await expect(page.getByTestId("status-cek-harian")).toBeVisible();
   await expect(page.getByTestId("status-opname-mingguan")).toBeVisible();
+  // Pilih tempat dulu (2026-12-02) — owner boleh "Semua tempat".
+  await expect(page.getByTestId("pilih-tempat-harian")).toBeVisible();
+  await page.getByTestId("tempat-harian").filter({ hasText: "Semua tempat" }).click();
+  await expect(page.getByTestId("tempat-terpilih")).toContainText("Semua tempat");
   const baris = page.getByTestId("baris-cek-harian");
   await expect(baris.first()).toBeVisible();
   const nama = (await baris.first().locator(".font-medium").first().innerText()).trim();
@@ -38,7 +42,12 @@ test("SO Harian: ada / tidak ada tanpa jumlah → tersimpan; yang tidak ada jadi
   ).json()) as { perlu_dihitung: { nama: string }[] };
   expect(st.perlu_dihitung.map((p) => p.nama)).toContain(nama);
 
+  // Sesudah simpan kembali ke pilihan tempat, dengan progres hari ini.
+  await expect(page.getByTestId("tempat-harian").filter({ hasText: "Semua tempat" })).toContainText(
+    "sudah dicek hari ini",
+  );
   // Rapikan: semua ada lagi, supaya uji lain melihat keadaan bersih.
+  await page.getByTestId("tempat-harian").filter({ hasText: "Semua tempat" }).click();
   await baris.first().getByRole("button", { name: "✅ Ada" }).click();
   await page.getByTestId("tandai-semua-sesuai").click();
   await simpan.click();

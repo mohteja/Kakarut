@@ -801,7 +801,7 @@ export const shiftRoutes = new Hono<AppEnv>()
    * tempat yang menurunkannya sendiri-sendiri adalah dua tempat yang akan
    * berselisih pendapat soal shift yang sama.
    */
-  .get("/selisih/ringkas", requireRole("owner", "admin"), async (c) => {
+  .get("/selisih/ringkas", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
     const { baris, langitLangit } = await antreanSelisih(auth.company_id!, "menunggu");
     const sekarang = Date.now();

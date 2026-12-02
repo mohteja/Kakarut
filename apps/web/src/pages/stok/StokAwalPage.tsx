@@ -15,6 +15,11 @@ import { formatAngka, formatTanggal, hariIniWIB } from "../../lib/format";
  * TERKUNCI pada satu tanggal. Nilai yang diisi MENJADI saldo bahan (baseline)
  * per tanggal itu — bukan ditambah. Ubah nilai / tanggal = simpan ulang
  * (mengganti, bukan menumpuk). Owner/admin. Mobile-first, layar penuh.
+ *
+ * BACA DULU, BARU UBAH (permintaan pemilik 2026-12-02): halaman dibuka
+ * read-only — angka tersimpan tampil sebagai teks. Kolom isian baru muncul
+ * setelah menekan "Edit Stok Awal", supaya saldo pembuka tak tergeser karena
+ * salah sentuh saat hanya ingin melihat.
  */
 export function StokAwalPage() {
   const { auth } = useAuth();
@@ -38,6 +43,15 @@ export function StokAwalPage() {
   const [cari, setCari] = useState("");
   const [konfirmasi, setKonfirmasi] = useState(false);
   const [selesai, setSelesai] = useState(false);
+  const [ubah, setUbah] = useState(false);
+
+  /** Isi form dari nilai tersimpan — dipakai saat data tiba & saat Batal edit. */
+  function setFormDariTersimpan(t: StokAwalTersimpan) {
+    setTanggal(t.tanggal || hariIniWIB());
+    const map: Record<string, string> = {};
+    for (const it of t.items) map[it.ingredient_id] = teksAngka(it.qty);
+    setAwal(map);
+  }
 
   /**
    * GANTI CABANG saat form sedang terisi: buang ketikannya SEKETIKA.
@@ -73,6 +87,7 @@ export function StokAwalPage() {
     setTanggal(hariIniWIB());
     setKonfirmasi(false);
     setSelesai(false);
+    setUbah(false);
   }, [branchId]);
 
   // Isi ulang form dari nilai tersimpan (sekali per cabang, saat data tiba) →
@@ -80,12 +95,7 @@ export function StokAwalPage() {
   useEffect(() => {
     if (terisiAwal.current || !tersimpan) return;
     terisiAwal.current = true;
-    setTanggal(tersimpan.tanggal || hariIniWIB());
-    if (tersimpan.items.length > 0) {
-      const map: Record<string, string> = {};
-      for (const it of tersimpan.items) map[it.ingredient_id] = teksAngka(it.qty);
-      setAwal(map);
-    }
+    setFormDariTersimpan(tersimpan);
   }, [tersimpan]);
 
   const { cabang } = useBranch();
@@ -96,7 +106,10 @@ export function StokAwalPage() {
     "Cabang";
 
   const tampil = useMemo(
-    () => (stok ?? []).filter((s) => s.nama.toLowerCase().includes(cari.toLowerCase())),
+    () =>
+      (stok ?? []).filter((s) =>
+        s.nama.toLowerCase().includes(cari.toLowerCase()),
+      ),
     [stok, cari],
   );
   const satuanById = useMemo(
@@ -129,6 +142,7 @@ export function StokAwalPage() {
     onSuccess: () => {
       setKonfirmasi(false);
       setSelesai(true);
+      setUbah(false);
       // Stok awal masuk sebagai baris opname yang LANGSUNG `disetujui`, jadi
       // ia seketika mengubah saldo, kartu stok, daftar lot mendekati exp, dan
       // rincian FIFO — `/stok/fifo` bahkan berjangkar pada baseline opname ini.
@@ -148,61 +162,83 @@ export function StokAwalPage() {
   return (
     <div className="flex min-h-screen flex-col bg-stone-100">
       <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-stone-200 bg-white px-4 py-3 shadow-sm">
-        <Link to="/stok" className="text-2xl text-stone-500" aria-label="Kembali">
+        <Link
+          to="/stok"
+          className="text-2xl text-stone-500"
+          aria-label="Kembali"
+        >
           ←
         </Link>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-bold text-stone-800">Stok Awal — {namaCabang}</div>
-          <div className="text-xs text-stone-500">{terisi} bahan diisi</div>
+          <div className="truncate text-base font-bold text-stone-800">
+            Stok Awal — {namaCabang}
+          </div>
+          <div className="text-xs text-stone-500">
+            {terisi} bahan diisi{ubah ? " · sedang diedit" : ""}
+          </div>
         </div>
       </header>
 
       {/*
-        * BACAAN YANG GAGAL TAK BOLEH MENYAMAR JADI "BELUM ADA".
-        *
-        * Nilai tersimpan mengisi formulir ini lewat efek. Bila bacaannya gagal
-        * efeknya tak pernah jalan, `awal` tetap `{}`, dan layar menyajikan
-        * formulir KOSONG — tak terbedakan dari "belum pernah diisi". Yang
-        * terjadi berikutnya bukan kebingungan melainkan PEKERJAAN: orang
-        * mengetik ulang saldo yang sudah ada, dan `POST /stok/awal` MENGGANTI
-        * baris lama bahan-bahan itu beserta tanggalnya.
-        *
-        * Terukur di peramban (2026-08-27): dengan 90 baris saldo pembuka
-        * tersimpan di basis data dan `GET /stok/awal` dibalas 500 — 0 input
-        * terisi, TAK SATU PUN kalimat kegagalan di layar, dan tombol
-        * simpannya tetap ada.
-        *
-        * Menahan simpan di sini adalah perbaikannya, bukan kelonggaran:
-        * menyimpan DI ATAS bacaan yang gagal persis kerusakan yang dicegah.
-        */}
+       * BACAAN YANG GAGAL TAK BOLEH MENYAMAR JADI "BELUM ADA".
+       *
+       * Nilai tersimpan mengisi formulir ini lewat efek. Bila bacaannya gagal
+       * efeknya tak pernah jalan, `awal` tetap `{}`, dan layar menyajikan
+       * formulir KOSONG — tak terbedakan dari "belum pernah diisi". Yang
+       * terjadi berikutnya bukan kebingungan melainkan PEKERJAAN: orang
+       * mengetik ulang saldo yang sudah ada, dan `POST /stok/awal` MENGGANTI
+       * baris lama bahan-bahan itu beserta tanggalnya.
+       *
+       * Terukur di peramban (2026-08-27): dengan 90 baris saldo pembuka
+       * tersimpan di basis data dan `GET /stok/awal` dibalas 500 — 0 input
+       * terisi, TAK SATU PUN kalimat kegagalan di layar, dan tombol
+       * simpannya tetap ada.
+       *
+       * Menahan simpan di sini adalah perbaikannya, bukan kelonggaran:
+       * menyimpan DI ATAS bacaan yang gagal persis kerusakan yang dicegah.
+       */}
       {tersimpanGagal && (
         <div className="border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           <b>Saldo pembuka tersimpan gagal dimuat.</b> Form ini{" "}
-          <b>bukan berarti kosong</b> — nilai yang sudah ada tak terbaca, jadi menyimpan
-          sekarang bisa menggantinya. Muat ulang halaman ini dulu.
+          <b>bukan berarti kosong</b> — nilai yang sudah ada tak terbaca, jadi
+          menyimpan sekarang bisa menggantinya. Muat ulang halaman ini dulu.
         </div>
       )}
 
       <div className="border-b border-stone-200 bg-blue-50 px-4 py-2 text-xs text-blue-800">
-        <b>Saldo pembuka</b>: stok yang sudah ada sebelum memakai aplikasi. Nilai yang diisi{" "}
-        <b>menjadi saldo</b> bahan pada <b>tanggal di bawah</b> (bukan ditambah). Ini{" "}
-        <b>satu saldo pembuka per bahan</b> — menyimpan ulang <b>mengganti</b> nilai/tanggalnya,
-        bukan menumpuk. Bahan yang dikosongkan tidak berubah.
+        <b>Saldo pembuka</b>: stok yang sudah ada sebelum memakai aplikasi.
+        Nilai yang diisi <b>menjadi saldo</b> bahan pada <b>tanggal di bawah</b>{" "}
+        (bukan ditambah). Ini <b>satu saldo pembuka per bahan</b> — menyimpan
+        ulang <b>mengganti</b> nilai/tanggalnya, bukan menumpuk. Bahan yang
+        dikosongkan tidak berubah.
       </div>
 
       {/* Tanggal saldo pembuka (terkunci) — ubah di sini untuk memindah tanggalnya */}
       <div className="flex items-center gap-2 border-b border-stone-200 bg-white px-4 py-2">
-        <label htmlFor="tgl-awal" className="text-sm font-medium text-stone-700">
+        <label
+          htmlFor="tgl-awal"
+          className="text-sm font-medium text-stone-700"
+        >
           Tanggal saldo pembuka
         </label>
-        <input
-          id="tgl-awal"
-          type="date"
-          value={tanggal}
-          max={hariIniWIB()}
-          onChange={(e) => setTanggal(e.target.value)}
-          className="rounded-lg border border-stone-300 px-2 py-1.5 text-sm"
-        />
+        {ubah ? (
+          <input
+            id="tgl-awal"
+            type="date"
+            value={tanggal}
+            max={hariIniWIB()}
+            onChange={(e) => setTanggal(e.target.value)}
+            className="rounded-lg border border-stone-300 px-2 py-1.5 text-sm"
+          />
+        ) : (
+          <span
+            id="tgl-awal"
+            className="text-sm font-semibold text-stone-800"
+            data-testid="tanggal-awal"
+          >
+            {tersimpan?.items.length ? formatTanggal(tanggal) : "—"}
+          </span>
+        )}
       </div>
 
       <div className="sticky top-[57px] z-10 border-b border-stone-200 bg-white px-4 py-2">
@@ -224,22 +260,41 @@ export function StokAwalPage() {
               <div className="min-w-0 flex-1 truncate text-sm font-medium text-stone-800">
                 {s.nama}
               </div>
-              <input
-                type="text"
-                inputMode="decimal"
-                min="0"
-                step="any"
-                value={awal[s.ingredient_id] ?? ""}
-                onChange={(e) => setAwal({ ...awal, [s.ingredient_id]: e.target.value })}
-                placeholder="0"
-                aria-label={`Stok awal ${s.nama}`}
-                className="h-9 w-24 rounded-lg border border-stone-300 px-2 text-right text-base font-semibold focus:border-orange-500 focus:outline-none"
-              />
-              <span className="w-10 shrink-0 text-xs text-stone-500">{s.satuan}</span>
+              {!ubah ? (
+                <span
+                  data-testid="nilai-awal"
+                  className={`w-24 text-right text-base font-semibold ${
+                    awal[s.ingredient_id] ? "text-stone-800" : "text-stone-300"
+                  }`}
+                >
+                  {awal[s.ingredient_id]
+                    ? formatAngka(angkaDari(awal[s.ingredient_id]))
+                    : "—"}
+                </span>
+              ) : (
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  value={awal[s.ingredient_id] ?? ""}
+                  onChange={(e) =>
+                    setAwal({ ...awal, [s.ingredient_id]: e.target.value })
+                  }
+                  placeholder="0"
+                  aria-label={`Stok awal ${s.nama}`}
+                  className="h-9 w-24 rounded-lg border border-stone-300 px-2 text-right text-base font-semibold focus:border-orange-500 focus:outline-none"
+                />
+              )}
+              <span className="w-10 shrink-0 text-xs text-stone-500">
+                {s.satuan}
+              </span>
             </div>
           ))}
           {tampil.length === 0 && (
-            <div className="py-10 text-center text-sm text-stone-400">Tidak ada bahan.</div>
+            <div className="py-10 text-center text-sm text-stone-400">
+              Tidak ada bahan.
+            </div>
           )}
         </div>
       </main>
@@ -248,17 +303,41 @@ export function StokAwalPage() {
         {salahKetik.length > 0 && (
           <div className="mb-2 rounded-lg bg-red-50 px-3 py-1.5 text-center text-xs font-medium text-red-800">
             Angka tidak terbaca pada{" "}
-            <b>{salahKetik.map(([id]) => namaById.get(id) ?? id).join(", ")}</b> — tulis
-            seperti <b>470</b> atau <b>1,5</b>.
+            <b>{salahKetik.map(([id]) => namaById.get(id) ?? id).join(", ")}</b>{" "}
+            — tulis seperti <b>470</b> atau <b>1,5</b>.
           </div>
         )}
-        <button
-          onClick={() => setKonfirmasi(true)}
-          disabled={terisi === 0 || salahKetik.length > 0 || Boolean(tersimpanGagal)}
-          className={`${btnPrimary} w-full py-3 text-base`}
-        >
-          Simpan Stok Awal ({terisi} bahan)
-        </button>
+        {!ubah ? (
+          <button
+            onClick={() => setUbah(true)}
+            disabled={!tersimpan || Boolean(tersimpanGagal)}
+            data-testid="edit-stok-awal"
+            className={`${btnPrimary} w-full py-3 text-base`}
+          >
+            ✏️ Edit Stok Awal
+          </button>
+        ) : (
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                if (tersimpan) setFormDariTersimpan(tersimpan);
+                setUbah(false);
+              }}
+              className={`${btnSecondary} py-3 text-base`}
+            >
+              Batal
+            </button>
+            <button
+              onClick={() => setKonfirmasi(true)}
+              disabled={
+                terisi === 0 || salahKetik.length > 0 || Boolean(tersimpanGagal)
+              }
+              className={`${btnPrimary} flex-1 py-3 text-base`}
+            >
+              Simpan Stok Awal ({terisi} bahan)
+            </button>
+          </div>
+        )}
       </div>
 
       {konfirmasi && (
@@ -270,17 +349,22 @@ export function StokAwalPage() {
             className="w-full max-w-lg rounded-t-2xl bg-white p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="mb-1 text-lg font-bold text-stone-800">Konfirmasi Stok Awal</h2>
+            <h2 className="mb-1 text-lg font-bold text-stone-800">
+              Konfirmasi Stok Awal
+            </h2>
             <p className="mb-3 text-sm text-stone-600">
               Saldo pembuka <b>{terisi} bahan</b> ditetapkan per{" "}
-              <b>{formatTanggal(tanggal)}</b>. Bahan yang tidak diisi tidak berubah.
+              <b>{formatTanggal(tanggal)}</b>. Bahan yang tidak diisi tidak
+              berubah.
             </p>
             <div className="mb-4 max-h-64 space-y-1 overflow-y-auto">
               {Object.entries(awal)
                 .filter(([, v]) => v !== "")
                 .map(([id, v]) => (
                   <div key={id} className="flex justify-between text-sm">
-                    <span className="text-stone-700">{namaById.get(id) ?? id}</span>
+                    <span className="text-stone-700">
+                      {namaById.get(id) ?? id}
+                    </span>
                     <span className="font-semibold text-stone-800">
                       {formatAngka(angkaDari(v))} {satuanById.get(id) ?? ""}
                     </span>
@@ -289,7 +373,10 @@ export function StokAwalPage() {
             </div>
             <ErrorText error={simpan.error} />
             <div className="flex gap-2">
-              <button onClick={() => setKonfirmasi(false)} className={`${btnSecondary} flex-1`}>
+              <button
+                onClick={() => setKonfirmasi(false)}
+                className={`${btnSecondary} flex-1`}
+              >
                 Batal
               </button>
               <button
@@ -308,16 +395,25 @@ export function StokAwalPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center">
             <div className="text-4xl">✅</div>
-            <h2 className="mt-2 text-lg font-bold text-stone-800">Stok Awal Tersimpan</h2>
+            <h2 className="mt-2 text-lg font-bold text-stone-800">
+              Stok Awal Tersimpan
+            </h2>
             <p className="mt-2 text-sm text-stone-500">
-              Saldo pembuka ditetapkan per <b>{formatTanggal(tanggal)}</b>. Untuk mengubahnya, buka
-              lagi halaman ini dan simpan ulang (nilai / tanggal).
+              Saldo pembuka ditetapkan per <b>{formatTanggal(tanggal)}</b>.
+              Untuk mengubahnya, buka lagi halaman ini dan simpan ulang (nilai /
+              tanggal).
             </p>
             <div className="mt-4 flex gap-2">
-              <button onClick={() => setSelesai(false)} className={`${btnSecondary} flex-1`}>
+              <button
+                onClick={() => setSelesai(false)}
+                className={`${btnSecondary} flex-1`}
+              >
                 Tutup
               </button>
-              <button onClick={() => navigate("/stok")} className={`${btnPrimary} flex-1`}>
+              <button
+                onClick={() => navigate("/stok")}
+                className={`${btnPrimary} flex-1`}
+              >
                 Ke Stok
               </button>
             </div>

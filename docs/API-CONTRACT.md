@@ -66,8 +66,8 @@ set base URL ke `https://<host-produksi>` lalu tambahkan path (mis.
   secure storage aplikasi.
 
 ### Peran (`UserRole`)
-Tujuh peran: **`owner`**, **`admin`**, **`cashier`**, **`tim`**, **`kitchen`**,
-**`bar`**, **`hrd`**. Plus flag platform **`is_super_admin`** (terpisah dari peran).
+Delapan peran: **`owner`**, **`admin`**, **`cashier`**, **`tim`**, **`kitchen`**,
+**`bar`**, **`hrd`**, **`finance`**. Plus flag platform **`is_super_admin`** (terpisah dari peran).
 - **`hrd`** (sejak 2026-11-08) = personalia, **lintas cabang** (tanpa
   `branch_id`, seperti admin). HANYA modul personalia: `/karyawan`, `/absensi`,
   `/pengajuan`, `/kebersihan`, `/profil`, `/upload` (dan `/gaji`, menyusul),
@@ -77,6 +77,17 @@ Tujuh peran: **`owner`**, **`admin`**, **`cashier`**, **`tim`**, **`kitchen`**,
   karyawan (kecuali menyentuh owner atau memberi peran owner → 403), `GET
   /absensi/rekap`, ACC/tolak & hapus pengajuan, rekap/ringkas/catatan/area
   kebersihan.
+- **`finance`** (sejak 2026-12-02, mode Pro) = keuangan, **lintas cabang**
+  (tanpa `branch_id`). Daftar izin `penjagaFinance` (`lib/penjaga-finance.ts`):
+  penuh ke `/pembelian` (belanja saja, bukan `/produksi`), `/bahan`,
+  `/laporan`, `/profil`, `/upload`; `/perlengkapan/beli…` boleh ditulis;
+  `POST /supplier` (tambah cepat); **baca** `/stok`, `/penjualan`,
+  `/penerimaan`, `/company`, `/cabang`, `/menu`, `/penyimpanan`,
+  `/kategori-bahan`, `/satuan`, `/supplier`, `/perlengkapan`, dan
+  `GET /shift/selisih/ringkas`. Jalur lain → **403** `{ error, sebab:
+  "finance_tidak_berwenang" }`. Finance **melihat angka biaya**
+  (`bolehLihatBiaya`) dan ikut di gerbang tulis bahan baku (tambah/ubah/harga/
+  supplier/arsip) serta beli perlengkapan.
 Semantik dari middleware:
 - `requireRole(...peran)` → **403** jika `auth.role` di luar himpunan yang
   diizinkan.
@@ -1448,6 +1459,7 @@ Laporan:
 - `POST /api/stok/opname` — [owner/admin/cashier/tim/kitchen/bar] (inline) — req `OpnameBody`: `{ branch_id?: uuid, catatan?|null, client_ref?: uuid, device_id?|null, items: [{ingredient_id:uuid, qty:number(≥0), foto_url?|null, alasan?|null}] (min 1) }` — res: **201** `{ ok, jumlah, session_id, nomor, ringkasan }` — error: **400** bahan invalid/tak dilacak, **403** (luar cabang / bukan petugas opname rak itu — hanya petugas ANGGOTA AKTIF yang dihitung; penugasan basi diabaikan)
 - `POST /api/stok/cek-harian` — [owner/admin/cashier/tim/kitchen/bar] — **CEK STOK HARIAN** (2026-11-11): req `{ branch_id?: uuid, sesi_id: uuid (dibuat perangkat; kirim ulang aman), opname_session_id?: uuid|null, items: [{ingredient_id:uuid, sesuai:boolean}] (1..1000) }` (`.strict()`) — tanpa jumlah, TIDAK mengubah saldo. Bahan `sesuai:false` WAJIB sudah dihitung lebih dulu lewat `POST /api/stok/opname` (selisih/ACC/baseline seperti biasa) dan sesinya dikirim di `opname_session_id` — res: **201** `{ ok, sesi_id, sesuai, tidak_sesuai }` — error: **400** bahan invalid/tak dilacak, tidak sesuai tanpa sesi opname, atau bahannya tak ada di sesi itu; **403** luar cabang / bukan petugas rak itu (aturan sama dengan opname)
   - **Sejak 2026-12-02 (SO Harian = Daily Spot Check):** `sesuai:false` (TIDAK ADA) **tak lagi wajib** disertai `opname_session_id` — bahan itu dicatat sebagai tanda. Bila `opname_session_id` dikirim, hanya bahan yang benar-benar dihitung di sesi itu yang tertaut (sesi asing di cabang → **400**). `GET /api/stok/cek-harian` membawa `perlu_dihitung: CekHarianPerluRow[]` `{ingredient_id, nama, satuan, tanggal}` — bahan yang SO Harian terakhirnya TIDAK ADA tanpa dihitung dan belum dihitung di opname sesudahnya.
+  - **Sejak 2026-12-02 (SO Harian per tempat):** `GET /api/stok/cek-harian` juga membawa `dicek_hari_ini: string[]` — id bahan yang sudah ditandai SO Harian hari ini di cabang itu (progres per tempat penyimpanan di layar pilih tempat).
 - `GET /api/stok/cek-harian` — [any tenant] — query: `branch_id?` — res: **`CekHarianStatusDto`** `{ tanggal, sudah_cek_hari_ini, opname_jumlah_terakhir: date|null, hari_sejak_opname_jumlah: int|null, opname_jumlah_jatuh_tempo, riwayat: CekHarianRiwayatRow[] (≤14, terbaru dulu) }`. Opname JUMLAH = sesi opname fisik yang bukan hitungan cek harian dan bukan catat waste; jatuh tempo bila belum pernah atau ≥ `OPNAME_JUMLAH_TIAP_HARI` (7) hari.
 
 > ### ♻️ `client_ref` pada opname — kiriman ulang tak melahirkan sesi kembar
@@ -1477,6 +1489,7 @@ Laporan:
 - `POST /api/stok/penyesuaian/setujui-massal` — [owner/admin] — query: `branch_id?` — res: `{ ok, jumlah }`
 - `GET /api/stok/opname/riwayat` — [any] — query: `branch_id?` — res: row ringkasan sesi (per session_id; maks 200 + **`X-Kakarut-Terpotong`**)
 - `GET /api/stok/opname/sesi/:sessionId` — [any] — res: detail sesi (fisik vs sistem per bahan) — error: **404**
+  - **Sejak 2026-12-02 (nilai rupiah untuk akuntan):** `GET /api/stok/opname/riwayat` tiap baris + `nilai: RingkasNilaiOpname | null` `{ nilai_bertambah, nilai_berkurang, nilai_bersih }`; detail sesi + `nilai` yang sama dan tiap item + `harga_satuan` (harga beli ÷ isi, SAAT INI) dan `nilai_selisih` (selisih × harga_satuan, dibulatkan; baris ditolak = 0). Semuanya **null untuk peran selain owner/admin** (`bolehLihatBiaya`) dan untuk bahan tanpa harga — null berarti tak diketahui/tak boleh dilihat, bukan Rp 0.
 - `POST /api/stok/opname/sesi/:sessionId/acc` — [owner/admin] — res: `{ ok, jumlah }` — error: **404**
 - `POST /api/stok/opname/sesi/:sessionId/tolak` — [owner/admin] — req: `{ alasan?|null }` — res: `{ ok, jumlah }` — error: **404**
 - `DELETE /api/stok/opname/sesi/:sessionId` — [owner/admin] — res: `{ ok, jumlah }` — error: **404**
@@ -4013,6 +4026,11 @@ export interface CekHarianStatusDto {
    * dan belum dihitung di opname sesudahnya — prioritas SO Mingguan.
    */
   perlu_dihitung: CekHarianPerluRow[];
+  /**
+   * id bahan yang SUDAH ditandai di SO Harian hari ini (cabang ini) — progres
+   * per tempat penyimpanan (SO Harian dikerjakan per tempat sesuai izin).
+   */
+  dicek_hari_ini: string[];
 }
 
 /** Satu bahan "perlu dihitung" (ditandai Tidak ada di SO Harian). */
@@ -4041,6 +4059,16 @@ export interface OpnameSimpanHasil {
   ringkasan: OpnameRingkasan;
 }
 
+/** Ringkasan nilai rupiah perubahan stok satu sesi opname (2026-12-02). */
+export interface RingkasNilaiOpname {
+  /** total nilai selisih PLUS (stok fisik lebih banyak) — rupiah, ≥ 0 */
+  nilai_bertambah: number;
+  /** total nilai selisih MINUS (stok fisik kurang) — rupiah, ≥ 0 */
+  nilai_berkurang: number;
+  /** bertambah − berkurang (bertanda) */
+  nilai_bersih: number;
+}
+
 export interface OpnameSesiRow {
   session_id: string;
   /** nomor sesi otomatis (SO-0001) */
@@ -4052,6 +4080,12 @@ export interface OpnameSesiRow {
   catatan: string | null;
   /** status ACC sesi: cocok / menunggu / disetujui / ditolak */
   status: OpnameSesiStatus;
+  /**
+   * Nilai rupiah perubahan stok sesi ini (selisih × harga beli per satuan
+   * SAAT INI; baris ditolak tak dihitung). null = peran ini tak boleh melihat
+   * biaya (hanya owner/admin) — bukan Rp 0. (2026-12-02)
+   */
+  nilai: RingkasNilaiOpname | null;
 }
 
 export interface OpnameSesiDetail {
@@ -4064,6 +4098,8 @@ export interface OpnameSesiDetail {
   status: OpnameSesiStatus;
   /** owner/admin yang meng-ACC / menolak (bila ada) */
   ditinjau_oleh: string | null;
+  /** ringkasan nilai rupiah — null untuk peran tanpa akses biaya (2026-12-02) */
+  nilai: RingkasNilaiOpname | null;
   items: {
     /** id baris opname — dipakai untuk ACC/Tolak per produk */
     id: string;
@@ -4080,6 +4116,10 @@ export interface OpnameSesiDetail {
     alasan: string | null;
     /** alasan penolakan baris (bila baris ini ditolak) */
     tolak_alasan: string | null;
+    /** rupiah per satuan kerja (harga beli / isi, saat ini); null = tak diketahui / tak boleh lihat biaya */
+    harga_satuan: number | null;
+    /** selisih × harga_satuan, dibulatkan; baris ditolak = 0; null = tak diketahui / tak boleh lihat biaya */
+    nilai_selisih: number | null;
   }[];
 }
 

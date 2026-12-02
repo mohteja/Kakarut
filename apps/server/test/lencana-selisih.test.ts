@@ -120,8 +120,10 @@ describe("lencana Operasional Cabang", () => {
 });
 
 describe("pintu servernya", () => {
-  it("ringkas digerbang owner/admin, sama dengan daftarnya", () => {
-    expect(RUTE).toContain('.get("/selisih/ringkas", requireRole("owner", "admin")');
+  it("ringkas digerbang owner/admin (+ finance untuk Beranda), sama dengan daftarnya", () => {
+    // Finance (2026-12-02) membaca ringkasan ini di Beranda; lencana navnya
+    // tetap hanya untuk owner/admin (`lihatSelisih`).
+    expect(RUTE).toContain('.get("/selisih/ringkas", requireRole("owner", "admin", "finance")');
   });
 
   it("ringkas memakai perhitungan yang SAMA dengan daftarnya", () => {

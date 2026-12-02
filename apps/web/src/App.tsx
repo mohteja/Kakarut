@@ -194,6 +194,47 @@ export default function App() {
     );
   }
 
+  // FINANCE (keuangan, mode Pro; permintaan pemilik 2026-12-02): rutenya
+  // sendiri, cermin daftar izin `penjagaFinance` di server — Beranda, Laporan,
+  // Profil, Riwayat Transaksi, Stok, Beli Bahan Baku, Beli Perlengkapan, Bahan
+  // Baku. Tanpa kasir, menu, karyawan, dan pengaturan.
+  if (auth.user.role === "finance") {
+    return (
+      <BranchProvider>
+        <PrinterProvider>
+          <Suspense fallback={<PageLoading />}>
+            <Routes>
+              <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/stok/opname/riwayat" element={<OpnameRiwayatPage />} />
+              <Route element={<Layout />}>
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/laporan" element={<LaporanPage />} />
+                <Route path="/laporan/pembelian" element={<LaporanPembelianPage />} />
+                <Route path="/laporan/menu-laris" element={<LaporanMenuLarisPage />} />
+                <Route path="/laporan/durasi-pesanan" element={<LaporanDurasiPesananPage />} />
+                <Route path="/laporan/selisih-pemakaian" element={<LaporanSelisihPage />} />
+                <Route path="/profil" element={<ProfilPage />} />
+                <Route path="/kasir/riwayat" element={<RiwayatPage />} />
+                <Route path="/stok" element={<StokPage />} />
+                <Route path="/stok/kartu/:ingredientId" element={<KartuStokPage />} />
+                <Route path="/pembelian" element={<PembelianPage />} />
+                <Route path="/pembelian/baru" element={<FakturFormPage tipe="beli" />} />
+                <Route path="/pembelian/tahap" element={<TahapPage />} />
+                <Route path="/pembelian/:fakturId" element={<FakturDetailPage tipe="beli" />} />
+                <Route path="/perlengkapan/beli" element={<BeliPerlengkapanPage />} />
+                <Route path="/bahan" element={<BahanPage />} />
+                <Route path="/bahan/baru" element={<TambahBahanBakuPage />} />
+                <Route path="/bahan/ubah" element={<UbahBahanBakuPage />} />
+                <Route path="/bahan/:id" element={<DetailBahanPage />} />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </PrinterProvider>
+      </BranchProvider>
+    );
+  }
+
   const beranda = isSuperAdmin
     ? "/superadmin"
     : isManajemen

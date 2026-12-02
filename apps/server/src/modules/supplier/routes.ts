@@ -59,7 +59,7 @@ export const supplierRoutes = new Hono<AppEnv>()
    * ("owner", "admin")`, pintu BUAT-nya tidak. Terukur dengan token peran
    * `bar`: `POST /supplier` → **201**, barisnya ada di `suppliers`.
    */
-  .post("/", requireRole("owner", "admin"), zValidator("json", SupplierBody), async (c) => {
+  .post("/", requireRole("owner", "admin", "finance"), zValidator("json", SupplierBody), async (c) => {
     const auth = c.get("auth");
     const body = c.req.valid("json");
     const [row] = await db

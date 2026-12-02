@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { BahanDetailDto, BahanFifoDto, KartuStokDto, MutasiJenis } from "@kakarut/shared";
@@ -83,7 +84,8 @@ export function DetailBahanPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { auth } = useAuth();
-  const bolehUbah = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) ikut mengelola master bahan baku.
+  const bolehUbah = bolehUrusKeuangan(auth?.user.role);
 
   const { data: detail, isLoading, error } = useQuery({
     queryKey: ["bahan-detail", id],

@@ -1674,7 +1674,7 @@ function buatRuteTambahStok(tipe: JenisPengadaan) {
         if (tipe !== "beli") {
           throw new HTTPException(400, { message: "Tujuan kirim hanya untuk faktur beli" });
         }
-        if (auth.role !== "owner" && auth.role !== "admin") {
+        if (auth.role !== "owner" && auth.role !== "admin" && auth.role !== "finance") {
           throw new HTTPException(403, {
             message: "Hanya manajemen yang boleh membeli untuk cabang lain",
           });

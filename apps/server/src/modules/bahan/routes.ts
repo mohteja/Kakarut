@@ -609,7 +609,7 @@ export const bahanRoutes = new Hono<AppEnv>()
     // hanya owner/admin. Bentuk ringkas (tanpa supplier/rak) — cukup untuk
     // daftar arsip + tombol Pulihkan.
     if (c.req.query("arsip") === "1") {
-      if (auth.role !== "owner" && auth.role !== "admin") {
+      if (auth.role !== "owner" && auth.role !== "admin" && auth.role !== "finance") {
         throw new HTTPException(403, { message: "Hanya owner/admin" });
       }
       const arsipRows = await db
@@ -645,7 +645,7 @@ export const bahanRoutes = new Hono<AppEnv>()
       ),
     );
   })
-  .post("/", requireRole("owner", "admin"), zValidator("json", BahanBody), async (c) => {
+  .post("/", requireRole("owner", "admin", "finance"), zValidator("json", BahanBody), async (c) => {
     const auth = c.get("auth");
     const body = c.req.valid("json");
     const slug =
@@ -803,7 +803,7 @@ export const bahanRoutes = new Hono<AppEnv>()
    * Selalu jalur BELI. Kode & slug dibuat unik lintas-baris + existing (suffix
    * bila bentrok) agar satu baris bermasalah tak menggagalkan seluruh batch.
    */
-  .post("/bulk", requireRole("owner", "admin"), zValidator("json", BahanBulkBody), async (c) => {
+  .post("/bulk", requireRole("owner", "admin", "finance"), zValidator("json", BahanBulkBody), async (c) => {
     const auth = c.get("auth");
     const { items } = c.req.valid("json");
     const companyId = auth.company_id!;
@@ -910,7 +910,7 @@ export const bahanRoutes = new Hono<AppEnv>()
    * harga dari supplier: `nama,harga_beli`), dan menafsirkan kolom yang absen
    * sebagai "nol/mati" menghapus data yang tak pernah disebut berkas itu.
    */
-  .post("/import", requireRole("owner", "admin"), zValidator("json", BahanImportBody), async (c) => {
+  .post("/import", requireRole("owner", "admin", "finance"), zValidator("json", BahanImportBody), async (c) => {
     const auth = c.get("auth");
     const { mode, items } = c.req.valid("json");
     const companyId = auth.company_id!;
@@ -1160,7 +1160,7 @@ export const bahanRoutes = new Hono<AppEnv>()
   })
   .put(
     "/:id",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     zValidator("json", BahanPatchBody),
     async (c) => {
       const auth = c.get("auth");
@@ -1351,7 +1351,7 @@ export const bahanRoutes = new Hono<AppEnv>()
    * untuk `isManajemen || isTimCk`. Menutup `tim` akan mematikan layar yang
    * hari ini bekerja — kerusakan yang lebih cepat terasa daripada yang dibayar.
    */
-  .get("/:id/supplier", requireRole("owner", "admin", "tim"), async (c) => {
+  .get("/:id/supplier", requireRole("owner", "admin", "tim", "finance"), async (c) => {
     const auth = c.get("auth");
     const id = c.req.param("id");
     const [milik] = await db
@@ -1363,7 +1363,7 @@ export const bahanRoutes = new Hono<AppEnv>()
   })
   .put(
     "/:id/supplier",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     zValidator("json", BahanSupplierBody),
     async (c) => {
       const auth = c.get("auth");
@@ -1513,7 +1513,7 @@ export const bahanRoutes = new Hono<AppEnv>()
    * `RiwayatHargaSheet` ponsel dibuka dari `bahan_page`, yang laci-nya
    * `isManajemen || isTimCk`.
    */
-  .get("/:id/pembelian", requireRole("owner", "admin", "tim"), async (c) => {
+  .get("/:id/pembelian", requireRole("owner", "admin", "tim", "finance"), async (c) => {
     const auth = c.get("auth");
     const [ing] = await db
       .select()
@@ -1528,7 +1528,7 @@ export const bahanRoutes = new Hono<AppEnv>()
    */
   .post(
     "/:id/harga",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     zValidator(
       "json",
       z.object({
@@ -2046,7 +2046,7 @@ export const bahanRoutes = new Hono<AppEnv>()
   // Pulihkan bahan terarsip (kebalikan DELETE): aktif kembali di semua daftar.
   // Slug aman dari duplikat — POST /bahan me-reuse baris nonaktif ber-slug sama,
   // jadi tidak pernah ada dua baris (aktif+arsip) dengan slug identik.
-  .post("/:id/pulihkan", requireRole("owner", "admin"), async (c) => {
+  .post("/:id/pulihkan", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
     const id = c.req.param("id");
     const [row] = await db
@@ -2063,7 +2063,7 @@ export const bahanRoutes = new Hono<AppEnv>()
     if (!row) throw new HTTPException(404, { message: "Bahan arsip tidak ditemukan" });
     return c.json({ ok: true });
   })
-  .delete("/:id", requireRole("owner", "admin"), async (c) => {
+  .delete("/:id", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
     const id = c.req.param("id");
     // Kepemilikan dicek DULU (404): guard "masih dipakai" di bawah tanpa cek

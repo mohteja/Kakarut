@@ -79,7 +79,7 @@ describe("peran terikat cabang: invarian yang menopang gerbang gagal-terbuka", (
     expect(SEMUA_PERAN.length).toBeGreaterThanOrEqual(4);
     expect(SCHEMA_SRC).toContain("memberships_cashier_branch_ck");
     expect(peranWajibCabangCheck()).toEqual(["cashier", "tim", "kitchen", "bar"]);
-    expect(peranBebasCabang()).toEqual(["owner", "admin", "hrd"]);
+    expect(peranBebasCabang()).toEqual(["owner", "admin", "hrd", "finance"]);
   });
 
   it("setiap peran terikat cabang WAJIB bercabang menurut CHECK", () => {

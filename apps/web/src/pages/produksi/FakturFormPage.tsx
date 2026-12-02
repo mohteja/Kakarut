@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -253,7 +254,8 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
   const isKasir = auth?.user.role === "cashier";
   const isKitchen = auth?.user.role === "kitchen";
   const isBar = auth?.user.role === "bar";
-  const isManajemen = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) membeli seperti manajemen (cabang & tujuan kirim).
+  const isManajemen = bolehUrusKeuangan(auth?.user.role);
   // Faktur produksi di cabang TOKO (kitchen cabang): hasil masuk stok cabang
   // itu sendiri — bukan CK, tak ada langkah kirim/terima.
   const { cabang } = useBranch();

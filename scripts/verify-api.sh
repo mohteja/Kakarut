@@ -17996,7 +17996,7 @@ cek "§301 karyawan baru muncul di daftar dengan bentuk yang sama" "V == 0" \
 # Peran yang dikirim harus ada di kosakata kontrak — union yang sejak putaran
 # ini dieja SATU kali (`UserRole` di constants.ts, terukur 3 ejaan → 1).
 PERAN301=$(awk '/^export type UserRole = /{gsub(/.*= /,"");gsub(/;$/,"");gsub(/ \| /,"\n");gsub(/"/,"");print}' packages/shared/src/constants.ts | sort -u)
-cek "§301 premis: kosakata UserRole terbaca dari shared (7 nilai, termasuk hrd)" "V == 7" \
+cek "§301 premis: kosakata UserRole terbaca dari shared (8 nilai, termasuk hrd & finance)" "V == 8" \
   "$(echo "$PERAN301" | grep -c .)"
 cek "§301 tiap role yang dikirim ada di kosakata UserRole" "V == 0" \
   "$(comm -23 <(api "$OWNER" GET /karyawan | jq -r '[.[]|.role]|unique|.[]' | sort -u) <(printf '%s\n' "$PERAN301") | bocorkan)"
@@ -19276,6 +19276,8 @@ cek "§329 kirim ulang sesi yang sama → 201, tak menggandakan" "V == 201" \
   "$(status_code_body "$REISS105" POST /stok/cek-harian "{\"sesi_id\":\"$S329A\",\"opname_session_id\":\"$OP329\",\"items\":[{\"ingredient_id\":\"$BH328\",\"sesuai\":false},{\"ingredient_id\":\"$BH255\",\"sesuai\":true}]}")"
 ST329B=$(api "$REISS105" GET /stok/cek-harian)
 cek "§329 sesudahnya: hari ini sudah dicek" "V == 1" "$(echo "$ST329B" | jq '(.sudah_cek_hari_ini==true)|if . then 1 else 0 end')"
+cek "§329 dicek_hari_ini memuat bahan yang ditandai (progres per tempat)" "V == 1" \
+  "$(echo "$ST329B" | jq --arg a "$BH328" --arg b "$BH255" '([.dicek_hari_ini[]|select(.==$a or .==$b)]|length==2)|if . then 1 else 0 end')"
 cek "§329 riwayat: sesi itu SATU baris (1 sesuai, 1 tidak sesuai, tertaut opname)" "V == 1" \
   "$(echo "$ST329B" | jq --arg s "$S329A" --arg o "$OP329" '[.riwayat[]|select(.sesi_id==$s and .sesuai==1 and .tidak_sesuai==1 and .opname_session_id==$o)]|length')"
 cek "§329 semua sesuai → tanpa opname (201)" "V == 201" \
@@ -19520,6 +19522,67 @@ cek "§336 PASANGAN: saldo non-tunai turun sebesar refund" "abs(V - $TOT336) < 0
   "$(python3 -c "print($NON1 - $(rekap336 penjualan_nontunai))")"
 cek "§336 metode_kembali tak dikenal → 400" "V == 400" \
   "$(status_code_body "$REISS105" POST "/penjualan/$SID336B/refund" "{\"pin_owner\":\"$PIN_OWNER\",\"metode_kembali\":\"emas\",\"items\":[{\"sale_item_id\":\"$IT336B\",\"qty\":1}]}")"
+
+echo "── §337 riwayat stock opname: nilai rupiah bertambah / berkurang (untuk akuntan) ──"
+# Permintaan pemilik (2026-12-02). Memakai sesi §335 (sudah di-ACC):
+# kuah sistem 3.500 → fisik 3.200 = −300 ml × Rp15 = −Rp4.500;
+# seledri sistem 450 → fisik 490 = +40 g × Rp20 = +Rp800.
+D337=$(api "$OWNER" GET "/stok/opname/sesi/$SO335")
+# `bahan312` menambahkan akhiran unik pada nama → cocokkan awalannya.
+item337() { echo "$D337" | jq --arg n "$1" '[.items[]|select(.nama|startswith($n))][0]'; }
+cek "§337 kuah: harga satuan Rp15, nilai −Rp4.500" "V == 1" \
+  "$(item337 "Kuah 335" | jq '((.harga_satuan==15) and (.nilai_selisih==-4500))|if . then 1 else 0 end')"
+cek "§337 seledri: harga satuan Rp20, nilai +Rp800" "V == 1" \
+  "$(item337 "Seledri 335" | jq '((.harga_satuan==20) and (.nilai_selisih==800))|if . then 1 else 0 end')"
+cek "§337 ringkasan sesi: bertambah 800, berkurang 4.500, bersih −3.700" "V == 1" \
+  "$(echo "$D337" | jq '((.nilai.nilai_bertambah==800) and (.nilai.nilai_berkurang==4500) and (.nilai.nilai_bersih==-3700))|if . then 1 else 0 end')"
+cek "§337 riwayat owner: setiap sesi membawa ringkasan nilai" "V == 0" \
+  "$(api "$OWNER" GET /stok/opname/riwayat | jq '[.[]|select(.nilai==null)]|length')"
+cek "§337 kasir: detail TANPA angka biaya (nilai & harga null)" "V == 1" \
+  "$(api "$REISS105" GET "/stok/opname/sesi/$SO335" | jq '((.nilai==null) and ([.items[]|select(.harga_satuan!=null or .nilai_selisih!=null)]|length==0))|if . then 1 else 0 end')"
+cek "§337 kasir: riwayat TANPA nilai" "V == 0" \
+  "$(api "$REISS105" GET /stok/opname/riwayat | jq '[.[]|select(.nilai!=null)]|length')"
+# Baris DITOLAK tak mengubah stok → nilainya 0 dan keluar dari ringkasan.
+KUAHROW337=$(item337 "Kuah 335" | jq -r .id)
+api "$OWNER" POST "/stok/opname/sesi/$SO335/tolak" "{\"ids\":[\"$KUAHROW337\"]}" > /dev/null
+D337B=$(api "$OWNER" GET "/stok/opname/sesi/$SO335")
+cek "§337 kuah ditolak → nilai 0, ringkasan tinggal seledri (+800)" "V == 1" \
+  "$(echo "$D337B" | jq '(([.items[]|select(.nama|startswith("Kuah 335"))][0].nilai_selisih==0) and (.nilai.nilai_berkurang==0) and (.nilai.nilai_bersih==800))|if . then 1 else 0 end')"
+api "$OWNER" POST "/stok/opname/sesi/$SO335/acc" "{\"ids\":[\"$KUAHROW337\"]}" > /dev/null
+
+echo "── §338 peran FINANCE: keuangan lintas cabang (mode Pro) ──"
+# Permintaan pemilik (2026-12-02): beranda, laporan, profil, riwayat transaksi,
+# stok, beli bahan baku, beli perlengkapan, bahan baku. Daftar izin seperti HRD.
+cek "§338 owner buat Finance TANPA cabang → 201" "V == 201" \
+  "$(status_code_body "$OWNER" POST /karyawan '{"nama":"Finance 338","email":"fin338@basooopa.id","password":"Fin338Pass!","role":"finance"}')"
+TFIN=$(login fin338@basooopa.id 'Fin338Pass!')
+cek "§338 login Finance: role finance, tanpa cabang" "V == 1" \
+  "$(api "$TFIN" GET /auth/me | jq '((.user.role=="finance") and (.user.branch_id==null))|if . then 1 else 0 end')"
+for p338 in "/laporan?dari=$TODAY&sampai=$TODAY&branch_id=all" "/laporan/pembelian?dari=$TODAY&sampai=$TODAY" \
+  "/penjualan?tanggal=$TODAY&branch_id=all" /stok /stok/opname/riwayat /bahan /pembelian /perlengkapan/beli \
+  /perlengkapan/master /profil /shift/selisih/ringkas /supplier /company /cabang; do
+  cek "§338 Finance GET $p338 → 200" "V == 200" "$(status_code "$TFIN" GET "$p338")"
+done
+for p338 in /karyawan /open-bill /pesanan /shift/aktif /customer /gaji/periode /produksi /transfer-stok; do
+  cek "§338 Finance GET $p338 → 403" "V == 403" "$(status_code "$TFIN" GET "$p338")"
+done
+cek "§338 Finance ditolak ber-sebab finance_tidak_berwenang" "V == 1" \
+  "$(api "$TFIN" GET /customer | jq '(.sebab=="finance_tidak_berwenang")|if . then 1 else 0 end')"
+cek "§338 Finance melihat harga beli bahan (angka biaya)" "V == 1" \
+  "$(api "$TFIN" GET /bahan | jq '([.[]|select(.harga_beli!=null)]|length > 0)|if . then 1 else 0 end')"
+cek "§338 Finance menambah bahan baku → 201" "V == 201" \
+  "$(status_code_body "$TFIN" POST /bahan "$(jq -nc --arg n "Bahan Finance $N312" '{nama:$n, harga_beli:12000, isi:1000, satuan:"g", pengadaan:"beli", kategori:"lain", track_stok:true}')")"
+BF338=$(api "$TFIN" GET /bahan | jq -r --arg n "Bahan Finance $N312" '[.[]|select(.nama==$n)][0].id')
+cek "§338 Finance mengubah harga bahan → 200" "V == 200" \
+  "$(status_code_body "$TFIN" PUT "/bahan/$BF338" '{"harga_beli":13000}')"
+cek "§338 Finance tak bisa opname (POST /stok/opname → 403)" "V == 403" \
+  "$(status_code_body "$TFIN" POST /stok/opname "{\"items\":[{\"ingredient_id\":\"$BF338\",\"qty\":1}]}")"
+cek "§338 Finance tak bisa menulis menu (POST /menu → 403)" "V == 403" \
+  "$(status_code_body "$TFIN" POST /menu '{"nama":"x","harga_jual":1}')"
+cek "§338 Finance tak bisa ubah pengaturan perusahaan (PATCH /company → 403)" "V == 403" \
+  "$(status_code_body "$TFIN" PATCH /company '{"nama":"Diubah Finance"}')"
+cek "§338 Finance tak bisa membuka produksi lewat /produksi (403)" "V == 403" \
+  "$(status_code "$TFIN" GET /produksi)"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

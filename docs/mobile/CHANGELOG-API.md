@@ -25,11 +25,53 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Peran `finance` (keuangan, mode Pro)
+
+🟡 **PERLU DICEK** — `UserRole` bertambah satu nilai: `finance`.
+
+- Lintas cabang (tanpa `branch_id`), menu: Beranda, Laporan, Profil Saya,
+  Riwayat Transaksi, Stok (baca), Beli Bahan Baku, Beli Perlengkapan, Bahan
+  Baku. Di luar daftar izinnya server membalas **403** dengan
+  `sebab: "finance_tidak_berwenang"`.
+- Finance melihat angka biaya (harga beli, HPP) seperti owner/admin.
+- Klien yang memetakan peran ke layar harus mengenali `finance`; jangan
+  jatuhkan ke layar kasir (POS akan 403).
+
+---
+
+## 🟢 Nilai rupiah riwayat stock opname (`nilai`, `harga_satuan`, `nilai_selisih`)
+
+🟢 **BARU** — tambahan field, klien lama tetap jalan.
+
+- `GET /stok/opname/riwayat` tiap sesi + `nilai: RingkasNilaiOpname | null`
+  (`nilai_bertambah`, `nilai_berkurang`, `nilai_bersih`, rupiah).
+- `GET /stok/opname/sesi/:id` + `nilai` yang sama, dan tiap item +
+  `harga_satuan` & `nilai_selisih` (selisih × harga beli per satuan saat ini;
+  baris ditolak = 0).
+- Semuanya `null` untuk peran selain owner/admin — tampilkan "tak terlihat",
+  jangan Rp 0. Tujuannya: angka untuk diinput ke aplikasi akuntan.
+
+---
+
+## 🟢 SO Harian per tempat: `dicek_hari_ini` (progres per tempat)
+
+🟢 **BARU** — tambahan field, klien lama tetap jalan.
+
+- `GET /stok/cek-harian` + `dicek_hari_ini: string[]` — id bahan yang sudah
+  ditandai SO Harian hari ini (cabang ini). Dipakai layar pilih tempat untuk
+  menampilkan progres "x/y dicek hari ini" / "✅ sudah dicek hari ini".
+- SO Harian kini dikerjakan **per tempat penyimpanan, sesuai izin**: petugas
+  terikat (cashier, tim, kitchen, bar) hanya melihat tempat yang petugasnya
+  kosong atau memuat dirinya; "Semua tempat" hanya untuk owner/admin. Aturan
+  izin sama dengan SO Mingguan (`pastikanPetugasBahan`).
+
+---
+
 ## 🟡 SO Harian (Daily Spot Check): Tidak ada tanpa jumlah + `perlu_dihitung`
 
 🟡 **PERILAKU BERUBAH** — server lebih longgar; klien lama tetap jalan.
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#254 (`f30c91e`); ponsel lewat mohteja/kakarut-mobile#27.
 
 - `POST /stok/cek-harian`: `sesuai:false` tak lagi wajib dihitung (dulu 400
   tanpa `opname_session_id`). Yang dihitung tetap boleh dikirim lewat sesi.
@@ -42,7 +84,7 @@ tanpa akses repo server.
 
 🟢 **BARU** — medan opsional; klien lama tetap jalan (refund ikut metode bayar).
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#254 (`f30c91e`); ponsel lewat mohteja/kakarut-mobile#27.
 
 - `POST /penjualan/:id/refund` menerima `metode_kembali` (`tunai|qris|transfer`).
   Penjualan QRIS/transfer yang refundnya diambil tunai dari laci WAJIB

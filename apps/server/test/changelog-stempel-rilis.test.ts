@@ -117,9 +117,15 @@ const BELUM_TAYANG = new Set([
   // paket/add-on, dan selisih pemakaian tayang lewat merge PR #253
   // (`495e599`); stempelnya dipasang pada commit yang SAMA.
   //
-  // BELUM DI-MERGE (2026-12-02): metode kembali refund.
-  "## 🟢 Refund: uang dikembalikan lewat apa (`metode_kembali`)",
-  "## 🟡 SO Harian (Daily Spot Check): Tidak ada tanpa jumlah + `perlu_dihitung`",
+  // PARUH "belum di-merge" KOSONG LAGI sejak 2026-12-02 — metode kembali
+  // refund dan SO Harian/Mingguan tayang lewat merge PR #254 (`f30c91e`);
+  // stempelnya dipasang pada commit yang SAMA.
+  //
+  // BELUM DI-MERGE (2026-12-02): SO Harian per tempat. Stempelnya dipasang
+  // DAN baris ini dihapus pada commit yang sama dengan merge-nya.
+  "## 🟢 SO Harian per tempat: `dicek_hari_ini` (progres per tempat)",
+  "## 🟢 Nilai rupiah riwayat stock opname (`nilai`, `harga_satuan`, `nilai_selisih`)",
+  "## 🟢 Peran `finance` (keuangan, mode Pro)",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

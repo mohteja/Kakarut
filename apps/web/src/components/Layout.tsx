@@ -80,6 +80,10 @@ export function Layout() {
   // HRD = personalia: server menolaknya di luar karyawan/absen/cuti/kebersihan
   // (`penjagaHrd`), jadi lencana stok/penerimaan/pesanan tak ditembakkan.
   const hrdGuard = roleGuard === "hrd";
+  // Finance (keuangan, 2026-12-02): server membukakan beranda, laporan,
+  // stok (baca), pembelian, perlengkapan beli, bahan — lencana di luar itu
+  // (pesanan, meja, produksi, pengajuan, kebersihan) tak ditembakkan.
+  const financeGuard = roleGuard === "finance";
   // Divisi store/CK membatasi halaman: tautan lama/bookmark di luar divisi
   // dialihkan ke beranda divisinya (store → Beranda, CK → Produksi).
   useEffect(() => {
@@ -139,7 +143,9 @@ export function Layout() {
    * dirender. Klien yang menembak pintu yang ia tahu tertutup adalah derau di
    * log yang menutupi galat sungguhan.
    */
-  const lihatBeli = lihatPengadaan && roleGuard !== "kitchen" && roleGuard !== "bar";
+  const lihatBeli =
+    (lihatPengadaan && roleGuard !== "kitchen" && roleGuard !== "bar") ||
+    (financeGuard && !!auth && !auth.user.is_super_admin);
   // Cakupan badge = cakupan HALAMAN pengadaan (TambahStokPage): dari Kantor =
   // SELURUH cabang (branch_id=all), selain itu cabang datanya. Sebelumnya badge
   // memakai slot data "store" (useCabangData tanpa fokus) — faktur di Central
@@ -204,7 +210,8 @@ export function Layout() {
   const { data: bpNav, error: bpGagal } = useQuery({
     queryKey: ["perlengkapan-beli", "lencana"],
     queryFn: () => api<BeliPerlengkapanDaftar>("/perlengkapan/beli?per_page=1"),
-    enabled: !!auth && !auth.user.is_super_admin && manajemenGuard && divisi !== "store",
+    enabled:
+      !!auth && !auth.user.is_super_admin && (manajemenGuard || financeGuard) && divisi !== "store",
     refetchInterval: 60_000,
   });
   const perlengkapanBelum = bpNav?.ringkas.butuh_aksi ?? 0;
@@ -238,6 +245,7 @@ export function Layout() {
     !!auth &&
     !auth.user.is_super_admin &&
     !hrdGuard &&
+    !financeGuard &&
     divisi !== "central_kitchen" &&
     !(roleGuard === "tim" &&
       cabang.find((b) => b.id === auth.user.branch_id)?.tipe === "central_kitchen");
@@ -327,7 +335,9 @@ export function Layout() {
                   ? "Bar"
                   : role === "hrd"
                     ? "HRD"
-                    : "Kasir"
+                    : role === "finance"
+                      ? "Finance"
+                      : "Kasir"
       }`;
   // tutup drawer setelah navigasi/aksi di layar mobile
   const tutup = () => setMenuOpen(false);
@@ -454,7 +464,7 @@ export function Layout() {
           </select>
         )}
         {/* Admin di-pin ke Kantor (pusat) — tampilkan sebagai label statis. */}
-        {!isSuperAdmin && role === "admin" && isPro && adaKantor && (
+        {!isSuperAdmin && (role === "admin" || role === "finance") && isPro && adaKantor && (
           <div className="mb-4 rounded-lg bg-stone-800 px-3 py-2 text-xs text-stone-300">
             Lokasi: <span className="font-semibold text-white">🏢 Kantor</span>
           </div>
@@ -495,6 +505,40 @@ export function Layout() {
                 className={({ isActive }) => `${linkClass({ isActive })} ml-4 text-sm`}
               >
                 ↳ Riwayat kirim email
+              </NavLink>
+            </>
+          ) : role === "finance" ? (
+            <>
+              {/* FINANCE (keuangan, mode Pro; 2026-12-02): cermin daftar izin
+                  `penjagaFinance` di server dan blok rute finance di App.tsx. */}
+              <NavLink to="/dashboard" className={linkClass}>
+                🏠 Beranda
+              </NavLink>
+              <NavLink to="/laporan" className={linkClass}>
+                📊 Laporan
+              </NavLink>
+              <NavLink to="/profil" className={linkClass}>
+                👤 Profil Saya
+              </NavLink>
+              <NavLink to="/kasir/riwayat" className={linkClass}>
+                🕘 Riwayat Transaksi
+              </NavLink>
+              <NavLink to="/stok" className={navFlex}>
+                <span>📦 Stok</span>
+                {stokGagal
+                  ? badgeOranye(0, stokGagal, "nav-lencana-stok")
+                  : badgeOranye(stokKritis, null, "nav-lencana-stok")}
+              </NavLink>
+              <NavLink to="/pembelian" className={navFlex}>
+                <span>🛒 Beli Bahan Baku</span>
+                {badgeOranye(beliBelum, beliGagal, "nav-lencana-beli")}
+              </NavLink>
+              <NavLink to="/perlengkapan/beli" className={navFlex}>
+                <span>🧺 Beli Perlengkapan</span>
+                {badgeOranye(perlengkapanBelum, bpGagal, "nav-lencana-perlengkapan")}
+              </NavLink>
+              <NavLink to="/bahan" className={linkClass}>
+                🥩 Bahan Baku
               </NavLink>
             </>
           ) : role === "hrd" ? (

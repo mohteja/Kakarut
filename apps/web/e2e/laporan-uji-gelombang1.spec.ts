@@ -278,3 +278,49 @@ test("HRD: menu personalia, halaman lain dialihkan, tak bisa memberi peran owner
   await expect(page).toHaveURL(/\/pengaturan\/karyawan$/);
   await expect(page.locator('option[value="owner"]')).toHaveCount(0);
 });
+
+/**
+ * PERAN FINANCE (permintaan pemilik 2026-12-02, mode Pro): Beranda, Laporan,
+ * Profil Saya, Riwayat Transaksi, Stok, Beli Bahan Baku, Beli Perlengkapan,
+ * Bahan Baku — dan TIDAK ADA menu lain. Halaman di luar itu dialihkan ke
+ * Beranda.
+ */
+test("Finance: tepat delapan menu, halaman lain dialihkan, harga beli terlihat", async ({ page, request }) => {
+  const { token } = await sesiApi(request, OWNER_EMAIL, OWNER_PASS);
+  const email = `fin.e2e.${Date.now() % 1000000}@basooopa.id`;
+  const dibuat = await request.post(`${BASE}/api/karyawan`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { nama: "Finance E2E", email, password: "FinE2ePass!", role: "finance" },
+  });
+  expect(dibuat.status(), "POST /karyawan role finance").toBe(201);
+
+  await masukLewatSesi(page, request, email, "FinE2ePass!");
+  await page.goto("/kasir");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const nav = page.locator("aside nav");
+  await expect(nav.getByRole("link")).toHaveText([
+    /Beranda/,
+    /Laporan/,
+    /Profil Saya/,
+    /Riwayat Transaksi/,
+    /Stok/,
+    /Beli Bahan Baku/,
+    /Beli Perlengkapan/,
+    /Bahan Baku/,
+  ]);
+
+  await page.goto("/pengaturan/karyawan");
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  // Laporan terbuka (server: /laporan/* kini owner/admin/finance).
+  await page.goto("/laporan");
+  await expect(page.getByText(/gagal dimuat/i)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Laporan" })).toBeVisible();
+
+  // Bahan Baku: tombol tambah bahan ada (finance mengelola master bahan).
+  await page.goto("/bahan");
+  await expect(page).toHaveURL(/\/bahan$/);
+  await expect(page.getByRole("button", { name: /Tambah Bahan Baku/ })).toBeVisible();
+  // Kategori bahan tetap urusan owner/admin (server menolak tulis finance).
+  await expect(page.getByRole("button", { name: /Kategori/ })).toHaveCount(0);
+});

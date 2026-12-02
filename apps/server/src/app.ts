@@ -41,6 +41,7 @@ import { onboardingRoutes } from "./modules/onboarding/routes";
 import { openBillRoutes } from "./modules/open-bill/routes";
 import { pesananRoutes } from "./modules/pesanan/routes";
 import { penjagaHrd } from "./lib/penjaga-hrd";
+import { penjagaFinance } from "./lib/penjaga-finance";
 import { gajiRoutes } from "./modules/gaji/routes";
 import { penjualanRoutes } from "./modules/penjualan/routes";
 import { setSyncApp, syncRoutes } from "./modules/sync/routes";
@@ -155,7 +156,8 @@ export function createApp() {
 
   // Rute internal perusahaan (butuh membership)
   // `penjagaHrd`: peran HRD hanya ke modul personalia (lib/penjaga-hrd.ts).
-  const tenant = new Hono<AppEnv>().use("*", requireAuth, requireCompany, penjagaHrd);
+  // `penjagaFinance`: peran Finance hanya ke modul keuangan (lib/penjaga-finance.ts).
+  const tenant = new Hono<AppEnv>().use("*", requireAuth, requireCompany, penjagaHrd, penjagaFinance);
   // Gerbang peran owner/admin — HARUS didaftarkan sebelum route agar middleware
   // dijalankan lebih dulu. Kasir hanya butuh kasir/stok/opname/penyesuaian.
   // Produksi & pembelian: manajemen ATAU karyawan (tim) yang lokasi kerjanya
@@ -166,6 +168,8 @@ export function createApp() {
   ) => {
     const auth = c.get("auth");
     if (auth.role === "owner" || auth.role === "admin") return next();
+    // Finance: hanya BELANJA (/pembelian), bukan produksi.
+    if (auth.role === "finance" && c.req.path.startsWith("/api/pembelian")) return next();
     if (auth.role === "tim" && auth.branch_id) {
       const [b] = await db
         .select({ tipe: branches.tipe })
@@ -192,7 +196,7 @@ export function createApp() {
   };
   tenant.use("/produksi/*", izinkanProduksi);
   tenant.use("/pembelian/*", izinkanManajemenAtauKaryawanCk);
-  tenant.use("/laporan/*", requireRole("owner", "admin"));
+  tenant.use("/laporan/*", requireRole("owner", "admin", "finance"));
   tenant.use("/rekomendasi/*", requireRole("owner", "admin"));
   tenant.use("/sampah/*", requireRole("owner", "admin"));
   // HRD ikut mengelola karyawan; batas "tak menyentuh owner" di modulnya.
@@ -212,7 +216,9 @@ export function createApp() {
   );
   // Shift kasir: BUKA/TUTUP hanya kasir (digerbang per-rute di modulnya), tetapi
   // owner/admin boleh MEMANTAU (aktif, riwayat, detail, /pantau semua cabang).
-  tenant.use("/shift/*", requireRole("owner", "admin", "cashier"));
+  // Finance hanya membaca `/shift/selisih/ringkas` (Beranda) — sisanya ditutup
+  // `penjagaFinance`.
+  tenant.use("/shift/*", requireRole("owner", "admin", "cashier", "finance"));
   // Absensi: semua peran boleh ABSEN SENDIRI (POST /absensi/saya) + lihat
   // ringkasan; hanya admin/kasir yang boleh STASIUN pindai (POST /absensi,
   // digerbang per-rute di modulnya). Tim, kitchen & bar ikut agar bisa absen

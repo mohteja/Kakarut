@@ -25,8 +25,10 @@ const APP = butaKomentar(readFileSync(fileURLToPath(new URL("../src/app.ts", imp
 
 describe("lencana beli di nav: hanya peran yang boleh membaca /pembelian", () => {
   it("predikatnya mengecualikan kitchen & bar", () => {
+    // Finance (2026-12-02) membaca /pembelian (izinkanManajemenAtauKaryawanCk
+    // membukakan jalur belanja untuknya), jadi lencananya ikut menyala.
     expect(LAYOUT).toMatch(
-      /const lihatBeli = lihatPengadaan && roleGuard !== "kitchen" && roleGuard !== "bar";/,
+      /const lihatBeli =\s*\(lihatPengadaan && roleGuard !== "kitchen" && roleGuard !== "bar"\) \|\|\s*\(financeGuard && !!auth && !auth\.user\.is_super_admin\);/,
     );
   });
 

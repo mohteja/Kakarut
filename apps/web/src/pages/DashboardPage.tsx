@@ -1,4 +1,5 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -57,7 +58,8 @@ function AttnCard({ to, ikon, label, jumlah, satuan, aktif }: { to: string | nul
 function SelisihMenungguKartu() {
   const { auth } = useAuth();
   const { divisi } = useBranch();
-  const isManajemen = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) ikut membaca Beranda.
+  const isManajemen = bolehUrusKeuangan(auth?.user.role);
   // Syarat yang sama dengan tautan /operasional di sidebar: owner divisi store
   // memang tak bisa membuka halamannya, jadi kartu yang menautkannya ke sana
   // hanya akan menjanjikan pintu yang terkunci.
@@ -236,7 +238,7 @@ export function DashboardPage() {
   return (
     <div>
       <PageTitle>Beranda</PageTitle>
-      <PanduanAwal />
+      {auth?.user.role !== "finance" && <PanduanAwal />}
       <div className="mb-4 text-sm text-stone-500">
         {formatTanggal(hari)}
         {namaCabang ? ` · ${namaCabang}` : ""} · Halo, {auth?.user.nama} 👋

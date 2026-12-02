@@ -45,7 +45,13 @@ import {
   terikatCabang,
   type AppEnv,
 } from "../../middleware/auth";
-import { hargaPerUnit, ringkasNilaiStok } from "@kakarut/shared";
+import {
+  bolehLihatBiaya,
+  hargaPerUnit,
+  nilaiBarisOpname,
+  ringkasNilaiOpname,
+  ringkasNilaiStok,
+} from "@kakarut/shared";
 import { awalHariDi, tanggalDi } from "../../lib/time";
 import { nomorUntukRefs, terbitkanNomor } from "../dokumen/nomor";
 import { fifoBahan, hitungSaldoCabang, kartuStok, qtyDiJalan } from "./service";
@@ -173,6 +179,16 @@ function statusSesi(r: {
   if (r.n_disetujui > 0) return "disetujui";
   if (r.n_ditolak > 0) return "ditolak";
   return "cocok";
+}
+
+/**
+ * Harga per satuan kerja untuk menilai selisih opname; null = harga belum
+ * diisi (harga beli / isi 0) — "tak diketahui", bukan Rp 0.
+ */
+function hargaSatuanOpname(hargaBeli: number | null, isi: number | null): number | null {
+  const h = Number(hargaBeli ?? 0);
+  const i = Number(isi ?? 0);
+  return h > 0 && i > 0 ? hargaPerUnit(h, i) : null;
 }
 
 /**
@@ -855,6 +871,14 @@ export const stokRoutes = new Hono<AppEnv>()
         )
       ORDER BY t.nama
     `);
+    // Bahan yang SUDAH dicek hari ini — progres per tempat di SO Harian.
+    const dicekRes = await db.execute(sql`
+      SELECT DISTINCT ch.ingredient_id
+      FROM cek_stok_harian ch
+      WHERE ch.company_id = ${auth.company_id!} AND ch.branch_id = ${branchId}
+        AND ch.tanggal = ${today}::date
+    `);
+    const dicekHariIni = (dicekRes.rows as Record<string, unknown>[]).map((r) => String(r.ingredient_id));
     const perlu: CekHarianPerluRow[] = (perluRes.rows as Record<string, unknown>[]).map((r) => ({
       ingredient_id: String(r.ingredient_id),
       nama: String(r.nama),
@@ -872,6 +896,7 @@ export const stokRoutes = new Hono<AppEnv>()
       opname_jumlah_jatuh_tempo: hari === null || hari >= OPNAME_JUMLAH_TIAP_HARI,
       riwayat,
       perlu_dihitung: perlu,
+      dicek_hari_ini: dicekHariIni,
     } satisfies CekHarianStatusDto);
   })
   /**
@@ -1299,6 +1324,39 @@ export const stokRoutes = new Hono<AppEnv>()
       dipakai.map((r) => r.session_id!).filter(Boolean),
     );
 
+    // NILAI RUPIAH per sesi (2026-12-02) — hanya owner/admin (angka biaya).
+    const lihatBiaya = bolehLihatBiaya(auth.role);
+    const barisNilai = new Map<string, Parameters<typeof ringkasNilaiOpname>[0]>();
+    const idSesi = dipakai.map((r) => r.session_id!).filter(Boolean);
+    if (lihatBiaya && idSesi.length > 0) {
+      const br = await db
+        .select({
+          session_id: stockOpnames.sessionId,
+          selisih: stockOpnames.selisih,
+          penyesuaian_status: stockOpnames.penyesuaianStatus,
+          harga_beli: ingredients.hargaBeli,
+          isi: ingredients.isi,
+        })
+        .from(stockOpnames)
+        .innerJoin(ingredients, eq(stockOpnames.ingredientId, ingredients.id))
+        .where(
+          and(
+            eq(stockOpnames.companyId, auth.company_id!),
+            eq(stockOpnames.branchId, branchId),
+            inArray(stockOpnames.sessionId, idSesi),
+          ),
+        );
+      for (const b of br) {
+        const arr = barisNilai.get(b.session_id!) ?? [];
+        arr.push({
+          selisih: b.selisih,
+          penyesuaian_status: b.penyesuaian_status,
+          harga_satuan: hargaSatuanOpname(b.harga_beli, b.isi),
+        });
+        barisNilai.set(b.session_id!, arr);
+      }
+    }
+
     return c.json(
       dipakai.map((r) => ({
         session_id: r.session_id,
@@ -1309,6 +1367,7 @@ export const stokRoutes = new Hono<AppEnv>()
         jumlah_selisih: r.jumlah_selisih,
         catatan: r.catatan,
         status: statusSesi(r),
+        nilai: lihatBiaya ? ringkasNilaiOpname(barisNilai.get(r.session_id!) ?? []) : null,
       })),
     );
   })
@@ -1320,6 +1379,8 @@ export const stokRoutes = new Hono<AppEnv>()
         id: stockOpnames.id,
         nama: ingredients.nama,
         satuan: ingredients.satuan,
+        harga_beli: ingredients.hargaBeli,
+        isi: ingredients.isi,
         system_qty: stockOpnames.systemQty,
         qty_fisik: stockOpnames.qty,
         selisih: stockOpnames.selisih,
@@ -1366,15 +1427,11 @@ export const stokRoutes = new Hono<AppEnv>()
     ]);
 
     const nomorSesi = await nomorUntukRefs(db, auth.company_id!, [c.req.param("sessionId")]);
-    return c.json({
-      session_id: c.req.param("sessionId"),
-      nomor: nomorSesi.get(c.req.param("sessionId")) ?? null,
-      waktu: rows[0].waktu,
-      oleh: oleh[0]?.nama ?? null,
-      catatan: rows[0].catatan,
-      status: statusSesi(agg),
-      ditinjau_oleh: ditinjau[0]?.nama ?? null,
-      items: rows.map((r) => ({
+    // NILAI RUPIAH (2026-12-02) — hanya owner/admin (angka biaya).
+    const lihatBiaya = bolehLihatBiaya(auth.role);
+    const items = rows.map((r) => {
+      const harga_satuan = lihatBiaya ? hargaSatuanOpname(r.harga_beli, r.isi) : null;
+      return {
         id: r.id,
         nama: r.nama,
         satuan: r.satuan,
@@ -1385,7 +1442,22 @@ export const stokRoutes = new Hono<AppEnv>()
         foto_url: r.foto_url,
         alasan: r.alasan,
         tolak_alasan: r.tolak_alasan,
-      })),
+        harga_satuan,
+        nilai_selisih: lihatBiaya
+          ? nilaiBarisOpname({ selisih: r.selisih, penyesuaian_status: r.penyesuaian_status, harga_satuan })
+          : null,
+      };
+    });
+    return c.json({
+      session_id: c.req.param("sessionId"),
+      nomor: nomorSesi.get(c.req.param("sessionId")) ?? null,
+      waktu: rows[0].waktu,
+      oleh: oleh[0]?.nama ?? null,
+      catatan: rows[0].catatan,
+      status: statusSesi(agg),
+      ditinjau_oleh: ditinjau[0]?.nama ?? null,
+      nilai: lihatBiaya ? ringkasNilaiOpname(items) : null,
+      items,
     });
   })
   /**

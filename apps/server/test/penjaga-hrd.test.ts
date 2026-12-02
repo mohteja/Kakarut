@@ -46,7 +46,7 @@ describe("penjaga HRD", () => {
   });
 
   it("terpasang di rantai tenant, sesudah requireAuth & requireCompany", () => {
-    expect(APP).toMatch(/new Hono<AppEnv>\(\)\.use\("\*", requireAuth, requireCompany, penjagaHrd\)/);
+    expect(APP).toMatch(/new Hono<AppEnv>\(\)\.use\("\*", requireAuth, requireCompany, penjagaHrd, penjagaFinance\)/);
   });
 
   it('tak ada requireRole(…"hrd") di modul yang tertutup untuk HRD', () => {
