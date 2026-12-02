@@ -25,6 +25,20 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Peran `finance` (keuangan, mode Pro)
+
+🟡 **PERLU DICEK** — `UserRole` bertambah satu nilai: `finance`.
+
+- Lintas cabang (tanpa `branch_id`), menu: Beranda, Laporan, Profil Saya,
+  Riwayat Transaksi, Stok (baca), Beli Bahan Baku, Beli Perlengkapan, Bahan
+  Baku. Di luar daftar izinnya server membalas **403** dengan
+  `sebab: "finance_tidak_berwenang"`.
+- Finance melihat angka biaya (harga beli, HPP) seperti owner/admin.
+- Klien yang memetakan peran ke layar harus mengenali `finance`; jangan
+  jatuhkan ke layar kasir (POS akan 403).
+
+---
+
 ## 🟢 Nilai rupiah riwayat stock opname (`nilai`, `harga_satuan`, `nilai_selisih`)
 
 🟢 **BARU** — tambahan field, klien lama tetap jalan.

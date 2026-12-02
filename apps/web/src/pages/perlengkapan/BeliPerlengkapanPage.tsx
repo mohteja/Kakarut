@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useEffect, useMemo, useState } from "react";
 import type {
   BeliPerlengkapanDaftar,
@@ -112,7 +113,8 @@ function kelompokkanFaktur(rows: BeliPerlengkapanRow[]): FakturBeli[] {
 export function BeliPerlengkapanPage() {
   const { auth } = useAuth();
   const queryClient = useQueryClient();
-  const isManajemen = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) ikut membeli perlengkapan.
+  const isManajemen = bolehUrusKeuangan(auth?.user.role);
   const [tiba, setTiba] = useState<FakturBeli | null>(null);
   const [rab, setRab] = useState<FakturBeli | null>(null);
   const [detail, setDetail] = useState<FakturBeli | null>(null);

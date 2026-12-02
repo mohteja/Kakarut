@@ -48,9 +48,10 @@ const labelRole = {
   kitchen: "Kitchen",
   bar: "Bar",
   hrd: "HRD",
+  finance: "Finance",
 } as const;
 /** Lintas cabang seperti admin: lokasinya Kantor, bukan cabang toko. */
-const lintasCabang = (r: string) => r === "admin" || r === "hrd";
+const lintasCabang = (r: string) => r === "admin" || r === "hrd" || r === "finance";
 /** kasir, tim, kitchen & bar terikat ke satu cabang — lokasi kerja wajib */
 const WAJIB_CABANG = new Set(["cashier", "tim", "kitchen", "bar"]);
 
@@ -658,6 +659,8 @@ export function KaryawanPage() {
                   <option value="bar">Bar</option>
                   <option value="admin">Admin</option>
                   <option value="hrd">HRD</option>
+                  {/* Finance (keuangan) — mode Pro (permintaan pemilik 2026-12-02). */}
+                  {isPro && <option value="finance">Finance</option>}
                   {/* Hanya owner yang boleh memberi peran owner (server: 403). */}
                   {!bukanOwner && <option value="owner">Owner</option>}
                 </select>
@@ -800,6 +803,7 @@ export function KaryawanPage() {
                     <option value="bar">Bar</option>
                     <option value="admin">Admin</option>
                     <option value="hrd">HRD</option>
+                    {isPro && <option value="finance">Finance</option>}
                     {!bukanOwner && <option value="owner">Owner</option>}
                   </select>
                 )}

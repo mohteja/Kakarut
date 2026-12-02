@@ -200,7 +200,7 @@ export const PANDUAN_MARKUP: { kategori: string; persen: string; keterangan: str
 ];
 
 export type StokStatus = "habis" | "menipis" | "aman";
-export type UserRole = "owner" | "admin" | "cashier" | "tim" | "kitchen" | "bar" | "hrd";
+export type UserRole = "owner" | "admin" | "cashier" | "tim" | "kitchen" | "bar" | "hrd" | "finance";
 
 /**
  * SIAPA BOLEH MELIHAT ANGKA BIAYA — HPP menu, harga beli bahan, biaya resep.
@@ -228,7 +228,18 @@ export type UserRole = "owner" | "admin" | "cashier" | "tim" | "kitchen" | "bar"
  * pintunya masing-masing), melainkan siapa boleh MELIHAT biayanya.
  */
 export function bolehLihatBiaya(role: UserRole | null | undefined): boolean {
-  return role === "owner" || role === "admin";
+  // Finance (2026-12-02): membeli bahan & perlengkapan serta mengatur harga
+  // bahan baku — harga beli adalah pekerjaannya.
+  return role === "owner" || role === "admin" || role === "finance";
+}
+/**
+ * PERAN YANG MENGURUS KEUANGAN — owner, admin, dan finance (2026-12-02):
+ * laporan, pembelian bahan & perlengkapan, master bahan baku. Dipakai layar
+ * untuk membuka data & aksi halaman-halaman itu; pintu server tetap
+ * `requireRole(...)` + `penjagaFinance`.
+ */
+export function bolehUrusKeuangan(role: UserRole | null | undefined): boolean {
+  return role === "owner" || role === "admin" || role === "finance";
 }
 export type MenuTipe = "regular" | "paket";
 /**

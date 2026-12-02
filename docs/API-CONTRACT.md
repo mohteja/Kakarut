@@ -66,8 +66,8 @@ set base URL ke `https://<host-produksi>` lalu tambahkan path (mis.
   secure storage aplikasi.
 
 ### Peran (`UserRole`)
-Tujuh peran: **`owner`**, **`admin`**, **`cashier`**, **`tim`**, **`kitchen`**,
-**`bar`**, **`hrd`**. Plus flag platform **`is_super_admin`** (terpisah dari peran).
+Delapan peran: **`owner`**, **`admin`**, **`cashier`**, **`tim`**, **`kitchen`**,
+**`bar`**, **`hrd`**, **`finance`**. Plus flag platform **`is_super_admin`** (terpisah dari peran).
 - **`hrd`** (sejak 2026-11-08) = personalia, **lintas cabang** (tanpa
   `branch_id`, seperti admin). HANYA modul personalia: `/karyawan`, `/absensi`,
   `/pengajuan`, `/kebersihan`, `/profil`, `/upload` (dan `/gaji`, menyusul),
@@ -77,6 +77,17 @@ Tujuh peran: **`owner`**, **`admin`**, **`cashier`**, **`tim`**, **`kitchen`**,
   karyawan (kecuali menyentuh owner atau memberi peran owner → 403), `GET
   /absensi/rekap`, ACC/tolak & hapus pengajuan, rekap/ringkas/catatan/area
   kebersihan.
+- **`finance`** (sejak 2026-12-02, mode Pro) = keuangan, **lintas cabang**
+  (tanpa `branch_id`). Daftar izin `penjagaFinance` (`lib/penjaga-finance.ts`):
+  penuh ke `/pembelian` (belanja saja, bukan `/produksi`), `/bahan`,
+  `/laporan`, `/profil`, `/upload`; `/perlengkapan/beli…` boleh ditulis;
+  `POST /supplier` (tambah cepat); **baca** `/stok`, `/penjualan`,
+  `/penerimaan`, `/company`, `/cabang`, `/menu`, `/penyimpanan`,
+  `/kategori-bahan`, `/satuan`, `/supplier`, `/perlengkapan`, dan
+  `GET /shift/selisih/ringkas`. Jalur lain → **403** `{ error, sebab:
+  "finance_tidak_berwenang" }`. Finance **melihat angka biaya**
+  (`bolehLihatBiaya`) dan ikut di gerbang tulis bahan baku (tambah/ubah/harga/
+  supplier/arsip) serta beli perlengkapan.
 Semantik dari middleware:
 - `requireRole(...peran)` → **403** jika `auth.role` di luar himpunan yang
   diizinkan.

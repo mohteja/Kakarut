@@ -305,7 +305,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
   })
   // MASTER se-perusahaan (halaman Manajemen tanpa pemilih cabang): semua item
   // + sebaran "ada di cabang mana saja" (saldo & aturan konsumsi per cabang).
-  .get("/master", requireRole("owner", "admin"), async (c) => {
+  .get("/master", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
     // jatah otomatis SEMUA cabang dipotong dulu supaya saldo sebaran jujur
     await terapkanKonsumsiOtomatis(auth.company_id!);
@@ -550,7 +550,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
    * dengan `/produksi` dan `/rekomendasi/permintaan`, sebab batas yang tak
    * seragam antar pintu sudah pernah mahal (lihat `lib/halaman-query.ts`).
    */
-  .get("/beli", requireRole("owner", "admin"), async (c) => {
+  .get("/beli", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
     let ckFilter: string | undefined;
     if (terikatCabang(auth.role)) ckFilter = auth.branch_id ?? undefined;
@@ -573,7 +573,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
    */
   .post(
     "/beli",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     zValidator(
       "json",
       z.object({
@@ -643,7 +643,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
    */
   .post(
     "/beli/faktur/:fakturId/tiba",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     zValidator(
       "json",
       z.object({
@@ -682,7 +682,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
    */
   .post(
     "/beli/faktur/:fakturId/proses",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     async (c) => {
       const auth = c.get("auth");
       const hasil = await prosesFakturBeliPerlengkapan(
@@ -702,7 +702,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
    * Batalkan SEMUA faktur beli yang masih 'menunggu' (bersih-bersih massal;
    * opsional ?branch_id = CK). owner/admin.
    */
-  .post("/beli/batal-semua", requireRole("owner", "admin"), async (c) => {
+  .post("/beli/batal-semua", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
     const ckId = (await cabangDariQuery(c)) ?? undefined;
     return c.json(await batalSemuaBeliPerlengkapan(auth.company_id!, ckId));
@@ -710,7 +710,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
   /** Batalkan semua baris 'menunggu' satu faktur beli perlengkapan. owner/admin. */
   .post(
     "/beli/faktur/:fakturId/batal",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     async (c) => {
       const auth = c.get("auth");
       const hasil = await batalFakturBeliPerlengkapan(
@@ -732,7 +732,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
    */
   .delete(
     "/beli/faktur/:fakturId",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     async (c) => {
       const auth = c.get("auth");
       const hasil = await hapusFakturBeliPerlengkapan(
@@ -753,7 +753,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
    */
   .post(
     "/beli/:id/tiba",
-    requireRole("owner", "admin"),
+    requireRole("owner", "admin", "finance"),
     zValidator(
       "json",
       z.object({
@@ -780,7 +780,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
     },
   )
   /** Batalkan faktur beli perlengkapan yang masih 'menunggu'. owner/admin. */
-  .post("/beli/:id/batal", requireRole("owner", "admin"), async (c) => {
+  .post("/beli/:id/batal", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
     const hasil = await batalBeliPerlengkapan(
       auth.company_id!,
@@ -794,7 +794,7 @@ export const perlengkapanRoutes = new Hono<AppEnv>()
     return c.json(hasil);
   })
   /** HAPUS PERMANEN satu baris beli perlengkapan warisan (faktur_id null). owner/admin. */
-  .delete("/beli/:id", requireRole("owner", "admin"), async (c) => {
+  .delete("/beli/:id", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
     const hasil = await hapusBeliPerlengkapan(
       auth.company_id!,

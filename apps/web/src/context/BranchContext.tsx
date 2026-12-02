@@ -82,10 +82,13 @@ export function BranchProvider({ children }: { children: ReactNode }) {
     auth?.user.role === "tim" ||
     auth?.user.role === "kitchen" ||
     auth?.user.role === "bar";
-  const isManajemen = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) ikut berlokasi di Kantor seperti admin: lintas
+  // cabang lewat pemilih "cabang data", lokasi utamanya tak bisa diganti.
+  const isManajemen =
+    auth?.user.role === "owner" || auth?.user.role === "admin" || auth?.user.role === "finance";
   // admin selalu berada di Kantor (pusat) — hanya owner yang boleh ganti lokasi
   // ke cabang/CK. Admin tetap bisa lihat data cabang lewat "cabang data" (drill).
-  const isAdmin = auth?.user.role === "admin";
+  const isAdmin = auth?.user.role === "admin" || auth?.user.role === "finance";
   const [branchId, setBranchId] = useState<string | null>(() =>
     isKasir
       ? (auth?.user.branch_id ?? null)

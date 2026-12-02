@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useState } from "react";
 import type { LaporanDurasiPesanan } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, inputClass } from "../../components/ui";
@@ -20,7 +21,8 @@ import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
 export function LaporanDurasiPesananPage() {
   const { auth } = useAuth();
   const { cabang } = useBranch();
-  const isManajemen = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) memilih cabang seperti manajemen.
+  const isManajemen = bolehUrusKeuangan(auth?.user.role);
   // Periode tinggal di URL — terbawa antar tab laporan (lihat usePeriodeLaporan).
   const periode = usePeriodeLaporan();
   const { dari, sampai } = periode;

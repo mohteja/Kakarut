@@ -125,6 +125,7 @@ const BELUM_TAYANG = new Set([
   // DAN baris ini dihapus pada commit yang sama dengan merge-nya.
   "## 🟢 SO Harian per tempat: `dicek_hari_ini` (progres per tempat)",
   "## 🟢 Nilai rupiah riwayat stock opname (`nilai`, `harga_satuan`, `nilai_selisih`)",
+  "## 🟢 Peran `finance` (keuangan, mode Pro)",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

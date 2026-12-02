@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { bolehUrusKeuangan } from "@kakarut/shared";
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import type { LaporanSelisihPemakaian, SelisihPemakaianRow, StatusSelisihPemakaian } from "@kakarut/shared";
@@ -31,7 +32,8 @@ function qty(n: number | null, satuan: string) {
 export function LaporanSelisihPage() {
   const { auth } = useAuth();
   const { cabang } = useBranch();
-  const isManajemen = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) memilih cabang seperti manajemen.
+  const isManajemen = bolehUrusKeuangan(auth?.user.role);
   const periode = usePeriodeLaporan();
   const { dari, sampai } = periode;
   const [cabangFilter, setCabangFilter] = useState("all");

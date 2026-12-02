@@ -52,7 +52,7 @@ const GERBANG: string[] = [
   '"/transfer-stok/*",',
   'tenant.use("/produksi/*", izinkanProduksi);',
   'tenant.use("/pembelian/*", izinkanManajemenAtauKaryawanCk);',
-  'tenant.use("/shift/*", requireRole("owner", "admin", "cashier"));',
+  'tenant.use("/shift/*", requireRole("owner", "admin", "cashier", "finance"));',
   'tenant.use("/open-bill/*", requireRole("cashier"));',
 ];
 

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useState } from "react";
 import type { BepResult, JenisMenu, LaporanHarian } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, StatCard, btnPrimary, inputClass, tdClass, thClass } from "../../components/ui";
@@ -19,7 +20,8 @@ const METODE_LABEL: Record<string, string> = {
 export function LaporanPage() {
   const { auth } = useAuth();
   const { cabang } = useBranch();
-  const isManajemen = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) memilih cabang seperti manajemen.
+  const isManajemen = bolehUrusKeuangan(auth?.user.role);
   // Periode tinggal di URL — terbawa antar tab laporan (lihat usePeriodeLaporan).
   const periode = usePeriodeLaporan();
   const { dari, sampai } = periode;

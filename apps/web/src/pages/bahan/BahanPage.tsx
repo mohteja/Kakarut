@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { BahanDto, KategoriDto } from "@kakarut/shared";
@@ -25,7 +26,8 @@ export function BahanPage() {
   const navigate = useNavigate();
   const { auth } = useAuth();
   // karyawan CK (tim) hanya MELIHAT master bahan — ubah/tambah tetap manajemen
-  const bolehUbah = auth?.user.role === "owner" || auth?.user.role === "admin";
+  // Finance (2026-12-02) ikut mengelola master bahan baku.
+  const bolehUbah = bolehUrusKeuangan(auth?.user.role);
   const { data: bahan, isLoading, error: galatBahan } = useQuery({
     queryKey: ["bahan"],
     queryFn: () => api<BahanDto[]>("/bahan"),
@@ -144,9 +146,12 @@ export function BahanPage() {
         aksi={
           bolehUbah ? (
             <div className="flex flex-wrap items-center gap-2">
-              <button onClick={() => setKelolaKategori(true)} className={btnSecondary}>
-                🏷 Kategori
-              </button>
+              {/* Kategori bahan: owner/admin (server menolak tulis finance). */}
+              {auth?.user.role !== "finance" && (
+                <button onClick={() => setKelolaKategori(true)} className={btnSecondary}>
+                  🏷 Kategori
+                </button>
+              )}
               <button
                 onClick={() =>
                   unduhCsv(

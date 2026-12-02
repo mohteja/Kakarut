@@ -42,6 +42,8 @@ describe("angka biaya hanya untuk manajemen", () => {
   it("PREMIS: aturannya punya SATU rumah, dan isinya benar", () => {
     expect(bolehLihatBiaya("owner")).toBe(true);
     expect(bolehLihatBiaya("admin")).toBe(true);
+    // Finance (2026-12-02): pembelian & harga bahan adalah pekerjaannya.
+    expect(bolehLihatBiaya("finance")).toBe(true);
     for (const r of ["cashier", "tim", "kitchen", "bar"] as const) {
       expect(bolehLihatBiaya(r), `${r} tak boleh melihat biaya`).toBe(false);
     }
@@ -236,7 +238,8 @@ describe("angka biaya hanya untuk manajemen", () => {
     // …dan kedua pintu manajemennya TETAP bergerbang peran, bukan penyaring:
     // menukar gerbang pintu dengan penyaring medan akan membuka daftar master
     // se-perusahaan untuk peran mana pun.
-    for (const pintu of ['.get("/master", requireRole("owner", "admin")', '.get("/beli", requireRole("owner", "admin")']) {
+    // Finance (2026-12-02) membeli perlengkapan — ikut di gerbangnya.
+    for (const pintu of ['.get("/master", requireRole("owner", "admin", "finance")', '.get("/beli", requireRole("owner", "admin", "finance")']) {
       expect(rute, `${pintu} kehilangan gerbang perannya`).toContain(pintu);
     }
   });

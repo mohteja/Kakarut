@@ -30,6 +30,7 @@ const LABEL_ROLE: Record<UserRole, string> = {
   kitchen: "Kitchen",
   bar: "Bar",
   hrd: "HRD",
+  finance: "Finance",
 };
 
 /** Seberapa sering halaman tunggu menanyakan undangan baru ke server. */

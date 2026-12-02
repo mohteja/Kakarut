@@ -17996,7 +17996,7 @@ cek "§301 karyawan baru muncul di daftar dengan bentuk yang sama" "V == 0" \
 # Peran yang dikirim harus ada di kosakata kontrak — union yang sejak putaran
 # ini dieja SATU kali (`UserRole` di constants.ts, terukur 3 ejaan → 1).
 PERAN301=$(awk '/^export type UserRole = /{gsub(/.*= /,"");gsub(/;$/,"");gsub(/ \| /,"\n");gsub(/"/,"");print}' packages/shared/src/constants.ts | sort -u)
-cek "§301 premis: kosakata UserRole terbaca dari shared (7 nilai, termasuk hrd)" "V == 7" \
+cek "§301 premis: kosakata UserRole terbaca dari shared (8 nilai, termasuk hrd & finance)" "V == 8" \
   "$(echo "$PERAN301" | grep -c .)"
 cek "§301 tiap role yang dikirim ada di kosakata UserRole" "V == 0" \
   "$(comm -23 <(api "$OWNER" GET /karyawan | jq -r '[.[]|.role]|unique|.[]' | sort -u) <(printf '%s\n' "$PERAN301") | bocorkan)"
@@ -19549,6 +19549,40 @@ D337B=$(api "$OWNER" GET "/stok/opname/sesi/$SO335")
 cek "§337 kuah ditolak → nilai 0, ringkasan tinggal seledri (+800)" "V == 1" \
   "$(echo "$D337B" | jq '(([.items[]|select(.nama|startswith("Kuah 335"))][0].nilai_selisih==0) and (.nilai.nilai_berkurang==0) and (.nilai.nilai_bersih==800))|if . then 1 else 0 end')"
 api "$OWNER" POST "/stok/opname/sesi/$SO335/acc" "{\"ids\":[\"$KUAHROW337\"]}" > /dev/null
+
+echo "── §338 peran FINANCE: keuangan lintas cabang (mode Pro) ──"
+# Permintaan pemilik (2026-12-02): beranda, laporan, profil, riwayat transaksi,
+# stok, beli bahan baku, beli perlengkapan, bahan baku. Daftar izin seperti HRD.
+cek "§338 owner buat Finance TANPA cabang → 201" "V == 201" \
+  "$(status_code_body "$OWNER" POST /karyawan '{"nama":"Finance 338","email":"fin338@basooopa.id","password":"Fin338Pass!","role":"finance"}')"
+TFIN=$(login fin338@basooopa.id 'Fin338Pass!')
+cek "§338 login Finance: role finance, tanpa cabang" "V == 1" \
+  "$(api "$TFIN" GET /auth/me | jq '((.user.role=="finance") and (.user.branch_id==null))|if . then 1 else 0 end')"
+for p338 in "/laporan?dari=$TODAY&sampai=$TODAY&branch_id=all" "/laporan/pembelian?dari=$TODAY&sampai=$TODAY" \
+  "/penjualan?tanggal=$TODAY&branch_id=all" /stok /stok/opname/riwayat /bahan /pembelian /perlengkapan/beli \
+  /perlengkapan/master /profil /shift/selisih/ringkas /supplier /company /cabang; do
+  cek "§338 Finance GET $p338 → 200" "V == 200" "$(status_code "$TFIN" GET "$p338")"
+done
+for p338 in /karyawan /open-bill /pesanan /shift/aktif /customer /gaji/periode /produksi /transfer-stok; do
+  cek "§338 Finance GET $p338 → 403" "V == 403" "$(status_code "$TFIN" GET "$p338")"
+done
+cek "§338 Finance ditolak ber-sebab finance_tidak_berwenang" "V == 1" \
+  "$(api "$TFIN" GET /customer | jq '(.sebab=="finance_tidak_berwenang")|if . then 1 else 0 end')"
+cek "§338 Finance melihat harga beli bahan (angka biaya)" "V == 1" \
+  "$(api "$TFIN" GET /bahan | jq '([.[]|select(.harga_beli!=null)]|length > 0)|if . then 1 else 0 end')"
+cek "§338 Finance menambah bahan baku → 201" "V == 201" \
+  "$(status_code_body "$TFIN" POST /bahan "$(jq -nc --arg n "Bahan Finance $N312" '{nama:$n, harga_beli:12000, isi:1000, satuan:"g", pengadaan:"beli", kategori:"lain", track_stok:true}')")"
+BF338=$(api "$TFIN" GET /bahan | jq -r --arg n "Bahan Finance $N312" '[.[]|select(.nama==$n)][0].id')
+cek "§338 Finance mengubah harga bahan → 200" "V == 200" \
+  "$(status_code_body "$TFIN" PUT "/bahan/$BF338" '{"harga_beli":13000}')"
+cek "§338 Finance tak bisa opname (POST /stok/opname → 403)" "V == 403" \
+  "$(status_code_body "$TFIN" POST /stok/opname "{\"items\":[{\"ingredient_id\":\"$BF338\",\"qty\":1}]}")"
+cek "§338 Finance tak bisa menulis menu (POST /menu → 403)" "V == 403" \
+  "$(status_code_body "$TFIN" POST /menu '{"nama":"x","harga_jual":1}')"
+cek "§338 Finance tak bisa ubah pengaturan perusahaan (PATCH /company → 403)" "V == 403" \
+  "$(status_code_body "$TFIN" PATCH /company '{"nama":"Diubah Finance"}')"
+cek "§338 Finance tak bisa membuka produksi lewat /produksi (403)" "V == 403" \
+  "$(status_code "$TFIN" GET /produksi)"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
