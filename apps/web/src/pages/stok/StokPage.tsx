@@ -200,7 +200,7 @@ export function StokPage() {
                 to="/stok/opname"
                 className={tab === "bahan" ? btnPrimary : btnSecondary}
               >
-                📋 Opname Bahan Baku
+                📋 SO Mingguan (Full Count)
               </Link>
               <Link
                 to="/stok/opname-perlengkapan"

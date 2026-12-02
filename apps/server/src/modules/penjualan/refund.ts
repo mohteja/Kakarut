@@ -36,6 +36,8 @@ export interface PermintaanRefund {
 
 export interface HasilRefund {
   nominal: number;
+  /** lewat apa uangnya dikembalikan (bawaan: metode bayar penjualannya) */
+  metodeKembali: "tunai" | "qris" | "transfer";
   totalLama: number;
   totalBaru: number;
 }
@@ -49,6 +51,8 @@ export async function refundSajian(
     /** owner/admin yang PIN-nya mengizinkan refund kasir; null = tak perlu */
     disetujuiOleh?: string | null;
     alasan?: string | null;
+    /** lewat apa uang dikembalikan; null = sama dengan metode bayar penjualan */
+    metodeKembali?: "tunai" | "qris" | "transfer" | null;
     items: PermintaanRefund[];
   },
 ): Promise<HasilRefund> {
@@ -167,6 +171,7 @@ export async function refundSajian(
     )
     .limit(1);
 
+  const metodeKembali = params.metodeKembali ?? sale.metodeBayar;
   for (const [saleItemId, qty] of tambahan) {
     await tx
       .update(saleItems)
@@ -182,6 +187,7 @@ export async function refundSajian(
       // total refund kejadian ini — jumlah seluruh barisnya = `nominal`.
       nominal: bagianNominal(nominal, tambahan, byId, saleItemId),
       alasan: params.alasan?.trim() || null,
+      metodeKembali,
       userId: params.userId,
       shiftId: shiftAktif?.id ?? null,
       disetujuiOleh: params.disetujuiOleh ?? null,
@@ -216,7 +222,7 @@ export async function refundSajian(
   // laba-rugi periode yang sudah lewat.
   await hitungUlangBiayaPenjualan(tx, params.saleId, params.companyId, TANPA_UBAH_BASIS);
 
-  return { nominal, totalLama: sale.total, totalBaru: sesudah.total };
+  return { nominal, metodeKembali, totalLama: sale.total, totalBaru: sesudah.total };
 }
 
 /**

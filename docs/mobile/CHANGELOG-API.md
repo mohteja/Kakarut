@@ -25,11 +25,37 @@ tanpa akses repo server.
 
 ---
 
+## 🟡 SO Harian (Daily Spot Check): Tidak ada tanpa jumlah + `perlu_dihitung`
+
+🟡 **PERILAKU BERUBAH** — server lebih longgar; klien lama tetap jalan.
+
+**Belum tayang.**
+
+- `POST /stok/cek-harian`: `sesuai:false` tak lagi wajib dihitung (dulu 400
+  tanpa `opname_session_id`). Yang dihitung tetap boleh dikirim lewat sesi.
+- `GET /stok/cek-harian` + `perlu_dihitung` (`CekHarianPerluRow[]`) — tampilkan
+  sebagai prioritas di SO Mingguan (Weekly Full Count).
+
+---
+
+## 🟢 Refund: uang dikembalikan lewat apa (`metode_kembali`)
+
+🟢 **BARU** — medan opsional; klien lama tetap jalan (refund ikut metode bayar).
+
+**Belum tayang.**
+
+- `POST /penjualan/:id/refund` menerima `metode_kembali` (`tunai|qris|transfer`).
+  Penjualan QRIS/transfer yang refundnya diambil tunai dari laci WAJIB
+  dikirim `tunai` — rekap shift mengurangkannya dari kas laci (dulu dari
+  saldo QRIS → tutup kasir minus). Balasan + `metode_kembali`.
+
+---
+
 ## 🟢 Laporan Selisih Pemakaian (`GET /laporan/selisih-pemakaian`)
 
 🟢 **BARU** — rute tambahan (owner/admin).
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#253 (`495e599`); ponsel lewat mohteja/kakarut-mobile#26.
 
 - Query: `dari`, `sampai`, `branch_id` (atau `all`), `ambang` (persen 0–100,
   bawaan 5; selain angka → 400).
@@ -47,7 +73,7 @@ tanpa akses repo server.
 
 🟢 **BARU** — medan tambahan; klien lama tetap jalan (peringkatnya saja yang berbeda).
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#253 (`495e599`); ponsel lewat mohteja/kakarut-mobile#26.
 
 - `MenuLarisRow` + `qty_paket` (porsi sebagai isi paket = porsi paket ×
   pengali), `qty_total` (qty + qty_paket, dasar peringkat), `tipe`,
@@ -63,7 +89,7 @@ tanpa akses repo server.
 
 🟢 **BARU** — medan tambahan; klien lama tak terpengaruh.
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#253 (`495e599`); ponsel lewat mohteja/kakarut-mobile#26.
 
 - `LaporanHarian.per_jenis: LaporanPerJenisRow[]` — selalu dua baris
   (makanan, minuman): `qty`, `omzet` (harga × porsi ditagih, sebelum diskon
@@ -76,7 +102,7 @@ tanpa akses repo server.
 
 🟢 **BARU** — rute tambahan; token akses tetap 12 jam, klien lama tak terpengaruh.
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#253 (`495e599`); ponsel lewat mohteja/kakarut-mobile#26.
 
 - `POST /auth/perangkat` (bertoken) → `{kunci_perangkat, kedaluwarsa_pada}`.
 - `POST /auth/perangkat/masuk` `{kunci_perangkat}` → sesi baru + kunci baru
@@ -90,7 +116,7 @@ tanpa akses repo server.
 
 🟢 **BARU** — medan tambahan; klien lama tak terpengaruh (nomor tak tampil saja).
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#253 (`495e599`); ponsel lewat mohteja/kakarut-mobile#26.
 
 - Meja take away kini **tepat satu per cabang**, bernama "Kasir & Take Away"
   (migrasi 0117 mengganti nama "Ruang Tunggu" & melengkapi cabang yang belum
@@ -110,7 +136,7 @@ tanpa akses repo server.
 
 🟢 **BARU** — medan & rute tambahan; klien lama tak terpengaruh.
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#253 (`495e599`); ponsel lewat mohteja/kakarut-mobile#26.
 
 - `GET/POST/PATCH/DELETE /meja/ruangan` — kotak ruangan per cabang
   (`RuanganDto`: `pos_x`, `pos_y`, `lebar`, `tinggi` dalam persen kanvas).

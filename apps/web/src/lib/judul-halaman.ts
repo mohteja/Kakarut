@@ -78,9 +78,9 @@ export const JUDUL_RUTE: Record<string, string> = {
 
   // Stok
   "/stok": "Stok",
-  "/stok/cek-harian": "Cek Stok Harian",
+  "/stok/cek-harian": "SO Harian",
   "/stok/awal": "Stok Awal",
-  "/stok/opname": "Opname Bahan Baku",
+  "/stok/opname": "SO Mingguan",
   "/stok/opname-perlengkapan": "Opname Perlengkapan",
   "/stok/opname/riwayat": "Riwayat Opname",
   "/stok/kartu/:ingredientId": "Kartu Stok",

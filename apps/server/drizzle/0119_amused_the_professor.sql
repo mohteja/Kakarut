@@ -1,0 +1,1 @@
+ALTER TABLE "sale_refunds" ADD COLUMN "metode_kembali" "metode_bayar";

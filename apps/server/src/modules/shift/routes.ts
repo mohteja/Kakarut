@@ -141,10 +141,12 @@ async function rekapWindow(
       ),
     )
     .groupBy(sales.metodeBayar);
-  // Metode diambil dari penjualannya: uang kembali lewat jalan yang sama dengan
-  // uang masuk — refund transaksi QRIS tidak mengurangi uang tunai di laci.
+  // Metode = LEWAT APA UANGNYA DIKEMBALIKAN (`metode_kembali`), bawaan metode
+  // bayar penjualannya. Laporan pemilik 2026-12-02: refund QRIS yang diambil
+  // tunai dari laci dulu dikurangkan dari saldo QRIS — laci selalu minus.
+  const metodeRefund = sql<string>`COALESCE(${saleRefunds.metodeKembali}, ${sales.metodeBayar})`;
   const refundRows = await exec
-    .select({ metode: sales.metodeBayar, nominal: sum(saleRefunds.nominal) })
+    .select({ metode: metodeRefund, nominal: sum(saleRefunds.nominal) })
     .from(saleRefunds)
     .innerJoin(sales, eq(saleRefunds.saleId, sales.id))
     .where(
@@ -155,7 +157,7 @@ async function rekapWindow(
         refundShift(shiftId, companyId, branchId, openedAt),
       ),
     )
-    .groupBy(sales.metodeBayar);
+    .groupBy(sql`1`);
 
   let tunai = 0;
   let nontunai = 0;

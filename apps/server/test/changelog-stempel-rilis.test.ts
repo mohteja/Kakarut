@@ -112,13 +112,14 @@ const BELUM_TAYANG = new Set([
   // …dan cek stok harian tayang lewat merge PR #249 (`c3f0794`); stempelnya
   // dipasang pada commit yang SAMA.
   //
-  // BELUM DI-MERGE (2026-11-11): ruangan denah meja.
-  "## 🟢 Laporan Selisih Pemakaian (`GET /laporan/selisih-pemakaian`)",
-  "## 🟢 Menu terlaris menghitung isi paket & add-on (`GET /laporan/menu-laris`)",
-  "## 🟢 Laporan pendapatan dipisah makanan & minuman (`GET /laporan` → `per_jenis`)",
-  "## 🟢 Kunci perangkat — masuk lagi tanpa password (`/api/auth/perangkat`)",
-  "## 🟢 Kasir & Take Away wajib + nomor antrean take away + papan denah",
-  "## 🟢 Ruangan di denah meja (`/api/meja/ruangan`) + `MejaDto.ruangan_id`",
+  // PARUH "belum di-merge" KOSONG LAGI sejak 2026-12-01 — ruangan denah,
+  // Kasir & Take Away, kunci perangkat, laporan makanan/minuman, menu terlaris
+  // paket/add-on, dan selisih pemakaian tayang lewat merge PR #253
+  // (`495e599`); stempelnya dipasang pada commit yang SAMA.
+  //
+  // BELUM DI-MERGE (2026-12-02): metode kembali refund.
+  "## 🟢 Refund: uang dikembalikan lewat apa (`metode_kembali`)",
+  "## 🟡 SO Harian (Daily Spot Check): Tidak ada tanpa jumlah + `perlu_dihitung`",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

@@ -1916,6 +1916,13 @@ export const saleRefunds = pgTable(
     qty: numeric("qty", { precision: 10, scale: 2, mode: "number" }).notNull(),
     /** uang yang benar-benar dikembalikan ke pembeli (Rp) */
     nominal: numeric("nominal", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    /**
+     * LEWAT APA UANGNYA DIKEMBALIKAN (laporan pemilik 2026-12-02): konsumen
+     * bayar QRIS tapi refundnya diambil TUNAI dari laci — rekap shift dulu
+     * mengurangkannya dari saldo QRIS, jadi laci selalu minus di tutup kasir.
+     * NULL = baris lama / klien lama → ikut metode bayar penjualannya.
+     */
+    metodeKembali: metodeBayarEnum("metode_kembali"),
     alasan: text("alasan"),
     userId: uuid("user_id")
       .notNull()

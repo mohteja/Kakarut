@@ -480,6 +480,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 - `GET /api/penjualan/:id` — [any] — res: **`SaleResult`** — bentuk yang SAMA PERSIS dengan `POST /api/penjualan` (satu penulis, `strukPenjualan`; dijaga verify-api §298 dari kawat, dua arah). Biaya ditahan untuk non-manajemen, sama seperti di POST — error: **403** kasir luar cabang, **404**
 - `DELETE /api/penjualan/:id` — [owner/admin] — soft delete → Tempat Sampah — res: `{ ok, nomor }` — error: **404**
 - `POST /api/penjualan/:id/refund` — **[owner/admin/cashier]** — req: `{ alasan?: string|null, client_ref?: uuid, device_id?: string|null, pin_owner?: string (6 angka), items: [{ sale_item_id: uuid, qty: number(>0) }] (min 1) }` — res: `{ ok, nominal, total_lama, total_baru }` — error: **400** (sajian bukan milik transaksi ini / qty ≤ 0 / melebihi sisa porsi), **403** (KASIR saja, sejak 2026-10-31) `sebab`: `pin_refund_wajib` (tak mengirim `pin_owner`) · `pin_refund_belum_diatur` (belum ada owner/admin ber-PIN — minta owner mengatur di `PUT /api/profil/pin`) · `pin_refund_salah`; **429** sesudah 5 PIN salah dalam 15 menit; **404** (transaksi tak ada, sudah di Tempat Sampah, atau bukan cabang kasir ini). Owner/admin tak perlu PIN. Penyetujunya tercatat di `sale_refunds.disetujui_oleh`.
+  - **Sejak 2026-12-02:** req menerima `metode_kembali?: "tunai"|"qris"|"transfer"` — lewat apa uang refund dikembalikan (absen = metode bayar penjualannya); disimpan di `sale_refunds.metode_kembali` dan dipakai rekap shift: refund `tunai` mengurangi kas laci walau penjualannya QRIS/transfer. Balasan + `metode_kembali`.
 
 > **`client_ref` SANGAT DIANJURKAN di sini** — lebih penting daripada pada
 > `POST /api/penjualan`, karena refund yang terkirim dua kali **mengembalikan
@@ -1446,6 +1447,7 @@ Laporan:
 - `POST /api/stok/waste` — [owner/admin/cashier/tim/kitchen/bar] (peran terikat cabang hanya cabangnya) — req: `{ branch_id?: uuid, ingredient_id: uuid, qty: number(>0), foto_url: string (min 1, **bukti foto wajib**), catatan?|null (max300) }` — mencatat WASTE (mis. bahan kedaluwarsa) lewat mekanisme penyesuaian yang ada: menulis SATU sesi `stock_opnames` (fisik = saldo − qty, `penyesuaian_kategori:"waste_bahan"`, status `menunggu`) → tampil di Riwayat SO dan **baru memotong stok setelah di-ACC** owner/admin — res: **201** `{ ok, session_id, nomor }` (SO-xxxx) — error: **400** (bahan invalid/tak dilacak, qty > saldo), **403** luar cabang
 - `POST /api/stok/opname` — [owner/admin/cashier/tim/kitchen/bar] (inline) — req `OpnameBody`: `{ branch_id?: uuid, catatan?|null, client_ref?: uuid, device_id?|null, items: [{ingredient_id:uuid, qty:number(≥0), foto_url?|null, alasan?|null}] (min 1) }` — res: **201** `{ ok, jumlah, session_id, nomor, ringkasan }` — error: **400** bahan invalid/tak dilacak, **403** (luar cabang / bukan petugas opname rak itu — hanya petugas ANGGOTA AKTIF yang dihitung; penugasan basi diabaikan)
 - `POST /api/stok/cek-harian` — [owner/admin/cashier/tim/kitchen/bar] — **CEK STOK HARIAN** (2026-11-11): req `{ branch_id?: uuid, sesi_id: uuid (dibuat perangkat; kirim ulang aman), opname_session_id?: uuid|null, items: [{ingredient_id:uuid, sesuai:boolean}] (1..1000) }` (`.strict()`) — tanpa jumlah, TIDAK mengubah saldo. Bahan `sesuai:false` WAJIB sudah dihitung lebih dulu lewat `POST /api/stok/opname` (selisih/ACC/baseline seperti biasa) dan sesinya dikirim di `opname_session_id` — res: **201** `{ ok, sesi_id, sesuai, tidak_sesuai }` — error: **400** bahan invalid/tak dilacak, tidak sesuai tanpa sesi opname, atau bahannya tak ada di sesi itu; **403** luar cabang / bukan petugas rak itu (aturan sama dengan opname)
+  - **Sejak 2026-12-02 (SO Harian = Daily Spot Check):** `sesuai:false` (TIDAK ADA) **tak lagi wajib** disertai `opname_session_id` — bahan itu dicatat sebagai tanda. Bila `opname_session_id` dikirim, hanya bahan yang benar-benar dihitung di sesi itu yang tertaut (sesi asing di cabang → **400**). `GET /api/stok/cek-harian` membawa `perlu_dihitung: CekHarianPerluRow[]` `{ingredient_id, nama, satuan, tanggal}` — bahan yang SO Harian terakhirnya TIDAK ADA tanpa dihitung dan belum dihitung di opname sesudahnya.
 - `GET /api/stok/cek-harian` — [any tenant] — query: `branch_id?` — res: **`CekHarianStatusDto`** `{ tanggal, sudah_cek_hari_ini, opname_jumlah_terakhir: date|null, hari_sejak_opname_jumlah: int|null, opname_jumlah_jatuh_tempo, riwayat: CekHarianRiwayatRow[] (≤14, terbaru dulu) }`. Opname JUMLAH = sesi opname fisik yang bukan hitungan cek harian dan bukan catat waste; jatuh tempo bila belum pernah atau ≥ `OPNAME_JUMLAH_TIAP_HARI` (7) hari.
 
 > ### ♻️ `client_ref` pada opname — kiriman ulang tak melahirkan sesi kembar
@@ -4006,6 +4008,20 @@ export interface CekHarianStatusDto {
   /** belum pernah, atau ≥ OPNAME_JUMLAH_TIAP_HARI hari sejak yang terakhir */
   opname_jumlah_jatuh_tempo: boolean;
   riwayat: CekHarianRiwayatRow[];
+  /**
+   * Bahan yang di SO Harian terakhirnya ditandai TIDAK ADA tanpa dihitung,
+   * dan belum dihitung di opname sesudahnya — prioritas SO Mingguan.
+   */
+  perlu_dihitung: CekHarianPerluRow[];
+}
+
+/** Satu bahan "perlu dihitung" (ditandai Tidak ada di SO Harian). */
+export interface CekHarianPerluRow {
+  ingredient_id: string;
+  nama: string;
+  satuan: string;
+  /** tanggal SO Harian yang menandainya (YYYY-MM-DD) */
+  tanggal: string;
 }
 
 export interface OpnameRingkasan {

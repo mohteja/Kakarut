@@ -57,8 +57,12 @@ function PetugasModal({ tempat, onClose }: { tempat: PenyimpananDto; onClose: ()
     queryKey: ["karyawan"],
     queryFn: () => api<PetugasRow[]>("/karyawan"),
   });
+  // Hanya petugas yang MASIH AKTIF yang ikut terpilih: yang sudah keluar /
+  // dinonaktifkan tak tampil di daftar, jadi tak bisa dihapus dari sini —
+  // mengirimnya ulang dulu membuat simpan ditolak 400 (laporan 2026-12-02).
+  const basi = tempat.petugas.filter((p) => p.aktif === false);
   const [selected, setSelected] = useState<Set<string>>(
-    () => new Set(tempat.petugas.map((p) => p.user_id)),
+    () => new Set(tempat.petugas.filter((p) => p.aktif !== false).map((p) => p.user_id)),
   );
 
   const simpan = useMutation({
@@ -122,6 +126,12 @@ function PetugasModal({ tempat, onClose }: { tempat: PenyimpananDto; onClose: ()
             </label>
           ))}
         </div>
+        {basi.length > 0 && (
+          <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="petugas-basi">
+            {basi.length} petugas lama sudah tidak aktif ({basi.map((p) => p.nama).join(", ")}) dan
+            akan dihapus dari tempat ini saat disimpan.
+          </div>
+        )}
         <ErrorText error={simpan.error} />
         <div className="flex justify-end gap-2 pt-1">
           <button onClick={onClose} className={btnSecondary}>

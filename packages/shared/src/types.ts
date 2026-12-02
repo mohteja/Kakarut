@@ -2275,6 +2275,20 @@ export interface CekHarianStatusDto {
   /** belum pernah, atau ≥ OPNAME_JUMLAH_TIAP_HARI hari sejak yang terakhir */
   opname_jumlah_jatuh_tempo: boolean;
   riwayat: CekHarianRiwayatRow[];
+  /**
+   * Bahan yang di SO Harian terakhirnya ditandai TIDAK ADA tanpa dihitung,
+   * dan belum dihitung di opname sesudahnya — prioritas SO Mingguan.
+   */
+  perlu_dihitung: CekHarianPerluRow[];
+}
+
+/** Satu bahan "perlu dihitung" (ditandai Tidak ada di SO Harian). */
+export interface CekHarianPerluRow {
+  ingredient_id: string;
+  nama: string;
+  satuan: string;
+  /** tanggal SO Harian yang menandainya (YYYY-MM-DD) */
+  tanggal: string;
 }
 
 export interface OpnameRingkasan {

@@ -526,6 +526,12 @@ export const penjualanRoutes = new Hono<AppEnv>()
         device_id: deviceIdField,
         /** PIN owner/admin yang hadir — WAJIB bila yang merefund kasir */
         pin_owner: z.string().regex(POLA_PIN_REFUND, "PIN harus 6 angka").nullish(),
+        /**
+         * Lewat apa uang refund DIKEMBALIKAN ke konsumen. Absen = sama dengan
+         * metode bayar penjualannya (perilaku lama). `tunai` pada penjualan
+         * QRIS = diambil dari laci → mengurangi kas harapan tutup kasir.
+         */
+        metode_kembali: z.enum(["tunai", "qris", "transfer"]).optional(),
         items: z
           .array(
             z.object({
@@ -598,6 +604,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
               userId: auth.sub,
               disetujuiOleh,
               alasan: body.alasan,
+              metodeKembali: body.metode_kembali ?? null,
               items: body.items.map((i) => ({ saleItemId: i.sale_item_id, qty: i.qty })),
             }),
           );
@@ -606,6 +613,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
             nominal: hasil.nominal,
             total_lama: hasil.totalLama,
             total_baru: hasil.totalBaru,
+            metode_kembali: hasil.metodeKembali,
           };
         },
       );

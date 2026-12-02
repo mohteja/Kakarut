@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import type { OpnameRingkasan, PenyimpananDto, StokRowDto } from "@kakarut/shared";
+import type { CekHarianStatusDto, OpnameRingkasan, PenyimpananDto, StokRowDto } from "@kakarut/shared";
 import { angkaDari, teksAngka } from "@kakarut/shared";
 import { ImageUpload } from "../../components/ImageUpload";
 import {
@@ -52,6 +52,16 @@ export function OpnamePage() {
     queryKey: ["penyimpanan", branchQuery],
     queryFn: () => api<PenyimpananDto[]>(`/penyimpanan${branchQuery}`),
   });
+  /**
+   * PERLU DIHITUNG (2026-12-02): bahan yang ditandai TIDAK ADA di SO Harian
+   * tanpa dihitung. Hanya penanda prioritas — gagal dibaca tak menghalangi
+   * opname, jadi galatnya cukup tak menampilkan tanda.
+   */
+  const { data: cekHarian } = useQuery({
+    queryKey: ["cek-harian", branchQuery],
+    queryFn: () => api<CekHarianStatusDto>(`/stok/cek-harian${branchQuery}`),
+  });
+  const perluDihitung = new Set((cekHarian?.perlu_dihitung ?? []).map((p) => p.ingredient_id));
   const memuat = stokLoading || tempatLoading;
   /**
    * KOSONG ≠ TAK TERBACA — dan tak ada layar yang lebih buruk untuk keliru
@@ -301,7 +311,7 @@ export function OpnamePage() {
         </button>
         <div className="min-w-0 flex-1">
           <div className="truncate text-base font-bold text-stone-800">
-            Stok Opname — {auth?.branch?.nama ?? namaCabang}
+            SO Mingguan (Weekly Full Count) — {auth?.branch?.nama ?? namaCabang}
           </div>
           <div className="truncate text-xs text-stone-500">
             {formatTanggal(hariIniWIB())} · {subJudul}
@@ -428,6 +438,11 @@ export function OpnamePage() {
                     <input type="checkbox" checked={on} readOnly className="h-5 w-5 shrink-0" />
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-stone-800">{s.nama}</div>
+                      {perluDihitung.has(s.ingredient_id) && (
+                        <div className="text-xs font-semibold text-red-700" data-testid="perlu-dihitung">
+                          ⚠ Tidak ada di SO Harian — perlu dihitung
+                        </div>
+                      )}
                       {/* saldo sistem SENGAJA tidak ditampilkan saat pilih produk —
                           baru muncul di langkah pengecekan agar hitung fisik jujur */}
                       <div className="text-sm text-stone-400">{s.satuan}</div>

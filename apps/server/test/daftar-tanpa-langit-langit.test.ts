@@ -404,12 +404,15 @@ describe("SQL mentah: bacaan daftar tanpa langit-langit", () => {
    *   · riwayat — `GROUP BY sesi_id … LIMIT 14`, langit-langitnya 14 baris;
    *   · opname jumlah terakhir — `MAX(...)`, SATU baris.
    *
+   * Ditambah 2026-12-02 (SO Harian = spot check, `perlu_dihitung`):
+   *   · `DISTINCT ON (ch.ingredient_id)` — satu baris per BAHAN (data master).
+   *
    * Katalog bahan/meja/cabang adalah data master: jumlahnya kira-kira tetap,
    * tak bertambah tiap transaksi. Naik berarti ada kueri mentah BARU tanpa
    * langit-langit — beri `LIMIT`, atau naikkan DASAR dengan alasan di pesan
    * commit.
    */
-  const DASAR_SQL = 11;
+  const DASAR_SQL = 12;
 
   it("INTI: jumlahnya tidak melebihi DASAR_SQL", () => {
     expect(
