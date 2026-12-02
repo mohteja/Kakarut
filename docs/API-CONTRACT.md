@@ -1448,6 +1448,7 @@ Laporan:
 - `POST /api/stok/opname` — [owner/admin/cashier/tim/kitchen/bar] (inline) — req `OpnameBody`: `{ branch_id?: uuid, catatan?|null, client_ref?: uuid, device_id?|null, items: [{ingredient_id:uuid, qty:number(≥0), foto_url?|null, alasan?|null}] (min 1) }` — res: **201** `{ ok, jumlah, session_id, nomor, ringkasan }` — error: **400** bahan invalid/tak dilacak, **403** (luar cabang / bukan petugas opname rak itu — hanya petugas ANGGOTA AKTIF yang dihitung; penugasan basi diabaikan)
 - `POST /api/stok/cek-harian` — [owner/admin/cashier/tim/kitchen/bar] — **CEK STOK HARIAN** (2026-11-11): req `{ branch_id?: uuid, sesi_id: uuid (dibuat perangkat; kirim ulang aman), opname_session_id?: uuid|null, items: [{ingredient_id:uuid, sesuai:boolean}] (1..1000) }` (`.strict()`) — tanpa jumlah, TIDAK mengubah saldo. Bahan `sesuai:false` WAJIB sudah dihitung lebih dulu lewat `POST /api/stok/opname` (selisih/ACC/baseline seperti biasa) dan sesinya dikirim di `opname_session_id` — res: **201** `{ ok, sesi_id, sesuai, tidak_sesuai }` — error: **400** bahan invalid/tak dilacak, tidak sesuai tanpa sesi opname, atau bahannya tak ada di sesi itu; **403** luar cabang / bukan petugas rak itu (aturan sama dengan opname)
   - **Sejak 2026-12-02 (SO Harian = Daily Spot Check):** `sesuai:false` (TIDAK ADA) **tak lagi wajib** disertai `opname_session_id` — bahan itu dicatat sebagai tanda. Bila `opname_session_id` dikirim, hanya bahan yang benar-benar dihitung di sesi itu yang tertaut (sesi asing di cabang → **400**). `GET /api/stok/cek-harian` membawa `perlu_dihitung: CekHarianPerluRow[]` `{ingredient_id, nama, satuan, tanggal}` — bahan yang SO Harian terakhirnya TIDAK ADA tanpa dihitung dan belum dihitung di opname sesudahnya.
+  - **Sejak 2026-12-02 (SO Harian per tempat):** `GET /api/stok/cek-harian` juga membawa `dicek_hari_ini: string[]` — id bahan yang sudah ditandai SO Harian hari ini di cabang itu (progres per tempat penyimpanan di layar pilih tempat).
 - `GET /api/stok/cek-harian` — [any tenant] — query: `branch_id?` — res: **`CekHarianStatusDto`** `{ tanggal, sudah_cek_hari_ini, opname_jumlah_terakhir: date|null, hari_sejak_opname_jumlah: int|null, opname_jumlah_jatuh_tempo, riwayat: CekHarianRiwayatRow[] (≤14, terbaru dulu) }`. Opname JUMLAH = sesi opname fisik yang bukan hitungan cek harian dan bukan catat waste; jatuh tempo bila belum pernah atau ≥ `OPNAME_JUMLAH_TIAP_HARI` (7) hari.
 
 > ### ♻️ `client_ref` pada opname — kiriman ulang tak melahirkan sesi kembar
@@ -4013,6 +4014,11 @@ export interface CekHarianStatusDto {
    * dan belum dihitung di opname sesudahnya — prioritas SO Mingguan.
    */
   perlu_dihitung: CekHarianPerluRow[];
+  /**
+   * id bahan yang SUDAH ditandai di SO Harian hari ini (cabang ini) — progres
+   * per tempat penyimpanan (SO Harian dikerjakan per tempat sesuai izin).
+   */
+  dicek_hari_ini: string[];
 }
 
 /** Satu bahan "perlu dihitung" (ditandai Tidak ada di SO Harian). */

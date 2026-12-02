@@ -25,6 +25,20 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 SO Harian per tempat: `dicek_hari_ini` (progres per tempat)
+
+🟢 **BARU** — tambahan field, klien lama tetap jalan.
+
+- `GET /stok/cek-harian` + `dicek_hari_ini: string[]` — id bahan yang sudah
+  ditandai SO Harian hari ini (cabang ini). Dipakai layar pilih tempat untuk
+  menampilkan progres "x/y dicek hari ini" / "✅ sudah dicek hari ini".
+- SO Harian kini dikerjakan **per tempat penyimpanan, sesuai izin**: petugas
+  terikat (cashier, tim, kitchen, bar) hanya melihat tempat yang petugasnya
+  kosong atau memuat dirinya; "Semua tempat" hanya untuk owner/admin. Aturan
+  izin sama dengan SO Mingguan (`pastikanPetugasBahan`).
+
+---
+
 ## 🟡 SO Harian (Daily Spot Check): Tidak ada tanpa jumlah + `perlu_dihitung`
 
 🟡 **PERILAKU BERUBAH** — server lebih longgar; klien lama tetap jalan.

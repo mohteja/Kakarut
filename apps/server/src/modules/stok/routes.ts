@@ -855,6 +855,14 @@ export const stokRoutes = new Hono<AppEnv>()
         )
       ORDER BY t.nama
     `);
+    // Bahan yang SUDAH dicek hari ini — progres per tempat di SO Harian.
+    const dicekRes = await db.execute(sql`
+      SELECT DISTINCT ch.ingredient_id
+      FROM cek_stok_harian ch
+      WHERE ch.company_id = ${auth.company_id!} AND ch.branch_id = ${branchId}
+        AND ch.tanggal = ${today}::date
+    `);
+    const dicekHariIni = (dicekRes.rows as Record<string, unknown>[]).map((r) => String(r.ingredient_id));
     const perlu: CekHarianPerluRow[] = (perluRes.rows as Record<string, unknown>[]).map((r) => ({
       ingredient_id: String(r.ingredient_id),
       nama: String(r.nama),
@@ -872,6 +880,7 @@ export const stokRoutes = new Hono<AppEnv>()
       opname_jumlah_jatuh_tempo: hari === null || hari >= OPNAME_JUMLAH_TIAP_HARI,
       riwayat,
       perlu_dihitung: perlu,
+      dicek_hari_ini: dicekHariIni,
     } satisfies CekHarianStatusDto);
   })
   /**

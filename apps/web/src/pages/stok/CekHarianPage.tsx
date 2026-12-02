@@ -30,6 +30,8 @@ import { uuidV4 } from "../../lib/idempoten";
  */
 type Tanda = "sesuai" | "tidak";
 const TANPA_TEMPAT = "Tanpa tempat";
+const BUCKET_SEMUA = "__semua__";
+const BUCKET_TANPA = "__tanpa__";
 
 export function CekHarianPage() {
   const { auth } = useAuth();
@@ -57,7 +59,7 @@ export function CekHarianPage() {
 
   // Peran terikat cabang hanya mengecek rak yang terbuka atau ditugaskan
   // padanya — aturan yang sama dengan opname (server juga menegakkannya).
-  const bahan = useMemo(() => {
+  const bahanBoleh = useMemo(() => {
     const petugasByLoc = new Map((tempatList ?? []).map((t) => [t.id, t.petugas]));
     return (stok ?? []).filter((s) => {
       if (!terikat || !s.tempat_id) return true;
@@ -65,6 +67,39 @@ export function CekHarianPage() {
       return p.length === 0 || p.some((x) => x.user_id === myId);
     });
   }, [stok, tempatList, terikat, myId]);
+
+  /**
+   * PILIH TEMPAT DULU (permintaan pemilik 2026-12-02: "SO harian juga tetap
+   * harus pilih tempat sesuai izinnya") — sama dengan SO Mingguan: hanya rak
+   * yang terbuka / ditugaskan pada petugas ini; "Semua tempat" hanya untuk
+   * owner/admin.
+   */
+  const [tempatPilih, setTempatPilih] = useState<string | null>(null);
+  const tempatBoleh = useMemo(
+    () =>
+      (tempatList ?? []).filter((t) => {
+        if (!terikat) return true;
+        const p = t.petugas.filter((x) => x.aktif !== false);
+        return p.length === 0 || p.some((x) => x.user_id === myId);
+      }),
+    [tempatList, terikat, myId],
+  );
+  const diBucket = (b: string) =>
+    bahanBoleh.filter((s) =>
+      b === BUCKET_SEMUA ? true : b === BUCKET_TANPA ? s.tempat_id === null : s.tempat_id === b,
+    );
+  const dicek = new Set(status?.dicek_hari_ini ?? []);
+  const namaBucket = (b: string) =>
+    b === BUCKET_SEMUA
+      ? "Semua tempat"
+      : b === BUCKET_TANPA
+        ? TANPA_TEMPAT
+        : ((tempatList ?? []).find((t) => t.id === b)?.nama ?? "Tempat");
+  const bahan = useMemo(
+    () => (tempatPilih ? diBucket(tempatPilih) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tempatPilih, bahanBoleh],
+  );
   const perTempat = useMemo(() => {
     const m = new Map<string, StokRowDto[]>();
     for (const s of bahan) {
@@ -135,6 +170,7 @@ export function CekHarianPage() {
       setAlasan({});
       refSesi.current = null;
       refOpname.current = null;
+      setTempatPilih(null);
       queryClient.invalidateQueries({ queryKey: ["cek-harian"] });
       queryClient.invalidateQueries({ queryKey: ["stok"] });
       queryClient.invalidateQueries({ queryKey: ["opname-riwayat"] });
@@ -205,10 +241,65 @@ export function CekHarianPage() {
 
       {!stok || !tempatList ? (
         <SpinnerAtauGalat error={gagal} apa="Daftar bahan" onCoba={() => void muatStok()} />
+      ) : tempatPilih === null ? (
+        <div data-testid="pilih-tempat-harian">
+          <p className="mb-2 text-sm text-stone-500">Pilih tempat penyimpanan yang akan dicek.</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {[
+              ...tempatBoleh.map((t) => t.id),
+              ...(bahanBoleh.some((s) => s.tempat_id === null) ? [BUCKET_TANPA] : []),
+              ...(!terikat ? [BUCKET_SEMUA] : []),
+            ].map((b) => {
+              const isi = diBucket(b);
+              const sudah = isi.filter((s) => dicek.has(s.ingredient_id)).length;
+              const lengkap = isi.length > 0 && sudah === isi.length;
+              return (
+                <button
+                  key={b}
+                  type="button"
+                  data-testid="tempat-harian"
+                  onClick={() => {
+                    setTempatPilih(b);
+                    setTanda({});
+                    setFisik({});
+                    setAlasan({});
+                    setHasil(null);
+                    refSesi.current = null;
+                    refOpname.current = null;
+                  }}
+                  className={`rounded-xl border p-3 text-left shadow-sm hover:shadow ${
+                    lengkap ? "border-green-300 bg-green-50" : "border-stone-200 bg-white"
+                  }`}
+                >
+                  <div className="font-semibold text-stone-800">📍 {namaBucket(b)}</div>
+                  <div className={`text-xs ${lengkap ? "font-semibold text-green-700" : "text-stone-500"}`}>
+                    {isi.length} bahan · {lengkap ? "✅ sudah dicek hari ini" : `${sudah}/${isi.length} dicek hari ini`}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {tempatBoleh.length === 0 && !bahanBoleh.some((s) => s.tempat_id === null) && terikat && (
+            <p className="mt-2 text-sm text-stone-500">Belum ada tempat penyimpanan yang bisa Anda cek.</p>
+          )}
+        </div>
       ) : bahan.length === 0 ? (
-        <p className="text-sm text-stone-500">Tak ada bahan yang dilacak stoknya untuk dicek.</p>
+        <div>
+          <button type="button" className={`${btnSecondary} mb-2`} onClick={() => setTempatPilih(null)}>
+            ← Ganti tempat
+          </button>
+          <p className="text-sm text-stone-500">Tak ada bahan yang dilacak stoknya di tempat ini.</p>
+        </div>
       ) : (
         <>
+          <div className="mb-2 flex items-center gap-2">
+            <button type="button" className={btnSecondary} onClick={() => setTempatPilih(null)}>
+              ← Ganti tempat
+            </button>
+            <span className="font-semibold text-stone-700" data-testid="tempat-terpilih">
+              📍 {namaBucket(tempatPilih)}
+            </span>
+          </div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <button
               type="button"

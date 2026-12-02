@@ -19276,6 +19276,8 @@ cek "§329 kirim ulang sesi yang sama → 201, tak menggandakan" "V == 201" \
   "$(status_code_body "$REISS105" POST /stok/cek-harian "{\"sesi_id\":\"$S329A\",\"opname_session_id\":\"$OP329\",\"items\":[{\"ingredient_id\":\"$BH328\",\"sesuai\":false},{\"ingredient_id\":\"$BH255\",\"sesuai\":true}]}")"
 ST329B=$(api "$REISS105" GET /stok/cek-harian)
 cek "§329 sesudahnya: hari ini sudah dicek" "V == 1" "$(echo "$ST329B" | jq '(.sudah_cek_hari_ini==true)|if . then 1 else 0 end')"
+cek "§329 dicek_hari_ini memuat bahan yang ditandai (progres per tempat)" "V == 1" \
+  "$(echo "$ST329B" | jq --arg a "$BH328" --arg b "$BH255" '([.dicek_hari_ini[]|select(.==$a or .==$b)]|length==2)|if . then 1 else 0 end')"
 cek "§329 riwayat: sesi itu SATU baris (1 sesuai, 1 tidak sesuai, tertaut opname)" "V == 1" \
   "$(echo "$ST329B" | jq --arg s "$S329A" --arg o "$OP329" '[.riwayat[]|select(.sesi_id==$s and .sesuai==1 and .tidak_sesuai==1 and .opname_session_id==$o)]|length')"
 cek "§329 semua sesuai → tanpa opname (201)" "V == 201" \

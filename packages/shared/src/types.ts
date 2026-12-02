@@ -2280,6 +2280,11 @@ export interface CekHarianStatusDto {
    * dan belum dihitung di opname sesudahnya — prioritas SO Mingguan.
    */
   perlu_dihitung: CekHarianPerluRow[];
+  /**
+   * id bahan yang SUDAH ditandai di SO Harian hari ini (cabang ini) — progres
+   * per tempat penyimpanan (SO Harian dikerjakan per tempat sesuai izin).
+   */
+  dicek_hari_ini: string[];
 }
 
 /** Satu bahan "perlu dihitung" (ditandai Tidak ada di SO Harian). */
