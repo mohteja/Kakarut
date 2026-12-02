@@ -29,6 +29,8 @@ tanpa akses repo server.
 
 🟡 **PERLU DICEK** — `UserRole` bertambah satu nilai: `finance`.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#255 (`ece887a`); ponsel lewat mohteja/kakarut-mobile#28.
+
 - Lintas cabang (tanpa `branch_id`), menu: Beranda, Laporan, Profil Saya,
   Riwayat Transaksi, Stok (baca), Beli Bahan Baku, Beli Perlengkapan, Bahan
   Baku. Di luar daftar izinnya server membalas **403** dengan
@@ -43,6 +45,8 @@ tanpa akses repo server.
 
 🟢 **BARU** — tambahan field, klien lama tetap jalan.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#255 (`ece887a`); ponsel lewat mohteja/kakarut-mobile#28.
+
 - `GET /stok/opname/riwayat` tiap sesi + `nilai: RingkasNilaiOpname | null`
   (`nilai_bertambah`, `nilai_berkurang`, `nilai_bersih`, rupiah).
 - `GET /stok/opname/sesi/:id` + `nilai` yang sama, dan tiap item +
@@ -56,6 +60,8 @@ tanpa akses repo server.
 ## 🟢 SO Harian per tempat: `dicek_hari_ini` (progres per tempat)
 
 🟢 **BARU** — tambahan field, klien lama tetap jalan.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#255 (`ece887a`); ponsel lewat mohteja/kakarut-mobile#28.
 
 - `GET /stok/cek-harian` + `dicek_hari_ini: string[]` — id bahan yang sudah
   ditandai SO Harian hari ini (cabang ini). Dipakai layar pilih tempat untuk
