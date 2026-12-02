@@ -18,6 +18,7 @@ import { z } from "zod";
 import { OPNAME_JUMLAH_TIAP_HARI } from "@kakarut/shared";
 import type {
   CekHarianRiwayatRow,
+  CekHarianPerluRow,
   CekHarianStatusDto,
   OpnameRingkasan,
   OpnameSimpanHasil,
@@ -714,12 +715,17 @@ export const stokRoutes = new Hono<AppEnv>()
       // Yang TIDAK SESUAI harus sudah dihitung di sesi opname cabang ini.
       const tidakSesuai = ids.filter((id) => sesuaiById.get(id) === false);
       const jumlahSesuai = ids.filter((id) => sesuaiById.get(id) === true).length;
-      if (tidakSesuai.length > 0) {
-        if (!body.opname_session_id) {
-          throw new HTTPException(400, {
-            message: "Bahan yang tidak sesuai wajib dihitung jumlahnya dulu",
-          });
-        }
+      /*
+       * SO HARIAN = DAILY SPOT CHECK (permintaan pemilik 2026-12-02): "tidak
+       * perlu input qty, cukup ada / tidak ada". Bahan yang ditandai TIDAK ADA
+       * tak lagi wajib dihitung saat itu — ia dicatat sebagai tanda dan muncul
+       * sebagai "perlu dihitung" di SO Mingguan (`perlu_dihitung` di GET).
+       * Bila petugas TETAP menghitungnya (opsional), sesi opnamenya dikirim dan
+       * divalidasi seperti dulu.
+       */
+      /** bahan yang BENAR-BENAR dihitung di sesi opname yang dikirim */
+      const dihitungDiSesi = new Set<string>();
+      if (tidakSesuai.length > 0 && body.opname_session_id) {
         const dihitung = await db
           .select({ ingredientId: stockOpnames.ingredientId })
           .from(stockOpnames)
@@ -730,14 +736,10 @@ export const stokRoutes = new Hono<AppEnv>()
               eq(stockOpnames.sessionId, body.opname_session_id),
             ),
           );
-        const ada = new Set(dihitung.map((d) => d.ingredientId));
-        const belum = tidakSesuai.filter((id) => !ada.has(id));
-        if (belum.length > 0) {
-          const nama = new Map(saldoRows.map((r) => [r.ingredient_id, r.nama]));
-          throw new HTTPException(400, {
-            message: `Belum dihitung di sesi opname: ${belum.map((id) => nama.get(id) ?? id).join(", ")}`,
-          });
+        if (dihitung.length === 0) {
+          throw new HTTPException(400, { message: "Sesi opname yang dikirim tidak ditemukan di cabang ini" });
         }
+        for (const d of dihitung) dihitungDiSesi.add(d.ingredientId);
       }
 
       const [company] = await db
@@ -755,7 +757,9 @@ export const stokRoutes = new Hono<AppEnv>()
             tanggal: today,
             ingredientId,
             sesuai: sesuaiById.get(ingredientId) === true,
-            opnameSessionId: tidakSesuai.length > 0 ? (body.opname_session_id ?? null) : null,
+            // Hanya bahan yang ikut dihitung di sesi itu yang tertaut; yang
+            // ditandai TIDAK ADA tanpa dihitung tetap "perlu dihitung".
+            opnameSessionId: dihitungDiSesi.has(ingredientId) ? (body.opname_session_id ?? null) : null,
             userId: auth.sub,
           })),
         )
@@ -826,6 +830,37 @@ export const stokRoutes = new Hono<AppEnv>()
           )
       `)
     ).rows as { tgl: string | null; hari: number | null }[];
+    /*
+     * PERLU DIHITUNG: bahan yang di SO Harian terakhirnya ditandai TIDAK ADA
+     * (tanpa dihitung) dan BELUM dihitung di opname mana pun sesudahnya.
+     */
+    const perluRes = await db.execute(sql`
+      SELECT t.ingredient_id, t.nama, t.satuan, t.tanggal
+      FROM (
+        SELECT DISTINCT ON (ch.ingredient_id)
+               ch.ingredient_id, i.nama, i.satuan, ch.tanggal::text AS tanggal,
+               ch.sesuai, ch.opname_session_id, ch.created_at
+        FROM cek_stok_harian ch
+        JOIN ingredients i ON i.id = ch.ingredient_id
+        WHERE ch.company_id = ${auth.company_id!} AND ch.branch_id = ${branchId}
+        ORDER BY ch.ingredient_id, ch.created_at DESC
+      ) t
+      WHERE NOT t.sesuai AND t.opname_session_id IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM stock_opnames so
+          WHERE so.company_id = ${auth.company_id!} AND so.branch_id = ${branchId}
+            AND so.ingredient_id = t.ingredient_id
+            AND so.session_id IS NOT NULL
+            AND so.created_at > t.created_at
+        )
+      ORDER BY t.nama
+    `);
+    const perlu: CekHarianPerluRow[] = (perluRes.rows as Record<string, unknown>[]).map((r) => ({
+      ingredient_id: String(r.ingredient_id),
+      nama: String(r.nama),
+      satuan: String(r.satuan),
+      tanggal: String(r.tanggal),
+    }));
     // Selisih hari dihitung Postgres atas dua DATE — tanpa jembatan ke instant.
     const tgl = terakhir?.tgl ?? null;
     const hari = tgl ? Number(terakhir?.hari) : null;
@@ -836,6 +871,7 @@ export const stokRoutes = new Hono<AppEnv>()
       hari_sejak_opname_jumlah: hari,
       opname_jumlah_jatuh_tempo: hari === null || hari >= OPNAME_JUMLAH_TIAP_HARI,
       riwayat,
+      perlu_dihitung: perlu,
     } satisfies CekHarianStatusDto);
   })
   /**

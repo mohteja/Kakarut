@@ -25,6 +25,19 @@ tanpa akses repo server.
 
 ---
 
+## 🟡 SO Harian (Daily Spot Check): Tidak ada tanpa jumlah + `perlu_dihitung`
+
+🟡 **PERILAKU BERUBAH** — server lebih longgar; klien lama tetap jalan.
+
+**Belum tayang.**
+
+- `POST /stok/cek-harian`: `sesuai:false` tak lagi wajib dihitung (dulu 400
+  tanpa `opname_session_id`). Yang dihitung tetap boleh dikirim lewat sesi.
+- `GET /stok/cek-harian` + `perlu_dihitung` (`CekHarianPerluRow[]`) — tampilkan
+  sebagai prioritas di SO Mingguan (Weekly Full Count).
+
+---
+
 ## 🟢 Refund: uang dikembalikan lewat apa (`metode_kembali`)
 
 🟢 **BARU** — medan opsional; klien lama tetap jalan (refund ikut metode bayar).

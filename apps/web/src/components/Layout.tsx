@@ -709,10 +709,10 @@ export function Layout() {
                   {/* Cek harian (sesuai/tidak, tanpa jumlah) — dikerjakan saat
                       closing; opname jumlah di bawahnya mingguan. */}
                   <NavLink to="/stok/cek-harian" className={linkClass}>
-                    ✅ Cek Stok Harian
+                    ✅ SO Harian (Spot Check)
                   </NavLink>
                   <NavLink to="/stok/opname" className={linkClass}>
-                    📋 SO Bahan Baku
+                    📋 SO Mingguan (Full Count)
                   </NavLink>
                   <NavLink to="/stok/opname-perlengkapan" className={linkClass}>
                     🧰 SO Perlengkapan

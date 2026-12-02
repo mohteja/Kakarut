@@ -86,21 +86,27 @@ export function CekHarianPage() {
 
   const belumDitandai = bahan.filter((s) => !tanda[s.ingredient_id]);
   const tidakSesuai = bahan.filter((s) => tanda[s.ingredient_id] === "tidak");
-  const belumDihitung = tidakSesuai.filter((s) => (fisik[s.ingredient_id] ?? "").trim() === "" || Number.isNaN(angkaDari(fisik[s.ingredient_id])));
+  // Jumlah fisik OPSIONAL (SO Harian = spot check, 2026-12-02): yang diisi
+  // langsung dihitung lewat opname; yang kosong jadi "perlu dihitung" di SO
+  // Mingguan.
+  const dihitung = tidakSesuai.filter(
+    (s) => (fisik[s.ingredient_id] ?? "").trim() !== "" && !Number.isNaN(angkaDari(fisik[s.ingredient_id])),
+  );
+  const tanpaJumlah = tidakSesuai.filter((s) => !dihitung.includes(s));
 
   const simpan = useMutation({
     mutationFn: async () => {
       const cabang = !terikat && branchId ? { branch_id: branchId } : {};
       let opnameSessionId: string | null = null;
       let ringkasan: OpnameRingkasan | null = null;
-      if (tidakSesuai.length > 0) {
+      if (dihitung.length > 0) {
         const op = await api<OpnameSimpanHasil>("/stok/opname", {
           method: "POST",
           body: {
             ...cabang,
             client_ref: (refOpname.current ??= uuidV4()),
-            catatan: "Cek harian — bahan tidak sesuai",
-            items: tidakSesuai.map((s) => ({
+            catatan: "SO Harian — bahan tidak ada",
+            items: dihitung.map((s) => ({
               ingredient_id: s.ingredient_id,
               qty: angkaDari(fisik[s.ingredient_id]),
               alasan: alasan[s.ingredient_id]?.trim() || null,
@@ -141,17 +147,17 @@ export function CekHarianPage() {
       <PageTitle
         aksi={
           <Link to="/stok/opname" className={btnSecondary}>
-            📋 Opname jumlah
+            📋 SO Mingguan
           </Link>
         }
       >
-        ✅ Cek Stok Harian
+        ✅ SO Harian <span className="text-base font-normal text-stone-500">(Daily Spot Check)</span>
       </PageTitle>
       <CabangDataBar />
       <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
-        Cukup tandai tiap bahan <b>Sesuai</b> atau <b>Tidak sesuai</b> dengan catatan sistem — tanpa menghitung.
-        Bahan yang tidak sesuai langsung dihitung jumlahnya di sini. Opname jumlah lengkap dikerjakan
-        mingguan.
+        Lihat jumlah di sistem, lalu cukup tandai <b>✅ Ada</b> atau <b>❌ Tidak ada</b> — tanpa
+        menghitung. Bahan yang <b>tidak ada</b> boleh langsung diisi jumlahnya (opsional); kalau
+        dikosongkan, bahan itu ditandai <b>perlu dihitung</b> di <b>SO Mingguan (Weekly Full Count)</b>.
       </div>
 
       {status ? (
@@ -168,12 +174,12 @@ export function CekHarianPage() {
             data-testid="status-opname-mingguan"
           >
             {status.opname_jumlah_terakhir
-              ? `Opname jumlah terakhir ${formatTanggal(status.opname_jumlah_terakhir)} (${status.hari_sejak_opname_jumlah} hari lalu).`
-              : "Belum pernah opname jumlah di cabang ini."}
+              ? `SO Mingguan terakhir ${formatTanggal(status.opname_jumlah_terakhir)} (${status.hari_sejak_opname_jumlah} hari lalu).`
+              : "Belum pernah SO Mingguan di cabang ini."}
             {status.opname_jumlah_jatuh_tempo && (
               <>
                 {" "}
-                Sudah waktunya opname jumlah mingguan (tiap {OPNAME_JUMLAH_TIAP_HARI} hari) —{" "}
+                Sudah waktunya SO Mingguan (tiap {OPNAME_JUMLAH_TIAP_HARI} hari) —{" "}
                 <Link to="/stok/opname" className="underline">
                   kerjakan
                 </Link>
@@ -189,7 +195,7 @@ export function CekHarianPage() {
       {hasil && (
         <Card className="mb-3 border-green-300 bg-green-50 p-3 text-sm text-green-800" >
           <div data-testid="hasil-cek-harian">
-            ✅ Cek harian tersimpan — {hasil.sesuai} sesuai, {hasil.tidak} tidak sesuai.
+            ✅ SO Harian tersimpan — {hasil.sesuai} ada, {hasil.tidak} tidak ada.
             {hasil.ringkasan && hasil.ringkasan.lebih + hasil.ringkasan.kurang > 0 && (
               <> Selisihnya menunggu persetujuan owner/admin di Riwayat SO.</>
             )}
@@ -212,11 +218,11 @@ export function CekHarianPage() {
               }
               data-testid="tandai-semua-sesuai"
             >
-              ✅ Sisanya sesuai semua
+              ✅ Sisanya ada semua
             </button>
             <span className="text-xs text-stone-500">
               {Object.keys(tanda).length}/{bahan.length} ditandai
-              {tidakSesuai.length > 0 ? ` · ${tidakSesuai.length} tidak sesuai` : ""}
+              {tidakSesuai.length > 0 ? ` · ${tidakSesuai.length} tidak ada` : ""}
             </span>
           </div>
 
@@ -233,7 +239,7 @@ export function CekHarianPage() {
                           <div className="min-w-0 flex-1">
                             <div className="font-medium text-stone-800">{s.nama}</div>
                             <div className="text-xs text-stone-500">
-                              Sistem: {formatAngka(s.saldo)} {s.satuan}
+                              Sistem: <b>{formatAngka(s.saldo)} {s.satuan}</b> — ada segitu?
                             </div>
                           </div>
                           <button
@@ -243,7 +249,7 @@ export function CekHarianPage() {
                               t === "sesuai" ? "bg-green-600 text-white" : "bg-white text-stone-600 ring-1 ring-stone-300"
                             }`}
                           >
-                            ✅ Sesuai
+                            ✅ Ada
                           </button>
                           <button
                             type="button"
@@ -252,13 +258,13 @@ export function CekHarianPage() {
                               t === "tidak" ? "bg-red-600 text-white" : "bg-white text-stone-600 ring-1 ring-stone-300"
                             }`}
                           >
-                            ❌ Tidak sesuai
+                            ❌ Tidak ada
                           </button>
                         </div>
                         {t === "tidak" && (
                           <div className="mt-2 grid gap-2 rounded-lg bg-red-50 p-2 sm:grid-cols-2">
                             <label className="text-xs text-red-800">
-                              Jumlah fisik ({s.satuan})
+                              Jumlah sebenarnya ({s.satuan}) — opsional
                               <input
                                 inputMode="decimal"
                                 value={fisik[s.ingredient_id] ?? ""}
@@ -291,18 +297,19 @@ export function CekHarianPage() {
             {belumDitandai.length > 0 && (
               <p className="mb-2 text-xs text-amber-700">{belumDitandai.length} bahan belum ditandai.</p>
             )}
-            {belumDitandai.length === 0 && belumDihitung.length > 0 && (
-              <p className="mb-2 text-xs text-red-700">
-                Isi jumlah fisik bahan yang tidak sesuai: {belumDihitung.map((s) => s.nama).join(", ")}.
+            {belumDitandai.length === 0 && tanpaJumlah.length > 0 && (
+              <p className="mb-2 text-xs text-amber-700">
+                {tanpaJumlah.length} bahan tidak ada tanpa jumlah — ditandai perlu dihitung di SO
+                Mingguan.
               </p>
             )}
             <button
               type="button"
               className={`${btnPrimary} w-full`}
-              disabled={simpan.isPending || belumDitandai.length > 0 || belumDihitung.length > 0}
+              disabled={simpan.isPending || belumDitandai.length > 0}
               onClick={() => simpan.mutate()}
             >
-              {simpan.isPending ? "Menyimpan…" : "Simpan cek harian"}
+              {simpan.isPending ? "Menyimpan…" : "Simpan SO Harian"}
             </button>
           </div>
         </>
@@ -310,7 +317,7 @@ export function CekHarianPage() {
 
       {status && status.riwayat.length > 0 && (
         <div className="mt-6">
-          <h2 className="mb-2 text-sm font-bold text-stone-700">Riwayat cek harian</h2>
+          <h2 className="mb-2 text-sm font-bold text-stone-700">Riwayat SO Harian</h2>
           <Card className="divide-y divide-stone-100">
             {status.riwayat.map((r) => (
               <div key={r.sesi_id} className="flex items-center justify-between px-3 py-2 text-sm">
@@ -319,7 +326,7 @@ export function CekHarianPage() {
                   {r.oleh ? ` · ${r.oleh}` : ""}
                 </span>
                 <span className={r.tidak_sesuai > 0 ? "font-semibold text-red-700" : "text-green-700"}>
-                  {r.sesuai} sesuai{r.tidak_sesuai > 0 ? ` · ${r.tidak_sesuai} tidak sesuai` : ""}
+                  {r.sesuai} ada{r.tidak_sesuai > 0 ? ` · ${r.tidak_sesuai} tidak ada` : ""}
                 </span>
               </div>
             ))}

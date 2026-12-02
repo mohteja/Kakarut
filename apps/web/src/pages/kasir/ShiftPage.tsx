@@ -159,7 +159,7 @@ export function ShiftPage() {
           data-testid="pengingat-cek-harian"
         >
           <span>
-            ⏳ <b>Cek stok harian belum dikerjakan</b> hari ini — cukup tandai sesuai / tidak sesuai.
+            ⏳ <b>SO Harian belum dikerjakan</b> hari ini — cukup tandai ada / tidak ada.
           </span>
           <Link to="/stok/cek-harian" className={btnSecondary}>
             ✅ Cek sekarang
@@ -172,13 +172,13 @@ export function ShiftPage() {
           data-testid="pengingat-opname-mingguan"
         >
           <span>
-            📋 <b>Opname jumlah mingguan jatuh tempo</b>
+            📋 <b>SO Mingguan jatuh tempo</b>
             {cekHarian.opname_jumlah_terakhir
               ? ` — terakhir ${cekHarian.hari_sejak_opname_jumlah} hari lalu.`
               : " — belum pernah dikerjakan di cabang ini."}
           </span>
           <Link to="/stok/opname" className={btnSecondary}>
-            Opname jumlah
+            SO Mingguan
           </Link>
         </div>
       )}

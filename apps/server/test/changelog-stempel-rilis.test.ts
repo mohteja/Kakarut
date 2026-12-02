@@ -119,6 +119,7 @@ const BELUM_TAYANG = new Set([
   //
   // BELUM DI-MERGE (2026-12-02): metode kembali refund.
   "## 🟢 Refund: uang dikembalikan lewat apa (`metode_kembali`)",
+  "## 🟡 SO Harian (Daily Spot Check): Tidak ada tanpa jumlah + `perlu_dihitung`",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

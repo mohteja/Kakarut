@@ -19256,11 +19256,18 @@ ST329=$(api "$REISS105" GET /stok/cek-harian)
 cek "§329 status terbaca: tanggal, jatuh tempo, riwayat larik" "V == 1" \
   "$(echo "$ST329" | jq '((.tanggal|type)=="string" and (.opname_jumlah_jatuh_tempo|type)=="boolean" and (.riwayat|type)=="array")|if . then 1 else 0 end')"
 S329A=$(python3 -c 'import uuid;print(uuid.uuid4())')
-cek "§329 tidak sesuai TANPA dihitung ditolak (400)" "V == 400" \
-  "$(status_code_body "$REISS105" POST /stok/cek-harian "{\"sesi_id\":\"$S329A\",\"items\":[{\"ingredient_id\":\"$BH328\",\"sesuai\":false}]}")"
+# SO HARIAN = DAILY SPOT CHECK (2026-12-02): "tidak perlu input qty, cukup
+# ada / tidak ada" — TIDAK ADA tanpa dihitung kini diterima, lalu muncul
+# sebagai "perlu dihitung" sampai bahan itu dihitung di opname.
+cek "§329 TIDAK ADA tanpa dihitung diterima (201)" "V == 201" \
+  "$(status_code_body "$REISS105" POST /stok/cek-harian "{\"sesi_id\":\"$(python3 -c 'import uuid;print(uuid.uuid4())')\",\"items\":[{\"ingredient_id\":\"$BH328\",\"sesuai\":false}]}")"
+cek "§329 bahan bertanda TIDAK ADA masuk perlu_dihitung" "V == 1" \
+  "$(api "$REISS105" GET /stok/cek-harian | jq --arg b "$BH328" '[.perlu_dihitung[]|select(.ingredient_id==$b)]|length')"
 OP329=$(api "$REISS105" POST /stok/opname "{\"client_ref\":\"$(python3 -c 'import uuid;print(uuid.uuid4())')\",\"catatan\":\"Cek harian — bahan tidak sesuai\",\"items\":[{\"ingredient_id\":\"$BH328\",\"qty\":5}]}" | jq -r '.session_id // ""')
 cek "§329 premis: opname bahan tidak sesuai tersimpan" "V == 1" "$([ -n "$OP329" ] && echo 1 || echo 0)"
-cek "§329 sesi opname yang tak memuat bahannya ditolak (400)" "V == 400" \
+cek "§329 sesudah dihitung di opname → keluar dari perlu_dihitung" "V == 0" \
+  "$(api "$REISS105" GET /stok/cek-harian | jq --arg b "$BH328" '[.perlu_dihitung[]|select(.ingredient_id==$b)]|length')"
+cek "§329 sesi opname yang tak ada di cabang ditolak (400)" "V == 400" \
   "$(status_code_body "$REISS105" POST /stok/cek-harian "{\"sesi_id\":\"$S329A\",\"opname_session_id\":\"$(python3 -c 'import uuid;print(uuid.uuid4())')\",\"items\":[{\"ingredient_id\":\"$BH328\",\"sesuai\":false}]}")"
 CH329=$(api "$REISS105" POST /stok/cek-harian "{\"sesi_id\":\"$S329A\",\"opname_session_id\":\"$OP329\",\"items\":[{\"ingredient_id\":\"$BH328\",\"sesuai\":false},{\"ingredient_id\":\"$BH255\",\"sesuai\":true}]}")
 cek "§329 cek harian tersimpan: 1 sesuai, 1 tidak sesuai" "V == 1" \
