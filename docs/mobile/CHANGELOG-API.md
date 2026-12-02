@@ -29,7 +29,7 @@ tanpa akses repo server.
 
 🟡 **PERILAKU BERUBAH** — server lebih longgar; klien lama tetap jalan.
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#254 (`f30c91e`); ponsel lewat mohteja/kakarut-mobile#27.
 
 - `POST /stok/cek-harian`: `sesuai:false` tak lagi wajib dihitung (dulu 400
   tanpa `opname_session_id`). Yang dihitung tetap boleh dikirim lewat sesi.
@@ -42,7 +42,7 @@ tanpa akses repo server.
 
 🟢 **BARU** — medan opsional; klien lama tetap jalan (refund ikut metode bayar).
 
-**Belum tayang.**
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#254 (`f30c91e`); ponsel lewat mohteja/kakarut-mobile#27.
 
 - `POST /penjualan/:id/refund` menerima `metode_kembali` (`tunai|qris|transfer`).
   Penjualan QRIS/transfer yang refundnya diambil tunai dari laci WAJIB
