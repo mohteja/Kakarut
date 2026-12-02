@@ -19485,6 +19485,35 @@ cek "§335 kasir tak boleh membaca (403)" "V == 403" \
 cek "§335 urutan: lewat ambang lebih dulu, belum dihitung paling akhir" "V == 0" \
   "$(echo "$LSP" | jq '[.rows|to_entries[]|{i:.key,s:.value.status}] as $r | ([$r[]|select(.s=="belum_dihitung")|.i]|min // 1e9) as $b | [$r[]|select((.s=="lebih" or .s=="kurang") and .i > $b)]|length')"
 
+echo "── §336 refund QRIS yang dikembalikan TUNAI dari laci mengurangi kas laci ──"
+# Laporan pemilik (2026-12-02): konsumen bayar QRIS, refundnya diambil tunai
+# dari laci — rekap shift dulu mengurangkannya dari saldo QRIS, jadi tutup
+# kasir selalu minus.
+CAT336=$(api "$OWNER" GET /kategori | jq -r '.[0].id')
+M336=$(api "$OWNER" POST /menu "{\"nama\":\"Refund 336\",\"category_id\":\"$CAT336\",\"harga_jual\":10000,\"mult\":1}" | jq -r '.id // ""')
+rekap336() { api "$OWNER" GET /shift/aktif | jq -r ".$1"; }
+jual336() { api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}"; }
+S336A=$(jual336); SID336A=$(echo "$S336A" | jq -r .sale.id); IT336A=$(echo "$S336A" | jq -r '.items[0].id')
+TOT336=$(echo "$S336A" | jq .sale.total)
+TUNAI0=$(rekap336 penjualan_tunai); NON0=$(rekap336 penjualan_nontunai)
+R336A=$(api "$REISS105" POST "/penjualan/$SID336A/refund" "{\"pin_owner\":\"$PIN_OWNER\",\"metode_kembali\":\"tunai\",\"items\":[{\"sale_item_id\":\"$IT336A\",\"qty\":1}]}")
+cek "§336 refund penuh = total yang dibayar (termasuk PB1)" "abs(V - $TOT336) < 0.001" "$(echo "$R336A" | jq .nominal)"
+cek "§336 balasan menyebut metode_kembali tunai" "V == 1" "$(echo "$R336A" | jq '(.metode_kembali=="tunai")|if . then 1 else 0 end')"
+cek "§336 kas TUNAI shift turun sebesar refund (uang keluar laci)" "abs(V - $TOT336) < 0.001" \
+  "$(python3 -c "print($TUNAI0 - $(rekap336 penjualan_tunai))")"
+cek "§336 saldo NON-TUNAI shift tak ikut turun" "abs(V) < 0.001" \
+  "$(python3 -c "print($NON0 - $(rekap336 penjualan_nontunai))")"
+# PASANGAN: tanpa metode_kembali (klien lama) → ikut metode bayar (QRIS).
+S336B=$(jual336); SID336B=$(echo "$S336B" | jq -r .sale.id); IT336B=$(echo "$S336B" | jq -r '.items[0].id')
+TUNAI1=$(rekap336 penjualan_tunai); NON1=$(rekap336 penjualan_nontunai)
+R336B=$(api "$REISS105" POST "/penjualan/$SID336B/refund" "{\"pin_owner\":\"$PIN_OWNER\",\"items\":[{\"sale_item_id\":\"$IT336B\",\"qty\":1}]}")
+cek "§336 PASANGAN: tanpa pilihan → kembali lewat QRIS (metode bayar)" "V == 1" "$(echo "$R336B" | jq '(.metode_kembali=="qris")|if . then 1 else 0 end')"
+cek "§336 PASANGAN: kas tunai tak berubah" "abs(V) < 0.001" "$(python3 -c "print($TUNAI1 - $(rekap336 penjualan_tunai))")"
+cek "§336 PASANGAN: saldo non-tunai turun sebesar refund" "abs(V - $TOT336) < 0.001" \
+  "$(python3 -c "print($NON1 - $(rekap336 penjualan_nontunai))")"
+cek "§336 metode_kembali tak dikenal → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST "/penjualan/$SID336B/refund" "{\"pin_owner\":\"$PIN_OWNER\",\"metode_kembali\":\"emas\",\"items\":[{\"sale_item_id\":\"$IT336B\",\"qty\":1}]}")"
+
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════

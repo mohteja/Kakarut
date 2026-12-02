@@ -25,6 +25,19 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Refund: uang dikembalikan lewat apa (`metode_kembali`)
+
+🟢 **BARU** — medan opsional; klien lama tetap jalan (refund ikut metode bayar).
+
+**Belum tayang.**
+
+- `POST /penjualan/:id/refund` menerima `metode_kembali` (`tunai|qris|transfer`).
+  Penjualan QRIS/transfer yang refundnya diambil tunai dari laci WAJIB
+  dikirim `tunai` — rekap shift mengurangkannya dari kas laci (dulu dari
+  saldo QRIS → tutup kasir minus). Balasan + `metode_kembali`.
+
+---
+
 ## 🟢 Laporan Selisih Pemakaian (`GET /laporan/selisih-pemakaian`)
 
 🟢 **BARU** — rute tambahan (owner/admin).

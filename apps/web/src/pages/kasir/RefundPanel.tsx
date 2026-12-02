@@ -82,6 +82,17 @@ export function RefundPanel({
    */
   const refKejadian = useRef<string | null>(null);
 
+  /**
+   * LEWAT APA UANGNYA DIKEMBALIKAN (laporan pemilik 2026-12-02). Penjualan
+   * QRIS/transfer yang refundnya diambil TUNAI dari laci harus mengurangi kas
+   * laci — dulu dikurangkan dari saldo QRIS, jadi tutup kasir selalu minus.
+   * Penjualan tunai selalu dikembalikan tunai. Non-tunai: WAJIB dipilih.
+   */
+  const nonTunai = data.sale.metodeBayar !== "tunai";
+  const [metodeKembali, setMetodeKembali] = useState<"tunai" | "qris" | "transfer" | null>(
+    nonTunai ? null : "tunai",
+  );
+
   function ubah(id: string, delta: number, maks: number) {
     setPilih((p) => {
       const next = Math.min(maks, Math.max(0, (p[id] ?? 0) + delta));
@@ -113,6 +124,7 @@ export function RefundPanel({
           client_ref: refKejadian.current,
           alasan: alasan.trim() || null,
           ...(butuhPin ? { pin_owner: pin } : {}),
+          ...(metodeKembali ? { metode_kembali: metodeKembali } : {}),
           items: dipilih.map(([sale_item_id, qty]) => ({ sale_item_id, qty })),
         },
       });
@@ -204,6 +216,44 @@ export function RefundPanel({
         </div>
       )}
 
+      {nonTunai && (
+        <div data-testid="pilih-metode-kembali">
+          <div className="text-xs font-medium text-amber-900">
+            Uang dikembalikan lewat apa? (dibayar {data.sale.metodeBayar === "qris" ? "QRIS" : "transfer"})
+          </div>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {(
+              [
+                ["tunai", "💵 Tunai dari laci"],
+                [data.sale.metodeBayar, data.sale.metodeBayar === "qris" ? "📱 QRIS balik" : "🏦 Transfer balik"],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                data-testid={`metode-kembali-${m}`}
+                onClick={() => {
+                  if (metodeKembali !== m) refKejadian.current = null;
+                  setMetodeKembali(m);
+                }}
+                className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
+                  metodeKembali === m
+                    ? "border-amber-600 bg-amber-600 text-white"
+                    : "border-amber-300 bg-white text-amber-900"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {metodeKembali === "tunai" && (
+            <div className="mt-1 text-[11px] text-amber-800">
+              Kas laci di tutup kasir ikut berkurang {formatRupiah(nominal)}.
+            </div>
+          )}
+        </div>
+      )}
+
       {butuhPin && (
         <label className="block">
           <span className="text-xs font-medium text-amber-900">PIN owner/admin (6 angka)</span>
@@ -228,7 +278,9 @@ export function RefundPanel({
         <button
           type="button"
           onClick={() => kirim.mutate()}
-          disabled={dipilih.length === 0 || kirim.isPending || (butuhPin && pin.length !== 6)}
+          disabled={
+            dipilih.length === 0 || kirim.isPending || (butuhPin && pin.length !== 6) || metodeKembali === null
+          }
           className="flex-1 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
         >
           {kirim.isPending ? "Memproses…" : `Kembalikan ${formatRupiah(nominal)}`}
