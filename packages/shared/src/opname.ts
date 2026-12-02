@@ -1,4 +1,4 @@
-import type { OpnameSesiStatus, PenyesuaianStatus } from "./types";
+import type { OpnameSesiStatus, PenyesuaianStatus, RingkasNilaiOpname } from "./types";
 
 /**
  * ATURAN PENCARIAN & SARINGAN RIWAYAT STOCK OPNAME — satu rumah untuk dua tab.
@@ -91,3 +91,39 @@ export function lolosSaringanStatus(status: string, pilihan: string): boolean {
  * hitung jumlahnya mingguan.
  */
 export const OPNAME_JUMLAH_TIAP_HARI = 7;
+
+/**
+ * NILAI RUPIAH PERUBAHAN STOK DARI OPNAME (permintaan pemilik 2026-12-02):
+ * "riwayat stock opname ini bertambah nilainya atau berkurang nilainya — perlu
+ * diinput ke aplikasi akuntan, detail perubahannya dan nominalnya".
+ *
+ * Satu rumah untuk daftar riwayat dan detail sesi. Nilai = selisih × harga
+ * per satuan kerja (`harga_beli / isi`, harga beli master SAAT INI — sama
+ * dengan Nilai Stok & Laporan Selisih Pemakaian). Baris DITOLAK tidak
+ * mengubah stok, jadi tidak ikut dinilai.
+ */
+export interface BarisNilaiOpname {
+  selisih: number | null;
+  penyesuaian_status: PenyesuaianStatus;
+  /** rupiah per satuan kerja; null = harga tak diketahui */
+  harga_satuan: number | null;
+}
+
+/** Nilai rupiah satu baris (dibulatkan); null bila tak berselisih / tanpa harga; ditolak = 0. */
+export function nilaiBarisOpname(b: BarisNilaiOpname): number | null {
+  if (b.selisih === null || b.harga_satuan === null) return null;
+  if (b.penyesuaian_status === "ditolak") return 0;
+  return Math.round(b.selisih * b.harga_satuan);
+}
+
+export function ringkasNilaiOpname(rows: BarisNilaiOpname[]): RingkasNilaiOpname {
+  let tambah = 0;
+  let kurang = 0;
+  for (const r of rows) {
+    const n = nilaiBarisOpname(r);
+    if (n === null) continue;
+    if (n > 0) tambah += n;
+    else kurang += -n;
+  }
+  return { nilai_bertambah: tambah, nilai_berkurang: kurang, nilai_bersih: tambah - kurang };
+}

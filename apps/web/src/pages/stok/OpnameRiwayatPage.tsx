@@ -20,7 +20,9 @@ import { ErrorText, Spinner, SpinnerAtauGalat } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useCabangData } from "../../context/BranchContext";
 import { api, bacaTerpotong } from "../../lib/api";
-import { formatAngka, formatTanggalJam } from "../../lib/format";
+import { formatAngka, formatRupiah, formatTanggalJam } from "../../lib/format";
+import { buatCsvOpnameRiwayat, buatCsvOpnameSesi, namaBerkasOpname } from "../../lib/opnameCsv";
+import { unduhCsv } from "../../lib/unduh";
 import { kolomOpnameBahan, kolomOpnamePerlengkapan } from "./kolom-opname";
 
 type JenisOpname = "bahan" | "perlengkapan";
@@ -178,6 +180,42 @@ function DetailSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                 jumlahSelisih={data.items.filter((i) => Math.abs(i.selisih ?? 0) > 1e-9).length}
               />
             </div>
+            {/* NILAI RUPIAH (2026-12-02) — untuk diinput ke aplikasi akuntan.
+                Server mengisinya hanya untuk owner/admin. */}
+            {data.nilai && (
+              <div
+                className="mb-3 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm"
+                data-testid="nilai-opname"
+              >
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span>
+                    Bertambah <b className="text-green-700">+{formatRupiah(data.nilai.nilai_bertambah)}</b>
+                  </span>
+                  <span>
+                    Berkurang <b className="text-red-600">−{formatRupiah(data.nilai.nilai_berkurang)}</b>
+                  </span>
+                  <span>
+                    Bersih{" "}
+                    <b className={data.nilai.nilai_bersih < 0 ? "text-red-600" : "text-green-700"}>
+                      {data.nilai.nilai_bersih < 0 ? "−" : data.nilai.nilai_bersih > 0 ? "+" : ""}
+                      {formatRupiah(Math.abs(data.nilai.nilai_bersih))}
+                    </b>
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="unduh-csv-opname-sesi"
+                    onClick={() => unduhCsv(namaBerkasOpname(data.nomor, data.waktu), buatCsvOpnameSesi(data))}
+                    className="ml-auto rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                  >
+                    ⬇ Unduh CSV
+                  </button>
+                </div>
+                <div className="mt-1 text-[11px] text-stone-500">
+                  Nilai = selisih × harga beli per satuan saat ini. Baris ditolak tidak dihitung.
+                  {data.status === "menunggu" && " Masih ada yang menunggu ACC — angka belum final."}
+                </div>
+              </div>
+            )}
             {bolehUbah && sisaMenunggu > 0 && (
               <div className="mb-3 rounded-lg bg-yellow-50 px-3 py-2 text-sm text-yellow-800">
                 <b>ACC per produk</b>: setujui yang benar, tolak yang meragukan. Hanya baris yang
@@ -221,6 +259,15 @@ function DetailSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                           }`}
                         >
                           {!adaSelisih ? "0" : `${sel > 0 ? "+" : ""}${formatAngka(sel)}`}
+                          {adaSelisih && it.nilai_selisih !== null && (
+                            <div className="text-[11px] font-normal" data-testid="nilai-baris-opname">
+                              {it.penyesuaian_status === "ditolak"
+                                ? "tak dihitung"
+                                : `${it.nilai_selisih > 0 ? "+" : it.nilai_selisih < 0 ? "−" : ""}${formatRupiah(
+                                    Math.abs(it.nilai_selisih),
+                                  )}`}
+                            </div>
+                          )}
                         </td>
                         <td className="py-1.5 text-center">
                           {it.foto_url ? (
@@ -577,6 +624,8 @@ export function OpnameRiwayatPage() {
   const barisBahan = (sesi ?? []).filter(
     (s) => lolosSaringanStatus(s.status, saring) && cocokCariOpname(s, cari),
   );
+  // Kolom & unduhan nilai rupiah — server mengisi `nilai` hanya untuk owner/admin.
+  const lihatNilai = (sesi ?? []).some((r) => r.nilai !== null);
   const barisPerl = (sesiPerl ?? []).filter(
     (s) => lolosSaringanStatus(s.status, saring) && cocokCariOpname(s, cari),
   );
@@ -677,10 +726,23 @@ export function OpnameRiwayatPage() {
           ) : (
             <>
               {terpotong !== null && spanduk(terpotong, "sesi opname bahan")}
+              {lihatNilai && barisBahan.length > 0 && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    data-testid="unduh-csv-opname-riwayat"
+                    onClick={() => unduhCsv("riwayat-stock-opname.csv", buatCsvOpnameRiwayat(barisBahan))}
+                    className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                  >
+                    ⬇ Unduh CSV (nilai per sesi)
+                  </button>
+                </div>
+              )}
               <TabelResponsif
-                kolom={kolomOpnameBahan((r) => (
-                  <StatusBadge status={r.status} jumlahSelisih={r.jumlah_selisih} />
-                ))}
+                kolom={kolomOpnameBahan(
+                  (r) => <StatusBadge status={r.status} jumlahSelisih={r.jumlah_selisih} />,
+                  lihatNilai,
+                )}
                 data={barisBahan}
                 kunci={(r) => r.session_id}
                 minLebar="min-w-[52rem]"

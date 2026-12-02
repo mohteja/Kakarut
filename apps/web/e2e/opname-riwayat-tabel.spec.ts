@@ -57,6 +57,8 @@ test("riwayat SO bahan baku: tabel, dan kolom Tanggal memuat TANGGAL", async ({ 
     "Jam",
     "Oleh",
     "Item",
+    // Nilai rupiah (2026-12-02) — owner/admin saja.
+    "Nilai",
     "Catatan",
     "Status",
   ]);
@@ -82,6 +84,47 @@ test("riwayat SO bahan baku: tabel, dan kolom Tanggal memuat TANGGAL", async ({ 
   await expect(page.getByText("Detail Opname", { exact: false }).first()).toBeVisible({
     timeout: 10_000,
   });
+});
+
+test("NILAI rupiah opname: ringkasan sesi + nilai per baris + unduh CSV (owner)", async ({
+  page,
+  request,
+}) => {
+  // Permintaan pemilik (2026-12-02): bertambah / berkurang nilainya, untuk
+  // diinput ke aplikasi akuntan. Angkanya dari server — layar hanya menulis.
+  const { token } = await sesiApi(request, OWNER_EMAIL, OWNER_PASS);
+  const h = { Authorization: `Bearer ${token}` };
+  const sesi = (await (await request.get(`${BASE}/api/stok/opname/riwayat`, { headers: h })).json()) as {
+    session_id: string;
+    nomor: string | null;
+    nilai: { nilai_bertambah: number; nilai_berkurang: number } | null;
+  }[];
+  const bernilai = sesi.find((s) => s.nilai && (s.nilai.nilai_bertambah > 0 || s.nilai.nilai_berkurang > 0));
+  expect(bernilai, "PREMIS: butuh sesi opname berselisih dengan harga").toBeTruthy();
+
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
+  await page.goto(`/stok/opname/riwayat?q=${encodeURIComponent(bernilai!.nomor ?? "")}`);
+  await expect(page.locator("table tbody tr").first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator("table").getByTestId("nilai-sesi-opname").first()).toContainText("Rp");
+
+  // Unduh CSV ringkasan per sesi.
+  const [csvRiwayat] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("unduh-csv-opname-riwayat").click(),
+  ]);
+  expect(csvRiwayat.suggestedFilename()).toBe("riwayat-stock-opname.csv");
+
+  await page.locator("table tbody tr").first().click();
+  await expect(page.getByTestId("nilai-opname")).toContainText("Bertambah");
+  await expect(page.getByTestId("nilai-opname")).toContainText("Berkurang");
+  await expect(page.getByTestId("nilai-baris-opname").first()).toBeVisible();
+  const [csvSesi] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("unduh-csv-opname-sesi").click(),
+  ]);
+  expect(csvSesi.suggestedFilename()).toMatch(/^stock-opname-.+\.csv$/);
+  const isi = await (await import("node:fs/promises")).readFile((await csvSesi.path())!, "utf8");
+  expect(isi).toContain("harga_satuan,nilai_selisih");
 });
 
 test("saringan status & pencarian benar-benar menyaring", async ({ page, request }) => {

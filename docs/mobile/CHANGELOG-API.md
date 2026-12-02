@@ -25,6 +25,20 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Nilai rupiah riwayat stock opname (`nilai`, `harga_satuan`, `nilai_selisih`)
+
+🟢 **BARU** — tambahan field, klien lama tetap jalan.
+
+- `GET /stok/opname/riwayat` tiap sesi + `nilai: RingkasNilaiOpname | null`
+  (`nilai_bertambah`, `nilai_berkurang`, `nilai_bersih`, rupiah).
+- `GET /stok/opname/sesi/:id` + `nilai` yang sama, dan tiap item +
+  `harga_satuan` & `nilai_selisih` (selisih × harga beli per satuan saat ini;
+  baris ditolak = 0).
+- Semuanya `null` untuk peran selain owner/admin — tampilkan "tak terlihat",
+  jangan Rp 0. Tujuannya: angka untuk diinput ke aplikasi akuntan.
+
+---
+
 ## 🟢 SO Harian per tempat: `dicek_hari_ini` (progres per tempat)
 
 🟢 **BARU** — tambahan field, klien lama tetap jalan.

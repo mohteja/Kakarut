@@ -2313,6 +2313,16 @@ export interface OpnameSimpanHasil {
   ringkasan: OpnameRingkasan;
 }
 
+/** Ringkasan nilai rupiah perubahan stok satu sesi opname (2026-12-02). */
+export interface RingkasNilaiOpname {
+  /** total nilai selisih PLUS (stok fisik lebih banyak) — rupiah, ≥ 0 */
+  nilai_bertambah: number;
+  /** total nilai selisih MINUS (stok fisik kurang) — rupiah, ≥ 0 */
+  nilai_berkurang: number;
+  /** bertambah − berkurang (bertanda) */
+  nilai_bersih: number;
+}
+
 export interface OpnameSesiRow {
   session_id: string;
   /** nomor sesi otomatis (SO-0001) */
@@ -2324,6 +2334,12 @@ export interface OpnameSesiRow {
   catatan: string | null;
   /** status ACC sesi: cocok / menunggu / disetujui / ditolak */
   status: OpnameSesiStatus;
+  /**
+   * Nilai rupiah perubahan stok sesi ini (selisih × harga beli per satuan
+   * SAAT INI; baris ditolak tak dihitung). null = peran ini tak boleh melihat
+   * biaya (hanya owner/admin) — bukan Rp 0. (2026-12-02)
+   */
+  nilai: RingkasNilaiOpname | null;
 }
 
 export interface OpnameSesiDetail {
@@ -2336,6 +2352,8 @@ export interface OpnameSesiDetail {
   status: OpnameSesiStatus;
   /** owner/admin yang meng-ACC / menolak (bila ada) */
   ditinjau_oleh: string | null;
+  /** ringkasan nilai rupiah — null untuk peran tanpa akses biaya (2026-12-02) */
+  nilai: RingkasNilaiOpname | null;
   items: {
     /** id baris opname — dipakai untuk ACC/Tolak per produk */
     id: string;
@@ -2352,6 +2370,10 @@ export interface OpnameSesiDetail {
     alasan: string | null;
     /** alasan penolakan baris (bila baris ini ditolak) */
     tolak_alasan: string | null;
+    /** rupiah per satuan kerja (harga beli / isi, saat ini); null = tak diketahui / tak boleh lihat biaya */
+    harga_satuan: number | null;
+    /** selisih × harga_satuan, dibulatkan; baris ditolak = 0; null = tak diketahui / tak boleh lihat biaya */
+    nilai_selisih: number | null;
   }[];
 }
 

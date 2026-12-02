@@ -1,6 +1,6 @@
 import type { OpnamePerlengkapanSesiRow, OpnameSesiRow } from "@kakarut/shared";
 import type { KolomTabel } from "../../components/TabelResponsif";
-import { formatTanggalRingkas, formatWaktu } from "../../lib/format";
+import { formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
 
 /**
  * KOLOM tabel riwayat Stock Opname — bahan baku & perlengkapan.
@@ -39,8 +39,35 @@ function selNomor(nomor: string | null) {
   );
 }
 
+/**
+ * Sel NILAI rupiah perubahan stok (2026-12-02) — angkanya dari server. Kolom
+ * ini hanya dipasang untuk peran yang boleh melihat biaya (owner/admin).
+ */
+function selNilai(r: OpnameSesiRow) {
+  const n = r.nilai;
+  if (!n || (n.nilai_bertambah === 0 && n.nilai_berkurang === 0)) {
+    return <span className="text-stone-300">—</span>;
+  }
+  const warna =
+    n.nilai_bersih > 0 ? "text-green-700" : n.nilai_bersih < 0 ? "text-red-600" : "text-stone-700";
+  return (
+    <span className="whitespace-nowrap tabular-nums" data-testid="nilai-sesi-opname">
+      <span className={`font-semibold ${warna}`}>
+        {n.nilai_bersih > 0 ? "+" : n.nilai_bersih < 0 ? "−" : ""}
+        {formatRupiah(Math.abs(n.nilai_bersih))}
+      </span>
+      {n.nilai_bertambah > 0 && n.nilai_berkurang > 0 && (
+        <span className="block text-[11px] text-stone-400">
+          +{formatRupiah(n.nilai_bertambah)} / −{formatRupiah(n.nilai_berkurang)}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function kolomOpnameBahan(
   badge: (baris: OpnameSesiRow) => React.ReactNode,
+  lihatNilai = false,
 ): KolomTabel<OpnameSesiRow>[] {
   return [
     {
@@ -77,6 +104,16 @@ export function kolomOpnameBahan(
       kanan: true,
       kelasJudul: "w-32",
     },
+    ...(lihatNilai
+      ? [
+          {
+            judul: "Nilai",
+            sel: selNilai,
+            kanan: true,
+            kelasJudul: "w-36",
+          } satisfies KolomTabel<OpnameSesiRow>,
+        ]
+      : []),
     {
       /* Catatan hanya ada di sisi bahan baku. Di kartu HP ia DILEWAT: ia satu
          medan bebas yang bisa sepanjang apa pun, dan kartu yang memuatnya utuh
