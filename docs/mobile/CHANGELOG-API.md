@@ -25,6 +25,21 @@ tanpa akses repo server.
 
 ---
 
+## 🔴 Diskon kasir wajib alasan; di atas batas dengan PIN + Laporan Diskon
+
+🔴 **WAJIB** — `POST /penjualan` dengan diskon tanpa `diskon_kategori` kini
+**400** (`sebab: "alasan_diskon_wajib"`). Antrean `/sync` dari aplikasi lama
+tetap diterima.
+
+- Badan penjualan + `diskon_kategori`, `diskon_catatan?`,
+  `diskon_pin_owner?`. Di atas `diskon_maks_persen` boleh dengan PIN
+  owner/admin (`diskon_butuh_pin` bila tanpa PIN). Jangan menyimpan PIN di
+  antrean offline — tahan diskon di atas batas saat offline.
+- `SaleRow` + `diskonKategori`, `diskonCatatan`, `diskonDisetujuiOleh`.
+- `GET /laporan/diskon` (owner/admin/finance), `rows_terpotong`.
+
+---
+
 ## 🔴 Pembatalan sebelum bayar wajib alasan + PIN (`DELETE /open-bill/:id`, status `batal`)
 
 🔴 **WAJIB** — tanpa badan baru, menghapus bill berisi pesanan kini **400**.

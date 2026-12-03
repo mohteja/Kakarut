@@ -1126,20 +1126,20 @@ api "$OWNER" PUT "/bahan/$BELI26" '{"stok_minimum":0}' > /dev/null
 
 echo "== 30. Diskon per transaksi di kasir (persen/nominal, clamp, laporan) =="
 # diskon persen 10% atas 1 PBA (subtotal 34000)
-DP=$(api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"diskon_tipe\":\"persen\",\"diskon_nilai\":10,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")
+DP=$(api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"persen\",\"diskon_nilai\":10,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")
 cek "diskon persen: subtotal 34000" "V == 34000" "$(echo "$DP" | jq '.sale.subtotal')"
 cek "diskon persen 10% = 3400" "V == 3400" "$(echo "$DP" | jq '.sale.diskon')"
 cek "diskon persen: diskon_persen tersimpan 10" "V == 10" "$(echo "$DP" | jq '.sale.diskonPersen')"
 cek "diskon persen: total = subtotal - diskon + pb1" "V == 1" \
   "$(echo "$DP" | jq '(.sale.total == (.sale.subtotal - .sale.diskon + .sale.pb1Amount)) | if . then 1 else 0 end')"
 # diskon nominal 5000
-DN=$(api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"diskon_tipe\":\"nominal\",\"diskon_nilai\":5000,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")
+DN=$(api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":5000,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")
 cek "diskon nominal = 5000" "V == 5000" "$(echo "$DN" | jq '.sale.diskon')"
 cek "diskon nominal: diskon_persen null" "V == 1" "$(echo "$DN" | jq '(.sale.diskonPersen == null) | if . then 1 else 0 end')"
 cek "diskon nominal: total = subtotal - 5000 + pb1" "V == 1" \
   "$(echo "$DN" | jq '(.sale.total == (.sale.subtotal - 5000 + .sale.pb1Amount)) | if . then 1 else 0 end')"
 # clamp: nominal > subtotal → diskon == subtotal, total tak negatif (== pb1)
-DC=$(api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"diskon_tipe\":\"nominal\",\"diskon_nilai\":9999999,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")
+DC=$(api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":9999999,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")
 cek "diskon clamp: diskon tak melebihi subtotal" "V == 1" \
   "$(echo "$DC" | jq '(.sale.diskon == .sale.subtotal) | if . then 1 else 0 end')"
 cek "diskon clamp: total tak negatif (== pb1)" "V == 1" \
@@ -1162,20 +1162,20 @@ cek "owner tak boleh open-bill (kasir-saja) → 403" "V == 403" \
 api "$OWNER" PATCH /company '{"diskon_maks_persen":20}' > /dev/null
 cek "company: diskon_maks_persen tersimpan 20" "V == 20" "$(api "$OWNER" GET /company | jq '.diskonMaksPersen')"
 cek "kasir diskon 50% (> batas 20%) ditolak (400)" "V == 400" \
-  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_tipe\":\"persen\",\"diskon_nilai\":50,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"persen\",\"diskon_nilai\":50,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 cek "kasir diskon nominal 17000 (=50% > batas) ditolak (400)" "V == 400" \
-  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_tipe\":\"nominal\",\"diskon_nilai\":17000,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":17000,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 cek "kasir diskon 20% (= batas) diterima (201)" "V == 201" \
-  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_tipe\":\"persen\",\"diskon_nilai\":20,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"persen\",\"diskon_nilai\":20,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 # Toleransi 0,5% ADA untuk pembulatan dan harus TETAP ada di batas bukan-nol:
 # 6.900 dari 34.000 = 20,29%, sedikit di atas batas 20% — diterima. Penjaga
 # arah-balik supaya lantai di bawah tidak dipasang dengan cara mematikan
 # toleransinya di mana-mana.
 cek "batas 20: diskon nominal 6900 (20,29% — dalam toleransi bulat) diterima (201)" "V == 201" \
-  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_tipe\":\"nominal\",\"diskon_nilai\":6900,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":6900,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 api "$OWNER" PATCH /company '{"diskon_maks_persen":0}' > /dev/null
 cek "batas 0: kasir diskon 5% ditolak (400)" "V == 400" \
-  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_tipe\":\"persen\",\"diskon_nilai\":5,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"persen\",\"diskon_nilai\":5,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 # INTI: pita di BAWAH toleransi — yang dulu lolos diam-diam. Harga PBA 34.000
 # (dijamin asersi "harga jual PBA (seed) = 34000" di §2), jadi 0,5% = 170.
 # Rp 100 = 0,29% dan Rp 170 = tepat 0,5%: keduanya dulu DITERIMA walau batasnya
@@ -1183,9 +1183,9 @@ cek "batas 0: kasir diskon 5% ditolak (400)" "V == 400" \
 # pun untuk dibulatkan. Pada nota Rp 2 juta pita itu bernilai Rp 10.000, tiap
 # transaksi, tanpa persetujuan siapa pun.
 cek "batas 0: diskon nominal 100 (0,29% — di bawah toleransi lama) DITOLAK (400)" "V == 400" \
-  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_tipe\":\"nominal\",\"diskon_nilai\":100,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":100,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 cek "batas 0: diskon nominal 170 (tepat 0,5% — batas toleransi lama) DITOLAK (400)" "V == 400" \
-  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_tipe\":\"nominal\",\"diskon_nilai\":170,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":170,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 cek "batas 0: kasir tanpa diskon tetap boleh (201)" "V == 201" \
   "$(jp "$KASIR" "{\"is_dine_in\":false,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 api "$OWNER" PATCH /company '{"diskon_maks_persen":100}' > /dev/null   # reset
@@ -8291,7 +8291,7 @@ echo "── §159 Refund sebagian per sajian: uang, HPP, dan stok bahan ikut ke
 #   nominal        = 26.730 − 17.820 = 8.910  (bukan 9.000!)
 api "$OWNER" PATCH /company '{"pb1_enabled":true,"pb1_rate":10}' > /dev/null
 ISI159_0=$(isi156)
-S159=$(api "$REISS105" POST /penjualan "{\"meja_id\":\"$MEJA156\",\"metode_bayar\":\"tunai\",\"uang_diterima\":50000,\"diskon_tipe\":\"persen\",\"diskon_nilai\":10,\"items\":[{\"menu_id\":\"$M156\",\"qty\":3}]}")
+S159=$(api "$REISS105" POST /penjualan "{\"meja_id\":\"$MEJA156\",\"metode_bayar\":\"tunai\",\"uang_diterima\":50000,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"persen\",\"diskon_nilai\":10,\"items\":[{\"menu_id\":\"$M156\",\"qty\":3}]}")
 SID159=$(echo "$S159" | jq -r '.sale.id')
 IT159=$(echo "$S159" | jq -r '.items[0].id')
 jual159() { api "$OWNER" GET "/penjualan/$SID159"; }
@@ -9060,7 +9060,7 @@ cek "dasar uji §171: shift terbuka & menu §170 masih ada" "V == 1" \
 # Nota BERDISKON: tanpa ini seluruh invarian di bawah lulus tanpa pernah
 # menyentuh diskon — persis kelas uji hampa yang dihindari di berkas ini.
 S171=$(api "$REISS105" POST /penjualan \
-  "$(jq -nc --arg m "$M170" '{metode_bayar:"tunai", is_dine_in:false, diskon_tipe:"persen", diskon_nilai:20, items:[{menu_id:$m, qty:2}]}')")
+  "$(jq -nc --arg m "$M170" '{metode_bayar:"tunai", is_dine_in:false, diskon_kategori:"promo", diskon_tipe:"persen", diskon_nilai:20, items:[{menu_id:$m, qty:2}]}')")
 cek "dasar uji §171: nota berdiskon 20% tercatat" "V > 0" "$(echo "$S171" | jq -r '.sale.diskon // 0')"
 
 LAP171=$(api "$OWNER" GET "/laporan?dari=$TODAY&sampai=$TODAY&branch_id=$CB170")
@@ -12462,7 +12462,7 @@ cek "dasar §220: dua menu uji ada" "V == 2" \
 kembalikanSemua220(){
   local qa="$1" qb="$2" tp="$3" nl="$4" S SID DIBAYAR ITEMS JUMLAH=0 SISA baris iid r
   S=$(api "$REISS105" POST /penjualan \
-    "{\"is_dine_in\":false,\"diskon_tipe\":\"$tp\",\"diskon_nilai\":$nl,\"items\":[{\"menu_id\":\"$PBA220\",\"qty\":$qa},{\"menu_id\":\"$PBB220\",\"qty\":$qb}]}")
+    "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"$tp\",\"diskon_nilai\":$nl,\"items\":[{\"menu_id\":\"$PBA220\",\"qty\":$qa},{\"menu_id\":\"$PBB220\",\"qty\":$qb}]}")
   SID=$(echo "$S" | jq -r '.sale.id // empty')
   [ -z "$SID" ] && { echo "0 0 -1"; return; }
   DIBAYAR=$(echo "$S" | jq -r '.sale.total')
@@ -16931,8 +16931,8 @@ pastikanHadir "$K286" "§286"
 api "$K286" POST /shift/buka '{"modal_awal":0}' > /dev/null
 
 jual286() { api "$K286" POST /penjualan "$1"; }
-S286_1=$(jual286 "$(jq -nc --arg a "$M286A" --arg b "$M286B" '{metode_bayar:"tunai", is_dine_in:false, uang_diterima:50000, diskon_tipe:"persen", diskon_nilai:10, items:[{menu_id:$a, qty:2},{menu_id:$b, qty:1}]}')")
-S286_2=$(jual286 "$(jq -nc --arg a "$M286A" '{metode_bayar:"qris", is_dine_in:false, diskon_tipe:"nominal", diskon_nilai:5000, items:[{menu_id:$a, qty:1}]}')")
+S286_1=$(jual286 "$(jq -nc --arg a "$M286A" --arg b "$M286B" '{metode_bayar:"tunai", is_dine_in:false, uang_diterima:50000, diskon_kategori:"promo", diskon_tipe:"persen", diskon_nilai:10, items:[{menu_id:$a, qty:2},{menu_id:$b, qty:1}]}')")
+S286_2=$(jual286 "$(jq -nc --arg a "$M286A" '{metode_bayar:"qris", is_dine_in:false, diskon_kategori:"promo", diskon_tipe:"nominal", diskon_nilai:5000, items:[{menu_id:$a, qty:1}]}')")
 S286_3=$(jual286 "$(jq -nc --arg b "$M286B" '{metode_bayar:"tunai", is_dine_in:false, uang_diterima:30000, items:[{menu_id:$b, qty:3}]}')")
 SID286_1=$(echo "$S286_1" | jq -r '.sale.id // ""'); SID286_2=$(echo "$S286_2" | jq -r '.sale.id // ""'); SID286_3=$(echo "$S286_3" | jq -r '.sale.id // ""')
 cek "dasar §286: tiga nota tercatat" "V == 1" \
@@ -17766,7 +17766,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 37 + SaleItemRow 17 + SaleResult 4)" "V == 58" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 40 + SaleItemRow 17 + SaleResult 4)" "V == 61" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19656,7 +19656,9 @@ cek "§340 batal sajian di papan TANPA alasan → 400" "V == 400" \
   "$(status_code_body "$REISS105" POST "/pesanan/open_bill/$BID340B/item/$IT340B/status" '{"status":"batal"}')"
 cek "§340 batal sajian + alasan + PIN → 200" "V == 200" \
   "$(status_code_body "$REISS105" POST "/pesanan/open_bill/$BID340B/item/$IT340B/status" "{\"status\":\"batal\",\"kategori\":\"bahan_habis\",\"pin_owner\":\"$PIN_OWNER\"}")"
-cek "§340 bill yang barisnya sudah batal semua boleh dihapus TANPA izin (nilai 0)" "V == 200" \
+# Satu-satunya sajian batal → bill tertutup sendiri (selaraskanTutupBill), tak
+# ada lagi yang perlu (atau bisa) dihapus.
+cek "§340 bill yang sajiannya batal semua tertutup sendiri (404)" "V == 404" \
   "$(status_code_body "$REISS105" DELETE "/open-bill/$BID340B" '{}')"
 VR340=$(api "$OWNER" GET "/laporan/void-refund?branch_id=all")
 cek "§340 laporan: hapus bill tercatat (alasan, PIN, nilai Rp20.000, seluruh bill)" "V == 1" \
@@ -19664,6 +19666,31 @@ cek "§340 laporan: hapus bill tercatat (alasan, PIN, nilai Rp20.000, seluruh bi
 cek "§340 laporan: batal sajian tercatat (Bahan habis)" "V == 1" \
   "$(echo "$VR340" | jq --arg i "$BID340B" '[.rows[]|select(.sale_id==$i and .jenis=="batal_pesanan")]|((length==1) and (.[0].alasan=="Bahan habis"))|if . then 1 else 0 end')"
 cek "§340 laporan: total batal pesanan ≥ 40.000" "V >= 40000" "$(echo "$VR340" | jq '.total_batal_pesanan')"
+
+echo "── §341 diskon kasir: alasan wajib, di atas batas dengan PIN owner/admin, laporan diskon ──"
+# Permintaan pemilik (2026-12-03). Batas kasir 10%; menu §336 Rp10.000 × 2.
+api "$OWNER" PATCH /company '{"diskon_maks_persen":10}' > /dev/null
+jual341() { status_code_body "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}],$1}"; }
+cek "§341 diskon TANPA alasan → 400" "V == 400" "$(jual341 '"diskon_tipe":"persen","diskon_nilai":5')"
+cek "§341 alasan 'lainnya' tanpa catatan → 400" "V == 400" \
+  "$(jual341 '"diskon_tipe":"persen","diskon_nilai":5,"diskon_kategori":"lainnya"')"
+cek "§341 dalam batas + alasan → 201" "V == 201" \
+  "$(jual341 '"diskon_tipe":"persen","diskon_nilai":5,"diskon_kategori":"member","diskon_catatan":"member 341"')"
+cek "§341 di atas batas TANPA PIN → 400" "V == 400" \
+  "$(jual341 '"diskon_tipe":"persen","diskon_nilai":30,"diskon_kategori":"kompensasi"')"
+cek "§341 di atas batas + PIN salah → 403" "V == 403" \
+  "$(jual341 '"diskon_tipe":"persen","diskon_nilai":30,"diskon_kategori":"kompensasi","diskon_pin_owner":"000000"')"
+S341=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}],\"diskon_tipe\":\"persen\",\"diskon_nilai\":30,\"diskon_kategori\":\"kompensasi\",\"diskon_catatan\":\"rambut di kuah\",\"diskon_pin_owner\":\"$PIN_OWNER\"}")
+SID341=$(echo "$S341" | jq -r '.sale.id // ""')
+cek "§341 di atas batas + PIN benar → tersimpan dengan pemberi izin" "V == 1" \
+  "$(echo "$S341" | jq '((.sale.diskon == 6000) and (.sale.diskonKategori == "kompensasi") and (.sale.diskonDisetujuiOleh != null))|if . then 1 else 0 end')"
+api "$OWNER" PATCH /company '{"diskon_maks_persen":100}' > /dev/null
+LD341=$(api "$OWNER" GET "/laporan/diskon?branch_id=all")
+cek "§341 laporan diskon: baris 30%, alasan & PIN" "V == 1" \
+  "$(echo "$LD341" | jq --arg i "$SID341" '[.rows[]|select(.sale_id==$i)][0] | ((.diskon==6000) and (.subtotal==20000) and (.persen==30) and (.alasan=="Kompensasi / komplain — rambut di kuah") and (.disetujui_oleh != null))|if . then 1 else 0 end')"
+cek "§341 laporan diskon: ringkasan memuat ≥1 dengan PIN" "V >= 1" "$(echo "$LD341" | jq '.jumlah_dengan_pin')"
+cek "§341 finance boleh membaca laporan diskon" "V == 200" "$(status_code "$TFIN" GET "/laporan/diskon?branch_id=all")"
+cek "§341 kasir tak boleh membaca laporan diskon (403)" "V == 403" "$(status_code "$REISS105" GET "/laporan/diskon")"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

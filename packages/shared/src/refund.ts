@@ -129,3 +129,32 @@ export function teksAlasanBatal(kode: string | null, catatan: string | null): st
   const c = catatan?.trim();
   return c ? `${label} — ${c}` : label;
 }
+
+/**
+ * ALASAN DISKON MANUAL (permintaan pemilik 2026-12-03, mengikuti POS lain):
+ * setiap diskon kasir wajib beralasan; di atas `diskon_maks_persen`
+ * perusahaan butuh PIN owner/admin. Tampil di Laporan Diskon.
+ */
+export const KATEGORI_DISKON = [
+  { kode: "member", label: "Member" },
+  { kode: "promo", label: "Promo" },
+  { kode: "kompensasi", label: "Kompensasi / komplain" },
+  { kode: "karyawan", label: "Karyawan" },
+  { kode: "tamu_khusus", label: "Tamu khusus" },
+  { kode: "lainnya", label: "Lainnya" },
+] as const;
+
+export type KategoriDiskon = (typeof KATEGORI_DISKON)[number]["kode"];
+
+export const KODE_KATEGORI_DISKON = KATEGORI_DISKON.map((k) => k.kode) as [
+  KategoriDiskon,
+  ...KategoriDiskon[],
+];
+
+/** "Member — catatan" / "Member" / null. */
+export function teksAlasanDiskon(kode: string | null, catatan: string | null): string | null {
+  if (!kode) return null;
+  const label = KATEGORI_DISKON.find((k) => k.kode === kode)?.label ?? kode;
+  const c = catatan?.trim();
+  return c ? `${label} — ${c}` : label;
+}

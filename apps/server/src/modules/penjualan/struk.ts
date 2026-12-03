@@ -85,6 +85,9 @@ export function strukPenjualan(
     batalKategori: sale.batalKategori,
     batalCatatan: sale.batalCatatan,
     batalDisetujuiOleh: sale.batalDisetujuiOleh,
+    diskonKategori: sale.diskonKategori,
+    diskonCatatan: sale.diskonCatatan,
+    diskonDisetujuiOleh: sale.diskonDisetujuiOleh,
   };
   const addonPerBaris = kelompokkanAddon(addons, (a) => a.saleItemId);
   return {

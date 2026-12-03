@@ -66,6 +66,16 @@ export class PenjualanGagal extends HTTPException {
   }
 }
 
+/** Diskon tanpa alasan / di atas batas tanpa PIN (2026-12-03). */
+export class DiskonButuhIzin extends HTTPException {
+  constructor(
+    message: string,
+    readonly sebab: "diskon_butuh_pin" | "alasan_diskon_wajib",
+  ) {
+    super(400, { message });
+  }
+}
+
 export interface CreateSaleParams {
   companyId: string;
   branchId: string;
@@ -77,6 +87,15 @@ export interface CreateSaleParams {
   /** diskon per transaksi: "persen" (nilai 0–100) atau "nominal" (Rp) */
   diskonTipe?: "persen" | "nominal";
   diskonNilai?: number;
+  /**
+   * ALASAN DISKON (2026-12-03) — kode `KATEGORI_DISKON`. Wajib bila ada diskon,
+   * kecuali transaksi susulan (offline dari aplikasi lama): penjualannya sudah
+   * terjadi, menolaknya hanya menghapus catatan uang.
+   */
+  diskonKategori?: string | null;
+  diskonCatatan?: string | null;
+  /** owner/admin yang PIN-nya sudah diperiksa pemanggil — izin melewati `diskon_maks_persen` */
+  diskonDisetujuiOleh?: string | null;
   /** identitas konsumen/member (opsional) — WA jadi kunci member */
   customerNama?: string | null;
   customerWa?: string | null;
@@ -662,10 +681,19 @@ export async function createSale(params: CreateSaleParams) {
     const toleransi = company.diskonMaksPersen === 0 ? 0 : 0.5;
     if (subtotal > 0 && diskon > 0) {
       const pctEfektif = (diskon / subtotal) * 100;
-      if (pctEfektif > company.diskonMaksPersen + toleransi) {
-        throw new HTTPException(400, {
-          message: `Diskon melebihi batas maksimal kasir (${company.diskonMaksPersen}%)`,
-        });
+      // Di atas batas kini BOLEH dengan PIN owner/admin (2026-12-03), seperti
+      // POS lain — dulu langsung ditolak.
+      if (pctEfektif > company.diskonMaksPersen + toleransi && !params.diskonDisetujuiOleh) {
+        throw new DiskonButuhIzin(
+          `Diskon di atas ${company.diskonMaksPersen}% butuh PIN owner/admin`,
+          "diskon_butuh_pin",
+        );
+      }
+      if (!params.diskonKategori && params.transaksiSusulan !== true) {
+        throw new DiskonButuhIzin("Pilih alasan diskon", "alasan_diskon_wajib");
+      }
+      if (params.diskonKategori === "lainnya" && !params.diskonCatatan?.trim()) {
+        throw new DiskonButuhIzin('Tulis catatan untuk alasan diskon "Lainnya"', "alasan_diskon_wajib");
       }
     }
     const subtotalNet = keSkalaKolom(subtotal - diskon, SKALA_UANG_KOLOM);
@@ -734,6 +762,9 @@ export async function createSale(params: CreateSaleParams) {
         subtotal,
         diskon,
         diskonPersen,
+        diskonKategori: diskon > 0 ? (params.diskonKategori ?? null) : null,
+        diskonCatatan: diskon > 0 ? params.diskonCatatan?.trim() || null : null,
+        diskonDisetujuiOleh: diskon > 0 ? (params.diskonDisetujuiOleh ?? null) : null,
         pb1Amount,
         total,
         totalHpp,

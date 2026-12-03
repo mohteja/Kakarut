@@ -862,6 +862,13 @@
       "when": 1796316259490,
       "tag": "0122_aspiring_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796317004625,
+      "tag": "0123_wakeful_silver_centurion",
+      "breakpoints": true
     }
   ]
 }

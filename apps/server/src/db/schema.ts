@@ -1773,6 +1773,14 @@ export const sales = pgTable(
     batalCatatan: text("batal_catatan"),
     /** owner/admin yang PIN-nya mengizinkan kasir membatalkan; null = owner/admin sendiri */
     batalDisetujuiOleh: uuid("batal_disetujui_oleh").references(() => users.id),
+    /**
+     * ALASAN DISKON (2026-12-03) — kode `KATEGORI_DISKON`; null = tanpa diskon,
+     * atau transaksi offline dari aplikasi lama (tetap diterima saat sinkron).
+     */
+    diskonKategori: text("diskon_kategori"),
+    diskonCatatan: text("diskon_catatan"),
+    /** owner/admin yang PIN-nya mengizinkan diskon DI ATAS `diskon_maks_persen` */
+    diskonDisetujuiOleh: uuid("diskon_disetujui_oleh").references(() => users.id),
   },
   (t) => [
     uniqueIndex("sales_branch_nomor_uq").on(t.branchId, t.nomor),

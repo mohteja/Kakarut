@@ -12,6 +12,7 @@ import {
   bolehLihatBiaya,
   catatanBatalWajib,
   KODE_KATEGORI_BATAL,
+  KODE_KATEGORI_DISKON,
   qtyDitagih,
   teksAlasanBatal,
   waktuKertas,
@@ -48,6 +49,10 @@ export const SaleBody = z.object({
   /** diskon per transaksi (opsional) */
   diskon_tipe: z.enum(["persen", "nominal"]).optional(),
   diskon_nilai: z.number().nonnegative().max(BATAS_UANG).optional(),
+  /** alasan diskon (wajib bila ada diskon) + PIN owner/admin bila di atas batas — 2026-12-03 */
+  diskon_kategori: z.enum(KODE_KATEGORI_DISKON).nullish(),
+  diskon_catatan: z.string().trim().max(300).nullish(),
+  diskon_pin_owner: z.string().regex(POLA_PIN_REFUND, "PIN harus 6 angka").nullish(),
   /** identitas konsumen/member (opsional) */
   customer_nama: z.string().nullish(),
   customer_wa: z.string().nullish(),
@@ -228,6 +233,13 @@ export const penjualanRoutes = new Hono<AppEnv>()
           catatan: body.catatan,
           diskonTipe: body.diskon_tipe,
           diskonNilai: body.diskon_nilai,
+          diskonKategori: body.diskon_kategori ?? null,
+          diskonCatatan: body.diskon_catatan ?? null,
+          // PIN diperiksa hanya bila dikirim; createSale yang menolak bila
+          // diskonnya di atas batas tanpa izin.
+          diskonDisetujuiOleh: body.diskon_pin_owner
+            ? await izinRefundKasir(auth.company_id!, body.diskon_pin_owner, auth.sub, "Diskon")
+            : null,
           customerNama: body.customer_nama,
           customerWa: body.customer_wa,
           metodeBayar: body.metode_bayar,

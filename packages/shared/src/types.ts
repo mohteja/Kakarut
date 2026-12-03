@@ -2651,6 +2651,11 @@ export interface SaleRow {
   batalCatatan: string | null;
   /** owner/admin yang PIN-nya mengizinkan kasir membatalkan */
   batalDisetujuiOleh: string | null;
+  /** alasan diskon (kode `KATEGORI_DISKON`, 2026-12-03); null = tanpa diskon / aplikasi lama */
+  diskonKategori: string | null;
+  diskonCatatan: string | null;
+  /** owner/admin yang PIN-nya mengizinkan diskon di atas batas kasir */
+  diskonDisetujuiOleh: string | null;
 }
 
 /** Satu baris `sale_items` pada struk. */
@@ -4800,4 +4805,40 @@ export interface LaporanVoidRefund {
   /** pembatalan sebelum bayar (2026-12-03) */
   jumlah_batal_pesanan: number;
   total_batal_pesanan: number;
+}
+
+/** Satu transaksi berdiskon di Laporan Diskon (2026-12-03). */
+export interface DiskonRow {
+  sale_id: string;
+  nomor: string;
+  cabang: string | null;
+  /** ISO */
+  waktu: string;
+  kasir: string | null;
+  /** subtotal sebelum diskon (asal, sebelum refund) */
+  subtotal: number;
+  /** diskon yang diberikan (asal, sebelum refund) */
+  diskon: number;
+  /** diskon ÷ subtotal × 100, 1 desimal — dihitung server */
+  persen: number;
+  /** "Member — catatan"; null = tanpa alasan (transaksi offline aplikasi lama) */
+  alasan: string | null;
+  /** owner/admin pemberi PIN (diskon di atas batas); null = dalam batas */
+  disetujui_oleh: string | null;
+  /** transaksinya kemudian dibatalkan (void) */
+  dibatalkan: boolean;
+}
+
+/** `GET /laporan/diskon` — ringkasan atas SELURUH periode, baris maks 2000. */
+export interface LaporanDiskon {
+  dari: string;
+  sampai: string;
+  /** batas diskon kasir tanpa PIN (persen) */
+  batas_persen: number;
+  rows: DiskonRow[];
+  rows_terpotong: boolean;
+  jumlah: number;
+  total_diskon: number;
+  jumlah_dengan_pin: number;
+  jumlah_tanpa_alasan: number;
 }

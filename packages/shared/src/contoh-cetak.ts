@@ -97,6 +97,9 @@ export function contohStruk(opts: OpsiContohStruk): SaleResult {
       batalKategori: null,
       batalCatatan: null,
       batalDisetujuiOleh: null,
+      diskonKategori: null,
+      diskonCatatan: null,
+      diskonDisetujuiOleh: null,
     },
     items: items.map((i, n) => ({
       id: `contoh-${n}`,

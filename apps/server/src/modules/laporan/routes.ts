@@ -7,6 +7,7 @@ import {
   hargaPerUnit,
   KATEGORI_WASTE,
   teksAlasanBatal,
+  teksAlasanDiskon,
   lewatTargetDurasi,
   nilaiSelisihPemakaian,
   takaranSaran,
@@ -26,7 +27,7 @@ import type {
   MenuLarisRow,
   AddonLarisRow,
 } from "@kakarut/shared";
-import type { LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
+import type { DiskonRow, LaporanDiskon, LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
 import { db } from "../../db/client";
 import { rapatkanJam } from "./per-jam";
 import {
@@ -711,6 +712,92 @@ export const laporanRoutes = new Hono<AppEnv>()
       total_refund: tot("refund").reduce((a, r) => a + r.nominal, 0),
       jumlah_batal_pesanan: tot("batal_pesanan").length,
       total_batal_pesanan: tot("batal_pesanan").reduce((a, r) => a + r.nominal, 0),
+    };
+    return c.json(hasil);
+  })
+  /**
+   * LAPORAN DISKON (permintaan pemilik 2026-12-03) — tiap transaksi berdiskon:
+   * kasir, besar diskon, alasan, dan pemberi PIN bila di atas batas kasir.
+   * Ringkasan dihitung atas SELURUH periode; barisnya maks 2000 terbaru.
+   */
+  .get("/diskon", async (c) => {
+    const auth = c.get("auth");
+    const semua = auth.role !== "cashier" && c.req.query("branch_id") === "all";
+    const branchId = semua ? null : await resolveBranchId(c);
+    const [company] = await db
+      .select({ timezone: companies.timezone, batas: companies.diskonMaksPersen })
+      .from(companies)
+      .where(eq(companies.id, auth.company_id!));
+    const today = tanggalDi(company?.timezone ?? "Asia/Jakarta");
+    const sampai = tglValid(c, "sampai") ?? today;
+    const dari = tglValid(c, "dari") ?? sampai;
+    const condCabang = branchId ? sql`AND s.branch_id = ${branchId}` : sql``;
+    const dasar = sql`
+      FROM sales s
+      WHERE s.company_id = ${auth.company_id!}
+        AND s.deleted_at IS NULL
+        AND COALESCE(s.diskon_asal, s.diskon) > 0
+        AND s.sale_date BETWEEN ${dari}::date AND ${sampai}::date
+        ${condCabang}
+    `;
+    const [agg] = (
+      await db.execute(sql`
+        SELECT count(*)::int AS jumlah,
+               COALESCE(SUM(COALESCE(s.diskon_asal, s.diskon)), 0)::float8 AS total,
+               count(*) FILTER (WHERE s.diskon_disetujui_oleh IS NOT NULL)::int AS dengan_pin,
+               count(*) FILTER (WHERE s.diskon_kategori IS NULL)::int AS tanpa_alasan
+        ${dasar}
+      `)
+    ).rows as Record<string, unknown>[];
+    const res = await db.execute(sql`
+      SELECT s.id, s.nomor, b.nama AS cabang, s.waktu, ks.nama AS kasir,
+             COALESCE(s.subtotal_asal, s.subtotal)::float8 AS subtotal,
+             COALESCE(s.diskon_asal, s.diskon)::float8 AS diskon,
+             s.diskon_kategori, s.diskon_catatan, a.nama AS disetujui_oleh,
+             s.dibatalkan_at IS NOT NULL AS dibatalkan
+      FROM sales s
+      LEFT JOIN branches b ON b.id = s.branch_id
+      LEFT JOIN users ks ON ks.id = s.cashier_user_id
+      LEFT JOIN users a ON a.id = s.diskon_disetujui_oleh
+      WHERE s.company_id = ${auth.company_id!}
+        AND s.deleted_at IS NULL
+        AND COALESCE(s.diskon_asal, s.diskon) > 0
+        AND s.sale_date BETWEEN ${dari}::date AND ${sampai}::date
+        ${condCabang}
+      ORDER BY s.waktu DESC, s.id
+      LIMIT ${BATAS_VOID_REFUND + 1}
+    `);
+    const semuaBaris: DiskonRow[] = (res.rows as Record<string, unknown>[]).map((r) => {
+      const subtotal = Number(r.subtotal);
+      const diskon = Number(r.diskon);
+      return {
+        sale_id: String(r.id),
+        nomor: String(r.nomor),
+        cabang: r.cabang == null ? null : String(r.cabang),
+        waktu: iso(new Date(r.waktu as Date | string)),
+        kasir: r.kasir == null ? null : String(r.kasir),
+        subtotal,
+        diskon,
+        persen: subtotal > 0 ? Math.round((diskon / subtotal) * 1000) / 10 : 0,
+        alasan: teksAlasanDiskon(
+          r.diskon_kategori == null ? null : String(r.diskon_kategori),
+          r.diskon_catatan == null ? null : String(r.diskon_catatan),
+        ),
+        disetujui_oleh: r.disetujui_oleh == null ? null : String(r.disetujui_oleh),
+        dibatalkan: r.dibatalkan === true,
+      };
+    });
+    const terpotong = semuaBaris.length > BATAS_VOID_REFUND;
+    const hasil: LaporanDiskon = {
+      dari,
+      sampai,
+      batas_persen: Number(company?.batas ?? 100),
+      rows: terpotong ? semuaBaris.slice(0, BATAS_VOID_REFUND) : semuaBaris,
+      rows_terpotong: terpotong,
+      jumlah: Number(agg?.jumlah ?? 0),
+      total_diskon: Number(agg?.total ?? 0),
+      jumlah_dengan_pin: Number(agg?.dengan_pin ?? 0),
+      jumlah_tanpa_alasan: Number(agg?.tanpa_alasan ?? 0),
     };
     return c.json(hasil);
   })
