@@ -40,6 +40,7 @@ import {
   terikatCabang,
   type AppEnv,
 } from "../../middleware/auth";
+import { catatPembatalan, IzinBatalBody, periksaIzinBatal, ringkasBatal } from "../pesanan/pembatalan";
 
 const BillBody = z.object({
   branch_id: z.string().uuid().optional(),
@@ -1129,6 +1130,48 @@ export const openBillRoutes = new Hono<AppEnv>()
   .delete("/:id", async (c) => {
     const auth = c.get("auth");
     const sekarang = new Date();
+    /*
+     * PEMBATALAN SEBELUM BAYAR (2026-12-03): bill yang pesanannya sudah masuk
+     * dapur hanya bisa dihapus dengan alasan + PIN owner/admin. Badan DELETE
+     * opsional — bill kosong (atau yang barisnya sudah batal semua) tetap
+     * bisa dihapus tanpa apa pun.
+     */
+    const mentah = await c.req.json().catch(() => ({}));
+    const dibaca = IzinBatalBody.safeParse(mentah ?? {});
+    if (!dibaca.success) {
+      throw new HTTPException(400, { message: dibaca.error.issues[0]?.message ?? "Badan tidak sah" });
+    }
+    const [billnya] = await db
+      .select({
+        id: openBills.id,
+        meja: openBills.mejaLabel,
+        antrean: openBills.nomorAntrean,
+        customer: openBills.customerNama,
+        kasirId: openBills.createdBy,
+      })
+      .from(openBills)
+      .where(
+        and(
+          eq(openBills.id, c.req.param("id")),
+          eq(openBills.companyId, auth.company_id!),
+          syaratCabang(c, openBills.branchId),
+          isNull(openBills.closedAt),
+        ),
+      );
+    const ringkas = billnya
+      ? ringkasBatal(
+          await db
+            .select({
+              menuNama: openBillItems.menuNama,
+              hargaSatuan: openBillItems.hargaSatuan,
+              qty: openBillItems.qty,
+              status: openBillItems.pesananStatus,
+            })
+            .from(openBillItems)
+            .where(eq(openBillItems.billId, billnya.id)),
+        )
+      : { nilai: 0, item: "" };
+    const izin = await periksaIzinBatal(auth, dibaca.data, ringkas.nilai);
     const row = await db.transaction(async (tx) => {
       const [bill] = await tx
         .update(openBills)
@@ -1163,6 +1206,21 @@ export const openBillRoutes = new Hono<AppEnv>()
         statusBaru: "batal",
         userId: auth.sub,
       });
+      if (izin && billnya) {
+        await catatPembatalan(tx, {
+          companyId: auth.company_id!,
+          branchId: bill.branchId,
+          openBillId: bill.id,
+          labelBill:
+            billnya.meja ?? (billnya.antrean != null ? `TA-${billnya.antrean}` : null) ?? billnya.customer,
+          item: ringkas.item,
+          nilai: ringkas.nilai,
+          cakupan: "bill",
+          kasirId: billnya.kasirId,
+          userId: auth.sub,
+          izin,
+        });
+      }
       return bill;
     });
     if (!row) throw new HTTPException(404, { message: "Bill tidak ditemukan" });

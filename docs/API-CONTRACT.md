@@ -1082,7 +1082,7 @@ Aksesnya sengaja **asimetris**: membaca terbuka untuk seluruh peran cabang
 >
 > Setelah bill lama dibayar **atau** dibatalkan, mejanya bebas dan boleh punya
 > bill baru — kalau tidak, satu bill batal mengunci mejanya selamanya.
-- `DELETE /api/open-bill/:id` — res: `{ ok: true }` — error: **404**
+- `DELETE /api/open-bill/:id` — req (opsional): `{ kategori?, catatan?, pin_owner? }` — res: `{ ok: true }` — error: **404**; **Sejak 2026-12-03 (pembatalan SEBELUM BAYAR):** membatalkan pesanan open bill yang bernilai (baris belum batal) wajib menyertakan `kategori` (`KATEGORI_BATAL`: `salah_input|dobel_input|pelanggan_batal|pembayaran_gagal|bahan_habis|lainnya`), `catatan?` (wajib untuk `lainnya`), dan `pin_owner` (kasir & peran cabang; owner/admin tak perlu) — tanpa alasan **400** `sebab: "alasan_batal_wajib"`, PIN **403** `sebab` sama dengan refund. Nilai nol (bill kosong / baris sudah batal) tak perlu apa pun. Kejadiannya dicatat di `pembatalan_pesanan` dan tampil di `GET /api/laporan/void-refund` (`jenis: "batal_pesanan"`).
 
 > ### ♻️ Bill yang dibatalkan bisa hidup lagi — dan bisa kehilangan mejanya
 >
@@ -1159,7 +1159,8 @@ kartu dicari. Yang menandai pesanan: cashier/tim/kitchen/bar.
 - `GET /api/pesanan` — query: `branch_id?`, `tanggal?` (YYYY-MM-DD, default hari ini TZ perusahaan), `status?` (`dikerjakan|selesai|batal`) — res: `PesananRow[]` — tiap `items[]` membawa `addons: AddonBarisDto[]` (snapshot add-on baris itu, untuk dapur) dan `jenis: "makanan"|"minuman"` (dari kategori menunya saat ini; menu/kategori yang sudah tiada = `makanan`) — dasar hitungan kotak papan grid (`hitungKirimPerJenis`)
 - `POST /api/pesanan/:jenis/:id/item/:itemId/status` — **tombol utama papan** — `:jenis` = `open_bill|penjualan`, `:itemId` = `PesananItemRow.id` — req: `{ status: "dikerjakan"|"selesai"|"batal" }` — res: `{ ok: true, status, kartu_status }` (`kartu_status` = status kartu setelah diturunkan ulang) — error: **404** bukan cabangnya / kartu atau barisnya tak ada, **409** status baris baru saja diubah orang lain, **409** bill sudah dibayar (ubah lewat kartu penjualannya)
 - `POST /api/pesanan/:jenis/:id/item/:itemId/sajian` — req: `{ takeaway: boolean }` — res: `{ ok: true, sajian_takeaway, total_hpp }` (`total_hpp` = HPP transaksi SESUDAH hitung-ulang; `null` untuk open bill) — error: **404**, **409** bill sudah dibayar. ⚠️ **Menggeser biaya & stok** pada penjualan yang sudah dibayar — lihat blok `sajian_takeaway` di bawah.
-- `POST /api/pesanan/:jenis/:id/status` — **pintasan "semua baris"** — req: `{ status: … }` — res: `{ ok: true, status }` (status **kartu** hasil turunan) — error: sama seperti versi per baris, **tanpa** 409 balapan: perintahnya "jadikan semuanya X", jadi dua orang yang menekannya bersamaan sampai di hasil yang sama
+  - **Sejak 2026-12-03 (pembatalan SEBELUM BAYAR):** `status: "batal"` pada `:jenis = open_bill` yang bernilai (baris belum batal) wajib menyertakan `kategori` (`KATEGORI_BATAL`: `salah_input|dobel_input|pelanggan_batal|pembayaran_gagal|bahan_habis|lainnya`), `catatan?` (wajib untuk `lainnya`), dan `pin_owner` (kasir & peran cabang; owner/admin tak perlu) — tanpa alasan **400** `sebab: "alasan_batal_wajib"`, PIN **403** `sebab` sama dengan refund. Nilai nol (bill kosong / baris sudah batal) tak perlu apa pun. Kejadiannya dicatat di `pembatalan_pesanan` dan tampil di `GET /api/laporan/void-refund` (`jenis: "batal_pesanan"`).
+- `POST /api/pesanan/:jenis/:id/status` — **pintasan "semua baris"** — req: `{ status: …, kategori?, catatan?, pin_owner? }` (aturan pembatalan sama dengan versi per baris) — res: `{ ok: true, status }` (status **kartu** hasil turunan) — error: sama seperti versi per baris, **tanpa** 409 balapan: perintahnya "jadikan semuanya X", jadi dua orang yang menekannya bersamaan sampai di hasil yang sama
   - ⚠️ **`status:"selesai"` TIDAK menyentuh baris yang sudah `batal`.** Menandai sebuah pesanan kelar bukan alasan menghidupkan lagi sajian yang dibatalkan — porsinya tak pernah keluar dari dapur. Kartunya tetap pindah ke kolom Selesai, karena status kartu hanya menuntut tak ada lagi baris `dikerjakan`. `dikerjakan`/`batal` tetap mengenai semua baris.
   - Di web tombol ini bernama **"Pindahkan ke Selesai"**. Pintasan "batal semua" dan "kembalikan semua" **dihapus dari antarmuka** (endpoint-nya masih menerimanya): membatalkan/mengembalikan sepiring makanan adalah keputusan per sajian, dan satu tombol yang melakukannya serentak menghapus keterangan siapa membatalkan apa.
 
@@ -6502,14 +6503,21 @@ export interface RiwayatHargaDto {
   lots_terpotong: boolean;
 }
 
+/** Jenis baris Laporan Void & Refund. */
+export type JenisVoidRefund = "void" | "refund" | "batal_pesanan";
+
 /** Satu kejadian pengembalian uang di Laporan Void & Refund (2026-12-03). */
 export interface VoidRefundRow {
   sale_id: string;
-  /** nomor struk */
+  /** nomor struk; untuk `batal_pesanan` = label bill (meja / TA-n / tamu) */
   nomor: string;
   cabang: string | null;
-  /** `void` = pembatalan transaksi; `refund` = pengembalian sajian */
-  jenis: "void" | "refund";
+  /**
+   * `void` = pembatalan transaksi; `refund` = pengembalian sajian;
+   * `batal_pesanan` = open bill / sajian dibatalkan SEBELUM dibayar
+   * (tak ada uang berpindah — `nominal` = nilai pesanan yang batal ditagih).
+   */
+  jenis: JenisVoidRefund;
   /** ISO */
   waktu: string;
   /** kasir yang membuat transaksinya */
@@ -6519,8 +6527,8 @@ export interface VoidRefundRow {
   /** owner/admin yang PIN-nya menyetujui (kasir); null = dilakukan owner/admin sendiri */
   disetujui_oleh: string | null;
   alasan: string | null;
-  /** lewat apa uangnya dikembalikan */
-  metode_kembali: MetodeBayar;
+  /** lewat apa uangnya dikembalikan; null untuk `batal_pesanan` (belum dibayar) */
+  metode_kembali: MetodeBayar | null;
   /** Rp yang dikembalikan pada kejadian ini */
   nominal: number;
   /** "Bakso ×2, Es Teh ×1" */
@@ -6538,5 +6546,8 @@ export interface LaporanVoidRefund {
   total_void: number;
   jumlah_refund: number;
   total_refund: number;
+  /** pembatalan sebelum bayar (2026-12-03) */
+  jumlah_batal_pesanan: number;
+  total_batal_pesanan: number;
 }
 ```

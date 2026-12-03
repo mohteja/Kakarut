@@ -130,8 +130,13 @@ const AGREGAT = /\b(count|sum|avg)\s*\(/i;
  * membaca `sale_items` SATU transaksi (`saleId`, sale yang dikunci FOR
  * UPDATE) — sebesar keranjangnya, tak tumbuh bersama umur warung. Bentuknya
  * sama dengan `refund.ts:97`.
+ *
+ * 67 → 69 pada 2026-12-03, SADAR: pembatalan sebelum bayar membaca baris
+ * `open_bill_items` SATU bill (DELETE /open-bill/:id, status `batal` per
+ * sajian & per kartu di Papan Pesanan) untuk nilai & ringkasannya — sebesar
+ * pesanan satu meja, tak tumbuh bersama umur warung.
  */
-const DASAR = 67;
+const DASAR = 69;
 /*
  * 63 → 64 pada 2026-09-03, dan naiknya sadar.
  *

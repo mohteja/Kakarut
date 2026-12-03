@@ -25,6 +25,20 @@ tanpa akses repo server.
 
 ---
 
+## 🔴 Pembatalan sebelum bayar wajib alasan + PIN (`DELETE /open-bill/:id`, status `batal`)
+
+🔴 **WAJIB** — tanpa badan baru, menghapus bill berisi pesanan kini **400**.
+
+- `DELETE /open-bill/:id` dan `POST /pesanan/open_bill/:id/item/:itemId/status`
+  / `POST /pesanan/open_bill/:id/status` dengan `status: "batal"` butuh
+  `{kategori, catatan?, pin_owner}` bila ada pesanan bernilai yang batal
+  ditagih. Kategori bertambah `bahan_habis`. Galat `sebab:
+  "alasan_batal_wajib"` (400) atau `pin_refund_*` (403).
+- Laporan Void & Refund + `jenis: "batal_pesanan"` (`metode_kembali: null`),
+  `jumlah_batal_pesanan`, `total_batal_pesanan`.
+
+---
+
 ## 🟢 Batalkan transaksi (void) + Laporan Void & Refund
 
 🟡 **PERLU DICEK** — `DELETE /penjualan/:id` kini **409** untuk transaksi

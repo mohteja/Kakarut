@@ -4754,14 +4754,21 @@ export interface RiwayatHargaDto {
   lots_terpotong: boolean;
 }
 
+/** Jenis baris Laporan Void & Refund. */
+export type JenisVoidRefund = "void" | "refund" | "batal_pesanan";
+
 /** Satu kejadian pengembalian uang di Laporan Void & Refund (2026-12-03). */
 export interface VoidRefundRow {
   sale_id: string;
-  /** nomor struk */
+  /** nomor struk; untuk `batal_pesanan` = label bill (meja / TA-n / tamu) */
   nomor: string;
   cabang: string | null;
-  /** `void` = pembatalan transaksi; `refund` = pengembalian sajian */
-  jenis: "void" | "refund";
+  /**
+   * `void` = pembatalan transaksi; `refund` = pengembalian sajian;
+   * `batal_pesanan` = open bill / sajian dibatalkan SEBELUM dibayar
+   * (tak ada uang berpindah — `nominal` = nilai pesanan yang batal ditagih).
+   */
+  jenis: JenisVoidRefund;
   /** ISO */
   waktu: string;
   /** kasir yang membuat transaksinya */
@@ -4771,8 +4778,8 @@ export interface VoidRefundRow {
   /** owner/admin yang PIN-nya menyetujui (kasir); null = dilakukan owner/admin sendiri */
   disetujui_oleh: string | null;
   alasan: string | null;
-  /** lewat apa uangnya dikembalikan */
-  metode_kembali: MetodeBayar;
+  /** lewat apa uangnya dikembalikan; null untuk `batal_pesanan` (belum dibayar) */
+  metode_kembali: MetodeBayar | null;
   /** Rp yang dikembalikan pada kejadian ini */
   nominal: number;
   /** "Bakso ×2, Es Teh ×1" */
@@ -4790,4 +4797,7 @@ export interface LaporanVoidRefund {
   total_void: number;
   jumlah_refund: number;
   total_refund: number;
+  /** pembatalan sebelum bayar (2026-12-03) */
+  jumlah_batal_pesanan: number;
+  total_batal_pesanan: number;
 }

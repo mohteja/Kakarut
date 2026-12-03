@@ -56,6 +56,8 @@ export async function izinRefundKasir(
   companyId: string,
   pin: string | null | undefined,
   kasirId = "-",
+  /** kata kerja di pesan galat: "Refund" / "Pembatalan" (2026-12-03) */
+  apa = "Refund",
 ): Promise<string> {
   const kunci = `${companyId}:${kasirId}`;
   const kini = Date.now();
@@ -85,11 +87,14 @@ export async function izinRefundKasir(
     );
   }
   if (!pin) {
-    throw new PinRefundDitolak("pin_refund_wajib", "Refund oleh kasir butuh PIN owner/admin");
+    throw new PinRefundDitolak("pin_refund_wajib", `${apa} oleh kasir butuh PIN owner/admin`);
   }
   for (const p of penyetuju) {
     if (p.hash && bcrypt.compareSync(pin, p.hash)) return p.id;
   }
   catatSalah(kunci, kini);
-  throw new PinRefundDitolak("pin_refund_salah", "PIN owner/admin salah — refund tidak dilakukan");
+  throw new PinRefundDitolak(
+    "pin_refund_salah",
+    `PIN owner/admin salah — ${apa.toLowerCase()} tidak dilakukan`,
+  );
 }

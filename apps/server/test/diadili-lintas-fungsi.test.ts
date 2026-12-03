@@ -299,6 +299,8 @@ const DIKECUALIKAN_HOP = new Map<string, string>([
   // Penjaga LANGIT-LANGIT: yang dinilai apakah angkanya muat di kolom, dan
   // meleset satu ULP di 10¹⁰ tak mengubah jawabannya.
   ["modules/produksi/konsumsi.ts:pastikanMuat", "penjaga langit-langit, bukan kesetaraan"],
+  // Nilai pembatalan sebelum bayar (2026-12-03) sudah dibulatkan Math.round.
+  ["modules/pesanan/pembatalan.ts:pastikanMuat", "penjaga langit-langit, bukan kesetaraan"],
   // Harga turunan yang dipakai sebagai NILAI, bukan sebagai putusan.
   ["modules/produksi/routes.ts:hargaDefault", "harga turunan, bukan putusan"],
   ["modules/produksi/routes.ts:jumlahFaktur", "jumlah kemasan turunan, ber-EPS_QTY"],

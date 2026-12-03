@@ -6,6 +6,7 @@ import {
   AMBANG_SELISIH_PERSEN,
   hargaPerUnit,
   KATEGORI_WASTE,
+  teksAlasanBatal,
   lewatTargetDurasi,
   nilaiSelisihPemakaian,
   takaranSaran,
@@ -648,7 +649,38 @@ export const laporanRoutes = new Hono<AppEnv>()
       ORDER BY r.created_at DESC, r.sale_id, r.jenis
       LIMIT ${BATAS_VOID_REFUND + 1}
     `);
-    const semuaBaris: VoidRefundRow[] = (res.rows as Record<string, unknown>[]).map((r) => ({
+    // Pembatalan SEBELUM BAYAR (open bill / sajian, 2026-12-03).
+    const condCabangB = branchId ? sql`AND p.branch_id = ${branchId}` : sql``;
+    const resB = await db.execute(sql`
+      SELECT p.id, p.open_bill_id, p.label_bill, b.nama AS cabang, p.created_at AS waktu,
+             ks.nama AS kasir, u.nama AS oleh, a.nama AS disetujui_oleh,
+             p.kategori, p.catatan, p.nilai::float8 AS nilai, p.item, p.cakupan
+      FROM pembatalan_pesanan p
+      LEFT JOIN branches b ON b.id = p.branch_id
+      LEFT JOIN users ks ON ks.id = p.kasir_id
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN users a ON a.id = p.disetujui_oleh
+      WHERE p.company_id = ${auth.company_id!}
+        AND (p.created_at AT TIME ZONE ${tz})::date BETWEEN ${dari}::date AND ${sampai}::date
+        ${condCabangB}
+      ORDER BY p.created_at DESC, p.id
+      LIMIT ${BATAS_VOID_REFUND + 1}
+    `);
+    const barisBatal: VoidRefundRow[] = (resB.rows as Record<string, unknown>[]).map((r) => ({
+      sale_id: String(r.open_bill_id ?? r.id),
+      nomor: r.label_bill == null ? "Open bill" : `Bill ${String(r.label_bill)}`,
+      cabang: r.cabang == null ? null : String(r.cabang),
+      jenis: "batal_pesanan",
+      waktu: iso(new Date(r.waktu as Date | string)),
+      kasir: r.kasir == null ? null : String(r.kasir),
+      oleh: r.oleh == null ? null : String(r.oleh),
+      disetujui_oleh: r.disetujui_oleh == null ? null : String(r.disetujui_oleh),
+      alasan: teksAlasanBatal(String(r.kategori), r.catatan == null ? null : String(r.catatan)),
+      metode_kembali: null,
+      nominal: Number(r.nilai),
+      item: `${r.cakupan === "bill" ? "seluruh bill: " : ""}${String(r.item ?? "")}`,
+    }));
+    const semuaBarisUang: VoidRefundRow[] = (res.rows as Record<string, unknown>[]).map((r) => ({
       sale_id: String(r.sale_id),
       nomor: String(r.nomor),
       cabang: r.cabang == null ? null : String(r.cabang),
@@ -658,13 +690,16 @@ export const laporanRoutes = new Hono<AppEnv>()
       oleh: r.oleh == null ? null : String(r.oleh),
       disetujui_oleh: r.disetujui_oleh == null ? null : String(r.disetujui_oleh),
       alasan: r.alasan == null ? null : String(r.alasan),
-      metode_kembali: String(r.metode_kembali) as VoidRefundRow["metode_kembali"],
+      metode_kembali: String(r.metode_kembali) as NonNullable<VoidRefundRow["metode_kembali"]>,
       nominal: Number(r.nominal),
       item: r.item == null ? "" : String(r.item),
     }));
+    const semuaBaris = [...semuaBarisUang, ...barisBatal].sort(
+      (a, b) => b.waktu.localeCompare(a.waktu) || a.sale_id.localeCompare(b.sale_id) || a.jenis.localeCompare(b.jenis),
+    );
     const terpotong = semuaBaris.length > BATAS_VOID_REFUND;
     const rows = terpotong ? semuaBaris.slice(0, BATAS_VOID_REFUND) : semuaBaris;
-    const tot = (j: "void" | "refund") => rows.filter((r) => r.jenis === j);
+    const tot = (j: VoidRefundRow["jenis"]) => rows.filter((r) => r.jenis === j);
     const hasil: LaporanVoidRefund = {
       dari,
       sampai,
@@ -674,6 +709,8 @@ export const laporanRoutes = new Hono<AppEnv>()
       total_void: tot("void").reduce((a, r) => a + r.nominal, 0),
       jumlah_refund: tot("refund").length,
       total_refund: tot("refund").reduce((a, r) => a + r.nominal, 0),
+      jumlah_batal_pesanan: tot("batal_pesanan").length,
+      total_batal_pesanan: tot("batal_pesanan").reduce((a, r) => a + r.nominal, 0),
     };
     return c.json(hasil);
   })

@@ -243,6 +243,9 @@ SA=$(login "$SA_EMAIL" "$SA_PASS");           [ -n "$SA" ]    && ok "login super
 # oleh kasir di bawah membawa `"pin_owner":"$PIN_OWNER"`.
 PIN_OWNER="246810"
 api "$OWNER" PUT /profil/pin "{\"pin\":\"$PIN_OWNER\",\"password\":\"$OWNER_PASS\"}" > /dev/null
+# Pembatalan SEBELUM BAYAR (2026-12-03) wajib alasan + PIN owner/admin — badan
+# yang dibawa tiap DELETE /open-bill & status `batal` open bill di bawah.
+IZIN_BATAL="\"kategori\":\"salah_input\",\"pin_owner\":\"$PIN_OWNER\""
 
 echo "== 2. Katalog menu (HPP live) =="
 MENUS=$(api "$OWNER" GET /menu)
@@ -1361,7 +1364,7 @@ cek "ubah bill: jadi 2 baris item" "V == 2" "$(echo "$OBU" | jq '.items | length
 # bayar bill: buat sale dari item bill lalu hapus bill (alur Lanjut → Simpan)
 SOB=$(api "$KASIR" POST /penjualan "{\"meja_id\":\"$MEJA_OB\",\"metode_bayar\":\"tunai\",\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":2},{\"menu_id\":\"$PYO_ID\",\"qty\":1}]}")
 cek "bayar bill: sale dibuat (ada nomor)" "V == 1" "$(echo "$SOB" | jq '(.sale.nomor | length > 0) | if . then 1 else 0 end')"
-api "$KASIR" DELETE "/open-bill/$OB_ID" > /dev/null
+api "$KASIR" DELETE "/open-bill/$OB_ID" "{$IZIN_BATAL}" > /dev/null
 cek "setelah bayar: bill hilang dari list" "V == 0" \
   "$(api "$KASIR" GET /open-bill | jq --arg id "$OB_ID" '[.[] | select(.id == $id)] | length')"
 cek "GET bill terhapus → 404" "V == 404" "$(status_code "$KASIR" GET "/open-bill/$OB_ID")"
@@ -3760,7 +3763,7 @@ cek "INTI: bayar ulang tetap dibalas bill_sudah_dibayar" "V == 1" \
 # hijau — dan klien offline akan MEMBUANG perintah yang seharusnya ditahan.
 BATAL238=$(api "$KASIR" POST /open-bill \
   "{\"customer_nama\":\"Uji 238 batal\",\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}" | jq -r '.id')
-api "$KASIR" DELETE "/open-bill/$BATAL238" > /dev/null
+api "$KASIR" DELETE "/open-bill/$BATAL238" "{$IZIN_BATAL}" > /dev/null
 cek "PASANGAN: bill yang DIBATALKAN tetap dibalas bill_dibatalkan" "V == 1" \
   "$(api "$KASIR" POST /penjualan \
       "{\"is_dine_in\":true,\"open_bill_id\":\"$BATAL238\",\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}" \
@@ -7037,7 +7040,7 @@ cek "…: sebab = bill_sudah_dibayar (kiriman ulang, aman dibuang antrean)" "V =
   "$(api "$REISS105" POST /penjualan "{\"meja_id\":\"$MEJA147\",\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$OBID147\",\"items\":[{\"menu_id\":\"$M147\",\"qty\":1}]}" | jq '(.sebab=="bill_sudah_dibayar")|if . then 1 else 0 end')"
 OB147X=$(api "$REISS105" POST /open-bill "{\"meja_id\":\"$MEJA147\",\"items\":[{\"menu_id\":\"$M147\",\"qty\":1}]}")
 OBID147X=$(echo "$OB147X" | jq -r .id)
-api "$REISS105" DELETE "/open-bill/$OBID147X" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OBID147X" "{$IZIN_BATAL}" > /dev/null
 cek "membayar bill yang DIBATALKAN → 409" "V == 409" \
   "$(status_code_body "$REISS105" POST /penjualan "{\"meja_id\":\"$MEJA147\",\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$OBID147X\",\"items\":[{\"menu_id\":\"$M147\",\"qty\":1}]}")"
 cek "…: sebab = bill_dibatalkan (transaksi TIDAK tercatat — jangan dibuang)" "V == 1" \
@@ -7075,7 +7078,7 @@ cek "open_bill_id ngawur → 404" "V == 404" \
   "$(status_code_body "$REISS105" POST /penjualan "{\"meja_id\":\"$MEJA147\",\"metode_bayar\":\"tunai\",\"open_bill_id\":\"00000000-0000-0000-0000-000000000000\",\"items\":[{\"menu_id\":\"$M147\",\"qty\":1}]}")"
 cek "open_bill_item_id vs menu_id tak cocok → 400" "V == 400" \
   "$(status_code_body "$REISS105" POST /penjualan "{\"meja_id\":\"$MEJA147\",\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$OBID147B\",\"items\":[{\"menu_id\":\"$MID146\",\"qty\":1,\"open_bill_item_id\":\"$ITEM147C\"}]}")"
-api "$REISS105" DELETE "/open-bill/$OBID147B" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OBID147B" "{$IZIN_BATAL}" > /dev/null
 
 
 echo
@@ -7628,13 +7631,13 @@ cek "badan galat berkode mesin + item_ids yang menolak dihapus" "V == 1" \
 cek "ditolak: kedua baris MASIH ada, qty & nama konsumen tak bergeser" "V == 1" \
   "$(api "$REISS105" GET "/open-bill/$OBID154H" | jq -r '(((.items|length)==2) and ([.items[].qty]|add==2) and (.customer_nama=="Bu Sri 154"))|if . then 1 else 0 end')"
 # Jalan yang BENAR: batalkan sajiannya di papan pesanan — barisnya tetap ada.
-api "$TKIT154" POST "/pesanan/open_bill/$OBID154H/item/$BH2/status" '{"status":"batal"}' > /dev/null
+api "$TKIT154" POST "/pesanan/open_bill/$OBID154H/item/$BH2/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
 cek "batal lewat papan: baris tetap ada, statusnya batal (berjejak)" "V == 1" \
   "$(kartu154 "$TKIT154" "$OBID154H" | jq -r --arg b "$BH2" '((([.items[]]|length)==2) and ([.items[]|select(.id==$b)][0].status=="batal"))|if . then 1 else 0 end')"
 cek "PUT masih boleh menambah pesanan (yang dilarang cuma menghapus)" "V == 200" \
   "$(status_code_body "$REISS105" PUT "/open-bill/$OBID154H" "{\"meja_id\":\"$MEJA154\",\"items\":[{\"id\":\"$BH1\",\"menu_id\":\"$M154\",\"qty\":2},{\"id\":\"$BH2\",\"menu_id\":\"$M154B\",\"qty\":1},{\"menu_id\":\"$M154\",\"qty\":1}]}")"
 cek "seluruh bill dibatalkan tetap boleh lewat DELETE" "V == 200" \
-  "$(status_code_body "$REISS105" DELETE "/open-bill/$OBID154H" '')"
+  "$(status_code_body "$REISS105" DELETE "/open-bill/$OBID154H" "{$IZIN_BATAL}")"
 # MENU DIARSIPKAN setelah bill dibuat — pasangan wajib dari penjagaan di atas.
 # `GET /menu` menyaring menu nonaktif, jadi klien yang membuang baris tanpa
 # pasangan katalog akan mengirim PUT tanpa baris itu dan kini kena 400: kasir
@@ -7653,7 +7656,7 @@ cek "PUT bill bermenu-arsip masih 200 (kasir tak terkunci)" "V == 200" \
 cek "qty-nya benar-benar tersimpan, harga terkunci tak bergeser" "V == 1" \
   "$(api "$REISS105" GET "/open-bill/$OBID154Z" | jq -r --arg b "$BZ1" '[.items[]|select(.id==$b)][0] | ((.qty==3) and (.harga_satuan==8000))|if . then 1 else 0 end')"
 api "$OWNER" PUT "/menu/$M154B" '{"is_active":true}' > /dev/null
-api "$REISS105" DELETE "/open-bill/$OBID154Z" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OBID154Z" "{$IZIN_BATAL}" > /dev/null
 
 # (g) BATAL per baris. Bill baru boleh lepas dari pemilih kasir saat TAK ADA
 #     LAGI yang bisa ditagih — satu baris batal tidak menghapus tagihannya.
@@ -7662,12 +7665,12 @@ OBID154B=$(echo "$OB154B" | jq -r .id)
 PB154=$(kartu154 "$TKIT154" "$OBID154B")
 BB154A=$(echo "$PB154" | jq -r '[.items[]|select(.nama=="Menu Uji154")][0].id')
 BB154B=$(echo "$PB154" | jq -r '[.items[]|select(.nama=="Minum Uji154")][0].id')
-api "$TKIT154" POST "/pesanan/open_bill/$OBID154B/item/$BB154A/status" '{"status":"batal"}' > /dev/null
+api "$TKIT154" POST "/pesanan/open_bill/$OBID154B/item/$BB154A/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
 cek "satu sajian batal: kartu MASIH berjalan (1 batal, 1 jalan)" "V == 1" \
   "$(kartu154 "$TKIT154" "$OBID154B" | jq -r '((.status=="dikerjakan") and (.item_batal==1))|if . then 1 else 0 end')"
 cek "bill dengan satu baris batal TETAP di pemilih kasir (masih ada yang ditagih)" "V == 1" \
   "$(api "$REISS105" GET /open-bill | jq --arg id "$OBID154B" '[.[]|select(.id==$id)]|length')"
-api "$TKIT154" POST "/pesanan/open_bill/$OBID154B/item/$BB154B/status" '{"status":"batal"}' > /dev/null
+api "$TKIT154" POST "/pesanan/open_bill/$OBID154B/item/$BB154B/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
 cek "SELURUH sajian batal → kartu batal, MASIH di papan (ada jejaknya)" "V == 1" \
   "$(kartu154 "$TKIT154" "$OBID154B" | jq -r '((.status=="batal") and (.item_batal==2))|if . then 1 else 0 end')"
 cek "batal seluruhnya: hilang dari pemilih kasir (tak bisa ditagihkan)" "V == 0" \
@@ -7676,7 +7679,7 @@ api "$TKIT154" POST "/pesanan/open_bill/$OBID154B/item/$BB154B/status" '{"status
 cek "satu baris dikembalikan: bill terbuka lagi utk kasir (tak terkunci selamanya)" "V == 1" \
   "$(api "$REISS105" GET /open-bill | jq --arg id "$OBID154B" '[.[]|select(.id==$id)]|length')"
 # DELETE lama = batalkan bercatatan, bukan hapus keras tanpa jejak
-api "$REISS105" DELETE "/open-bill/$OBID154B" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OBID154B" "{$IZIN_BATAL}" > /dev/null
 cek "DELETE /open-bill membatalkan SELURUH barisnya, bukan hapus keras" "V == 1" \
   "$(kartu154 "$TKIT154" "$OBID154B" | jq -r '((.status=="batal") and (.item_batal==2))|if . then 1 else 0 end')"
 cek "pembatalan lewat DELETE tetap meninggalkan baris riwayat" "V == 1" \
@@ -7692,7 +7695,7 @@ OB154P=$(api "$REISS105" POST /open-bill "{\"meja_id\":\"$MEJA154\",\"items\":[{
 OBID154P=$(echo "$OB154P" | jq -r .id)
 PP154=$(kartu154 "$TKIT154" "$OBID154P")
 BP154A=$(echo "$PP154" | jq -r '[.items[]|select(.nama=="Menu Uji154")][0].id')
-api "$TKIT154" POST "/pesanan/open_bill/$OBID154P/item/$BP154A/status" '{"status":"batal"}' > /dev/null
+api "$TKIT154" POST "/pesanan/open_bill/$OBID154P/item/$BP154A/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
 cek "pindahkan-ke-selesai seluruh kartu → 200" "V == 200" \
   "$(status_code_body "$TKIT154" POST "/pesanan/open_bill/$OBID154P/status" '{"status":"selesai"}')"
 cek "baris yang batal TETAP batal (tidak dihidupkan jadi selesai)" "V == 1" \
@@ -7726,8 +7729,8 @@ cek "kartu lama yang BARU DIUBAH melompat ke atas kartu yang lebih baru" "V == 1
   "$([ "$(urut154 "$TKIT154" "$OBID154P")" -lt "$(urut154 "$TKIT154" "$OBID154U")" ] && echo 1 || echo 0)"
 cek "kartu yang belum disentuh tetap ada di papan (tidak lenyap)" "V == 1" \
   "$(kartu154 "$TKIT154" "$OBID154U" | jq -r 'if .id then 1 else 0 end')"
-api "$REISS105" DELETE "/open-bill/$OBID154U" > /dev/null
-api "$REISS105" DELETE "/open-bill/$OBID154P" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OBID154U" "{$IZIN_BATAL}" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OBID154P" "{$IZIN_BATAL}" > /dev/null
 
 # (g4) PENANDA TAKE AWAY KASIR HARUS TERBACA DI PAPAN, SEJAK BILL MASIH TERBUKA.
 #      Kasir menandai SATU baris take away (`dine_in_override:false`); dulu
@@ -7757,7 +7760,7 @@ api "$REISS105" PUT "/open-bill/$OBID154T" "{\"meja_id\":\"$MEJA154\",\"items\":
 api "$REISS105" PUT "/open-bill/$OBID154T" "{\"meja_id\":\"$MEJA154\",\"items\":[{\"id\":\"$BT154\",\"menu_id\":\"$M154\",\"qty\":2,\"dine_in_override\":false},{\"menu_id\":\"$M154B\",\"qty\":1}]}" > /dev/null
 cek "kasir MENGUBAH pilihannya → papan ikut lagi 🥡" "V == 1" \
   "$(kartu154 "$TKIT154" "$OBID154T" | jq -r --arg b "$BT154" '[.items[]|select(.id==$b)][0].sajian_takeaway|if . then 1 else 0 end')"
-api "$REISS105" DELETE "/open-bill/$OBID154T" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OBID154T" "{$IZIN_BATAL}" > /dev/null
 
 # (h) Status meja ikut turunan baris: transaksi yang SELURUH sajiannya
 #     dibatalkan tak boleh menahan meja yang sudah tak ada orangnya.
@@ -7782,7 +7785,7 @@ cek "peran terkunci cabang: ?branch_id= milik orang lain diabaikan" "V == 1" \
   "$(api "$TKIT154" GET "/pesanan?branch_id=$CB46_ID" | jq --arg id "$OB154C" '[.[]|select(.id==$id)]|length')"
 cek "filter ?status= menyaring papan" "V == 0" \
   "$(api "$TKIT154" GET "/pesanan?status=batal" | jq --arg id "$OB154C" '[.[]|select(.id==$id)]|length')"
-api "$REISS105" DELETE "/open-bill/$OB154C" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OB154C" "{$IZIN_BATAL}" > /dev/null
 
 # (j) Penanda penyajian LAHIR sesuai pembukuannya, PER BARIS. Kalau semua baris
 #     mulai dari `false`, transaksi bawa pulang akan disuruh disajikan di piring
@@ -7935,11 +7938,11 @@ cek "bill MASIH ADA di pemilih kasir (tagihan tidak dibatalkan)" "V == 1" \
   "$(api "$REISS105" GET /open-bill | jq --arg a "$OBA155" '[.[]|select(.id==$a)]|length')"
 # Setelah bill lama DIBATALKAN, meja itu boleh punya bill baru lagi — kalau
 # tidak, satu bill batal akan mengunci mejanya selamanya.
-api "$REISS105" DELETE "/open-bill/$OBA155" > /dev/null
+api "$REISS105" DELETE "/open-bill/$OBA155" "{$IZIN_BATAL}" > /dev/null
 cek "bill lama dibatalkan → meja itu boleh dipakai bill baru → 201" "V == 201" \
   "$(status_code_body "$REISS105" POST /open-bill "{\"meja_id\":\"$MEJA155\",\"items\":[{\"menu_id\":\"$M155\",\"qty\":1}]}")"
 for _bid in $(api "$REISS105" GET /open-bill | jq -r '.[].id'); do
-  api "$REISS105" DELETE "/open-bill/$_bid" > /dev/null
+  api "$REISS105" DELETE "/open-bill/$_bid" "{$IZIN_BATAL}" > /dev/null
 done
 
 # (h) "menu meja harus ada di semua role cabang" — BACA terbuka, TULIS tidak.
@@ -8497,7 +8500,7 @@ MEJA162=$(api "$OWNER" POST /meja "{\"nama\":\"Meja Buka Lagi 162\",\"tipe\":\"d
 OB162A=$(api "$REISS105" POST /open-bill "{\"meja_id\":\"$MEJA162\",\"items\":[{\"menu_id\":\"$M154\",\"qty\":1}]}")
 A162=$(echo "$OB162A" | jq -r .id)
 BR162=$(echo "$OB162A" | jq -r '.items[0].id')
-api "$REISS105" DELETE "/open-bill/$A162" > /dev/null
+api "$REISS105" DELETE "/open-bill/$A162" "{$IZIN_BATAL}" > /dev/null
 cek "bill A dibatalkan → lenyap dari pemilih kasir" "V == 404" \
   "$(status_code "$REISS105" GET "/open-bill/$A162")"
 # Ini SAH dan bukan bagian yang diperbaiki: mejanya memang sudah bebas.
@@ -8534,11 +8537,11 @@ cek "B dibayar → A boleh dipasang kembali ke meja itu" "V == 1" \
 # PEMBUKAAN BIASA (mejanya tidak sedang dipakai siapa pun) TIDAK melepas apa
 # pun — kalau tidak, tiap penandaan status dari papan akan mencabut bill dari
 # mejanya, kerusakan yang jauh lebih besar daripada yang diperbaiki.
-api "$REISS105" DELETE "/open-bill/$A162" > /dev/null
+api "$REISS105" DELETE "/open-bill/$A162" "{$IZIN_BATAL}" > /dev/null
 api "$TKIT154" POST "/pesanan/open_bill/$A162/item/$BR162/status" '{"status":"dikerjakan"}' > /dev/null
 cek "dibuka kembali ke meja yang KOSONG → mejanya dipertahankan" "V == 1" \
   "$(api "$REISS105" GET "/open-bill/$A162" | jq --arg m "$MEJA162" '(.meja_id==$m)|if . then 1 else 0 end')"
-api "$REISS105" DELETE "/open-bill/$A162" > /dev/null
+api "$REISS105" DELETE "/open-bill/$A162" "{$IZIN_BATAL}" > /dev/null
 
 echo
 echo "── §163 Opname: kiriman ulang tak melahirkan sesi kembar ──"
@@ -13018,7 +13021,7 @@ print(1 if a >= int(float('$HRG229')) + int(float('$HRG229B')) else 0)")"
 
 # Dapur membatalkan SATU barisnya (bahan habis).
 IT229=$(api "$REISS105" GET "/open-bill/$BID229" | jq -r --arg m "$MENU229B" '[.items[]|select(.menu_id==$m)][0].id')
-api "$TKIT154" POST "/pesanan/open_bill/$BID229/item/$IT229/status" '{"status":"batal"}' > /dev/null
+api "$TKIT154" POST "/pesanan/open_bill/$BID229/item/$IT229/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
 cek "dasar §229: barisnya benar-benar berstatus batal" "V == 1" \
   "$(api "$REISS105" GET "/open-bill/$BID229" | jq --arg i "$IT229" '[.items[]|select(.id==$i and .pesanan_status=="batal")]|length')"
 
@@ -15135,7 +15138,7 @@ HRG266B=$(api "$REISS105" GET /menu | jq -r --arg m "$MENU229B" '[.[]|select(.id
 cek "premis §266: bon MEMANG menagih kedua baris" "V == 1" \
   "$(python3 -c "print(1 if int('${BON266A:-0}' or 0) >= int(float('$HRG266B')) + int(float('$HRG229')) else 0)")"
 # Dapur membatalkan baris kedua.
-api "$TKIT154" POST "/pesanan/open_bill/$BID266/item/$IT266B/status" '{"status":"batal"}' > /dev/null
+api "$TKIT154" POST "/pesanan/open_bill/$BID266/item/$IT266B/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
 BON266B=$(api "$REISS105" GET "/open-bill/$BID266/bon" | jq -r '.teks' \
   | grep -o 'TOTAL *Rp[0-9.]*' | grep -o '[0-9.]*$' | tr -d '.')
 cek "premis §266: bon TURUN sesudah pembatalan" "V == 1" \
@@ -15357,7 +15360,7 @@ cek "PASANGAN: pemiliknya tetap boleh menyunting bill cabangnya" "V == 200" \
 cek "…dan suntingannya benar-benar mendarat" "V == 1" \
   "$(api "$KASIR269" GET "/open-bill/$BILL269_ID" | jq '((.customer_nama == "SAH") and (.items[0].qty == 5)) | if . then 1 else 0 end')"
 cek "PASANGAN: pemiliknya tetap boleh membatalkan bill cabangnya" "V == 200" \
-  "$(status_code "$KASIR269" DELETE "/open-bill/$BILL269_ID")"
+  "$(status_code_body "$KASIR269" DELETE "/open-bill/$BILL269_ID" "{$IZIN_BATAL}")"
 
 # Sesi opname & rak: baris cabang Pusat, ditembak kasir Cabang Uji 46.
 cek "GET /stok/opname/sesi/:id oleh kasir cabang lain" "V == 404" \
@@ -18874,7 +18877,7 @@ B320=$(api "$TKAS320" POST /open-bill "$(jq -nc --arg m "$MIEID320" --arg p "$PE
 cek "§320 tamu kasir: Mie Ayam + Pedas + Extra mie ×2 → harga 15.000 + 8.000" "V == 23000" \
   "$(jq '.items[0].harga_satuan // 0' <<<"$B320")"
 B320_ID=$(jq -r '.id // ""' <<<"$B320")
-[ -n "$B320_ID" ] && api "$TKAS320" DELETE "/open-bill/$B320_ID" > /dev/null
+[ -n "$B320_ID" ] && api "$TKAS320" DELETE "/open-bill/$B320_ID" "{$IZIN_BATAL}" > /dev/null
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §321 — HALAMAN WELCOME: profil usaha wajib, zona waktu sekali pilih, dan
@@ -18989,7 +18992,7 @@ done
 MENU322=$(api "$T322K" GET /menu | jq -r '[.[] | select(.addon_groups|length==0)][0].id')
 B322=$(api "$T322K" POST /open-bill "{\"customer_nama\":\"Uji 322\",\"items\":[{\"menu_id\":\"$MENU322\",\"qty\":1}]}")
 cek "§322 tamu kasir tetap bisa membuat open bill" "V == 1" "$(jq '((.id|length)>0)|if . then 1 else 0 end' <<<"$B322")"
-api "$T322K" DELETE "/open-bill/$(jq -r '.id' <<<"$B322")" > /dev/null
+api "$T322K" DELETE "/open-bill/$(jq -r '.id' <<<"$B322")" "{$IZIN_BATAL}" > /dev/null
 # RESET DEMO: data buatan pengunjung lenyap, demo kembali utuh.
 api "$T322O" POST /customer '{"nama":"oppaaaa 322","wa":"081322322322"}' > /dev/null
 cek "§322 premis: member buatan pengunjung ada sebelum reset" "V == 1" \
@@ -19253,7 +19256,7 @@ cek "§328 bill kedua 2× Bakso ditolak (butuh 6, bebas 4)" "V == 400" \
 cek "§328 jual langsung 2× Mie (butuh 4, bebas 4) → lolos" "V == 1" \
   "$(api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"items\":[{\"menu_id\":\"$MB328\",\"qty\":2}]}" | jq '(.sale.id != null)|if . then 1 else 0 end')"
 cek "§328 sesudah itu Bakso 0 porsi (6 − 6 dipesan)" "V == 0" "$(porsi328 "$MA328")"
-cek "§328 bill dibatalkan (200)" "V == 200" "$(status_code "$REISS105" DELETE "/open-bill/$OB328")"
+cek "§328 bill dibatalkan (200)" "V == 200" "$(status_code_body "$REISS105" DELETE "/open-bill/$OB328" "{$IZIN_BATAL}")"
 cek "§328 cadangan lepas: Bakso kembali 2 porsi (6 ÷ 3)" "V == 2" "$(porsi328 "$MA328")"
 cek "§328 cadangan lepas: Mie kembali 3 porsi (6 ÷ 2)" "V == 3" "$(porsi328 "$MB328")"
 api "$OWNER" PATCH /company '{"blokir_jual_minus":false}' > /dev/null
@@ -19372,7 +19375,7 @@ cek "§331 jual dine-in tak bernomor antrean" "V == 1" \
   "$(api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"tunai\",\"uang_diterima\":20000,\"items\":[{\"menu_id\":\"$MN331\",\"qty\":1}]}" | jq '(.sale.nomorAntrean == null)|if . then 1 else 0 end')"
 cek "§331 bill take away dipindah ke meja dine-in → nomornya dilepas" "V == 1" \
   "$(api "$REISS105" PUT "/open-bill/$OB331B" "{\"meja_id\":\"$DI331\",\"items\":[{\"menu_id\":\"$MN331\",\"qty\":1}]}" >/dev/null; api "$REISS105" GET "/open-bill/$OB331B" | jq '(.nomor_antrean == null)|if . then 1 else 0 end')"
-api "$REISS105" DELETE "/open-bill/$OB331B" >/dev/null
+api "$REISS105" DELETE "/open-bill/$OB331B" "{$IZIN_BATAL}" >/dev/null
 
 echo "── §332 kunci perangkat: HP masuk lagi tanpa password (dibuka Face ID / sandi HP) ──"
 # Permintaan pemilik (2026-11-11): aplikasi HP sering logout tiap token 12 jam
@@ -19631,6 +19634,36 @@ cek "§339 finance boleh membaca laporan void & refund" "V == 200" \
   "$(status_code "$TFIN" GET "/laporan/void-refund?branch_id=all")"
 cek "§339 kasir tak boleh membaca laporan void & refund (403)" "V == 403" \
   "$(status_code "$REISS105" GET "/laporan/void-refund")"
+
+echo "── §340 pembatalan SEBELUM BAYAR: alasan + PIN owner/admin, tercatat di laporan ──"
+# Permintaan pemilik (2026-12-03). Open bill kasir REISS105 berisi 2 porsi menu
+# §336 (Rp10.000) — pesanannya langsung masuk papan dapur.
+bill340() { api "$REISS105" POST /open-bill "{\"customer_nama\":\"Tamu 340 $1\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}]}"; }
+B340=$(bill340 A); BID340=$(echo "$B340" | jq -r '.id // ""')
+cek "§340 premis: open bill tersimpan" "V == 1" "$([ -n "$BID340" ] && echo 1 || echo 0)"
+cek "§340 hapus bill berisi pesanan TANPA alasan → 400" "V == 400" \
+  "$(status_code_body "$REISS105" DELETE "/open-bill/$BID340" '{}')"
+cek "§340 dengan alasan tapi TANPA PIN (kasir) → 403" "V == 403" \
+  "$(status_code_body "$REISS105" DELETE "/open-bill/$BID340" '{"kategori":"pelanggan_batal"}')"
+cek "§340 'Lainnya' tanpa catatan → 400" "V == 400" \
+  "$(status_code_body "$REISS105" DELETE "/open-bill/$BID340" "{\"kategori\":\"lainnya\",\"pin_owner\":\"$PIN_OWNER\"}")"
+cek "§340 bill masih hidup sesudah penolakan-penolakan itu" "V == 200" "$(status_code "$REISS105" GET "/open-bill/$BID340")"
+cek "§340 alasan + PIN → bill dibatalkan (200)" "V == 200" \
+  "$(status_code_body "$REISS105" DELETE "/open-bill/$BID340" "{\"kategori\":\"pelanggan_batal\",\"catatan\":\"tamu pergi\",\"pin_owner\":\"$PIN_OWNER\"}")"
+# Per sajian di Papan Pesanan.
+B340B=$(bill340 B); BID340B=$(echo "$B340B" | jq -r '.id // ""'); IT340B=$(echo "$B340B" | jq -r '.items[0].id // ""')
+cek "§340 batal sajian di papan TANPA alasan → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST "/pesanan/open_bill/$BID340B/item/$IT340B/status" '{"status":"batal"}')"
+cek "§340 batal sajian + alasan + PIN → 200" "V == 200" \
+  "$(status_code_body "$REISS105" POST "/pesanan/open_bill/$BID340B/item/$IT340B/status" "{\"status\":\"batal\",\"kategori\":\"bahan_habis\",\"pin_owner\":\"$PIN_OWNER\"}")"
+cek "§340 bill yang barisnya sudah batal semua boleh dihapus TANPA izin (nilai 0)" "V == 200" \
+  "$(status_code_body "$REISS105" DELETE "/open-bill/$BID340B" '{}')"
+VR340=$(api "$OWNER" GET "/laporan/void-refund?branch_id=all")
+cek "§340 laporan: hapus bill tercatat (alasan, PIN, nilai Rp20.000, seluruh bill)" "V == 1" \
+  "$(echo "$VR340" | jq --arg i "$BID340" '[.rows[]|select(.sale_id==$i and .jenis=="batal_pesanan")][0] | ((.alasan=="Pelanggan batal — tamu pergi") and (.disetujui_oleh != null) and (.nominal==20000) and (.metode_kembali==null) and (.item|startswith("seluruh bill")))|if . then 1 else 0 end')"
+cek "§340 laporan: batal sajian tercatat (Bahan habis)" "V == 1" \
+  "$(echo "$VR340" | jq --arg i "$BID340B" '[.rows[]|select(.sale_id==$i and .jenis=="batal_pesanan")]|((length==1) and (.[0].alasan=="Bahan habis"))|if . then 1 else 0 end')"
+cek "§340 laporan: total batal pesanan ≥ 40.000" "V >= 40000" "$(echo "$VR340" | jq '.total_batal_pesanan')"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

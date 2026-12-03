@@ -87,6 +87,7 @@ const PUTUSAN: Record<string, string> = {
     "DIJAGA pastikanMuat(hppSatuan, BATAS_HPP) — di createSale DAN di jalur tulis KEDUANYA, rekalkulasi.ts",
   "sales.subtotal": "DIJAGA pastikanMuat(subtotal, BATAS_UANG)",
   "sales.total": "DIJAGA pastikanMuat(total, BATAS_UANG)",
+  "pembatalan_pesanan.nilai": "DIJAGA pastikanMuat(nilai, BATAS_UANG) di ringkasBatal (pesanan/pembatalan.ts)",
   "sales.total_hpp": "DIJAGA pastikanMuat(totalHpp, BATAS_HPP)",
   "sale_consumptions.qty": "DIJAGA pastikanMuat(konsumsi, BATAS_QTY_STOK)",
   // ── terkurung nilai yang sudah tersimpan ────────────────────────────────

@@ -30,7 +30,7 @@ export function buatCsvVoidRefund(rows: VoidRefundRow[]): string {
       selTeks(r.oleh ?? ""),
       selTeks(r.disetujui_oleh ?? ""),
       selTeks(r.alasan ?? ""),
-      r.metode_kembali,
+      r.metode_kembali ?? "",
       String(r.nominal),
       selTeks(r.item),
     ]

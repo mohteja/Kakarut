@@ -1407,8 +1407,8 @@ export function KasirPage() {
         {editingBillId && cart.some((l) => l.billItemId) && (
           <div className="mb-2 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[11px] leading-snug text-stone-600">
             <b className="text-emerald-800">✓ Sudah masuk pesanan</b> = sudah tayang di papan
-            dapur, jadi tak bisa dihapus dari sini — batalkan lewat <b>Papan Pesanan</b> supaya
-            ada jejaknya. <b className="text-orange-800">Baru</b> = tambahan yang belum
+            dapur, jadi tak bisa dihapus dari sini — batalkan lewat <b>Papan Pesanan</b> (🚫
+            Batalkan, dengan alasan &amp; PIN owner/admin) supaya ada jejaknya. <b className="text-orange-800">Baru</b> = tambahan yang belum
             disimpan.
           </div>
         )}

@@ -127,6 +127,7 @@ const BELUM_TAYANG = new Set([
   //
   // BELUM DI-MERGE (2026-12-03): batalkan transaksi + laporan void & refund.
   "## 🟢 Batalkan transaksi (void) + Laporan Void & Refund",
+  "## 🔴 Pembatalan sebelum bayar wajib alasan + PIN (`DELETE /open-bill/:id`, status `batal`)",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

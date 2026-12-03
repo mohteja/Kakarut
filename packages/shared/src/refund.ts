@@ -109,6 +109,7 @@ export const KATEGORI_BATAL = [
   { kode: "dobel_input", label: "Dobel input" },
   { kode: "pelanggan_batal", label: "Pelanggan batal" },
   { kode: "pembayaran_gagal", label: "Pembayaran gagal" },
+  { kode: "bahan_habis", label: "Bahan habis" },
   { kode: "lainnya", label: "Lainnya" },
 ] as const;
 

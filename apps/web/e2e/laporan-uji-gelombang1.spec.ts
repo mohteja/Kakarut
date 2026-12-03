@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BASE, KASIR_EMAIL, KASIR_PASS, OWNER_EMAIL, OWNER_PASS, absenMasuk, masukLewatSesi, pastikanShiftTerbuka, sesiApi, tampak } from "./util";
+import { BASE, KASIR_EMAIL, KASIR_PASS, OWNER_EMAIL, OWNER_PASS, absenMasuk, masukLewatSesi, pastikanShiftTerbuka, sesiApi, tampak, IZIN_BATAL } from "./util";
 
 /**
  * LAPORAN UJI 31 OKT 2026 — gelombang 1, yang hanya terlihat di layar:
@@ -205,7 +205,7 @@ test("papan Pesanan Masuk: lewat 10 menit → kotak merah berkedip + spanduk ala
     if (await aktifkan.isVisible()) await aktifkan.click();
     await expect(page.getByTestId("suara-alarm-aktif")).toBeVisible();
   } finally {
-    await request.delete(`${BASE}/api/open-bill/${billId}`, { headers: hKasir });
+    await request.delete(`${BASE}/api/open-bill/${billId}`, { headers: hKasir, data: IZIN_BATAL });
   }
 });
 

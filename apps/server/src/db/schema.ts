@@ -2083,6 +2083,48 @@ export const openBills = pgTable(
 );
 
 /**
+ * PEMBATALAN SEBELUM BAYAR (permintaan pemilik 2026-12-03) — open bill yang
+ * dihapus atau sajiannya ditandai batal. Seperti POS lain, wajib alasan dan
+ * PIN owner/admin; satu baris per kejadian, muncul di Laporan Void & Refund
+ * (jenis `batal_pesanan`). Tak ada uang yang berpindah — `nilai` adalah harga
+ * pesanan yang batal ditagih.
+ */
+export const pembatalanPesanan = pgTable(
+  "pembatalan_pesanan",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    /**
+     * Bill asalnya — SENGAJA tanpa FK: catatan pembatalan adalah bukti yang
+     * harus bertahan walau bill-nya kelak dibersihkan.
+     */
+    openBillId: uuid("open_bill_id"),
+    /** label bill saat batal: meja / TA-n / nama tamu */
+    labelBill: text("label_bill"),
+    /** "Bakso ×2, Es Teh ×1" */
+    item: text("item").notNull(),
+    nilai: numeric("nilai", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    /** `bill` = seluruh bill dihapus; `sajian` = baris/kartu ditandai batal */
+    cakupan: text("cakupan").notNull(),
+    kategori: text("kategori").notNull(),
+    catatan: text("catatan"),
+    /** yang membuat bill (kasir) */
+    kasirId: uuid("kasir_id").references(() => users.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    disetujuiOleh: uuid("disetujui_oleh").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pembatalan_pesanan_company_waktu_idx").on(t.companyId, t.createdAt)],
+);
+
+/**
  * RIWAYAT perubahan status pesanan — siapa menandai apa, kapan. Meniru
  * `fakturLogs`: satu baris per aksi, tak pernah diubah/dihapus.
  *

@@ -31,6 +31,13 @@ import {
   users,
 } from "../../db/schema";
 import { resolveBranchId, type AppEnv } from "../../middleware/auth";
+import {
+  catatPembatalan,
+  IzinBatalField,
+  periksaIzinBatal,
+  ringkasBatal,
+  type IzinBatalSah,
+} from "./pembatalan";
 import { tanggalDi } from "../../lib/time";
 
 /**
@@ -103,7 +110,28 @@ function jenisDariJalur(c: { req: { param: (k: "jenis") => string } }) {
   }
   return hasil.data;
 }
-const StatusBody = z.object({ status: z.enum(["dikerjakan", "selesai", "batal"]) }).strict();
+/**
+ * Status + (untuk `batal` pada OPEN BILL yang bernilai) alasan & PIN owner/admin
+ * — pembatalan sebelum bayar, 2026-12-03 (`pembatalan.ts`).
+ */
+const StatusBody = z
+  .object({ status: z.enum(["dikerjakan", "selesai", "batal"]), ...IzinBatalField })
+  .strict();
+
+/** Label bill untuk laporan: meja / TA-n / nama tamu. */
+async function infoBill(tx: Tx, id: string) {
+  const [b] = await tx
+    .select({
+      meja: openBills.mejaLabel,
+      antrean: openBills.nomorAntrean,
+      customer: openBills.customerNama,
+      kasirId: openBills.createdBy,
+    })
+    .from(openBills)
+    .where(eq(openBills.id, id));
+  const label = b?.meja ?? (b?.antrean != null ? `TA-${b.antrean}` : null) ?? b?.customer ?? null;
+  return { label, kasirId: b?.kasirId ?? null };
+}
 const SajianBody = z.object({ takeaway: z.boolean() }).strict();
 
 /**
@@ -648,11 +676,28 @@ export const pesananRoutes = new Hono<AppEnv>()
       const jenis = jenisDariJalur(c);
       const id = c.req.param("id");
       const itemId = c.req.param("itemId");
-      const status = c.req.valid("json").status;
+      const body = c.req.valid("json");
+      const status = body.status;
       const sekarang = new Date();
       await pastikanKartu(jenis, id, auth.company_id!, branchId, { untukUbah: true });
 
       if (jenis === "open_bill") {
+        // Pembatalan SEBELUM BAYAR: alasan + PIN owner/admin (2026-12-03).
+        let izin: IzinBatalSah | null = null;
+        let ringkas = { nilai: 0, item: "" };
+        if (dibatalkanDapur(status)) {
+          const [cek] = await db
+            .select({
+              menuNama: openBillItems.menuNama,
+              hargaSatuan: openBillItems.hargaSatuan,
+              qty: openBillItems.qty,
+              status: openBillItems.pesananStatus,
+            })
+            .from(openBillItems)
+            .where(and(eq(openBillItems.id, itemId), eq(openBillItems.billId, id)));
+          ringkas = ringkasBatal(cek ? [cek] : []);
+          izin = await periksaIzinBatal(auth, body, ringkas.nilai);
+        }
         const hasil = await db.transaction(async (tx) => {
           const [baris] = await tx
             .select({ nama: openBillItems.menuNama, status: openBillItems.pesananStatus })
@@ -660,6 +705,21 @@ export const pesananRoutes = new Hono<AppEnv>()
             .where(and(eq(openBillItems.id, itemId), eq(openBillItems.billId, id)));
           if (!baris) throw new HTTPException(404, { message: "Baris pesanan tidak ditemukan" });
           if (baris.status !== status) {
+            if (izin) {
+              const info = await infoBill(tx, id);
+              await catatPembatalan(tx, {
+                companyId: auth.company_id!,
+                branchId,
+                openBillId: id,
+                labelBill: info.label,
+                item: ringkas.item,
+                nilai: ringkas.nilai,
+                cakupan: "sajian",
+                kasirId: info.kasirId,
+                userId: auth.sub,
+                izin,
+              });
+            }
             const ubah = await tx
               .update(openBillItems)
               .set({
@@ -843,9 +903,27 @@ export const pesananRoutes = new Hono<AppEnv>()
     const branchId = await resolveBranchId(c);
     const jenis = jenisDariJalur(c);
     const id = c.req.param("id");
-    const status = c.req.valid("json").status;
+    const body = c.req.valid("json");
+    const status = body.status;
     const sekarang = new Date();
     await pastikanKartu(jenis, id, auth.company_id!, branchId, { untukUbah: true });
+
+    // Pembatalan SEBELUM BAYAR seluruh kartu open bill (2026-12-03).
+    let izin: IzinBatalSah | null = null;
+    let ringkas = { nilai: 0, item: "" };
+    if (jenis === "open_bill" && dibatalkanDapur(status)) {
+      const rows = await db
+        .select({
+          menuNama: openBillItems.menuNama,
+          hargaSatuan: openBillItems.hargaSatuan,
+          qty: openBillItems.qty,
+          status: openBillItems.pesananStatus,
+        })
+        .from(openBillItems)
+        .where(eq(openBillItems.billId, id));
+      ringkas = ringkasBatal(rows);
+      izin = await periksaIzinBatal(auth, body, ringkas.nilai);
+    }
 
     const kartu = await db.transaction(async (tx) => {
       /**
@@ -864,6 +942,21 @@ export const pesananRoutes = new Hono<AppEnv>()
           .set({ pesananStatus: status, pesananStatusAt: sekarang, pesananStatusOleh: auth.sub })
           .where(and(eq(openBillItems.billId, id), sasaran(openBillItems.pesananStatus)))
           .returning({ id: openBillItems.id });
+        if (ubah.length > 0 && izin) {
+          const info = await infoBill(tx, id);
+          await catatPembatalan(tx, {
+            companyId: auth.company_id!,
+            branchId,
+            openBillId: id,
+            labelBill: info.label,
+            item: ringkas.item,
+            nilai: ringkas.nilai,
+            cakupan: "sajian",
+            kasirId: info.kasirId,
+            userId: auth.sub,
+            izin,
+          });
+        }
         if (ubah.length > 0) {
           await tx.insert(pesananLogs).values({
             companyId: auth.company_id!,

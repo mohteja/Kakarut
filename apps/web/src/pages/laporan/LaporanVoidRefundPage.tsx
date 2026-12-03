@@ -43,7 +43,9 @@ export function LaporanVoidRefundPage() {
   const periode = usePeriodeLaporan();
   const { dari, sampai } = periode;
   const [cabangFilter, setCabangFilter] = useState("all");
-  const [jenis, setJenis] = useState<"semua" | "void" | "refund">("semua");
+  const [jenis, setJenis] = useState<
+    "semua" | "void" | "refund" | "batal_pesanan"
+  >("semua");
   const branchParam = pilihCabang ? `&branch_id=${cabangFilter}` : "";
   const {
     data: lap,
@@ -105,6 +107,7 @@ export function LaporanVoidRefundPage() {
             <option value="semua">Void &amp; refund</option>
             <option value="void">Void (batal transaksi)</option>
             <option value="refund">Refund sajian</option>
+            <option value="batal_pesanan">Batal sebelum bayar</option>
           </select>
         </div>
         {lap && rows.length > 0 && (
@@ -165,6 +168,21 @@ export function LaporanVoidRefundPage() {
                 {lap.jumlah_refund} kejadian
               </div>
             </Card>
+            <Card className="p-4">
+              <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+                Batal sebelum bayar
+              </div>
+              <div
+                className="mt-1 text-xl font-bold text-stone-700"
+                data-testid="total-batal-pesanan"
+              >
+                {formatRupiah(lap.total_batal_pesanan)}
+              </div>
+              <div className="text-[11px] text-stone-400">
+                {lap.jumlah_batal_pesanan} pesanan dapur · tak ada uang
+                berpindah
+              </div>
+            </Card>
           </div>
           {lap.rows_terpotong && (
             <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -205,10 +223,16 @@ export function LaporanVoidRefundPage() {
                           className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                             r.jenis === "void"
                               ? "bg-red-100 text-red-700"
-                              : "bg-amber-100 text-amber-700"
+                              : r.jenis === "batal_pesanan"
+                                ? "bg-stone-200 text-stone-700"
+                                : "bg-amber-100 text-amber-700"
                           }`}
                         >
-                          {r.jenis === "void" ? "✖ Void" : "↩ Refund"}
+                          {r.jenis === "void"
+                            ? "✖ Void"
+                            : r.jenis === "batal_pesanan"
+                              ? "🚫 Batal pesanan"
+                              : "↩ Refund"}
                         </span>
                       </td>
                       <td className={`${tdClass} text-sm`}>
@@ -239,7 +263,9 @@ export function LaporanVoidRefundPage() {
                           {formatRupiah(r.nominal)}
                         </div>
                         <div className="text-[11px] text-stone-500">
-                          {METODE[r.metode_kembali] ?? r.metode_kembali}
+                          {r.metode_kembali === null
+                            ? "belum dibayar"
+                            : (METODE[r.metode_kembali] ?? r.metode_kembali)}
                         </div>
                       </td>
                     </tr>
