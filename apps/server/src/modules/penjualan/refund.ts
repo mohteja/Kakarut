@@ -53,6 +53,8 @@ export async function refundSajian(
     alasan?: string | null;
     /** lewat apa uang dikembalikan; null = sama dengan metode bayar penjualan */
     metodeKembali?: "tunai" | "qris" | "transfer" | null;
+    /** `void` = bagian dari pembatalan transaksi (2026-12-03) */
+    jenis?: "refund" | "void";
     items: PermintaanRefund[];
   },
 ): Promise<HasilRefund> {
@@ -191,6 +193,7 @@ export async function refundSajian(
       userId: params.userId,
       shiftId: shiftAktif?.id ?? null,
       disetujuiOleh: params.disetujuiOleh ?? null,
+      jenis: params.jenis ?? "refund",
     });
   }
 

@@ -1283,7 +1283,7 @@ cek "shift aktif: masih terbuka" "V == 1" "$(echo "$SH" | jq '(.ditutup_pada == 
 cek "buka shift kedua ditolak (400)" "V == 400" \
   "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/shift/buka" -H "Authorization: Bearer $KASIR" -H 'Content-Type: application/json' -d '{"modal_awal":0}')"
 # transaksi dalam shift: tunai + qris
-api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"metode_bayar\":\"tunai\",\"uang_diterima\":50000,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}" > /dev/null
+SID_SHIFT_TUTUP=$(api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"metode_bayar\":\"tunai\",\"uang_diterima\":50000,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}" | jq -r '.sale.id // ""')
 api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}" > /dev/null
 # Rekap kas dibaca dari OWNER: sejak hitung buta (§152) kasir tak lagi melihat
 # angka tunai selagi shiftnya terbuka. Yang diuji di sini matematika rekapnya.
@@ -1298,6 +1298,15 @@ TU=$(api "$KASIR" POST /shift/tutup "{\"uang_fisik\":$KAS}")
 cek "tutup shift: selisih 0 (uang fisik = kas)" "V == 1" "$(echo "$TU" | jq '(.selisih == 0) | if . then 1 else 0 end')"
 cek "tutup shift: ditutup terisi" "V == 1" "$(echo "$TU" | jq '(.ditutup_pada != null) | if . then 1 else 0 end')"
 cek "setelah tutup: tak ada shift aktif" "V == 1" "$(api "$KASIR" GET /shift/aktif | jq '(. == null) | if . then 1 else 0 end')"
+# SHIFT YANG SUDAH DITUTUP DIKUNCI (2026-12-03): menghapus transaksinya akan
+# mengubah closing yang sudah pas — ditolak; jalurnya Batalkan transaksi.
+SHIFT_TUTUP_ID=$(echo "$TU" | jq -r '.id // ""')
+cek "§339 hapus transaksi shift yang sudah ditutup → 409" "V == 409" \
+  "$(status_code "$OWNER" DELETE "/penjualan/$SID_SHIFT_TUTUP")"
+cek "§339 owner membatalkan transaksi shift tertutup → 200" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$SID_SHIFT_TUTUP/batal" '{"kategori":"dobel_input","catatan":"uji shift tertutup"}')"
+cek "§339 closing shift tertutup TETAP selisih 0 sesudah void" "V == 1" \
+  "$(api "$OWNER" GET "/shift/$SHIFT_TUTUP_ID" | jq '(.selisih == 0) | if . then 1 else 0 end')"
 cek "riwayat shift: ada shift tertutup" "V >= 1" "$(api "$KASIR" GET /shift | jq 'length')"
 # ── §186 dua penutupan kasir yang berpapasan ──
 #
@@ -17754,7 +17763,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 32 + SaleItemRow 17 + SaleResult 4)" "V == 53" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 37 + SaleItemRow 17 + SaleResult 4)" "V == 58" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19583,6 +19592,45 @@ cek "§338 Finance tak bisa ubah pengaturan perusahaan (PATCH /company → 403)"
   "$(status_code_body "$TFIN" PATCH /company '{"nama":"Diubah Finance"}')"
 cek "§338 Finance tak bisa membuka produksi lewat /produksi (403)" "V == 403" \
   "$(status_code "$TFIN" GET /produksi)"
+
+echo "── §339 batalkan transaksi (void): alasan wajib, PIN kasir, shift berjalan ──"
+# Permintaan pemilik (2026-12-03). Kasir REISS105 punya shift terbuka (§336).
+jual339() { api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"$1\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}]}"; }
+S339=$(jual339 tunai); SID339=$(echo "$S339" | jq -r .sale.id); TOT339=$(echo "$S339" | jq .sale.total)
+TUNAI339=$(rekap336 penjualan_tunai)
+cek "§339 kasir tanpa PIN owner → ditolak (4xx)" "V >= 400 && V < 500" \
+  "$(status_code_body "$REISS105" POST "/penjualan/$SID339/batal" '{"kategori":"salah_input"}')"
+cek "§339 kategori tak dikenal → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST "/penjualan/$SID339/batal" "{\"kategori\":\"iseng\",\"pin_owner\":\"$PIN_OWNER\"}")"
+cek "§339 'Lainnya' tanpa catatan → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST "/penjualan/$SID339/batal" "{\"kategori\":\"lainnya\",\"pin_owner\":\"$PIN_OWNER\"}")"
+B339=$(api "$REISS105" POST "/penjualan/$SID339/batal" "{\"kategori\":\"salah_input\",\"catatan\":\"pilih menu keliru\",\"pin_owner\":\"$PIN_OWNER\"}")
+cek "§339 kasir + PIN: batal sukses, uang kembali = total" "abs(V - $TOT339) < 0.001" "$(echo "$B339" | jq '.nominal')"
+cek "§339 kas tunai shift berjalan kembali seperti sebelum dijual" "abs(V) < 0.001" \
+  "$(python3 -c "print($(rekap336 penjualan_tunai) - $TUNAI339)")"
+D339=$(api "$OWNER" GET "/penjualan/$SID339")
+cek "§339 transaksi TETAP ada, bertanda dibatalkan, total 0" "V == 1" \
+  "$(echo "$D339" | jq '((.sale.dibatalkanAt != null) and (.sale.batalKategori == "salah_input") and (.sale.total == 0) and (.sale.batalDisetujuiOleh != null))|if . then 1 else 0 end')"
+cek "§339 dibatalkan dua kali → 409" "V == 409" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$SID339/batal" '{"kategori":"salah_input"}')"
+cek "§339 riwayat: lencana dibatalkan + alasan" "V == 1" \
+  "$(api "$OWNER" GET "/penjualan?branch_id=all" | jq --arg i "$SID339" '[.[]|select(.id==$i)][0] | ((.dibatalkan == true) and (.batal_alasan == "Salah input — pilih menu keliru"))|if . then 1 else 0 end')"
+VR339=$(api "$OWNER" GET "/laporan/void-refund?branch_id=all")
+cek "§339 laporan void & refund: baris void dengan alasan & pemberi PIN" "V == 1" \
+  "$(echo "$VR339" | jq --arg i "$SID339" '[.rows[]|select(.sale_id==$i and .jenis=="void")][0] | ((.alasan == "Salah input — pilih menu keliru") and (.disetujui_oleh != null) and (.metode_kembali == "tunai"))|if . then 1 else 0 end')"
+cek "§339 laporan: refund biasa (§336) tetap berjenis refund" "V >= 1" \
+  "$(echo "$VR339" | jq '[.rows[]|select(.jenis=="refund")]|length')"
+cek "§339 laporan: total void ≥ transaksi yang dibatalkan" "V >= $TOT339" "$(echo "$VR339" | jq '.total_void')"
+# QRIS dibatalkan, uang dikembalikan TUNAI dari laci → kas laci turun.
+S339Q=$(jual339 qris); SID339Q=$(echo "$S339Q" | jq -r .sale.id); TOT339Q=$(echo "$S339Q" | jq .sale.total)
+TUNAI339Q=$(rekap336 penjualan_tunai)
+api "$OWNER" POST "/penjualan/$SID339Q/batal" '{"kategori":"pelanggan_batal","metode_kembali":"tunai"}' > /dev/null
+cek "§339 void QRIS kembali tunai: kas laci turun sebesar total" "abs(V - $TOT339Q) < 0.001" \
+  "$(python3 -c "print($TUNAI339Q - $(rekap336 penjualan_tunai))")"
+cek "§339 finance boleh membaca laporan void & refund" "V == 200" \
+  "$(status_code "$TFIN" GET "/laporan/void-refund?branch_id=all")"
+cek "§339 kasir tak boleh membaca laporan void & refund (403)" "V == 403" \
+  "$(status_code "$REISS105" GET "/laporan/void-refund")"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

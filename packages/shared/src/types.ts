@@ -2643,6 +2643,14 @@ export interface SaleRow {
   nomorAntrean: number | null;
   deletedAt: string | null;
   deletedBy: string | null;
+  /** DIBATALKAN (void, 2026-12-03) — ISO; null = tidak dibatalkan */
+  dibatalkanAt: string | null;
+  dibatalkanOleh: string | null;
+  /** kode `KATEGORI_BATAL` */
+  batalKategori: string | null;
+  batalCatatan: string | null;
+  /** owner/admin yang PIN-nya mengizinkan kasir membatalkan */
+  batalDisetujuiOleh: string | null;
 }
 
 /** Satu baris `sale_items` pada struk. */
@@ -2762,6 +2770,10 @@ export interface RiwayatTransaksiRow {
   pesanan_durasi_detik: number | null;
   /** kapan baris terakhir ditandai selesai (ISO); `null` bila belum rampung */
   pesanan_selesai_pada: string | null;
+  /** transaksi DIBATALKAN (void, 2026-12-03); `total` sudah 0 */
+  dibatalkan: boolean;
+  /** "Salah input — catatan"; null bila tidak dibatalkan */
+  batal_alasan: string | null;
 }
 
 /** Member/pelanggan pada daftar member area (dengan agregat transaksi). */
@@ -4740,4 +4752,42 @@ export interface RiwayatHargaDto {
    * tanpa satu pun galat muncul.
    */
   lots_terpotong: boolean;
+}
+
+/** Satu kejadian pengembalian uang di Laporan Void & Refund (2026-12-03). */
+export interface VoidRefundRow {
+  sale_id: string;
+  /** nomor struk */
+  nomor: string;
+  cabang: string | null;
+  /** `void` = pembatalan transaksi; `refund` = pengembalian sajian */
+  jenis: "void" | "refund";
+  /** ISO */
+  waktu: string;
+  /** kasir yang membuat transaksinya */
+  kasir: string | null;
+  /** yang melakukan void/refund */
+  oleh: string | null;
+  /** owner/admin yang PIN-nya menyetujui (kasir); null = dilakukan owner/admin sendiri */
+  disetujui_oleh: string | null;
+  alasan: string | null;
+  /** lewat apa uangnya dikembalikan */
+  metode_kembali: MetodeBayar;
+  /** Rp yang dikembalikan pada kejadian ini */
+  nominal: number;
+  /** "Bakso ×2, Es Teh ×1" */
+  item: string;
+}
+
+/** `GET /laporan/void-refund` (maks 2000 kejadian, terbaru dulu). */
+export interface LaporanVoidRefund {
+  dari: string;
+  sampai: string;
+  rows: VoidRefundRow[];
+  /** true = lebih dari 2000 kejadian; yang tampil hanya 2000 terbaru */
+  rows_terpotong: boolean;
+  jumlah_void: number;
+  total_void: number;
+  jumlah_refund: number;
+  total_refund: number;
 }

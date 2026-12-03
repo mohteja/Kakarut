@@ -124,6 +124,9 @@ const BELUM_TAYANG = new Set([
   // PARUH "belum di-merge" KOSONG LAGI sejak 2026-12-02 — SO Harian per
   // tempat, nilai rupiah riwayat opname, dan peran finance tayang lewat merge
   // PR #255 (`ece887a`); stempelnya dipasang pada commit yang SAMA.
+  //
+  // BELUM DI-MERGE (2026-12-03): batalkan transaksi + laporan void & refund.
+  "## 🟢 Batalkan transaksi (void) + Laporan Void & Refund",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

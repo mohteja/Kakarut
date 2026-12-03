@@ -227,7 +227,7 @@ export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
     "/bahan/resep-ringkas", "/cabang", "/company", "/member-cari", "/customer",
     "/kategori", "/kategori-bahan", "/kebersihan/area", "/kebersihan/rekap",
     "/kebersihan/ringkas", "/kebersihan", "/laporan", "/laporan/pembelian",
-    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/bep?biaya_tetap=10000000",
+    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/bep?biaya_tetap=10000000",
     "/meja", "/meja/status", "/meja/ruangan", "/menu/panduan-markup", "/menu", "/menu/ketersediaan",
     "/menu/analisis-harga", "/onboarding/status", "/penerimaan", "/penerimaan/riwayat",
     "/penerimaan/anomali", "/pengajuan", "/penjualan", "/penyimpanan", "/perlengkapan",

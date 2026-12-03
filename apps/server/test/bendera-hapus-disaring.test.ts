@@ -116,11 +116,14 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
   [
     "modules/penjualan/routes.ts",
     {
-      situs: 3,
+      situs: 6,
       alasan:
         "dua bacaan sale_items lewat sale yang sudah dipilih kueri ber-isNull di atasnya, " +
         "dan satu pra-cek kepemilikan cabang di dalam pembungkus idempotensi yang penjaga " +
-        "sebenarnya ada di refund.ts",
+        "sebenarnya ada di refund.ts. Batalkan transaksi (2026-12-03) menambah tiga yang " +
+        "sebangun: pra-cek cabang yang sama, sale_items lewat sale yang baru dikunci ber-isNull " +
+        "FOR UPDATE, dan cek shift tertutup pada DELETE yang TIDAK menulis apa pun bila sale-nya " +
+        "sudah dihapus (UPDATE-nya sendiri bersyarat deleted_at IS NULL)",
     },
   ],
   [

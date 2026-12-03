@@ -97,3 +97,34 @@ export function nominalRefund(sebelum: UangPenjualan, sesudah: UangPenjualan): n
   const selisih = sebelum.total - sesudah.total;
   return selisih > 0 ? selisih : 0;
 }
+
+/**
+ * PEMBATALAN TRANSAKSI (VOID) — permintaan pemilik 2026-12-03, mengikuti
+ * praktik POS lain (Majoo, Toast): alasan WAJIB dipilih dari daftar, kasir
+ * butuh PIN owner/admin, dan transaksinya tidak dihapus — uangnya kembali
+ * lewat refund penuh yang ditanggung shift yang sedang buka.
+ */
+export const KATEGORI_BATAL = [
+  { kode: "salah_input", label: "Salah input" },
+  { kode: "dobel_input", label: "Dobel input" },
+  { kode: "pelanggan_batal", label: "Pelanggan batal" },
+  { kode: "pembayaran_gagal", label: "Pembayaran gagal" },
+  { kode: "lainnya", label: "Lainnya" },
+] as const;
+
+export type KategoriBatal = (typeof KATEGORI_BATAL)[number]["kode"];
+
+export const KODE_KATEGORI_BATAL = KATEGORI_BATAL.map((k) => k.kode) as [KategoriBatal, ...KategoriBatal[]];
+
+/** "Lainnya" tanpa catatan tak menjelaskan apa pun — catatan wajib. */
+export function catatanBatalWajib(kode: string): boolean {
+  return kode === "lainnya";
+}
+
+/** "Salah input — catatan" / "Salah input" / null. */
+export function teksAlasanBatal(kode: string | null, catatan: string | null): string | null {
+  if (!kode) return null;
+  const label = KATEGORI_BATAL.find((k) => k.kode === kode)?.label ?? kode;
+  const c = catatan?.trim();
+  return c ? `${label} — ${c}` : label;
+}

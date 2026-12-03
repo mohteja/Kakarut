@@ -125,7 +125,21 @@ export function RiwayatPage() {
               className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4 text-left transition hover:border-orange-400 hover:shadow-sm"
             >
               <div className="min-w-0">
-                <div className="font-semibold text-stone-800">{r.nomor}</div>
+                <div className="font-semibold text-stone-800">
+                  {r.nomor}
+                  {r.dibatalkan && (
+                    <span
+                      className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700"
+                      data-testid="lencana-dibatalkan"
+                      title={r.batal_alasan ?? undefined}
+                    >
+                      ✖ Dibatalkan
+                    </span>
+                  )}
+                </div>
+                {r.dibatalkan && r.batal_alasan && (
+                  <div className="truncate text-xs text-red-700">{r.batal_alasan}</div>
+                )}
                 <div className="truncate text-sm text-stone-500">
                   {formatWaktu(r.waktu)} · {r.jumlah_item} item
                   {dariKantor && r.cabang && ` · 🏪 ${r.cabang}`}

@@ -42,6 +42,8 @@ export const userRoleEnum = pgEnum("user_role", [
   "finance",
 ]);
 export const menuTipeEnum = pgEnum("menu_tipe", ["regular", "paket"]);
+/** jenis baris `sale_refunds`: refund biasa vs bagian dari pembatalan (void) */
+export const jenisRefundEnum = pgEnum("jenis_refund", ["refund", "void"]);
 /** jenis sajian kategori menu — hitungan Makanan/Minuman di papan pesanan */
 export const jenisMenuEnum = pgEnum("jenis_menu", ["makanan", "minuman"]);
 /** jalur pengadaan bahan: diproduksi sendiri vs dibeli jadi */
@@ -1758,6 +1760,19 @@ export const sales = pgTable(
     // soft-delete (Tempat Sampah): baris tetap disimpan sebagai catatan siapa yang menghapus
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedBy: uuid("deleted_by").references(() => users.id),
+    /**
+     * DIBATALKAN (VOID) — permintaan pemilik 2026-12-03. Berbeda dari hapus:
+     * transaksinya TETAP ada dan dihitung di shift asalnya; uangnya kembali
+     * lewat refund penuh (`sale_refunds.jenis = 'void'`) yang ditanggung shift
+     * yang SEDANG buka — jadi tutup kasir yang sudah ditutup tak berubah.
+     */
+    dibatalkanAt: timestamp("dibatalkan_at", { withTimezone: true }),
+    dibatalkanOleh: uuid("dibatalkan_oleh").references(() => users.id),
+    /** kode dari `KATEGORI_BATAL` (shared) */
+    batalKategori: text("batal_kategori"),
+    batalCatatan: text("batal_catatan"),
+    /** owner/admin yang PIN-nya mengizinkan kasir membatalkan; null = owner/admin sendiri */
+    batalDisetujuiOleh: uuid("batal_disetujui_oleh").references(() => users.id),
   },
   (t) => [
     uniqueIndex("sales_branch_nomor_uq").on(t.branchId, t.nomor),
@@ -1945,6 +1960,12 @@ export const saleRefunds = pgTable(
      * merefund owner/admin sendiri (tak butuh izin) atau baris lama.
      */
     disetujuiOleh: uuid("disetujui_oleh").references(() => users.id),
+    /**
+     * `refund` = pengembalian sebagian/penuh biasa; `void` = bagian dari
+     * PEMBATALAN transaksi (`sales.dibatalkan_at`). Dipisah di Laporan Void &
+     * Refund (2026-12-03).
+     */
+    jenis: jenisRefundEnum("jenis").notNull().default("refund"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

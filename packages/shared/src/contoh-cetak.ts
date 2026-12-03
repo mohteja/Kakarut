@@ -92,6 +92,11 @@ export function contohStruk(opts: OpsiContohStruk): SaleResult {
       nomorAntrean: null,
       deletedAt: null,
       deletedBy: null,
+      dibatalkanAt: null,
+      dibatalkanOleh: null,
+      batalKategori: null,
+      batalCatatan: null,
+      batalDisetujuiOleh: null,
     },
     items: items.map((i, n) => ({
       id: `contoh-${n}`,

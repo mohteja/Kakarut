@@ -25,6 +25,22 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Batalkan transaksi (void) + Laporan Void & Refund
+
+🟡 **PERLU DICEK** — `DELETE /penjualan/:id` kini **409** untuk transaksi
+di shift yang sudah ditutup; `SaleRow` bertambah 5 medan.
+
+- `POST /penjualan/:id/batal` `{kategori, catatan?, pin_owner?, metode_kembali?, client_ref?}` —
+  owner/admin/kasir (kasir wajib PIN owner/admin). Transaksi tetap ada;
+  uangnya kembali lewat refund penuh di shift yang sedang buka; stok kembali.
+- `SaleRow` + `dibatalkanAt`, `dibatalkanOleh`, `batalKategori`,
+  `batalCatatan`, `batalDisetujuiOleh`; `GET /penjualan` tiap baris +
+  `dibatalkan`, `batal_alasan`. Tampilkan lencana **Dibatalkan**.
+- `GET /laporan/void-refund` (owner/admin/finance) — dipotong 2000 kejadian
+  (`rows_terpotong`).
+
+---
+
 ## 🟢 Peran `finance` (keuangan, mode Pro)
 
 🟡 **PERLU DICEK** — `UserRole` bertambah satu nilai: `finance`.

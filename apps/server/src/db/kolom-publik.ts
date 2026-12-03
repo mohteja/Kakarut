@@ -92,4 +92,9 @@ export const KOLOM_SALE = {
   nomorAntrean: sales.nomorAntrean,
   deletedAt: sales.deletedAt,
   deletedBy: sales.deletedBy,
+  dibatalkanAt: sales.dibatalkanAt,
+  dibatalkanOleh: sales.dibatalkanOleh,
+  batalKategori: sales.batalKategori,
+  batalCatatan: sales.batalCatatan,
+  batalDisetujuiOleh: sales.batalDisetujuiOleh,
 } as const;

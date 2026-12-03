@@ -848,6 +848,13 @@
       "when": 1796183156251,
       "tag": "0120_goofy_khan",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796303495736,
+      "tag": "0121_strong_salo",
+      "breakpoints": true
     }
   ]
 }
