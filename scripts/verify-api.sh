@@ -19598,7 +19598,7 @@ echo "── §339 batalkan transaksi (void): alasan wajib, PIN kasir, shift ber
 jual339() { api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"$1\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}]}"; }
 S339=$(jual339 tunai); SID339=$(echo "$S339" | jq -r .sale.id); TOT339=$(echo "$S339" | jq .sale.total)
 TUNAI339=$(rekap336 penjualan_tunai)
-cek "§339 kasir tanpa PIN owner → ditolak (4xx)" "V >= 400 && V < 500" \
+cek "§339 kasir tanpa PIN owner → ditolak (403)" "V == 403" \
   "$(status_code_body "$REISS105" POST "/penjualan/$SID339/batal" '{"kategori":"salah_input"}')"
 cek "§339 kategori tak dikenal → 400" "V == 400" \
   "$(status_code_body "$REISS105" POST "/penjualan/$SID339/batal" "{\"kategori\":\"iseng\",\"pin_owner\":\"$PIN_OWNER\"}")"
@@ -19606,8 +19606,8 @@ cek "§339 'Lainnya' tanpa catatan → 400" "V == 400" \
   "$(status_code_body "$REISS105" POST "/penjualan/$SID339/batal" "{\"kategori\":\"lainnya\",\"pin_owner\":\"$PIN_OWNER\"}")"
 B339=$(api "$REISS105" POST "/penjualan/$SID339/batal" "{\"kategori\":\"salah_input\",\"catatan\":\"pilih menu keliru\",\"pin_owner\":\"$PIN_OWNER\"}")
 cek "§339 kasir + PIN: batal sukses, uang kembali = total" "abs(V - $TOT339) < 0.001" "$(echo "$B339" | jq '.nominal')"
-cek "§339 kas tunai shift berjalan kembali seperti sebelum dijual" "abs(V) < 0.001" \
-  "$(python3 -c "print($(rekap336 penjualan_tunai) - $TUNAI339)")"
+cek "§339 kas tunai shift berjalan turun sebesar uang yang dikembalikan" "abs(V - $TOT339) < 0.001" \
+  "$(python3 -c "print($TUNAI339 - $(rekap336 penjualan_tunai))")"
 D339=$(api "$OWNER" GET "/penjualan/$SID339")
 cek "§339 transaksi TETAP ada, bertanda dibatalkan, total 0" "V == 1" \
   "$(echo "$D339" | jq '((.sale.dibatalkanAt != null) and (.sale.batalKategori == "salah_input") and (.sale.total == 0) and (.sale.batalDisetujuiOleh != null))|if . then 1 else 0 end')"

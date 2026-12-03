@@ -395,7 +395,9 @@ export function ReceiptModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-xs rounded-xl bg-white p-5 shadow-xl">
+      {/* Bisa digulir (2026-12-03): struk panjang + panel refund/batal dulu
+          melampaui layar dan tombolnya tak terjangkau. */}
+      <div className="max-h-full w-full max-w-xs overflow-y-auto rounded-xl bg-white p-5 shadow-xl print:max-h-none print:overflow-visible">
         {/*
           * KOP STRUK yang gagal dimuat: jatuh ke bawaan, dan bawaannya DISEBUT.
           *
