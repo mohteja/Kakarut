@@ -69,6 +69,7 @@ GET /api/kebersihan/rekap
 GET /api/kebersihan/ringkas
 GET /api/laporan
 GET /api/laporan/bep
+GET /api/laporan/diskon
 GET /api/laporan/durasi-pesanan
 GET /api/laporan/menu-laris
 GET /api/laporan/pembelian
