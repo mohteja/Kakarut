@@ -125,10 +125,9 @@ const BELUM_TAYANG = new Set([
   // tempat, nilai rupiah riwayat opname, dan peran finance tayang lewat merge
   // PR #255 (`ece887a`); stempelnya dipasang pada commit yang SAMA.
   //
-  // BELUM DI-MERGE (2026-12-03): batalkan transaksi + laporan void & refund.
-  "## 🟢 Batalkan transaksi (void) + Laporan Void & Refund",
-  "## 🔴 Pembatalan sebelum bayar wajib alasan + PIN (`DELETE /open-bill/:id`, status `batal`)",
-  "## 🔴 Diskon kasir wajib alasan; di atas batas dengan PIN + Laporan Diskon",
+  // PARUH "belum di-merge" KOSONG LAGI sejak 2026-12-04 — batalkan transaksi,
+  // pembatalan sebelum bayar, dan diskon kasir tayang lewat merge PR #256
+  // (`9cf54e8`); stempelnya dipasang pada commit yang SAMA.
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

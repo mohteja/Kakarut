@@ -31,6 +31,8 @@ tanpa akses repo server.
 **400** (`sebab: "alasan_diskon_wajib"`). Antrean `/sync` dari aplikasi lama
 tetap diterima.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#256 (`9cf54e8`); ponsel lewat mohteja/kakarut-mobile#29.
+
 - Badan penjualan + `diskon_kategori`, `diskon_catatan?`,
   `diskon_pin_owner?`. Di atas `diskon_maks_persen` boleh dengan PIN
   owner/admin (`diskon_butuh_pin` bila tanpa PIN). Jangan menyimpan PIN di
@@ -43,6 +45,8 @@ tetap diterima.
 ## 🔴 Pembatalan sebelum bayar wajib alasan + PIN (`DELETE /open-bill/:id`, status `batal`)
 
 🔴 **WAJIB** — tanpa badan baru, menghapus bill berisi pesanan kini **400**.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#256 (`9cf54e8`); ponsel lewat mohteja/kakarut-mobile#29.
 
 - `DELETE /open-bill/:id` dan `POST /pesanan/open_bill/:id/item/:itemId/status`
   / `POST /pesanan/open_bill/:id/status` dengan `status: "batal"` butuh
@@ -58,6 +62,8 @@ tetap diterima.
 
 🟡 **PERLU DICEK** — `DELETE /penjualan/:id` kini **409** untuk transaksi
 di shift yang sudah ditutup; `SaleRow` bertambah 5 medan.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#256 (`9cf54e8`); ponsel lewat mohteja/kakarut-mobile#29.
 
 - `POST /penjualan/:id/batal` `{kategori, catatan?, pin_owner?, metode_kembali?, client_ref?}` —
   owner/admin/kasir (kasir wajib PIN owner/admin). Transaksi tetap ada;
