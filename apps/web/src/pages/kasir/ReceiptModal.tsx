@@ -23,6 +23,8 @@ import { usePrinter } from "../../context/PrinterContext";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggalJam, waktuKertasWIB } from "../../lib/format";
 import { RefundPanel } from "./RefundPanel";
+import { BatalPanel } from "./BatalPanel";
+import { teksAlasanBatal } from "@kakarut/shared";
 import { AreaCetak } from "../../components/AreaCetak";
 
 /**
@@ -118,6 +120,8 @@ export function ReceiptModal({
   const [printing, setPrinting] = useState(false);
   const [modeHapus, setModeHapus] = useState(false);
   const [modeRefund, setModeRefund] = useState(false);
+  const [modeBatal, setModeBatal] = useState(false);
+  const dibatalkan = data.sale.dibatalkanAt !== null;
   const autoPrintedFor = useRef<string | null>(null);
   // Memicu render ulang sesudah mencetak, supaya tanda SALINAN di pratinjau ikut.
   const [, setCetakKe] = useState(0);
@@ -391,7 +395,9 @@ export function ReceiptModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-xs rounded-xl bg-white p-5 shadow-xl">
+      {/* Bisa digulir (2026-12-03): struk panjang + panel refund/batal dulu
+          melampaui layar dan tombolnya tak terjangkau. */}
+      <div className="max-h-full w-full max-w-xs overflow-y-auto rounded-xl bg-white p-5 shadow-xl print:max-h-none print:overflow-visible">
         {/*
           * KOP STRUK yang gagal dimuat: jatuh ke bawaan, dan bawaannya DISEBUT.
           *
@@ -471,7 +477,15 @@ export function ReceiptModal({
         {/* Kembalikan uang mendahului Hapus: yang dituju kasir saat bahan
             ternyata habis adalah mengembalikan SATU sajian, bukan membuang
             seluruh transaksi. Menaruh Hapus lebih dulu mengundang keliru. */}
-        {onRefunded && !modeRefund && !modeHapus && (
+        {dibatalkan && (
+          <div
+            className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-center text-sm font-semibold text-red-800 print:hidden"
+            data-testid="tanda-dibatalkan"
+          >
+            ✖ DIBATALKAN — {teksAlasanBatal(data.sale.batalKategori, data.sale.batalCatatan)}
+          </div>
+        )}
+        {onRefunded && !dibatalkan && !modeRefund && !modeHapus && !modeBatal && (
           <button
             onClick={() => setModeRefund(true)}
             className="mt-2 w-full text-center text-xs font-medium text-amber-700 hover:underline print:hidden"
@@ -489,8 +503,30 @@ export function ReceiptModal({
             }}
           />
         )}
+        {/* BATALKAN TRANSAKSI (void, 2026-12-03): cara resmi membatalkan —
+            alasan wajib, kasir dengan PIN owner/admin, transaksi tetap
+            tercatat. Hapus (Tempat Sampah) tinggal untuk data uji. */}
+        {onRefunded && !dibatalkan && !modeRefund && !modeHapus && !modeBatal && (
+          <button
+            onClick={() => setModeBatal(true)}
+            data-testid="tombol-batalkan-transaksi"
+            className="mt-2 w-full text-center text-xs font-semibold text-red-700 hover:underline print:hidden"
+          >
+            ✖ Batalkan transaksi (void)
+          </button>
+        )}
+        {onRefunded && modeBatal && (
+          <BatalPanel
+            data={data}
+            onBatal={() => setModeBatal(false)}
+            onSelesai={() => {
+              setModeBatal(false);
+              onRefunded();
+            }}
+          />
+        )}
 
-        {onDeleted && !modeHapus && !modeRefund && (
+        {onDeleted && !modeHapus && !modeRefund && !modeBatal && (
           <button
             onClick={() => setModeHapus(true)}
             className="mt-2 w-full text-center text-xs font-medium text-red-600 hover:underline print:hidden"
@@ -502,7 +538,9 @@ export function ReceiptModal({
           <div className="mt-3 space-y-2 rounded-lg bg-red-50 p-3 print:hidden">
             <div className="text-xs text-red-800">
               Transaksi dipindah ke <b>Tempat Sampah</b> & stok dikoreksi. Masih bisa{" "}
-              <b>dipulihkan</b> dari Tempat Sampah bila terhapus tak sengaja.
+              <b>dipulihkan</b> dari Tempat Sampah bila terhapus tak sengaja. Untuk membatalkan
+              penjualan sungguhan, pakai <b>Batalkan transaksi</b> — transaksi dari shift yang
+              sudah ditutup tak bisa dihapus.
             </div>
             <ErrorText error={hapus.error} />
             <div className="flex gap-2">

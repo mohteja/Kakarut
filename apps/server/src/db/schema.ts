@@ -42,6 +42,8 @@ export const userRoleEnum = pgEnum("user_role", [
   "finance",
 ]);
 export const menuTipeEnum = pgEnum("menu_tipe", ["regular", "paket"]);
+/** jenis baris `sale_refunds`: refund biasa vs bagian dari pembatalan (void) */
+export const jenisRefundEnum = pgEnum("jenis_refund", ["refund", "void"]);
 /** jenis sajian kategori menu — hitungan Makanan/Minuman di papan pesanan */
 export const jenisMenuEnum = pgEnum("jenis_menu", ["makanan", "minuman"]);
 /** jalur pengadaan bahan: diproduksi sendiri vs dibeli jadi */
@@ -1758,6 +1760,27 @@ export const sales = pgTable(
     // soft-delete (Tempat Sampah): baris tetap disimpan sebagai catatan siapa yang menghapus
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     deletedBy: uuid("deleted_by").references(() => users.id),
+    /**
+     * DIBATALKAN (VOID) — permintaan pemilik 2026-12-03. Berbeda dari hapus:
+     * transaksinya TETAP ada dan dihitung di shift asalnya; uangnya kembali
+     * lewat refund penuh (`sale_refunds.jenis = 'void'`) yang ditanggung shift
+     * yang SEDANG buka — jadi tutup kasir yang sudah ditutup tak berubah.
+     */
+    dibatalkanAt: timestamp("dibatalkan_at", { withTimezone: true }),
+    dibatalkanOleh: uuid("dibatalkan_oleh").references(() => users.id),
+    /** kode dari `KATEGORI_BATAL` (shared) */
+    batalKategori: text("batal_kategori"),
+    batalCatatan: text("batal_catatan"),
+    /** owner/admin yang PIN-nya mengizinkan kasir membatalkan; null = owner/admin sendiri */
+    batalDisetujuiOleh: uuid("batal_disetujui_oleh").references(() => users.id),
+    /**
+     * ALASAN DISKON (2026-12-03) — kode `KATEGORI_DISKON`; null = tanpa diskon,
+     * atau transaksi offline dari aplikasi lama (tetap diterima saat sinkron).
+     */
+    diskonKategori: text("diskon_kategori"),
+    diskonCatatan: text("diskon_catatan"),
+    /** owner/admin yang PIN-nya mengizinkan diskon DI ATAS `diskon_maks_persen` */
+    diskonDisetujuiOleh: uuid("diskon_disetujui_oleh").references(() => users.id),
   },
   (t) => [
     uniqueIndex("sales_branch_nomor_uq").on(t.branchId, t.nomor),
@@ -1945,6 +1968,12 @@ export const saleRefunds = pgTable(
      * merefund owner/admin sendiri (tak butuh izin) atau baris lama.
      */
     disetujuiOleh: uuid("disetujui_oleh").references(() => users.id),
+    /**
+     * `refund` = pengembalian sebagian/penuh biasa; `void` = bagian dari
+     * PEMBATALAN transaksi (`sales.dibatalkan_at`). Dipisah di Laporan Void &
+     * Refund (2026-12-03).
+     */
+    jenis: jenisRefundEnum("jenis").notNull().default("refund"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -2059,6 +2088,48 @@ export const openBills = pgTable(
       .on(t.branchId, t.mejaId)
       .where(sql`${t.closedAt} IS NULL`),
   ],
+);
+
+/**
+ * PEMBATALAN SEBELUM BAYAR (permintaan pemilik 2026-12-03) — open bill yang
+ * dihapus atau sajiannya ditandai batal. Seperti POS lain, wajib alasan dan
+ * PIN owner/admin; satu baris per kejadian, muncul di Laporan Void & Refund
+ * (jenis `batal_pesanan`). Tak ada uang yang berpindah — `nilai` adalah harga
+ * pesanan yang batal ditagih.
+ */
+export const pembatalanPesanan = pgTable(
+  "pembatalan_pesanan",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    /**
+     * Bill asalnya — SENGAJA tanpa FK: catatan pembatalan adalah bukti yang
+     * harus bertahan walau bill-nya kelak dibersihkan.
+     */
+    openBillId: uuid("open_bill_id"),
+    /** label bill saat batal: meja / TA-n / nama tamu */
+    labelBill: text("label_bill"),
+    /** "Bakso ×2, Es Teh ×1" */
+    item: text("item").notNull(),
+    nilai: numeric("nilai", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    /** `bill` = seluruh bill dihapus; `sajian` = baris/kartu ditandai batal */
+    cakupan: text("cakupan").notNull(),
+    kategori: text("kategori").notNull(),
+    catatan: text("catatan"),
+    /** yang membuat bill (kasir) */
+    kasirId: uuid("kasir_id").references(() => users.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    disetujuiOleh: uuid("disetujui_oleh").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pembatalan_pesanan_company_waktu_idx").on(t.companyId, t.createdAt)],
 );
 
 /**

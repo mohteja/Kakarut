@@ -17,6 +17,7 @@ import { strukPenjualan } from "../penjualan/struk";
 import { bukaShift } from "../shift/routes";
 import { pangkasLedgerSync } from "./idempoten";
 import { SaleBody } from "../penjualan/routes";
+import { izinRefundKasir } from "../../lib/pin-refund";
 import { catatAbsen, cekRadius, ClockBody, SelfBody } from "../absensi/routes";
 import { pastikanWaktuKejadian, SKEW_MENIT } from "../../lib/waktu-kejadian";
 
@@ -449,6 +450,13 @@ const execPenjualan: Eksekutor = async ({ auth }, payload, waktu) => {
     catatan: p.catatan,
     diskonTipe: p.diskon_tipe,
     diskonNilai: p.diskon_nilai,
+    // Alasan diskon (2026-12-03): aplikasi lama tak mengirimnya — transaksi
+    // susulan tetap diterima (lihat createSale). PIN yang dibawa diperiksa.
+    diskonKategori: p.diskon_kategori ?? null,
+    diskonCatatan: p.diskon_catatan ?? null,
+    diskonDisetujuiOleh: p.diskon_pin_owner
+      ? await izinRefundKasir(auth.company_id!, p.diskon_pin_owner, auth.sub, "Diskon")
+      : null,
     customerNama: p.customer_nama,
     customerWa: p.customer_wa,
     metodeBayar: p.metode_bayar,

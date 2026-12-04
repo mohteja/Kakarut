@@ -8,7 +8,15 @@ import { z } from "zod";
 import { db } from "../../db/client";
 import { KOLOM_SALE } from "../../db/kolom-publik";
 import { branches, companies, saleItems, sales, shifts, users } from "../../db/schema";
-import { bolehLihatBiaya, qtyDitagih, waktuKertas } from "@kakarut/shared";
+import {
+  bolehLihatBiaya,
+  catatanBatalWajib,
+  KODE_KATEGORI_BATAL,
+  KODE_KATEGORI_DISKON,
+  qtyDitagih,
+  teksAlasanBatal,
+  waktuKertas,
+} from "@kakarut/shared";
 import type { CekStokResult } from "@kakarut/shared";
 import { opsiKertasDariQuery, responsSlip } from "../print/kertas";
 import {
@@ -41,6 +49,10 @@ export const SaleBody = z.object({
   /** diskon per transaksi (opsional) */
   diskon_tipe: z.enum(["persen", "nominal"]).optional(),
   diskon_nilai: z.number().nonnegative().max(BATAS_UANG).optional(),
+  /** alasan diskon (wajib bila ada diskon) + PIN owner/admin bila di atas batas — 2026-12-03 */
+  diskon_kategori: z.enum(KODE_KATEGORI_DISKON).nullish(),
+  diskon_catatan: z.string().trim().max(300).nullish(),
+  diskon_pin_owner: z.string().regex(POLA_PIN_REFUND, "PIN harus 6 angka").nullish(),
   /** identitas konsumen/member (opsional) */
   customer_nama: z.string().nullish(),
   customer_wa: z.string().nullish(),
@@ -221,6 +233,13 @@ export const penjualanRoutes = new Hono<AppEnv>()
           catatan: body.catatan,
           diskonTipe: body.diskon_tipe,
           diskonNilai: body.diskon_nilai,
+          diskonKategori: body.diskon_kategori ?? null,
+          diskonCatatan: body.diskon_catatan ?? null,
+          // PIN diperiksa hanya bila dikirim; createSale yang menolak bila
+          // diskonnya di atas batas tanpa izin.
+          diskonDisetujuiOleh: body.diskon_pin_owner
+            ? await izinRefundKasir(auth.company_id!, body.diskon_pin_owner, auth.sub, "Diskon")
+            : null,
           customerNama: body.customer_nama,
           customerWa: body.customer_wa,
           metodeBayar: body.metode_bayar,
@@ -284,6 +303,9 @@ export const penjualanRoutes = new Hono<AppEnv>()
         kasir: users.nama,
         konsumen: sales.customerNama,
         metode: sales.metodeBayar,
+        dibatalkan_at: sales.dibatalkanAt,
+        batal_kategori: sales.batalKategori,
+        batal_catatan: sales.batalCatatan,
         cabang: branches.nama,
         jumlah_item: sql<number>`(SELECT COUNT(*)::int FROM sale_items si WHERE si.sale_id = ${sales.id})`,
         /*
@@ -333,8 +355,10 @@ export const penjualanRoutes = new Hono<AppEnv>()
       )
       .orderBy(desc(sales.waktu));
     return c.json(
-      rows.map((r) => ({
+      rows.map(({ dibatalkan_at, batal_kategori, batal_catatan, ...r }) => ({
         ...r,
+        dibatalkan: dibatalkan_at !== null,
+        batal_alasan: teksAlasanBatal(batal_kategori, batal_catatan),
         /*
          * Dinormalkan ke ISO. Kolom Drizzle (`waktu` di baris yang sama) sudah
          * berupa `Date` dan ikut jadi ISO sendiri, tapi medan ini lahir dari
@@ -487,6 +511,25 @@ export const penjualanRoutes = new Hono<AppEnv>()
     requireRole("owner", "admin"),
     async (c) => {
       const auth = c.get("auth");
+      /*
+       * SHIFT YANG SUDAH DITUTUP DIKUNCI (2026-12-03). Kas harapan tutup kasir
+       * dihitung ulang setiap kali dibaca dan mengecualikan transaksi yang
+       * dihapus — jadi menghapus transaksi shift lama diam-diam mengubah
+       * angka closing yang sudah ditandatangani (pas jadi minus/plus).
+       * Transaksi seperti itu dibatalkan (void): uangnya keluar di shift
+       * yang sedang buka, closing lama tetap.
+       */
+      const [shiftnya] = await db
+        .select({ closedAt: shifts.closedAt })
+        .from(sales)
+        .innerJoin(shifts, eq(sales.shiftId, shifts.id))
+        .where(and(eq(sales.id, c.req.param("id")), eq(sales.companyId, auth.company_id!)));
+      if (shiftnya?.closedAt) {
+        throw new HTTPException(409, {
+          message:
+            "Shift transaksi ini sudah ditutup — hapus akan mengubah tutup kasir. Gunakan Batalkan transaksi.",
+        });
+      }
       // Cukup konfirmasi (tanpa password): SOFT-DELETE → Tempat Sampah,
       // bisa dipulihkan. Baris & item/konsumsi tetap ada (audit),
       // saldo stok pulih karena semua agregasi memfilter deleted_at IS NULL.
@@ -614,6 +657,120 @@ export const penjualanRoutes = new Hono<AppEnv>()
             total_lama: hasil.totalLama,
             total_baru: hasil.totalBaru,
             metode_kembali: hasil.metodeKembali,
+          };
+        },
+      );
+      return c.json(data);
+    },
+  )
+  /**
+   * BATALKAN TRANSAKSI (VOID) — permintaan pemilik 2026-12-03.
+   *
+   * Mengikuti praktik POS lain: transaksinya TIDAK dihapus. Sisa porsinya
+   * dikembalikan lewat mesin refund (`refundSajian`, jenis `void`), jadi:
+   *   - uangnya keluar di shift yang SEDANG buka — closing lama tak berubah;
+   *   - stok bahannya kembali (konsumsi disusun ulang dari porsi ditagih);
+   *   - PB1 & diskon ikut menyusut proporsional.
+   * Alasan wajib (kategori, + catatan untuk "Lainnya"); kasir butuh PIN
+   * owner/admin seperti refund.
+   */
+  .post(
+    "/:id/batal",
+    requireRole("owner", "admin", "cashier"),
+    zValidator(
+      "json",
+      z
+        .object({
+          kategori: z.enum(KODE_KATEGORI_BATAL),
+          catatan: z.string().trim().max(300).nullish(),
+          client_ref: clientRefField,
+          device_id: deviceIdField,
+          pin_owner: z.string().regex(POLA_PIN_REFUND, "PIN harus 6 angka").nullish(),
+          metode_kembali: z.enum(["tunai", "qris", "transfer"]).optional(),
+        })
+        .strict(),
+    ),
+    async (c) => {
+      const auth = c.get("auth");
+      const body = c.req.valid("json");
+      const saleId = c.req.param("id");
+      const catatan = body.catatan?.trim() || null;
+      if (catatanBatalWajib(body.kategori) && !catatan) {
+        throw new HTTPException(400, { message: "Tulis catatan untuk alasan \"Lainnya\"" });
+      }
+      const { data } = await denganKlaimIdempoten(
+        {
+          companyId: auth.company_id!,
+          clientRef: body.client_ref,
+          userId: auth.sub,
+          deviceId: body.device_id ?? null,
+          tipe: "batal",
+        },
+        async () => {
+          if (terikatCabang(auth.role)) {
+            const [milik] = await db
+              .select({ branchId: sales.branchId })
+              .from(sales)
+              .where(and(eq(sales.id, saleId), eq(sales.companyId, auth.company_id!)));
+            if (!milik || milik.branchId !== auth.branch_id) {
+              throw new HTTPException(404, { message: "Transaksi tidak ditemukan" });
+            }
+          }
+          const disetujuiOleh =
+            auth.role === "cashier" ? await izinRefundKasir(auth.company_id!, body.pin_owner, auth.sub) : null;
+          const hasil = await db.transaction(async (tx) => {
+            const [sale] = await tx
+              .select({ id: sales.id, dibatalkanAt: sales.dibatalkanAt })
+              .from(sales)
+              .where(and(eq(sales.id, saleId), eq(sales.companyId, auth.company_id!), isNull(sales.deletedAt)))
+              .for("update");
+            if (!sale) throw new HTTPException(404, { message: "Transaksi tidak ditemukan" });
+            if (sale.dibatalkanAt) throw new HTTPException(409, { message: "Transaksi ini sudah dibatalkan" });
+            const sisa = (
+              await tx
+                .select({ id: saleItems.id, qty: saleItems.qty, qtyRefund: saleItems.qtyRefund })
+                .from(saleItems)
+                .where(eq(saleItems.saleId, saleId))
+            )
+              .map((b) => ({ saleItemId: b.id, qty: qtyDitagih(b) }))
+              .filter((b) => b.qty > 0);
+            const alasan = teksAlasanBatal(body.kategori, catatan);
+            // Seluruh porsi sudah dikembalikan lewat refund: tak ada uang yang
+            // tersisa untuk dikembalikan — cukup ditandai dibatalkan.
+            const r =
+              sisa.length > 0
+                ? await refundSajian(tx, {
+                    saleId,
+                    companyId: auth.company_id!,
+                    userId: auth.sub,
+                    disetujuiOleh,
+                    alasan,
+                    metodeKembali: body.metode_kembali ?? null,
+                    jenis: "void",
+                    items: sisa,
+                  })
+                : null;
+            // KLAIM bersyarat: dua pembatalan serentak tak boleh sama-sama
+            // menang (yang kalah ikut membatalkan refund-nya lewat rollback).
+            const kena = await tx
+              .update(sales)
+              .set({
+                dibatalkanAt: new Date(),
+                dibatalkanOleh: auth.sub,
+                batalKategori: body.kategori,
+                batalCatatan: catatan,
+                batalDisetujuiOleh: disetujuiOleh,
+              })
+              .where(and(eq(sales.id, saleId), isNull(sales.dibatalkanAt)))
+              .returning({ id: sales.id });
+            if (kena.length === 0) throw new HTTPException(409, { message: "Transaksi ini sudah dibatalkan" });
+            return r;
+          });
+          return {
+            ok: true,
+            nominal: hasil?.nominal ?? 0,
+            metode_kembali: hasil?.metodeKembali ?? null,
+            alasan: teksAlasanBatal(body.kategori, catatan),
           };
         },
       );

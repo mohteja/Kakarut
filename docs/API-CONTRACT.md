@@ -489,7 +489,9 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 - `GET /api/penjualan` — [any] — query: `branch_id?` (atau `all` untuk owner/admin), `tanggal?` (YYYY-MM-DD, default hari ini di TZ perusahaan) — res: array ringkasan sale — error: **400** format tanggal salah
 - `POST /api/penjualan/cek-stok` — **[cashier only]** — req `{ branch_id?: uuid, is_dine_in: bool=false, open_bill_id?: uuid, items: [{menu_id:uuid, qty:number(>0), is_dine_in?:bool, addons?: [{id, jumlah}]}] (min 1, max 500) }` (`.strict()`; `addons` dipetakan tanpa diadili — id asing dilewati) — res: **`CekStokResult`** = `{ blokir_jual_minus, akan_ditolak, kurang: BahanKurangDto[], pesan: string|null }`. **PRACEK kecukupan stok SELURUH KERANJANG sebelum Bayar; tidak menulis apa pun.** Ada sejak 2026-09-06 karena `GET /api/menu/ketersediaan` menjawab pertanyaan yang BERBEDA — "menu ini bisa dibuat berapa porsi lagi", bukan "keranjang ini muat atau tidak" — dan keduanya menyimpang persis saat dua baris memperebutkan satu bahan. Terukur pada DB gerbang: **38 dari 57 menu** berbagi bahan pembatas dengan menu lain (12 kelompok); keranjang 20 "Premium Basooopa B" (sisa porsi 26) + 20 "Favorit Set 1" (sisa porsi 40) membuat kedua klien DIAM sebelum `POST /api/penjualan` menolaknya. Dihitung `kebutuhanKeranjang` + `bahanKurang` + `gerbangBerlaku` — fungsi yang SAMA dengan gerbangnya — dan `pesan` dirakit perakit yang sama dengan pesan penolakan, jadi ramalan dan vonis berbunyi identik (dijaga verify-api §300, dibandingkan byte per byte dari kawat). `akan_ditolak` MENCERMINKAN gerbangnya, bukan sekadar `kurang.length > 0`: ia `false` saat setelan `blokir_jual_minus` mati, dan `false` untuk `open_bill_id` (gerbangnya sengaja lewat di sana — barangnya sudah dimasak). `kurang` tetap dihitung dalam kedua keadaan itu. **Sejak 2026-11-08** `kurang[].saldo` = sisa BEBAS (saldo − bahan yang dipesan open bill berjalan); bill `open_bill_id` sendiri dikecualikan dari cadangan. Gerbang `POST /api/penjualan` (tanpa `open_bill_id`) dan `POST/PUT /api/open-bill` (baris baru) memakai aturan yang sama. **RAMALAN, bukan janji** — dijalankan di luar transaksi, jadi stok bisa bergerak sebelum Bayar; gerbang sesungguhnya tetap di dalam transaksi `createSale` — error: **400** badan tak sah, **403** peran selain kasir / kasir di luar cabang, **404** perusahaan tak ada
 - `GET /api/penjualan/:id` — [any] — res: **`SaleResult`** — bentuk yang SAMA PERSIS dengan `POST /api/penjualan` (satu penulis, `strukPenjualan`; dijaga verify-api §298 dari kawat, dua arah). Biaya ditahan untuk non-manajemen, sama seperti di POST — error: **403** kasir luar cabang, **404**
-- `DELETE /api/penjualan/:id` — [owner/admin] — soft delete → Tempat Sampah — res: `{ ok, nomor }` — error: **404**
+- `DELETE /api/penjualan/:id` — [owner/admin] — soft delete → Tempat Sampah — res: `{ ok, nomor }` — error: **404**; **409** (sejak 2026-12-03) bila shift transaksinya sudah ditutup — menghapusnya akan mengubah angka tutup kasir; pakai `POST /api/penjualan/:id/batal`.
+- **Diskon kasir (sejak 2026-12-03):** `POST /api/penjualan` (dan perintah `penjualan` di `/sync`) menerima `diskon_kategori` (`KATEGORI_DISKON`: `member|promo|kompensasi|karyawan|tamu_khusus|lainnya`), `diskon_catatan?` (wajib untuk `lainnya`), `diskon_pin_owner?`. Ada diskon tanpa kategori → **400** `sebab: "alasan_diskon_wajib"` (KECUALI transaksi susulan `/sync` — diterima, tercatat tanpa alasan). Diskon di atas `diskon_maks_persen` kini **boleh dengan PIN owner/admin** (dulu selalu 400); tanpa PIN → **400** `sebab: "diskon_butuh_pin"`, PIN salah → **403** `pin_refund_salah`. `SaleRow` + `diskonKategori`, `diskonCatatan`, `diskonDisetujuiOleh`.
+- `POST /api/penjualan/:id/batal` — **[owner/admin/cashier]** (sejak 2026-12-03) — **BATALKAN TRANSAKSI (VOID)**: req `{ kategori: "salah_input"|"dobel_input"|"pelanggan_batal"|"pembayaran_gagal"|"lainnya", catatan?: string|null (≤300; WAJIB untuk "lainnya"), client_ref?: uuid, device_id?: string|null, pin_owner?: string (6 angka, WAJIB untuk kasir — aturan & `sebab` sama dengan refund), metode_kembali?: "tunai"|"qris"|"transfer" }` (`.strict()`) — res: `{ ok, nominal, metode_kembali: string|null, alasan }`. Transaksi TIDAK dihapus: sisa porsinya dikembalikan lewat refund penuh (`sale_refunds.jenis = "void"`) yang ditanggung shift yang SEDANG buka (closing lama tak berubah), stok bahan kembali, lalu `sales.dibatalkan_at/oleh`, `batal_kategori/catatan`, `batal_disetujui_oleh` diisi. `SaleRow` + `dibatalkanAt`, `dibatalkanOleh`, `batalKategori`, `batalCatatan`, `batalDisetujuiOleh`; `GET /api/penjualan` tiap baris + `dibatalkan: boolean`, `batal_alasan: string|null`. Error: **400** kategori/catatan; **403** PIN (kasir); **404**; **409** sudah dibatalkan.
 - `POST /api/penjualan/:id/refund` — **[owner/admin/cashier]** — req: `{ alasan?: string|null, client_ref?: uuid, device_id?: string|null, pin_owner?: string (6 angka), items: [{ sale_item_id: uuid, qty: number(>0) }] (min 1) }` — res: `{ ok, nominal, total_lama, total_baru }` — error: **400** (sajian bukan milik transaksi ini / qty ≤ 0 / melebihi sisa porsi), **403** (KASIR saja, sejak 2026-10-31) `sebab`: `pin_refund_wajib` (tak mengirim `pin_owner`) · `pin_refund_belum_diatur` (belum ada owner/admin ber-PIN — minta owner mengatur di `PUT /api/profil/pin`) · `pin_refund_salah`; **429** sesudah 5 PIN salah dalam 15 menit; **404** (transaksi tak ada, sudah di Tempat Sampah, atau bukan cabang kasir ini). Owner/admin tak perlu PIN. Penyetujunya tercatat di `sale_refunds.disetujui_oleh`.
   - **Sejak 2026-12-02:** req menerima `metode_kembali?: "tunai"|"qris"|"transfer"` — lewat apa uang refund dikembalikan (absen = metode bayar penjualannya); disimpan di `sale_refunds.metode_kembali` dan dipakai rekap shift: refund `tunai` mengurangi kas laci walau penjualannya QRIS/transfer. Balasan + `metode_kembali`.
 
@@ -1081,7 +1083,7 @@ Aksesnya sengaja **asimetris**: membaca terbuka untuk seluruh peran cabang
 >
 > Setelah bill lama dibayar **atau** dibatalkan, mejanya bebas dan boleh punya
 > bill baru — kalau tidak, satu bill batal mengunci mejanya selamanya.
-- `DELETE /api/open-bill/:id` — res: `{ ok: true }` — error: **404**
+- `DELETE /api/open-bill/:id` — req (opsional): `{ kategori?, catatan?, pin_owner? }` — res: `{ ok: true }` — error: **404**; **Sejak 2026-12-03 (pembatalan SEBELUM BAYAR):** membatalkan pesanan open bill yang bernilai (baris belum batal) wajib menyertakan `kategori` (`KATEGORI_BATAL`: `salah_input|dobel_input|pelanggan_batal|pembayaran_gagal|bahan_habis|lainnya`), `catatan?` (wajib untuk `lainnya`), dan `pin_owner` (kasir & peran cabang; owner/admin tak perlu) — tanpa alasan **400** `sebab: "alasan_batal_wajib"`, PIN **403** `sebab` sama dengan refund. Nilai nol (bill kosong / baris sudah batal) tak perlu apa pun. Kejadiannya dicatat di `pembatalan_pesanan` dan tampil di `GET /api/laporan/void-refund` (`jenis: "batal_pesanan"`).
 
 > ### ♻️ Bill yang dibatalkan bisa hidup lagi — dan bisa kehilangan mejanya
 >
@@ -1158,7 +1160,8 @@ kartu dicari. Yang menandai pesanan: cashier/tim/kitchen/bar.
 - `GET /api/pesanan` — query: `branch_id?`, `tanggal?` (YYYY-MM-DD, default hari ini TZ perusahaan), `status?` (`dikerjakan|selesai|batal`) — res: `PesananRow[]` — tiap `items[]` membawa `addons: AddonBarisDto[]` (snapshot add-on baris itu, untuk dapur) dan `jenis: "makanan"|"minuman"` (dari kategori menunya saat ini; menu/kategori yang sudah tiada = `makanan`) — dasar hitungan kotak papan grid (`hitungKirimPerJenis`)
 - `POST /api/pesanan/:jenis/:id/item/:itemId/status` — **tombol utama papan** — `:jenis` = `open_bill|penjualan`, `:itemId` = `PesananItemRow.id` — req: `{ status: "dikerjakan"|"selesai"|"batal" }` — res: `{ ok: true, status, kartu_status }` (`kartu_status` = status kartu setelah diturunkan ulang) — error: **404** bukan cabangnya / kartu atau barisnya tak ada, **409** status baris baru saja diubah orang lain, **409** bill sudah dibayar (ubah lewat kartu penjualannya)
 - `POST /api/pesanan/:jenis/:id/item/:itemId/sajian` — req: `{ takeaway: boolean }` — res: `{ ok: true, sajian_takeaway, total_hpp }` (`total_hpp` = HPP transaksi SESUDAH hitung-ulang; `null` untuk open bill) — error: **404**, **409** bill sudah dibayar. ⚠️ **Menggeser biaya & stok** pada penjualan yang sudah dibayar — lihat blok `sajian_takeaway` di bawah.
-- `POST /api/pesanan/:jenis/:id/status` — **pintasan "semua baris"** — req: `{ status: … }` — res: `{ ok: true, status }` (status **kartu** hasil turunan) — error: sama seperti versi per baris, **tanpa** 409 balapan: perintahnya "jadikan semuanya X", jadi dua orang yang menekannya bersamaan sampai di hasil yang sama
+  - **Sejak 2026-12-03 (pembatalan SEBELUM BAYAR):** `status: "batal"` pada `:jenis = open_bill` yang bernilai (baris belum batal) wajib menyertakan `kategori` (`KATEGORI_BATAL`: `salah_input|dobel_input|pelanggan_batal|pembayaran_gagal|bahan_habis|lainnya`), `catatan?` (wajib untuk `lainnya`), dan `pin_owner` (kasir & peran cabang; owner/admin tak perlu) — tanpa alasan **400** `sebab: "alasan_batal_wajib"`, PIN **403** `sebab` sama dengan refund. Nilai nol (bill kosong / baris sudah batal) tak perlu apa pun. Kejadiannya dicatat di `pembatalan_pesanan` dan tampil di `GET /api/laporan/void-refund` (`jenis: "batal_pesanan"`).
+- `POST /api/pesanan/:jenis/:id/status` — **pintasan "semua baris"** — req: `{ status: …, kategori?, catatan?, pin_owner? }` (aturan pembatalan sama dengan versi per baris) — res: `{ ok: true, status }` (status **kartu** hasil turunan) — error: sama seperti versi per baris, **tanpa** 409 balapan: perintahnya "jadikan semuanya X", jadi dua orang yang menekannya bersamaan sampai di hasil yang sama
   - ⚠️ **`status:"selesai"` TIDAK menyentuh baris yang sudah `batal`.** Menandai sebuah pesanan kelar bukan alasan menghidupkan lagi sajian yang dibatalkan — porsinya tak pernah keluar dari dapur. Kartunya tetap pindah ke kolom Selesai, karena status kartu hanya menuntut tak ada lagi baris `dikerjakan`. `dikerjakan`/`batal` tetap mengenai semua baris.
   - Di web tombol ini bernama **"Pindahkan ke Selesai"**. Pintasan "batal semua" dan "kembalikan semua" **dihapus dari antarmuka** (endpoint-nya masih menerimanya): membatalkan/mengembalikan sepiring makanan adalah keputusan per sajian, dan satu tombol yang melakukannya serentak menghapus keterangan siapa membatalkan apa.
 
@@ -1552,6 +1555,8 @@ Laporan:
   - **`jumlah` memakai saringan yang sama dengan `jumlah_transaksi`**, jadi jumlah seluruh ember dijamin sama dengan kartu "Transaksi". `omzet` per ember adalah `SUM(sales.subtotal)` — sudah bersih dari refund, sama seperti `omzet` di tingkat laporan; jangan menguranginya lagi dengan `total_refund`.
 - `GET /api/laporan/pembelian` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanPembelian`
 - `GET /api/laporan/selisih-pemakaian` — **[owner/admin]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?`, `ambang?` (persen 0–100, bawaan 5; bukan angka → **400**) — res: `LaporanSelisihPemakaian` `{dari, sampai, ambang_persen, total_nilai_selisih, total_nilai_waste, jumlah_lewat_ambang, jumlah_belum_dihitung, rows: SelisihPemakaianRow[]}`. Per bahan ber-`track_stok`: `pakai_resep` = Σ `sale_consumptions` penjualan pada rentang (`sale_date`); dari baris `stock_opnames` **disetujui** ber-`opname_date` pada rentang: `waste` = −Σ selisih kategori `waste_*`, `koreksi` = −Σ selisih `koreksi_pencatatan`, `selisih` = −Σ selisih lainnya (positif = terpakai lebih dari resep); `pakai_nyata` = resep + selisih (**null** bila tak ada opname → `status: belum_dihitung`); `persen` = selisih ÷ resep × 100 (1 desimal); `nilai_selisih` = selisih × harga acuan (`harga_beli/isi`); `status` `wajar|lebih|kurang|belum_dihitung|tanpa_resep` (ambang ±`ambang`%); untuk `lebih|kurang`: `faktor` & `saran[]` `{menu_id, menu_nama, qty_resep, qty_saran}` (menu aktif yang resepnya memakai bahan itu). Urut: lebih, kurang, tanpa_resep, wajar, belum_dihitung; lalu |nilai| terbesar. **Baru 2026-12-01.**
+- `GET /api/laporan/void-refund` — **[owner/admin/finance]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanVoidRefund` `{dari, sampai, rows: VoidRefundRow[], rows_terpotong: boolean, jumlah_void, total_void, jumlah_refund, total_refund}`. Satu baris = satu KEJADIAN pengembalian uang (baris `sale_refunds` per sajian digabung per `(sale, waktu, jenis)`): `{sale_id, nomor, cabang, jenis: "void"|"refund", waktu, kasir (pembuat transaksi), oleh (pelaku), disetujui_oleh (pemberi PIN; null = owner/admin sendiri), alasan, metode_kembali, nominal, item}`. Terbaru dulu; maks 2000 (`rows_terpotong: true` bila lebih). **Baru 2026-12-03.**
+- `GET /api/laporan/diskon` — **[owner/admin/finance]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanDiskon` `{dari, sampai, batas_persen, rows: DiskonRow[], rows_terpotong, jumlah, total_diskon, jumlah_dengan_pin, jumlah_tanpa_alasan}`; `DiskonRow` `{sale_id, nomor, cabang, waktu, kasir, subtotal, diskon, persen, alasan, disetujui_oleh, dibatalkan}` (subtotal & diskon ASAL, sebelum refund; persen dihitung server). Ringkasan atas seluruh periode; baris maks 2000 terbaru. **Baru 2026-12-03.**
 - `GET /api/laporan/menu-laris` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `MenuLaris`
   - **Sejak 2026-12-01:** baris membawa `qty_paket` (porsi menu ini sebagai isi paket = Σ porsi paket ditagih × `base_mult`, susunan paket SAAT INI, satu tingkat), `qty_total` (= qty + qty_paket; dasar urutan), `tipe`, `isi_paket`. Menu yang hanya terjual lewat paket ikut tampil dengan `qty` 0 & `omzet` 0. `total_qty` tetap Σ `qty`. Balasan membawa `addons: AddonLarisRow[]` `{grup, nama, jumlah, omzet}` (jumlah = pilihan × porsi ditagih; omzet sudah termasuk di omzet menunya).
 - `GET /api/laporan/bep` — query: `biaya_tetap` (wajib, >0), `branch_id?` (atau `all`), `dari?`, `sampai?` — res: perhitungan BEP — error: **400** (biaya_tetap hilang/invalid, margin ≤ 0, tak ada menu). **Margin kontribusi dihitung SESUDAH diskon**: `(Σ subtotal − Σ diskon − Σ total_hpp) ÷ Σ porsi ditagih` — definisi laba yang sama dengan `estimasi_profit` di `GET /laporan`, jadi kedua layar tak bisa berselisih. `rata_harga_jual` juga net diskon (harga yang benar-benar diterima). PB1 tidak dikurangkan: ia titipan pajak, dan `subtotal` memang belum memuatnya. Uangnya dari tingkat nota (diskon hanya ada di sana), porsinya dari tingkat baris; keduanya sudah menyusut sendiri saat refund.
@@ -4389,6 +4394,19 @@ export interface SaleRow {
   nomorAntrean: number | null;
   deletedAt: string | null;
   deletedBy: string | null;
+  /** DIBATALKAN (void, 2026-12-03) — ISO; null = tidak dibatalkan */
+  dibatalkanAt: string | null;
+  dibatalkanOleh: string | null;
+  /** kode `KATEGORI_BATAL` */
+  batalKategori: string | null;
+  batalCatatan: string | null;
+  /** owner/admin yang PIN-nya mengizinkan kasir membatalkan */
+  batalDisetujuiOleh: string | null;
+  /** alasan diskon (kode `KATEGORI_DISKON`, 2026-12-03); null = tanpa diskon / aplikasi lama */
+  diskonKategori: string | null;
+  diskonCatatan: string | null;
+  /** owner/admin yang PIN-nya mengizinkan diskon di atas batas kasir */
+  diskonDisetujuiOleh: string | null;
 }
 
 /** Satu baris `sale_items` pada struk. */
@@ -4508,6 +4526,10 @@ export interface RiwayatTransaksiRow {
   pesanan_durasi_detik: number | null;
   /** kapan baris terakhir ditandai selesai (ISO); `null` bila belum rampung */
   pesanan_selesai_pada: string | null;
+  /** transaksi DIBATALKAN (void, 2026-12-03); `total` sudah 0 */
+  dibatalkan: boolean;
+  /** "Salah input — catatan"; null bila tidak dibatalkan */
+  batal_alasan: string | null;
 }
 
 /** Member/pelanggan pada daftar member area (dengan agregat transaksi). */
@@ -6486,5 +6508,89 @@ export interface RiwayatHargaDto {
    * tanpa satu pun galat muncul.
    */
   lots_terpotong: boolean;
+}
+
+/** Jenis baris Laporan Void & Refund. */
+export type JenisVoidRefund = "void" | "refund" | "batal_pesanan";
+
+/** Satu kejadian pengembalian uang di Laporan Void & Refund (2026-12-03). */
+export interface VoidRefundRow {
+  sale_id: string;
+  /** nomor struk; untuk `batal_pesanan` = label bill (meja / TA-n / tamu) */
+  nomor: string;
+  cabang: string | null;
+  /**
+   * `void` = pembatalan transaksi; `refund` = pengembalian sajian;
+   * `batal_pesanan` = open bill / sajian dibatalkan SEBELUM dibayar
+   * (tak ada uang berpindah — `nominal` = nilai pesanan yang batal ditagih).
+   */
+  jenis: JenisVoidRefund;
+  /** ISO */
+  waktu: string;
+  /** kasir yang membuat transaksinya */
+  kasir: string | null;
+  /** yang melakukan void/refund */
+  oleh: string | null;
+  /** owner/admin yang PIN-nya menyetujui (kasir); null = dilakukan owner/admin sendiri */
+  disetujui_oleh: string | null;
+  alasan: string | null;
+  /** lewat apa uangnya dikembalikan; null untuk `batal_pesanan` (belum dibayar) */
+  metode_kembali: MetodeBayar | null;
+  /** Rp yang dikembalikan pada kejadian ini */
+  nominal: number;
+  /** "Bakso ×2, Es Teh ×1" */
+  item: string;
+}
+
+/** `GET /laporan/void-refund` (maks 2000 kejadian, terbaru dulu). */
+export interface LaporanVoidRefund {
+  dari: string;
+  sampai: string;
+  rows: VoidRefundRow[];
+  /** true = lebih dari 2000 kejadian; yang tampil hanya 2000 terbaru */
+  rows_terpotong: boolean;
+  jumlah_void: number;
+  total_void: number;
+  jumlah_refund: number;
+  total_refund: number;
+  /** pembatalan sebelum bayar (2026-12-03) */
+  jumlah_batal_pesanan: number;
+  total_batal_pesanan: number;
+}
+
+/** Satu transaksi berdiskon di Laporan Diskon (2026-12-03). */
+export interface DiskonRow {
+  sale_id: string;
+  nomor: string;
+  cabang: string | null;
+  /** ISO */
+  waktu: string;
+  kasir: string | null;
+  /** subtotal sebelum diskon (asal, sebelum refund) */
+  subtotal: number;
+  /** diskon yang diberikan (asal, sebelum refund) */
+  diskon: number;
+  /** diskon ÷ subtotal × 100, 1 desimal — dihitung server */
+  persen: number;
+  /** "Member — catatan"; null = tanpa alasan (transaksi offline aplikasi lama) */
+  alasan: string | null;
+  /** owner/admin pemberi PIN (diskon di atas batas); null = dalam batas */
+  disetujui_oleh: string | null;
+  /** transaksinya kemudian dibatalkan (void) */
+  dibatalkan: boolean;
+}
+
+/** `GET /laporan/diskon` — ringkasan atas SELURUH periode, baris maks 2000. */
+export interface LaporanDiskon {
+  dari: string;
+  sampai: string;
+  /** batas diskon kasir tanpa PIN (persen) */
+  batas_persen: number;
+  rows: DiskonRow[];
+  rows_terpotong: boolean;
+  jumlah: number;
+  total_diskon: number;
+  jumlah_dengan_pin: number;
+  jumlah_tanpa_alasan: number;
 }
 ```

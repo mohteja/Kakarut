@@ -80,6 +80,14 @@ export function strukPenjualan(
     nomorAntrean: sale.nomorAntrean,
     deletedAt: sale.deletedAt === null ? null : iso(sale.deletedAt),
     deletedBy: sale.deletedBy,
+    dibatalkanAt: sale.dibatalkanAt === null ? null : iso(sale.dibatalkanAt),
+    dibatalkanOleh: sale.dibatalkanOleh,
+    batalKategori: sale.batalKategori,
+    batalCatatan: sale.batalCatatan,
+    batalDisetujuiOleh: sale.batalDisetujuiOleh,
+    diskonKategori: sale.diskonKategori,
+    diskonCatatan: sale.diskonCatatan,
+    diskonDisetujuiOleh: sale.diskonDisetujuiOleh,
   };
   const addonPerBaris = kelompokkanAddon(addons, (a) => a.saleItemId);
   return {

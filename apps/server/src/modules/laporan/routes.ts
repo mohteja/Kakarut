@@ -6,6 +6,8 @@ import {
   AMBANG_SELISIH_PERSEN,
   hargaPerUnit,
   KATEGORI_WASTE,
+  teksAlasanBatal,
+  teksAlasanDiskon,
   lewatTargetDurasi,
   nilaiSelisihPemakaian,
   takaranSaran,
@@ -25,6 +27,7 @@ import type {
   MenuLarisRow,
   AddonLarisRow,
 } from "@kakarut/shared";
+import type { DiskonRow, LaporanDiskon, LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
 import { db } from "../../db/client";
 import { rapatkanJam } from "./per-jam";
 import {
@@ -45,7 +48,7 @@ import {
 import type { Context } from "hono";
 import { resolveBranchId, type AppEnv } from "../../middleware/auth";
 import { tanggalQuery } from "../../lib/tanggal-query";
-import { tanggalDi } from "../../lib/time";
+import { iso, tanggalDi } from "../../lib/time";
 
 /**
  * Riwayat penyelesaian sajian yang dikirim ke layar Lama Pesanan.
@@ -77,6 +80,9 @@ const tglValid = (c: Context<AppEnv>, nama: string) => tanggalQuery(c, nama);
  * boleh memilih satu cabang via ?branch_id=<id>, atau "Semua cabang" via
  * ?branch_id=all (tanpa filter cabang → gabungan seluruh cabang perusahaan).
  */
+/** Langit-langit daftar Laporan Void & Refund (kejadian per periode). */
+const BATAS_VOID_REFUND = 2000;
+
 async function branchCondLaporan(c: Context<AppEnv>) {
   const auth = c.get("auth");
   if (auth.role !== "cashier" && c.req.query("branch_id") === "all") return undefined;
@@ -593,6 +599,208 @@ export const laporanRoutes = new Hono<AppEnv>()
    * berstatus `belum_dihitung` — selisihnya tak diketahui, BUKAN nol.
    * Hanya bahan ber-"Lacak stok" (yang lain memang tak dihitung stoknya).
    */
+  /**
+   * LAPORAN VOID & REFUND (permintaan pemilik 2026-12-03) — tiap kejadian
+   * pengembalian uang: siapa kasirnya, siapa yang melakukan, siapa yang
+   * menyetujui (PIN), alasannya, nominal, dan lewat apa uangnya kembali.
+   * Satu kejadian = satu baris (baris `sale_refunds` per sajian digabung).
+   */
+  .get("/void-refund", async (c) => {
+    const auth = c.get("auth");
+    const semua = auth.role !== "cashier" && c.req.query("branch_id") === "all";
+    const branchId = semua ? null : await resolveBranchId(c);
+    const [company] = await db
+      .select({ timezone: companies.timezone })
+      .from(companies)
+      .where(eq(companies.id, auth.company_id!));
+    const tz = company?.timezone ?? "Asia/Jakarta";
+    const today = tanggalDi(tz);
+    const sampai = tglValid(c, "sampai") ?? today;
+    const dari = tglValid(c, "dari") ?? sampai;
+    const condCabang = branchId ? sql`AND r.branch_id = ${branchId}` : sql``;
+    // Satu KEJADIAN = (sale, waktu, jenis): baris per sajian dari satu
+    // permintaan berbagi `created_at` (satu transaksi DB → `now()` sama), jadi
+    // medan lainnya seragam di dalam grup — diambil lewat MAX.
+    const res = await db.execute(sql`
+      SELECT
+        r.sale_id,
+        MAX(s.nomor) AS nomor,
+        MAX(b.nama) AS cabang,
+        r.jenis::text AS jenis,
+        r.created_at AS waktu,
+        MAX(ks.nama) AS kasir,
+        MAX(u.nama) AS oleh,
+        MAX(a.nama) AS disetujui_oleh,
+        MAX(r.alasan) AS alasan,
+        MAX(COALESCE(r.metode_kembali, s.metode_bayar)::text) AS metode_kembali,
+        SUM(r.nominal)::float8 AS nominal,
+        string_agg(si.menu_nama || ' ×' || trim(to_char(r.qty, 'FM999999990.##')), ', ') AS item
+      FROM sale_refunds r
+      JOIN sales s ON s.id = r.sale_id
+      JOIN sale_items si ON si.id = r.sale_item_id
+      LEFT JOIN branches b ON b.id = r.branch_id
+      LEFT JOIN users ks ON ks.id = s.cashier_user_id
+      LEFT JOIN users u ON u.id = r.user_id
+      LEFT JOIN users a ON a.id = r.disetujui_oleh
+      WHERE r.company_id = ${auth.company_id!}
+        AND s.deleted_at IS NULL
+        AND (r.created_at AT TIME ZONE ${tz})::date BETWEEN ${dari}::date AND ${sampai}::date
+        ${condCabang}
+      GROUP BY r.sale_id, r.created_at, r.jenis
+      ORDER BY r.created_at DESC, r.sale_id, r.jenis
+      LIMIT ${BATAS_VOID_REFUND + 1}
+    `);
+    // Pembatalan SEBELUM BAYAR (open bill / sajian, 2026-12-03).
+    const condCabangB = branchId ? sql`AND p.branch_id = ${branchId}` : sql``;
+    const resB = await db.execute(sql`
+      SELECT p.id, p.open_bill_id, p.label_bill, b.nama AS cabang, p.created_at AS waktu,
+             ks.nama AS kasir, u.nama AS oleh, a.nama AS disetujui_oleh,
+             p.kategori, p.catatan, p.nilai::float8 AS nilai, p.item, p.cakupan
+      FROM pembatalan_pesanan p
+      LEFT JOIN branches b ON b.id = p.branch_id
+      LEFT JOIN users ks ON ks.id = p.kasir_id
+      LEFT JOIN users u ON u.id = p.user_id
+      LEFT JOIN users a ON a.id = p.disetujui_oleh
+      WHERE p.company_id = ${auth.company_id!}
+        AND (p.created_at AT TIME ZONE ${tz})::date BETWEEN ${dari}::date AND ${sampai}::date
+        ${condCabangB}
+      ORDER BY p.created_at DESC, p.id
+      LIMIT ${BATAS_VOID_REFUND + 1}
+    `);
+    const barisBatal: VoidRefundRow[] = (resB.rows as Record<string, unknown>[]).map((r) => ({
+      sale_id: String(r.open_bill_id ?? r.id),
+      nomor: r.label_bill == null ? "Open bill" : `Bill ${String(r.label_bill)}`,
+      cabang: r.cabang == null ? null : String(r.cabang),
+      jenis: "batal_pesanan",
+      waktu: iso(new Date(r.waktu as Date | string)),
+      kasir: r.kasir == null ? null : String(r.kasir),
+      oleh: r.oleh == null ? null : String(r.oleh),
+      disetujui_oleh: r.disetujui_oleh == null ? null : String(r.disetujui_oleh),
+      alasan: teksAlasanBatal(String(r.kategori), r.catatan == null ? null : String(r.catatan)),
+      metode_kembali: null,
+      nominal: Number(r.nilai),
+      item: `${r.cakupan === "bill" ? "seluruh bill: " : ""}${String(r.item ?? "")}`,
+    }));
+    const semuaBarisUang: VoidRefundRow[] = (res.rows as Record<string, unknown>[]).map((r) => ({
+      sale_id: String(r.sale_id),
+      nomor: String(r.nomor),
+      cabang: r.cabang == null ? null : String(r.cabang),
+      jenis: r.jenis === "void" ? "void" : "refund",
+      waktu: iso(new Date(r.waktu as Date | string)),
+      kasir: r.kasir == null ? null : String(r.kasir),
+      oleh: r.oleh == null ? null : String(r.oleh),
+      disetujui_oleh: r.disetujui_oleh == null ? null : String(r.disetujui_oleh),
+      alasan: r.alasan == null ? null : String(r.alasan),
+      metode_kembali: String(r.metode_kembali) as NonNullable<VoidRefundRow["metode_kembali"]>,
+      nominal: Number(r.nominal),
+      item: r.item == null ? "" : String(r.item),
+    }));
+    const semuaBaris = [...semuaBarisUang, ...barisBatal].sort(
+      (a, b) => b.waktu.localeCompare(a.waktu) || a.sale_id.localeCompare(b.sale_id) || a.jenis.localeCompare(b.jenis),
+    );
+    const terpotong = semuaBaris.length > BATAS_VOID_REFUND;
+    const rows = terpotong ? semuaBaris.slice(0, BATAS_VOID_REFUND) : semuaBaris;
+    const tot = (j: VoidRefundRow["jenis"]) => rows.filter((r) => r.jenis === j);
+    const hasil: LaporanVoidRefund = {
+      dari,
+      sampai,
+      rows,
+      rows_terpotong: terpotong,
+      jumlah_void: tot("void").length,
+      total_void: tot("void").reduce((a, r) => a + r.nominal, 0),
+      jumlah_refund: tot("refund").length,
+      total_refund: tot("refund").reduce((a, r) => a + r.nominal, 0),
+      jumlah_batal_pesanan: tot("batal_pesanan").length,
+      total_batal_pesanan: tot("batal_pesanan").reduce((a, r) => a + r.nominal, 0),
+    };
+    return c.json(hasil);
+  })
+  /**
+   * LAPORAN DISKON (permintaan pemilik 2026-12-03) — tiap transaksi berdiskon:
+   * kasir, besar diskon, alasan, dan pemberi PIN bila di atas batas kasir.
+   * Ringkasan dihitung atas SELURUH periode; barisnya maks 2000 terbaru.
+   */
+  .get("/diskon", async (c) => {
+    const auth = c.get("auth");
+    const semua = auth.role !== "cashier" && c.req.query("branch_id") === "all";
+    const branchId = semua ? null : await resolveBranchId(c);
+    const [company] = await db
+      .select({ timezone: companies.timezone, batas: companies.diskonMaksPersen })
+      .from(companies)
+      .where(eq(companies.id, auth.company_id!));
+    const today = tanggalDi(company?.timezone ?? "Asia/Jakarta");
+    const sampai = tglValid(c, "sampai") ?? today;
+    const dari = tglValid(c, "dari") ?? sampai;
+    const condCabang = branchId ? sql`AND s.branch_id = ${branchId}` : sql``;
+    const dasar = sql`
+      FROM sales s
+      WHERE s.company_id = ${auth.company_id!}
+        AND s.deleted_at IS NULL
+        AND COALESCE(s.diskon_asal, s.diskon) > 0
+        AND s.sale_date BETWEEN ${dari}::date AND ${sampai}::date
+        ${condCabang}
+    `;
+    const [agg] = (
+      await db.execute(sql`
+        SELECT count(*)::int AS jumlah,
+               COALESCE(SUM(COALESCE(s.diskon_asal, s.diskon)), 0)::float8 AS total,
+               count(*) FILTER (WHERE s.diskon_disetujui_oleh IS NOT NULL)::int AS dengan_pin,
+               count(*) FILTER (WHERE s.diskon_kategori IS NULL)::int AS tanpa_alasan
+        ${dasar}
+      `)
+    ).rows as Record<string, unknown>[];
+    const res = await db.execute(sql`
+      SELECT s.id, s.nomor, b.nama AS cabang, s.waktu, ks.nama AS kasir,
+             COALESCE(s.subtotal_asal, s.subtotal)::float8 AS subtotal,
+             COALESCE(s.diskon_asal, s.diskon)::float8 AS diskon,
+             s.diskon_kategori, s.diskon_catatan, a.nama AS disetujui_oleh,
+             s.dibatalkan_at IS NOT NULL AS dibatalkan
+      FROM sales s
+      LEFT JOIN branches b ON b.id = s.branch_id
+      LEFT JOIN users ks ON ks.id = s.cashier_user_id
+      LEFT JOIN users a ON a.id = s.diskon_disetujui_oleh
+      WHERE s.company_id = ${auth.company_id!}
+        AND s.deleted_at IS NULL
+        AND COALESCE(s.diskon_asal, s.diskon) > 0
+        AND s.sale_date BETWEEN ${dari}::date AND ${sampai}::date
+        ${condCabang}
+      ORDER BY s.waktu DESC, s.id
+      LIMIT ${BATAS_VOID_REFUND + 1}
+    `);
+    const semuaBaris: DiskonRow[] = (res.rows as Record<string, unknown>[]).map((r) => {
+      const subtotal = Number(r.subtotal);
+      const diskon = Number(r.diskon);
+      return {
+        sale_id: String(r.id),
+        nomor: String(r.nomor),
+        cabang: r.cabang == null ? null : String(r.cabang),
+        waktu: iso(new Date(r.waktu as Date | string)),
+        kasir: r.kasir == null ? null : String(r.kasir),
+        subtotal,
+        diskon,
+        persen: subtotal > 0 ? Math.round((diskon / subtotal) * 1000) / 10 : 0,
+        alasan: teksAlasanDiskon(
+          r.diskon_kategori == null ? null : String(r.diskon_kategori),
+          r.diskon_catatan == null ? null : String(r.diskon_catatan),
+        ),
+        disetujui_oleh: r.disetujui_oleh == null ? null : String(r.disetujui_oleh),
+        dibatalkan: r.dibatalkan === true,
+      };
+    });
+    const terpotong = semuaBaris.length > BATAS_VOID_REFUND;
+    const hasil: LaporanDiskon = {
+      dari,
+      sampai,
+      batas_persen: Number(company?.batas ?? 100),
+      rows: terpotong ? semuaBaris.slice(0, BATAS_VOID_REFUND) : semuaBaris,
+      rows_terpotong: terpotong,
+      jumlah: Number(agg?.jumlah ?? 0),
+      total_diskon: Number(agg?.total ?? 0),
+      jumlah_dengan_pin: Number(agg?.dengan_pin ?? 0),
+      jumlah_tanpa_alasan: Number(agg?.tanpa_alasan ?? 0),
+    };
+    return c.json(hasil);
+  })
   .get("/selisih-pemakaian", async (c) => {
     const auth = c.get("auth");
     const semua = auth.role !== "cashier" && c.req.query("branch_id") === "all";

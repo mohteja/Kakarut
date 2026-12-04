@@ -24,6 +24,7 @@ import {
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { Card, ErrorText, Modal, PageTitle, Spinner } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
+import { BatalSajianModal, type IzinBatalIsian } from "./BatalSajianModal";
 import { useCabangData } from "../../context/BranchContext";
 import { useAlarmPesanan } from "../../lib/alarmPesanan";
 import { api } from "../../lib/api";
@@ -180,6 +181,11 @@ function RiwayatModal({
  * ditawarkan sama sekali.
  */
 const LihatSaja = createContext(false);
+/**
+ * Pembatalan sajian SEBELUM BAYAR (2026-12-03): hanya kasir, hanya open bill,
+ * dengan alasan + PIN owner/admin. `null` = tombolnya tak ditawarkan.
+ */
+const BatalSajian = createContext<((it: PesananItemRow) => void) | null>(null);
 
 function BarisPesanan({
   it,
@@ -199,6 +205,7 @@ function BarisPesanan({
    */
   const habisRefund = it.qty_refund > 0 && it.qty <= 0;
   const lihatSaja = useContext(LihatSaja);
+  const batalSajian = useContext(BatalSajian);
   return (
     <li className="rounded-lg border border-stone-100 bg-stone-50/60 px-2 py-1.5">
       <div className="flex items-start justify-between gap-2">
@@ -239,10 +246,10 @@ function BarisPesanan({
           </button>
         )}
         {/*
-          TIDAK ADA tombol Batal di papan. Membatalkan pesanan menyentuh uang —
-          tagihan, stok, dan tamu yang mungkin sudah menerima piringnya — dan itu
-          keputusan kasir, bukan dapur. Papan ini hanya menandai mana yang sudah
-          keluar dari dapur.
+          Tombol Batal HANYA untuk kasir, HANYA pada open bill (2026-12-03), dan
+          selalu lewat alasan + PIN owner/admin (`BatalSajianModal`).
+          Membatalkan pesanan menyentuh uang — tagihan, stok, dan tamu yang
+          mungkin sudah menerima piringnya — jadi dapur tak diberi tombolnya.
 
           Kolom "Batal" TETAP ada: pesanan yang dibatalkan kasir (hapus bill di
           daftar Open Bill) harus tetap terlihat di sini, supaya dapur yang sedang
@@ -253,6 +260,16 @@ function BarisPesanan({
           Batal hilang, ini satu-satunya jalan mundur kalau ada yang salah tekan —
           dan pada baris batal ia membuka lagi bill yang telanjur dihapus kasir.
         */}
+        {batalSajian && !dibatalkanDapur(it.status) && (
+          <button
+            onClick={() => batalSajian(it)}
+            data-testid="tombol-batal-sajian"
+            title="Batalkan sajian ini — alasan & PIN owner/admin"
+            className="rounded-md bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100"
+          >
+            🚫 Batalkan
+          </button>
+        )}
         {it.status !== "dikerjakan" && (
           <button
             onClick={() => onStatus("dikerjakan")}
@@ -891,6 +908,20 @@ export function PesananPage() {
    */
   const gagalTotal = error != null && data === undefined;
   const gagalSegar = error != null && data !== undefined;
+  // Kasir membatalkan sajian open bill (alasan + PIN owner/admin, 2026-12-03).
+  const bolehBatalSajian = auth?.user.role === "cashier";
+  const [batalSasaran, setBatalSasaran] = useState<{ p: PesananRow; it: PesananItemRow } | null>(null);
+  const batalSajian = useMutation({
+    mutationFn: (v: { p: PesananRow; it: PesananItemRow; izin: IzinBatalIsian }) =>
+      api(`/pesanan/${v.p.jenis}/${v.p.id}/item/${v.it.id}/status${branchQuery}`, {
+        method: "POST",
+        body: { status: "batal", ...v.izin },
+      }),
+    onSuccess: () => {
+      setBatalSasaran(null);
+      segarkan();
+    },
+  });
   const lihatSaja = auth?.user.role === "owner" || auth?.user.role === "admin";
 
   return (
@@ -1164,6 +1195,13 @@ export function PesananPage() {
         lebar="max-w-xl"
       >
         {pesananDibuka && (
+          <BatalSajian.Provider
+            value={
+              bolehBatalSajian && pesananDibuka.jenis === "open_bill"
+                ? (it) => setBatalSasaran({ p: pesananDibuka, it })
+                : null
+            }
+          >
           <KartuPesanan
             p={pesananDibuka}
             onStatusItem={(itemId, status) => statusItem.mutate({ p: pesananDibuka, itemId, status })}
@@ -1173,8 +1211,23 @@ export function PesananPage() {
             onPindahSelesai={() => pindahSelesai.mutate({ p: pesananDibuka })}
             onRiwayat={() => setRiwayat(pesananDibuka)}
           />
+          </BatalSajian.Provider>
         )}
       </Modal>
+
+      {batalSasaran && (
+        <BatalSajianModal
+          judul={`Batalkan ${batalSasaran.it.qty}× ${batalSasaran.it.nama}?`}
+          keterangan="Sajian ini sudah masuk dapur. Pembatalannya butuh alasan dan PIN owner/admin, dan tercatat di Laporan Void & Refund."
+          sibuk={batalSajian.isPending}
+          galat={batalSajian.error}
+          onTutup={() => {
+            batalSajian.reset();
+            setBatalSasaran(null);
+          }}
+          onKirim={(izin) => batalSajian.mutate({ ...batalSasaran, izin })}
+        />
+      )}
 
       {riwayat && (
         <RiwayatModal

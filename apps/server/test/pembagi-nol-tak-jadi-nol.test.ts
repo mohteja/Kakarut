@@ -113,9 +113,12 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; kelas: Kelas; alasan: st
   [
     "server/modules/laporan/routes.ts",
     {
-      situs: 1,
+      situs: 2,
       kelas: "BENAR",
       alasan:
+        "Laporan Diskon (2026-12-03): `persen` = diskon ÷ subtotal; barisnya HANYA transaksi " +
+        "ber-diskon > 0, dan diskon tak pernah melebihi subtotal (clamp createSale) — jadi " +
+        "penyebut nol tak terjangkau; cabang `: 0` hanya penjaga tipe. " +
         "`persen` per jenis (makanan/minuman) = omzet jenis ÷ Σ omzet kedua jenis. Penyebut " +
         "nol berarti TAK ADA penjualan sama sekali pada rentang itu — kedua jenis memang " +
         "0% dari Rp0, dan omzet Rp0 tampil di sebelahnya; bukan ketidaktahuan yang menyamar",

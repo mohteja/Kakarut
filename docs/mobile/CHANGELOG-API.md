@@ -25,9 +25,56 @@ tanpa akses repo server.
 
 ---
 
+## 🔴 Diskon kasir wajib alasan; di atas batas dengan PIN + Laporan Diskon
+
+🔴 **WAJIB** — `POST /penjualan` dengan diskon tanpa `diskon_kategori` kini
+**400** (`sebab: "alasan_diskon_wajib"`). Antrean `/sync` dari aplikasi lama
+tetap diterima.
+
+- Badan penjualan + `diskon_kategori`, `diskon_catatan?`,
+  `diskon_pin_owner?`. Di atas `diskon_maks_persen` boleh dengan PIN
+  owner/admin (`diskon_butuh_pin` bila tanpa PIN). Jangan menyimpan PIN di
+  antrean offline — tahan diskon di atas batas saat offline.
+- `SaleRow` + `diskonKategori`, `diskonCatatan`, `diskonDisetujuiOleh`.
+- `GET /laporan/diskon` (owner/admin/finance), `rows_terpotong`.
+
+---
+
+## 🔴 Pembatalan sebelum bayar wajib alasan + PIN (`DELETE /open-bill/:id`, status `batal`)
+
+🔴 **WAJIB** — tanpa badan baru, menghapus bill berisi pesanan kini **400**.
+
+- `DELETE /open-bill/:id` dan `POST /pesanan/open_bill/:id/item/:itemId/status`
+  / `POST /pesanan/open_bill/:id/status` dengan `status: "batal"` butuh
+  `{kategori, catatan?, pin_owner}` bila ada pesanan bernilai yang batal
+  ditagih. Kategori bertambah `bahan_habis`. Galat `sebab:
+  "alasan_batal_wajib"` (400) atau `pin_refund_*` (403).
+- Laporan Void & Refund + `jenis: "batal_pesanan"` (`metode_kembali: null`),
+  `jumlah_batal_pesanan`, `total_batal_pesanan`.
+
+---
+
+## 🟢 Batalkan transaksi (void) + Laporan Void & Refund
+
+🟡 **PERLU DICEK** — `DELETE /penjualan/:id` kini **409** untuk transaksi
+di shift yang sudah ditutup; `SaleRow` bertambah 5 medan.
+
+- `POST /penjualan/:id/batal` `{kategori, catatan?, pin_owner?, metode_kembali?, client_ref?}` —
+  owner/admin/kasir (kasir wajib PIN owner/admin). Transaksi tetap ada;
+  uangnya kembali lewat refund penuh di shift yang sedang buka; stok kembali.
+- `SaleRow` + `dibatalkanAt`, `dibatalkanOleh`, `batalKategori`,
+  `batalCatatan`, `batalDisetujuiOleh`; `GET /penjualan` tiap baris +
+  `dibatalkan`, `batal_alasan`. Tampilkan lencana **Dibatalkan**.
+- `GET /laporan/void-refund` (owner/admin/finance) — dipotong 2000 kejadian
+  (`rows_terpotong`).
+
+---
+
 ## 🟢 Peran `finance` (keuangan, mode Pro)
 
 🟡 **PERLU DICEK** — `UserRole` bertambah satu nilai: `finance`.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#255 (`ece887a`); ponsel lewat mohteja/kakarut-mobile#28.
 
 - Lintas cabang (tanpa `branch_id`), menu: Beranda, Laporan, Profil Saya,
   Riwayat Transaksi, Stok (baca), Beli Bahan Baku, Beli Perlengkapan, Bahan
@@ -43,6 +90,8 @@ tanpa akses repo server.
 
 🟢 **BARU** — tambahan field, klien lama tetap jalan.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#255 (`ece887a`); ponsel lewat mohteja/kakarut-mobile#28.
+
 - `GET /stok/opname/riwayat` tiap sesi + `nilai: RingkasNilaiOpname | null`
   (`nilai_bertambah`, `nilai_berkurang`, `nilai_bersih`, rupiah).
 - `GET /stok/opname/sesi/:id` + `nilai` yang sama, dan tiap item +
@@ -56,6 +105,8 @@ tanpa akses repo server.
 ## 🟢 SO Harian per tempat: `dicek_hari_ini` (progres per tempat)
 
 🟢 **BARU** — tambahan field, klien lama tetap jalan.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#255 (`ece887a`); ponsel lewat mohteja/kakarut-mobile#28.
 
 - `GET /stok/cek-harian` + `dicek_hari_ini: string[]` — id bahan yang sudah
   ditandai SO Harian hari ini (cabang ini). Dipakai layar pilih tempat untuk

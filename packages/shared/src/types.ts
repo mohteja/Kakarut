@@ -2643,6 +2643,19 @@ export interface SaleRow {
   nomorAntrean: number | null;
   deletedAt: string | null;
   deletedBy: string | null;
+  /** DIBATALKAN (void, 2026-12-03) — ISO; null = tidak dibatalkan */
+  dibatalkanAt: string | null;
+  dibatalkanOleh: string | null;
+  /** kode `KATEGORI_BATAL` */
+  batalKategori: string | null;
+  batalCatatan: string | null;
+  /** owner/admin yang PIN-nya mengizinkan kasir membatalkan */
+  batalDisetujuiOleh: string | null;
+  /** alasan diskon (kode `KATEGORI_DISKON`, 2026-12-03); null = tanpa diskon / aplikasi lama */
+  diskonKategori: string | null;
+  diskonCatatan: string | null;
+  /** owner/admin yang PIN-nya mengizinkan diskon di atas batas kasir */
+  diskonDisetujuiOleh: string | null;
 }
 
 /** Satu baris `sale_items` pada struk. */
@@ -2762,6 +2775,10 @@ export interface RiwayatTransaksiRow {
   pesanan_durasi_detik: number | null;
   /** kapan baris terakhir ditandai selesai (ISO); `null` bila belum rampung */
   pesanan_selesai_pada: string | null;
+  /** transaksi DIBATALKAN (void, 2026-12-03); `total` sudah 0 */
+  dibatalkan: boolean;
+  /** "Salah input — catatan"; null bila tidak dibatalkan */
+  batal_alasan: string | null;
 }
 
 /** Member/pelanggan pada daftar member area (dengan agregat transaksi). */
@@ -4740,4 +4757,88 @@ export interface RiwayatHargaDto {
    * tanpa satu pun galat muncul.
    */
   lots_terpotong: boolean;
+}
+
+/** Jenis baris Laporan Void & Refund. */
+export type JenisVoidRefund = "void" | "refund" | "batal_pesanan";
+
+/** Satu kejadian pengembalian uang di Laporan Void & Refund (2026-12-03). */
+export interface VoidRefundRow {
+  sale_id: string;
+  /** nomor struk; untuk `batal_pesanan` = label bill (meja / TA-n / tamu) */
+  nomor: string;
+  cabang: string | null;
+  /**
+   * `void` = pembatalan transaksi; `refund` = pengembalian sajian;
+   * `batal_pesanan` = open bill / sajian dibatalkan SEBELUM dibayar
+   * (tak ada uang berpindah — `nominal` = nilai pesanan yang batal ditagih).
+   */
+  jenis: JenisVoidRefund;
+  /** ISO */
+  waktu: string;
+  /** kasir yang membuat transaksinya */
+  kasir: string | null;
+  /** yang melakukan void/refund */
+  oleh: string | null;
+  /** owner/admin yang PIN-nya menyetujui (kasir); null = dilakukan owner/admin sendiri */
+  disetujui_oleh: string | null;
+  alasan: string | null;
+  /** lewat apa uangnya dikembalikan; null untuk `batal_pesanan` (belum dibayar) */
+  metode_kembali: MetodeBayar | null;
+  /** Rp yang dikembalikan pada kejadian ini */
+  nominal: number;
+  /** "Bakso ×2, Es Teh ×1" */
+  item: string;
+}
+
+/** `GET /laporan/void-refund` (maks 2000 kejadian, terbaru dulu). */
+export interface LaporanVoidRefund {
+  dari: string;
+  sampai: string;
+  rows: VoidRefundRow[];
+  /** true = lebih dari 2000 kejadian; yang tampil hanya 2000 terbaru */
+  rows_terpotong: boolean;
+  jumlah_void: number;
+  total_void: number;
+  jumlah_refund: number;
+  total_refund: number;
+  /** pembatalan sebelum bayar (2026-12-03) */
+  jumlah_batal_pesanan: number;
+  total_batal_pesanan: number;
+}
+
+/** Satu transaksi berdiskon di Laporan Diskon (2026-12-03). */
+export interface DiskonRow {
+  sale_id: string;
+  nomor: string;
+  cabang: string | null;
+  /** ISO */
+  waktu: string;
+  kasir: string | null;
+  /** subtotal sebelum diskon (asal, sebelum refund) */
+  subtotal: number;
+  /** diskon yang diberikan (asal, sebelum refund) */
+  diskon: number;
+  /** diskon ÷ subtotal × 100, 1 desimal — dihitung server */
+  persen: number;
+  /** "Member — catatan"; null = tanpa alasan (transaksi offline aplikasi lama) */
+  alasan: string | null;
+  /** owner/admin pemberi PIN (diskon di atas batas); null = dalam batas */
+  disetujui_oleh: string | null;
+  /** transaksinya kemudian dibatalkan (void) */
+  dibatalkan: boolean;
+}
+
+/** `GET /laporan/diskon` — ringkasan atas SELURUH periode, baris maks 2000. */
+export interface LaporanDiskon {
+  dari: string;
+  sampai: string;
+  /** batas diskon kasir tanpa PIN (persen) */
+  batas_persen: number;
+  rows: DiskonRow[];
+  rows_terpotong: boolean;
+  jumlah: number;
+  total_diskon: number;
+  jumlah_dengan_pin: number;
+  jumlah_tanpa_alasan: number;
 }

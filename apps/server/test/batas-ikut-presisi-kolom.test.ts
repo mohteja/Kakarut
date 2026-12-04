@@ -151,6 +151,7 @@ const TAK_DIKLAIM: Record<string, string> = {
   "sales.diskon_persen": "diturunkan dari diskon & subtotal",
   "sale_items.line_total": "hasil hitungan",
   "open_bill_items.harga_satuan": "salinan harga menu saat itu",
+  "pembatalan_pesanan.nilai": "Σ harga × qty baris open bill yang batal — dijaga luapan-turunan",
   "menu_price_logs.harga_baru": "salinan menus.harga_jual",
   "menu_price_logs.harga_lama": "salinan menus.harga_jual",
   "branches.latitude": "koordinat — batasnya derajat (±90), bukan kapasitas kolom",

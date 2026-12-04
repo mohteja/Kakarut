@@ -69,10 +69,12 @@ GET /api/kebersihan/rekap
 GET /api/kebersihan/ringkas
 GET /api/laporan
 GET /api/laporan/bep
+GET /api/laporan/diskon
 GET /api/laporan/durasi-pesanan
 GET /api/laporan/menu-laris
 GET /api/laporan/pembelian
 GET /api/laporan/selisih-pemakaian
+GET /api/laporan/void-refund
 GET /api/meja
 GET /api/meja/:id/log
 GET /api/meja/ruangan
@@ -232,6 +234,7 @@ POST /api/penerimaan/:fakturId/tolak
 POST /api/penerimaan/anomali/tutup
 POST /api/pengajuan
 POST /api/penjualan
+POST /api/penjualan/:id/batal
 POST /api/penjualan/:id/refund
 POST /api/penjualan/cek-stok
 POST /api/penyimpanan

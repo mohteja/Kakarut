@@ -21,6 +21,7 @@ import type {
 } from "@kakarut/shared";
 import { angkaDari, dibatalkanDapur, hargaAddon, hitungPb1, ringkasAddon, tandaAddon } from "@kakarut/shared";
 import { labelAntrean, labelMejaPesanan } from "@kakarut/shared";
+import { KATEGORI_DISKON, type KategoriDiskon } from "@kakarut/shared";
 import {
   Card,
   ErrorText,
@@ -265,6 +266,10 @@ export function KasirPage() {
   const [memberOpen, setMemberOpen] = useState(false);
   const [diskonTipe, setDiskonTipe] = useState<"persen" | "nominal">("nominal");
   const [diskonNilai, setDiskonNilai] = useState("");
+  // Alasan diskon (wajib) + PIN owner/admin bila di atas batas kasir — 2026-12-03.
+  const [diskonKategori, setDiskonKategori] = useState<KategoriDiskon | null>(null);
+  const [diskonCatatan, setDiskonCatatan] = useState("");
+  const [diskonPin, setDiskonPin] = useState("");
   const [metodeBayar, setMetodeBayar] = useState<MetodeBayar>("tunai");
   // No. referensi QRIS/transfer — opsional, jejak untuk dicocokkan ke mutasi.
   const [refBayar, setRefBayar] = useState("");
@@ -695,10 +700,19 @@ export function KasirPage() {
         : Math.min(subtotal, Math.round(diskonNilaiNum));
   // batas diskon utk KASIR (owner/admin bebas → 100%)
   const maksDiskonPersen = isKasir ? (pb1Conf?.diskon_maks_persen ?? 100) : 100;
-  const diskonBoleh = !isKasir || maksDiskonPersen > 0;
-  const capNominal = Math.floor((subtotal * maksDiskonPersen) / 100);
-  const diskon = Math.min(diskonRaw, capNominal);
-  const diskonDibatasi = diskon < diskonRaw;
+  // Di atas batas TAK lagi dipotong diam-diam (2026-12-03): boleh dengan PIN
+  // owner/admin. Toleransi 0,5% sama dengan server (`createSale`), nol pada batas 0.
+  const diskon = diskonRaw;
+  const diskonLewatBatas =
+    isKasir &&
+    subtotal > 0 &&
+    diskon > 0 &&
+    (diskon / subtotal) * 100 > maksDiskonPersen + (maksDiskonPersen === 0 ? 0 : 0.5);
+  const diskonBelumLengkap =
+    diskon > 0 &&
+    (diskonKategori === null ||
+      (diskonKategori === "lainnya" && !diskonCatatan.trim()) ||
+      (diskonLewatBatas && diskonPin.length !== 6));
   const subtotalNet = subtotal - diskon;
   // `hitungPb1`, bukan rumusnya ditulis ulang: angka ini DIJANJIKAN ke tamu
   // sebelum ia membayar, sementara yang benar-benar ditagih dihitung server
@@ -769,9 +783,13 @@ export function KasirPage() {
           // terjadi. Saat tidak terpotong, kirim apa adanya agar persentasenya
           // tetap tercatat untuk laporan.
           ...(diskon > 0
-            ? diskonDibatasi
-              ? { diskon_tipe: "nominal" as const, diskon_nilai: diskon }
-              : { diskon_tipe: diskonTipe, diskon_nilai: diskonNilaiNum }
+            ? {
+                diskon_tipe: diskonTipe,
+                diskon_nilai: diskonNilaiNum,
+                diskon_kategori: diskonKategori,
+                diskon_catatan: diskonCatatan.trim() || null,
+                ...(diskonLewatBatas ? { diskon_pin_owner: diskonPin } : {}),
+              }
             : {}),
           // membayar open bill → server menagih harga yang dikunci di bill
           ...(editingBillId ? { open_bill_id: editingBillId } : {}),
@@ -830,6 +848,9 @@ export function KasirPage() {
     setCariMember("");
     setMemberOpen(false);
     setDiskonNilai("");
+    setDiskonKategori(null);
+    setDiskonCatatan("");
+    setDiskonPin("");
     setMetodeBayar("tunai");
     setRefBayar("");
     setUangDiterima("");
@@ -1407,8 +1428,8 @@ export function KasirPage() {
         {editingBillId && cart.some((l) => l.billItemId) && (
           <div className="mb-2 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[11px] leading-snug text-stone-600">
             <b className="text-emerald-800">✓ Sudah masuk pesanan</b> = sudah tayang di papan
-            dapur, jadi tak bisa dihapus dari sini — batalkan lewat <b>Papan Pesanan</b> supaya
-            ada jejaknya. <b className="text-orange-800">Baru</b> = tambahan yang belum
+            dapur, jadi tak bisa dihapus dari sini — batalkan lewat <b>Papan Pesanan</b> (🚫
+            Batalkan, dengan alasan &amp; PIN owner/admin) supaya ada jejaknya. <b className="text-orange-800">Baru</b> = tambahan yang belum
             disimpan.
           </div>
         )}
@@ -1799,7 +1820,6 @@ export function KasirPage() {
                     <div className="flex overflow-hidden rounded-md border border-stone-300 text-xs">
                       <button
                         type="button"
-                        disabled={!diskonBoleh}
                         onClick={() => setDiskonTipe("nominal")}
                         className={`px-2 py-1 font-medium disabled:opacity-40 ${diskonTipe === "nominal" ? "bg-orange-600 text-white" : "bg-white text-stone-600"}`}
                       >
@@ -1807,7 +1827,6 @@ export function KasirPage() {
                       </button>
                       <button
                         type="button"
-                        disabled={!diskonBoleh}
                         onClick={() => setDiskonTipe("persen")}
                         className={`px-2 py-1 font-medium disabled:opacity-40 ${diskonTipe === "persen" ? "bg-orange-600 text-white" : "bg-white text-stone-600"}`}
                       >
@@ -1821,7 +1840,7 @@ export function KasirPage() {
                       type="text"
                       inputMode="decimal"
                       max={diskonTipe === "persen" ? (isKasir ? maksDiskonPersen : 100) : undefined}
-                      disabled={!diskonBoleh}
+                      
                       value={diskonNilai}
                       onChange={(e) => {
                         // Persen dibatasi 100 SAAT DIKETIK — dulu "150" tetap
@@ -1842,8 +1861,54 @@ export function KasirPage() {
                 {isKasir && maksDiskonPersen < 100 && (
                   <div className="mt-0.5 text-right text-xs text-stone-400">
                     {maksDiskonPersen === 0
-                      ? "Diskon hanya oleh owner/admin"
-                      : `Maks diskon kasir ${maksDiskonPersen}%${diskonDibatasi ? " · dibatasi" : ""}`}
+                      ? "Diskon butuh PIN owner/admin"
+                      : `Tanpa PIN sampai ${maksDiskonPersen}%`}
+                  </div>
+                )}
+                {diskon > 0 && (
+                  <div className="mt-2 space-y-2 rounded-lg bg-orange-50 p-2" data-testid="alasan-diskon">
+                    <div className="text-xs font-medium text-orange-900">Alasan diskon (wajib)</div>
+                    <div className="flex flex-wrap gap-1">
+                      {KATEGORI_DISKON.map((k) => (
+                        <button
+                          key={k.kode}
+                          type="button"
+                          data-testid={`diskon-kategori-${k.kode}`}
+                          onClick={() => setDiskonKategori(k.kode)}
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                            diskonKategori === k.kode
+                              ? "border-orange-600 bg-orange-600 text-white"
+                              : "border-orange-300 bg-white text-orange-800"
+                          }`}
+                        >
+                          {k.label}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      value={diskonCatatan}
+                      onChange={(e) => setDiskonCatatan(e.target.value)}
+                      maxLength={300}
+                      placeholder={diskonKategori === "lainnya" ? "Catatan (wajib)" : "Catatan (opsional)"}
+                      aria-label="Catatan diskon"
+                      className="w-full rounded-md border border-orange-200 bg-white px-2 py-1 text-sm"
+                    />
+                    {diskonLewatBatas && (
+                      <label className="block">
+                        <span className="text-xs font-medium text-orange-900">
+                          Di atas {maksDiskonPersen}% — PIN owner/admin
+                        </span>
+                        <input
+                          value={diskonPin}
+                          onChange={(e) => setDiskonPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                          inputMode="numeric"
+                          type="password"
+                          autoComplete="off"
+                          aria-label="PIN owner/admin diskon"
+                          className="mt-1 w-full rounded-md border border-orange-200 bg-white px-2 py-1 text-sm tracking-widest"
+                        />
+                      </label>
+                    )}
                   </div>
                 )}
               </div>
@@ -1961,6 +2026,8 @@ export function KasirPage() {
                   </button>
                   <button
                     onClick={() => setLangkahBayar("bayar")}
+                    disabled={diskonBelumLengkap}
+                    title={diskonBelumLengkap ? "Lengkapi alasan diskon (dan PIN bila di atas batas)" : undefined}
                     className={`${btnPrimary} py-3`}
                   >
                     Lanjut ke Pembayaran →

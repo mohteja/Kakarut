@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { BASE, KASIR_EMAIL, KASIR_PASS, masukLewatSesi, OWNER_EMAIL, OWNER_PASS, pastikanShiftTerbuka, pilihMeja, sesiApi } from "./util";
+import { BASE, KASIR_EMAIL, KASIR_PASS, masukLewatSesi, OWNER_EMAIL, OWNER_PASS, pastikanShiftTerbuka, pilihMeja, sesiApi, IZIN_BATAL } from "./util";
 
 /**
  * PAPAN DENAH + KASIR & TAKE AWAY (permintaan pemilik 2026-11-11):
@@ -44,7 +44,7 @@ test("papan denah: Kasir & Take Away menumpuk pesanan bernomor antrean", async (
     await chipA.click();
     await expect(page.getByRole("button", { name: "Riwayat" })).toBeVisible();
   } finally {
-    for (const id of ids) await request.delete(`${BASE}/api/open-bill/${id}`, { headers: h });
+    for (const id of ids) await request.delete(`${BASE}/api/open-bill/${id}`, { headers: h, data: IZIN_BATAL });
   }
 });
 
@@ -62,6 +62,6 @@ test("kasir: pilih Kasir & Take Away → daftar pesanan take away + pesanan baru
     await page.getByTestId("take-away-baru").click();
     await expect(daftar).toHaveCount(0);
   } finally {
-    for (const id of ids) await request.delete(`${BASE}/api/open-bill/${id}`, { headers: h });
+    for (const id of ids) await request.delete(`${BASE}/api/open-bill/${id}`, { headers: h, data: IZIN_BATAL });
   }
 });

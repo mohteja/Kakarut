@@ -321,3 +321,12 @@ export async function pilihHariLaporan(page: Page, rute: string, hari: string) {
   await tgl.nth(1).fill(hari);
   await balasan;
 }
+
+/**
+ * Pembatalan SEBELUM BAYAR (2026-12-03) wajib alasan + PIN owner/admin. PIN
+ * owner diatur verify-api (`PIN_OWNER`) yang selalu jalan lebih dulu.
+ */
+export const IZIN_BATAL = {
+  kategori: "salah_input",
+  pin_owner: process.env.E2E_PIN_OWNER ?? "246810",
+} as const;

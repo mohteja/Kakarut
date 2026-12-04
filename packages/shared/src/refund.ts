@@ -97,3 +97,64 @@ export function nominalRefund(sebelum: UangPenjualan, sesudah: UangPenjualan): n
   const selisih = sebelum.total - sesudah.total;
   return selisih > 0 ? selisih : 0;
 }
+
+/**
+ * PEMBATALAN TRANSAKSI (VOID) — permintaan pemilik 2026-12-03, mengikuti
+ * praktik POS lain (Majoo, Toast): alasan WAJIB dipilih dari daftar, kasir
+ * butuh PIN owner/admin, dan transaksinya tidak dihapus — uangnya kembali
+ * lewat refund penuh yang ditanggung shift yang sedang buka.
+ */
+export const KATEGORI_BATAL = [
+  { kode: "salah_input", label: "Salah input" },
+  { kode: "dobel_input", label: "Dobel input" },
+  { kode: "pelanggan_batal", label: "Pelanggan batal" },
+  { kode: "pembayaran_gagal", label: "Pembayaran gagal" },
+  { kode: "bahan_habis", label: "Bahan habis" },
+  { kode: "lainnya", label: "Lainnya" },
+] as const;
+
+export type KategoriBatal = (typeof KATEGORI_BATAL)[number]["kode"];
+
+export const KODE_KATEGORI_BATAL = KATEGORI_BATAL.map((k) => k.kode) as [KategoriBatal, ...KategoriBatal[]];
+
+/** "Lainnya" tanpa catatan tak menjelaskan apa pun — catatan wajib. */
+export function catatanBatalWajib(kode: string): boolean {
+  return kode === "lainnya";
+}
+
+/** "Salah input — catatan" / "Salah input" / null. */
+export function teksAlasanBatal(kode: string | null, catatan: string | null): string | null {
+  if (!kode) return null;
+  const label = KATEGORI_BATAL.find((k) => k.kode === kode)?.label ?? kode;
+  const c = catatan?.trim();
+  return c ? `${label} — ${c}` : label;
+}
+
+/**
+ * ALASAN DISKON MANUAL (permintaan pemilik 2026-12-03, mengikuti POS lain):
+ * setiap diskon kasir wajib beralasan; di atas `diskon_maks_persen`
+ * perusahaan butuh PIN owner/admin. Tampil di Laporan Diskon.
+ */
+export const KATEGORI_DISKON = [
+  { kode: "member", label: "Member" },
+  { kode: "promo", label: "Promo" },
+  { kode: "kompensasi", label: "Kompensasi / komplain" },
+  { kode: "karyawan", label: "Karyawan" },
+  { kode: "tamu_khusus", label: "Tamu khusus" },
+  { kode: "lainnya", label: "Lainnya" },
+] as const;
+
+export type KategoriDiskon = (typeof KATEGORI_DISKON)[number]["kode"];
+
+export const KODE_KATEGORI_DISKON = KATEGORI_DISKON.map((k) => k.kode) as [
+  KategoriDiskon,
+  ...KategoriDiskon[],
+];
+
+/** "Member — catatan" / "Member" / null. */
+export function teksAlasanDiskon(kode: string | null, catatan: string | null): string | null {
+  if (!kode) return null;
+  const label = KATEGORI_DISKON.find((k) => k.kode === kode)?.label ?? kode;
+  const c = catatan?.trim();
+  return c ? `${label} — ${c}` : label;
+}
