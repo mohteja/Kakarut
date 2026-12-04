@@ -1,3 +1,4 @@
+import { PesanMejaPage } from "./pages/publik/PesanMejaPage";
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -123,6 +124,7 @@ export default function App() {
   // App Store/Play Store & pengunjung umum. Didahulukan sebelum gerbang auth.
   // Jalur yang bukan rute mana pun → "tidak ditemukan" (server menjawab 404).
   if (!ruteWebDikenal(pathname)) return <TidakDitemukanPage />;
+  if (pathname === "/pesan-meja") return <PesanMejaPage />;
   if (pathname === "/tentang") return <LandingPage />;
   if (pathname === "/privasi") return <PrivasiPage />;
   if (pathname === "/syarat") return <SyaratPage />;

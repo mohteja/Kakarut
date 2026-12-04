@@ -33,3 +33,5 @@ export * from "./ruangan";
 export * from "./menu-laris";
 export * from "./selisih-pemakaian";
 export * from "./aturan-kasir";
+
+export * from "./pesan-meja";

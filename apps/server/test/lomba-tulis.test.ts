@@ -337,7 +337,8 @@ describe("periksa-dulu-baru-tulis wajib punya penahan", () => {
       expect(s, `situs ${berkas} -> ${nama} hilang dari sapuan`).toBeDefined();
       expect(s!.kelas, `${berkas} -> ${nama} tak memegang kunci`).toBe("KUNCI");
     };
-    kunciDi("modules/penjualan/service.ts", "createSale");
+    kunciDi("modules/penjualan/service.ts", "siapkanPenjualan");
+    kunciDi("modules/qris/service.ts", "perbarui");
     kunciDi("modules/shift/routes.ts", "POST /tutup");
   });
 

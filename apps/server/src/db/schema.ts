@@ -1,3 +1,4 @@
+import type { ItemPesanMeja } from "@kakarut/shared";
 import type { JenisMutasiPoin } from "../modules/aturan-kasir/poin";
 import type { AturanKasir, KanalJual, PosBaris, PosNota } from "@kakarut/shared";
 import { sql } from "drizzle-orm";
@@ -765,6 +766,7 @@ export const antreanTakeAway = pgTable(
 export const meja = pgTable(
   "meja",
   {
+    qrToken: uuid("qr_token").unique(),
     id: uuid("id").primaryKey().defaultRandom(),
     companyId: uuid("company_id")
       .notNull()
@@ -2239,6 +2241,7 @@ export const mejaKosongLogs = pgTable(
 export const openBillItems = pgTable(
   "open_bill_items",
   {
+    dariQr: boolean("dari_qr").notNull().default(false),
     id: uuid("id").primaryKey().defaultRandom(),
     billId: uuid("bill_id")
       .notNull()
@@ -3322,3 +3325,76 @@ export const pemakaianVoucher = pgTable("pemakaian_voucher", {
   promoId: uuid("promo_id").notNull(),
   jumlah: integer("jumlah").notNull(),
 }, t => [primaryKey({columns:[t.companyId,t.promoId]})]);
+
+export const pesananMejaQr = pgTable("pesanan_meja_qr", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  mejaId: uuid("meja_id").notNull().references(() => meja.id, { onDelete: "cascade" }),
+  shiftId: uuid("shift_id").notNull().references(() => shifts.id, { onDelete: "cascade" }),
+  ref: uuid("ref").notNull(),
+  items: jsonb("items").$type<ItemPesanMeja[]>().notNull(),
+  status: text("status").$type<"menunggu" | "diterima" | "ditolak">().notNull().default("menunggu"),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
+  billId: uuid("bill_id").references(() => openBills.id, { onDelete: "cascade" }),
+}, t => [uniqueIndex("pesanan_qr_meja_ref").on(t.mejaId, t.ref),
+  index("pesanan_qr_shift_status").on(t.shiftId,t.status)]);
+
+// Sandbox Midtrans. Kunci terenkripsi disimpan per versi agar tagihan lama tetap dapat direkonsiliasi.
+export const akunQris = pgTable("akun_qris", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  merchant: text("merchant").notNull(),
+  dibuat: timestamp("dibuat",{withTimezone:true}).notNull().defaultNow(),
+  kunci: text("kunci").notNull(),
+});
+
+export const cabangQris = pgTable("cabang_qris", {
+  branchId: uuid("branch_id").primaryKey().references(() => branches.id, {onDelete:"cascade"}),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  akunId: uuid("akun_id").notNull().references(() => akunQris.id),
+  aktif: boolean("aktif").notNull().default(true),
+});
+
+export const perubahanQrStatis = pgTable("perubahan_qr_statis", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id,{onDelete:"cascade"}),
+  branchId: uuid("branch_id").notNull().references(() => branches.id,{onDelete:"cascade"}),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  email: text("email").notNull(),
+  merchant: text("merchant").notNull(), sidik: text("sidik").notNull(),
+  isi: text("isi"), // AES-GCM; hanya versi aktif dan usulan yang belum diputus yang membutuhkan payload.
+  aksi: text("aksi").$type<"pasang"|"nonaktif">().notNull(),
+  status: text("status").$type<"usulan"|"aktif"|"diganti"|"nonaktif"|"batal">().notNull(),
+  otp: text("otp"), percobaan: integer("percobaan").notNull().default(0),
+  dibuat: timestamp("dibuat",{withTimezone:true}).notNull().defaultNow(),
+  diputus: timestamp("diputus",{withTimezone:true}),
+}, t=>[uniqueIndex("qr_statis_aktif").on(t.branchId).where(sql`${t.status} = 'aktif'`),
+  index("qr_statis_riwayat").on(t.companyId,t.branchId,t.dibuat)]);
+
+export const pembayaranMeja = pgTable("pembayaran_meja", {
+  id: uuid("id").primaryKey().references(() => pesananMejaQr.id),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  branchId: uuid("branch_id").notNull().references(() => branches.id),
+  versiStatisId: uuid("versi_statis_id").references(() => perubahanQrStatis.id),
+  akunId: uuid("akun_id").references(() => akunQris.id),
+  status: text("status").$type<"baru"|"pending"|"verifikasi"|"lunas"|"gagal"|"kedaluwarsa">().notNull(),
+  nominal: bigint("nominal", {mode:"number"}).notNull(),
+  snapshot: jsonb("snapshot").notNull(),
+  // Jumlah bahan per id saat harga ditawarkan; atomik berpindah ke sale_consumptions saat lunas.
+  cadangan: jsonb("cadangan").$type<[string, number][]>().notNull(),
+  qrUrl: text("qr_url"),
+  transaksi: text("transaksi"),
+  berakhir: timestamp("berakhir",{withTimezone:true}).notNull(),
+  cekLagi: timestamp("cek_lagi",{withTimezone:true}).notNull().defaultNow(),
+  saleId: uuid("sale_id").references(() => sales.id, {onDelete:"set null"}),
+  diterimaPada: timestamp("diterima_pada",{withTimezone:true}),
+}, t => [check("pembayaran_meja_penyedia",sql`num_nonnulls(${t.akunId}, ${t.versiStatisId}) = 1`), index("pembayaran_meja_cek").on(t.status,t.cekLagi), uniqueIndex("pembayaran_meja_sale").on(t.saleId)]);
+
+export const buktiQrStatis = pgTable("bukti_qr_statis", {
+  id: uuid("id").primaryKey().references(() => pembayaranMeja.id,{onDelete:"cascade"}),
+  companyId: uuid("company_id").notNull().references(() => companies.id,{onDelete:"cascade"}),
+  isi: text("isi"), sidik: text("sidik").notNull(),
+  diunggah: timestamp("diunggah",{withTimezone:true}).notNull().defaultNow(),
+  referensi: text("referensi"), kasirId: uuid("kasir_id").references(() => users.id),
+  catatan: text("catatan"), diputus: timestamp("diputus",{withTimezone:true}),
+}, t=>[uniqueIndex("bukti_statis_ref").on(t.companyId,t.referensi),
+ uniqueIndex("bukti_statis_terpakai").on(t.companyId,t.sidik).where(sql`${t.referensi} is not null`)]);

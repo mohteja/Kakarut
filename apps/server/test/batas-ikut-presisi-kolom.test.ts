@@ -183,6 +183,7 @@ const BUKAN_KOLOM: Record<string, string> = {
   gratis: "jumlah unit hadiah promo dalam JSON aturan kasir",
   kuota: "batas banyak penukaran voucher",
   tukar_poin: "poin yang diminta, diverifikasi terhadap ledger",
+  harga_dilihat: "Harga satuan yang dilihat tamu, diverifikasi terhadap harga menu dan add-on.",
   total_dilihat: "nominal konfirmasi checkout, dibandingkan dengan sales.total",
   toleransi_telat_menit: "kolom integer",
   sort_order: "kolom integer",

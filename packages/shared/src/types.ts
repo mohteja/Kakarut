@@ -4988,3 +4988,64 @@ export interface SaldoPoinMember {
   riwayat: RiwayatPoin[];
   riwayat_terpotong: boolean;
 }
+
+/** Menu publik QR hanya memuat pilihan yang boleh dilihat pelanggan. */
+export interface KatalogMejaQrDto {
+  meja: string;
+  cabang: string;
+  usaha: string;
+  buka: boolean;
+  qris_sandbox?: boolean;
+  qris_statis?: boolean;
+  menu: import("./pesan-meja").MenuMejaQr[];
+}
+export interface StatusMejaQrDto {
+  id: string;
+  status: "menunggu" | "diterima" | "ditolak" | "berakhir";
+  pembayaran?: {
+    status: "baru" | "pending" | "verifikasi" | "lunas" | "gagal" | "kedaluwarsa";
+    statis?: boolean;
+    nominal: number;
+    qr_url: string | null;
+    berakhir: string;
+  };
+
+}
+export interface TokenMejaQrDto {
+  token: string;
+}
+
+export interface PengaturanQrisDto {
+  aktif: boolean;
+  merchant_id: string | null;
+}
+
+export interface RiwayatPerubahanQrStatisDto {
+  id: string;
+  merchant: string;
+  owner: string;
+  status: string;
+  aksi: string;
+  sidik: string;
+  waktu: string;
+}
+export interface SetelanQrStatisDto {
+  merchant: string | null;
+  riwayat: RiwayatPerubahanQrStatisDto[];
+}
+export interface UsulanQrStatisDto {
+  id: string;
+  merchant: string;
+  sidik: string;
+}
+export interface GambarQrStatisDto {
+  merchant: string;
+  payload: string | null;
+  catatan: string | null;
+}
+export interface PemeriksaanQrStatisDto {
+  merchant: string;
+  nominal: number;
+  png: string;
+  tiket: string;
+}

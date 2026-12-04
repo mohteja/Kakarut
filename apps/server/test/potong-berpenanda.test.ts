@@ -55,6 +55,8 @@ const MAKS_UTANG = 0;
 
 /** kunci: `berkas` → teks argumen `.limit(…)` → alasan. */
 const daftar: Record<string, Record<string, Alasan>> = {
+  "modules/qris-statis/pengaturan.ts": {"10":{kelas:"sah",jumlah:1,teks:"Pengaturan menampilkan 10 perubahan terakhir, sesuai label di web dan mobile."}},
+  "modules/qris/service.ts": {"12": { kelas:"sah", jumlah:1, teks:"Worker mengklaim maksimal 12 tagihan per putaran. Sisanya tetap di database untuk putaran berikutnya, berurutan menurut jadwal lalu id." }},
   "modules/stok/routes.ts": {
     "14": {
       kelas: "sah",

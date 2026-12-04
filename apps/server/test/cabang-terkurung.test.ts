@@ -45,6 +45,12 @@ import { butaKomentar } from "../src/scripts/buta-komentar";
  * satelit yang menjawab "di cabang mana" untuk baris perusahaan itu.
  */
 const MILIK_PERUSAHAAN = new Map<string, string>([
+  ["POST /pesan-meja/statis/gambar", "Token meja diverifikasi dengan mejaPublik; tagihan difilter berdasarkan meja, referensi, perusahaan dan cabang."],
+  ["POST /pesan-meja/statis/bukti", "Token meja dan referensi tagihan yang sama diwajibkan sebelum menyimpan bukti."],
+  ["POST /pesan-meja/midtrans", "Webhook sandbox memakai tagihan persisten untuk memilih cabang dan merchant. Nominal dan identitas diverifikasi ulang di gateway."],
+  ["POST /pesan-meja", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
+  ["GET /pesan-meja", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
+  ["GET /pesan-meja/status/:ref", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
   [
     "GET /bahan/:id/detail",
     "yang dialamati `ingredients` (milik perusahaan); `ingredientProduksiBranches` & `storageLocations` satelit yang menjawab 'diproduksi/disimpan di cabang mana' — katalog itu memang lintas cabang",

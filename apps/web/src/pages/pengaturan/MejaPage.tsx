@@ -1,3 +1,6 @@
+import { StatisMeja } from "./StatisMeja";
+import { MidtransMeja } from "./MidtransMeja";
+import { QrMeja } from "./QrMeja";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { rapikanRuangan, ruanganUntukTitik, type MejaDto, type MejaTipe, type RuanganDto } from "@kakarut/shared";
@@ -73,6 +76,7 @@ export function MejaPage() {
   // membuat denah tampak menjawab pertanyaannya padahal tidak.
   const { data: statusList = [], error: statusGagal } = useMejaStatus(branchQuery);
   const statusById = new Map(statusList.map((s) => [s.meja_id, s]));
+  const [qr, setQr] = useState<MejaDto | null>(null);
   const [kosongkanId, setKosongkanId] = useState<string | null>(null);
   const kosongkanTarget = statusList.find((s) => s.meja_id === kosongkanId) ?? null;
   // null = belum diketahui. Angka 0 saat bacaannya gagal adalah klaim "tidak
@@ -384,6 +388,8 @@ export function MejaPage() {
         Meja ({list.length}
         {jumlahIsi === null ? " · status tak diketahui" : jumlahIsi > 0 ? ` · ${jumlahIsi} terisi` : ""})
       </PageTitle>
+      {peran === "owner" && branchId && <StatisMeja key={"statis"+branchQuery} branchQuery={branchQuery} />}
+      {peran === "owner" && <MidtransMeja key={branchQuery} branchQuery={branchQuery} />}
 
       {statusGagal && (
         <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
@@ -650,6 +656,9 @@ export function MejaPage() {
                     </div>
                   )}
                 </div>
+                {!editing && bolehAtur && m.is_active && m.tipe === "dine_in" && (
+                  <button type="button" className={btnSecondary} onClick={() => setQr(m)}>QR meja</button>
+                )}
                 {!editing && st?.status === "isi" && bolehKosongkan && (
                   <button
                     type="button"
@@ -707,6 +716,7 @@ export function MejaPage() {
         />
       )}
 
+      {qr && <QrMeja meja={qr} tutup={() => setQr(null)} />}
       <Modal
         open={form !== null}
         onClose={() => setForm(null)}

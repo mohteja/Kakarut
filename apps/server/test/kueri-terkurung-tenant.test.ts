@@ -64,6 +64,9 @@ import { grafPanggilan } from "./util/panggilan";
  * baru di berkas yang sama menaikkan jumlahnya → merah, dan menagih keputusan.
  */
 const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
+  ["modules/qris-statis/berakhir.ts",{situs:3,alasan:"Worker internal lintas perusahaan hanya membatalkan usulan dan tagihan yang kedaluwarsa. ID pesanan berasal dari tagihan yang baru dibatalkan dalam transaksi yang sama."}],
+  ["modules/qris/service.ts", { situs: 2, alasan: "Worker mengklaim antrean lintas tenant dengan SKIP LOCKED. Transaksi gateway dipilih melalui id dan akun satu perusahaan; pembukuan mengunci cabang milik perusahaan tagihan." }],
+  ["modules/pesan-meja/routes.ts", { situs: 9, alasan: "Token meja atau sesi kasir menentukan tenant dan cabang. Shift, grup, baris dan status diturunkan dari induk yang sudah dibatasi; diuji lintas meja dan tenant." }],
   ["modules/produksi/routes.ts", { situs: 5, alasan:
     "kunci `inArray` lahir dari baris yang SUDAH terkurung (`byId`, `rows`, `kirimMap`, `batchByProd`); sisanya menulis ke `productions.id` hasil select ber-`conds` yang memuat companyId. ENAM situs `.where(and(...conds))` KELUAR dari daftar ini sejak graf panggilan bisa membuktikannya: `conds` parameter `tahapSebagian`/`tahapSeluruhFaktur`, dan satu-satunya situs panggilnya (:1653) mengoper kondisi ber-`eq(productions.companyId, auth.company_id!)` — kelas P. SITUS KELIMA (2026-09-03): subkueri agregat `per_faktur` yang memberi makan medan `ringkas` memakai `.where(and(...conds))` yang SAMA PERSIS dengan kueri `total` dan kueri kunci halaman di handler yang sama — `conds` dirakit beberapa baris di atasnya dan memuat `eq(productions.companyId, auth.company_id!)`; kalau ia bocor, `total` dan daftarnya sudah bocor lebih dulu" }],
   ["modules/perlengkapan/service.ts", { situs: 2, alasan:
@@ -89,8 +92,8 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
     "`menuId` diverifikasi milik perusahaan sebelum `menuComponents`/`menuBranches` diganti isi. Lima situs `replaceAddons` (hapus-lunak, singkir nama, perbarui grup/add-on) menyaring id yang BARU SAJA dibaca dari `menu_addon_groups`/`menu_addons` ber-`companyId` + `menuId` di fungsi yang sama — id kiriman di luar himpunan itu sudah ditolak 400 lebih dulu" }],
   ["modules/penjualan/rekalkulasi.ts", { situs: 3, alasan:
     "`hitungUlangBiayaPenjualan(tx, saleId, companyId, …)` menerima companyId sebagai PARAMETER dan memakainya di kueri pertamanya; dua situs baru menyaring `saleId` yang sudah lolos kueri itu di fungsi yang sama" }],
-  ["modules/penjualan/service.ts", { situs: 1, alasan:
-    "bill dimuat `eq(openBills.companyId, params.companyId)` + `.for(\"update\")`, baru barisnya dibaca & bill-nya ditutup lewat id itu" }],
+  ["modules/penjualan/service.ts", { situs: 2, alasan:
+    "Pembayaran bill memverifikasi perusahaan baris induk saat persiapan dan mengunci cabang sebelum menyimpan. bill dimuat `eq(openBills.companyId, params.companyId)` + `.for(\"update\")`, baru barisnya dibaca & bill-nya ditutup lewat id itu" }],
   ["modules/stok/routes.ts", { situs: 2, alasan:
     "`users.id in userIds` / `= reviewerId` — nama petugas dari tabel `users` yang global, kuncinya dari baris terkurung" }],
   ["modules/customer/service.ts", { situs: 1, alasan:
