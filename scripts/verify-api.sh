@@ -6177,8 +6177,13 @@ cek "Cache-Control ikut terbawa pada respons 304" "V == 1" \
   "$(curl -s -o /dev/null -D - -X GET "$BASE/api/menu" -H "Authorization: Bearer $OWNER" \
       -H "If-None-Match: $(etag_of "$OWNER" /menu)" | tr -d '\r' \
       | grep -qi '^cache-control: private, no-cache' && echo 1 || echo 0)"
-cek "GET /menu membawa Vary: Authorization" "V == 1" \
-  "$([ "$(hdr_of "$OWNER" /menu 'Vary')" = "Authorization" ] && echo 1 || echo 0)"
+# Vary berisi daftar nama header. Periksa setiap nama utuh tanpa bergantung
+# pada kapitalisasi, urutan, atau pemisahan menjadi beberapa baris header.
+VARY_MENU=$(hdr_of "$OWNER" /menu 'Vary' | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+for nama_header in Authorization Accept-Encoding; do
+  cek "GET /menu membawa Vary: $nama_header" "V == 1" \
+    "$(grep -Fxiq "$nama_header" <<< "$VARY_MENU" && echo 1 || echo 0)"
+done
 
 # Build id WAJIB ikut pada 304. Middleware etag membangun respons 304 dari nol
 # dan membuang header non-retained; kalau X-Kakarut-Build ikut hilang, browser
