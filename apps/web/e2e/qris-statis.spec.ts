@@ -119,6 +119,35 @@ test("pelanggan mengunggah bukti, lalu menunggu keputusan kasir", async ({
   ).toBeVisible();
 });
 
+test("kasir tetap bisa dipilih setelah pengiriman ulang QRIS ditolak", async ({page}) => {
+  const token = randomUUID(), ref = randomUUID();
+  await page.addInitScript(({token, ref}) => {
+    sessionStorage.setItem("pesan-meja." + token, JSON.stringify({
+      ref, bayar: "statis", items: [{menu_id: ref, nama: "Nasi", harga: 20000, qty: 1, tambahan: [], addons: [], catatan: ""}],
+    }));
+  }, {token, ref});
+  const kiriman: {bayar: string; ref: string}[] = [];
+  await page.route("**/api/pesan-meja/status/*", route =>
+    route.fulfill({status: 404, json: {error: "Pesanan belum ditemukan."}}));
+  await page.route("**/api/pesan-meja", route => {
+    if (route.request().method() === "GET")
+      return route.fulfill({json: {usaha: "Uji", cabang: "Pusat", meja: "Meja 1", buka: true, menu: []}});
+    kiriman.push(route.request().postDataJSON());
+    return kiriman.length === 1
+      ? route.fulfill({status: 409, json: {error: "QRIS pilihan belum aktif untuk cabang ini."}})
+      : route.fulfill({status: 201, json: {id: randomUUID(), status: "menunggu"}});
+  });
+  await page.goto("/pesan-meja#" + token);
+  await page.getByRole("button", {name: /Lihat pesanan/}).click();
+  await page.getByRole("button", {name: "Periksa dan kirim ulang"}).click();
+  await expect(page.getByText("QRIS pilihan belum aktif untuk cabang ini.")).toBeVisible();
+  await page.getByRole("button", {name: "Kirim ke kasir"}).click();
+  await expect(page.getByText("Pembayaran di kasir.")).toBeVisible();
+  expect(kiriman.map(x => x.bayar)).toEqual(["statis", "kasir"]);
+  expect(kiriman[0].ref).toBe(ref);
+  expect(kiriman[1].ref).not.toBe(ref);
+});
+
 test("kasir meninjau bukti dan mengisi referensi merchant", async ({
   page,
   request,

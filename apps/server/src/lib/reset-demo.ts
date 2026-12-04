@@ -29,13 +29,13 @@ async function hapusIsiPerusahaan(tx: Tx, companyId: string): Promise<void> {
   ).rows.map((r) => String((r as { t: string }).t));
   const fk = (
     await tx.execute(sql`
-      SELECT DISTINCT ch.relname AS anak, pa.relname AS induk, (k.confdeltype = 'c') AS cascade
+      SELECT DISTINCT ch.relname AS anak, pa.relname AS induk, k.confdeltype AS aksi
       FROM pg_constraint k
       JOIN pg_class ch ON ch.oid = k.conrelid
       JOIN pg_class pa ON pa.oid = k.confrelid
       WHERE k.contype = 'f' AND ch.relname <> pa.relname
     `)
-  ).rows as { anak: string; induk: string; cascade: boolean }[];
+  ).rows as { anak: string; induk: string; aksi: string }[];
   const himpunan = new Set(tabel);
   const anakDari = new Map<string, Set<string>>();
   const tambahSisi = (induk: string, anak: string) => {
@@ -47,15 +47,26 @@ async function hapusIsiPerusahaan(tx: Tx, companyId: string): Promise<void> {
   // pemiliknya (`menus`). Kalau ia juga menunjuk tabel perusahaan lain tanpa
   // cascade (`ingredients`), pemiliknya harus dihapus LEBIH DULU dari tabel itu.
   const pemilikCascade = new Map<string, string[]>();
-  for (const { anak, induk, cascade } of fk) {
-    if (cascade && !himpunan.has(anak) && himpunan.has(induk)) {
+  for (const { anak, induk, aksi } of fk) {
+    if (aksi === "c" && !himpunan.has(anak) && himpunan.has(induk)) {
       pemilikCascade.set(anak, [...(pemilikCascade.get(anak) ?? []), induk]);
     }
   }
-  for (const { anak, induk } of fk) {
-    if (!himpunan.has(induk)) continue;
-    if (himpunan.has(anak)) tambahSisi(induk, anak);
-    else for (const pemilik of pemilikCascade.get(anak) ?? []) tambahSisi(induk, pemilik);
+  for (const { anak, induk, aksi } of fk) {
+    if (himpunan.has(anak) && himpunan.has(induk)) {
+      tambahSisi(induk, anak);
+      continue;
+    }
+    // CASCADE dan SET NULL tidak menahan penghapusan induk. Khususnya,
+    // dua induk CASCADE pesanan meja tidak saling bergantung satu sama lain.
+    if (aksi !== "a" && aksi !== "r") continue;
+    if (himpunan.has(induk)) {
+      for (const pemilik of pemilikCascade.get(anak) ?? []) tambahSisi(induk, pemilik);
+    } else if (himpunan.has(anak)) {
+      // Pembayaran harus dihapus sebelum meja, shift, atau bill menghapus
+      // pesanan QR-nya lewat CASCADE.
+      for (const pemilik of pemilikCascade.get(induk) ?? []) tambahSisi(pemilik, anak);
+    }
   }
   const sisa = new Set(tabel);
   while (sisa.size > 0) {

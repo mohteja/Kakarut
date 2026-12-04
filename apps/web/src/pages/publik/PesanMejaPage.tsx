@@ -190,7 +190,7 @@ function MenuTamu({ token }: { token: string }) {
         Number(e.status) < 500 &&
         !(draft.ref && Number(e.status) === 429)
       ) {
-        simpan({ ...draft, ref: undefined });
+        simpan({ items: draft.items });
         void q.refetch();
       }
     } finally {
@@ -367,7 +367,7 @@ function MenuTamu({ token }: { token: string }) {
             <button
               className={btnPrimary}
               disabled={sibuk || !draft.items.length || (!data?.buka && !draft.ref)}
-              onClick={()=>kirim(draft.bayar ?? "kasir")}
+              onClick={() => kirim(draft.ref ? (draft.bayar ?? "kasir") : "kasir")}
             >
               {sibuk ? "Mengirim…" : draft.ref ? "Periksa dan kirim ulang" : "Kirim ke kasir"}
             </button>
