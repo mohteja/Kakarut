@@ -65,6 +65,10 @@ try {
   );
   const order = await api("/pesan-meja", a, "POST", body, 201);
   assert.deepEqual(await api("/pesan-meja", a, "POST", body), order);
+  // Periksa juga dengan sesi kasir: kedua rute harus memeriksa tagihan atau bukti.
+  await api("/pesan-meja-staf/statis/lihat", staf, "POST", { id: order.id }, 404);
+  await api("/pesan-meja-staf/statis/putus", staf, "POST",
+    { id: order.id, aksi: "terima", referensi: "REFUJI" }, 400);
   const path = "/pesan-meja/status/" + body.ref;
   assert.equal((await api(path, a)).status, "menunggu");
   await api(path, b, "GET", undefined, 404);
