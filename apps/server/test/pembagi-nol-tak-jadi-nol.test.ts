@@ -47,6 +47,8 @@ type Situs = { berkas: string; baris: number; potongan: string };
 type Kelas = "CHECK" | "PENJAGA_AWAL" | "BENAR";
 
 const DIPILAH_TANGAN = new Map<string, { situs: number; kelas: Kelas; alasan: string }>([
+  ["shared/aturan-kasir.ts",{situs:2,kelas:"BENAR",alasan:"Basis alokasi kosong menghasilkan nol. Tarif poin nol menonaktifkan perolehan untuk seluruh baris penjualan."}],
+  ["server/modules/penjualan/refund.ts",{situs:2,kelas:"BENAR",alasan:"Tanpa tarif poin pada nota, tidak ada poin yang diperoleh atau ditukar untuk dibalik."}],
   [
     "shared/gaji.ts",
     {

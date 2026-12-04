@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,8 +44,12 @@ const BOCORKAN = `bocorkan() { local d; d=$(cat); [ -n "$d" ] && printf '%s\\n' 
 function jalankanBash(perintah: string): string {
   const dir = mkdtempSync(join(tmpdir(), "log-utuh-"));
   const log = join(dir, "keluaran.log");
-  execFileSync("bash", ["-c", `(${perintah}) > "${log}" 2>&1`]);
-  return readFileSync(log, "latin1");
+  try {
+    execFileSync("bash", ["-c", `(${perintah}) > "$1" 2>&1`, "uji-log", log]);
+    return readFileSync(log, "latin1");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 describe("verify-api.sh — log gerbang utuh (tee -a /dev/stderr)", () => {
@@ -62,10 +66,13 @@ describe("verify-api.sh — log gerbang utuh (tee -a /dev/stderr)", () => {
   it("PASANGAN: mekanismenya nyata — tanpa -a jadi NUL, -a menimpa, bocorkan utuh & berurutan", () => {
     const badan = (saluran: string) =>
       `${BOCORKAN}; for i in $(seq 1 200); do echo "baris $i"; done; X=$(echo selisih | ${saluran}); echo "sesudah X=$X"`;
-    const rusak = jalankanBash(badan("tee /dev/stderr | grep -c ."));
+    // Darwin menggandakan descriptor melalui /dev/stderr. Pakai jalur log asli di sana
+    // agar kontrol negatif benar-benar membukanya ulang dengan O_TRUNC atau O_APPEND.
+    const tujuan = process.platform === "darwin" ? '"$1"' : "/dev/stderr";
+    const rusak = jalankanBash(badan(`tee ${tujuan} | grep -c .`));
     expect(rusak.includes("\0"), "tanpa -a: berkas jarang penuh NUL").toBe(true);
     expect(rusak.split("\n").filter((l) => l.startsWith("baris ")).length).toBeLessThan(200);
-    const tertimpa = jalankanBash(badan("tee -a /dev/stderr | grep -c ."));
+    const tertimpa = jalankanBash(badan(`tee -a ${tujuan} | grep -c .`));
     expect(tertimpa.includes("\0")).toBe(false);
     expect(tertimpa.split("\n").filter((l) => l.startsWith("baris ")).length).toBe(200);
     expect(tertimpa, "-a: baris diagnostik tertimpa stdout berikutnya").not.toContain("selisih\nsesudah X=1");

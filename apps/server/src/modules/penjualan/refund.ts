@@ -21,12 +21,16 @@
  *      bahan — sajian yang tak dibuat tak memakai bahan.
  *   6. Satu baris `sale_refunds` sebagai riwayat.
  */
+import { rincianMutasiPoin } from "../aturan-kasir/poin";
+import { sen, sisaPos } from "@kakarut/shared";
+import { customers, mutasiPoin } from "../../db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { SKALA_QTY_BARIS_KOLOM, toleransiBanding } from "../../lib/batas-angka";
 import { hitungUangSetelahRefund, nominalRefund, qtyDitagih } from "@kakarut/shared";
 import type { Tx } from "../../db/client";
-import { saleItems, saleRefunds, sales, shifts } from "../../db/schema";
+import type { BagianBayar, MetodeBayar } from "@kakarut/shared";
+import { refundPayments, saleItems, saleRefunds, sales, shifts } from "../../db/schema";
 import { hitungUlangBiayaPenjualan, TANPA_UBAH_BASIS } from "./rekalkulasi";
 
 export interface PermintaanRefund {
@@ -37,7 +41,7 @@ export interface PermintaanRefund {
 export interface HasilRefund {
   nominal: number;
   /** lewat apa uangnya dikembalikan (bawaan: metode bayar penjualannya) */
-  metodeKembali: "tunai" | "qris" | "transfer";
+  metodeKembali: MetodeBayar;
   totalLama: number;
   totalBaru: number;
 }
@@ -52,6 +56,7 @@ export async function refundSajian(
     disetujuiOleh?: string | null;
     alasan?: string | null;
     /** lewat apa uang dikembalikan; null = sama dengan metode bayar penjualan */
+    alokasiKembali?: BagianBayar[];
     metodeKembali?: "tunai" | "qris" | "transfer" | null;
     /** `void` = bagian dari pembatalan transaksi (2026-12-03) */
     jenis?: "refund" | "void";
@@ -66,7 +71,7 @@ export async function refundSajian(
    */
   const [sale] = await tx
     .select({
-      id: sales.id,
+      id: sales.id, nomor: sales.nomor, pos: sales.pos, memberId: sales.customerId,
       branchId: sales.branchId,
       subtotal: sales.subtotal,
       diskon: sales.diskon,
@@ -88,7 +93,7 @@ export async function refundSajian(
 
   const baris = await tx
     .select({
-      id: saleItems.id,
+      id: saleItems.id, pos: saleItems.pos,
       menuNama: saleItems.menuNama,
       hargaSatuan: saleItems.hargaSatuan,
       qty: saleItems.qty,
@@ -142,12 +147,31 @@ export async function refundSajian(
   };
 
   const barisBaru = baris.map((b) => ({
+    pos: b.pos!,
     hargaSatuan: b.hargaSatuan,
     qty: b.qty,
     qtyRefund: b.qtyRefund + (tambahan.get(b.id) ?? 0),
   }));
-  const sesudah = hitungUangSetelahRefund(barisBaru, asal);
-  const nominal = nominalRefund({ ...asal, total: sale.total }, sesudah);
+  const sisa = sale.pos ? sisaPos(barisBaru) : null;
+  const sesudah = sisa ?? hitungUangSetelahRefund(barisBaru, asal);
+  let pos = sale.pos;
+  if (pos && sisa) {
+    const dasar = sisa.dasar;
+    const diperoleh = sale.memberId && pos.rupiah_per_poin ? Math.floor(dasar / pos.rupiah_per_poin) : 0;
+    const ditukar = pos.nilai_poin ? Math.min(pos.poin_ditukar, Math.ceil(sisa.tebus / pos.nilai_poin)) : 0;
+    const mutasi = rincianMutasiPoin("refund", pos.poin_diperoleh - diperoleh, pos.poin_ditukar - ditukar);
+    const memberId = sale.memberId;
+    if (memberId && mutasi.length) {
+      await tx.select({id: customers.id}).from(customers).where(and(eq(customers.id, memberId),
+        eq(customers.companyId, params.companyId))).for("update");
+      await tx.insert(mutasiPoin).values(mutasi.map(m => ({
+        memberId, companyId: params.companyId, saleId: sale.id, nomor: sale.nomor, ...m,
+      })));
+    }
+    pos = {...pos, poin_diperoleh:diperoleh, poin_ditukar:ditukar, service:sisa.service, promo:sisa.promo, tebus:sisa.tebus,
+      dasar_komisi:dasar, dasar_service:sisa.dasarService, komisi:Math.round(dasar * pos.komisi_persen / 100)};
+  }
+  const nominal = sen(nominalRefund({ ...asal, total: sale.total }, sesudah));
 
   /**
    * Shift yang MENANGGUNG refund ini — laci tempat uangnya keluar.
@@ -171,15 +195,23 @@ export async function refundSajian(
         isNull(shifts.closedAt),
       ),
     )
-    .limit(1);
+    .limit(1).for("share");
 
+  const alokasi = params.alokasiKembali ?? [];
+  if (sale.metodeBayar === "campuran") {
+    if (params.metodeKembali || new Set(alokasi.map(b => b.metode)).size !== alokasi.length ||
+        alokasi.reduce((sum,b) => sum + Math.round(b.nominal * 100), 0) !== Math.round(nominal * 100)) {
+      throw new HTTPException(400, {message: "Isi alokasi per metode sesuai total refund"});
+    }
+  } else if (alokasi.length) throw new HTTPException(400, {message: "Alokasi hanya untuk nota campuran"});
+  let refundId: string | undefined;
   const metodeKembali = params.metodeKembali ?? sale.metodeBayar;
   for (const [saleItemId, qty] of tambahan) {
     await tx
       .update(saleItems)
       .set({ qtyRefund: sql`${saleItems.qtyRefund} + ${qty}` })
       .where(eq(saleItems.id, saleItemId));
-    await tx.insert(saleRefunds).values({
+    const [audit] = await tx.insert(saleRefunds).values({
       companyId: params.companyId,
       branchId: sale.branchId,
       saleId: params.saleId,
@@ -194,12 +226,18 @@ export async function refundSajian(
       shiftId: shiftAktif?.id ?? null,
       disetujuiOleh: params.disetujuiOleh ?? null,
       jenis: params.jenis ?? "refund",
-    });
+    }).returning({id: saleRefunds.id});
+    refundId ??= audit.id;
   }
 
+  if (refundId && alokasi.length) {
+    const id = refundId;
+    await tx.insert(refundPayments).values(alokasi.map(b => ({ refundId: id, ...b })));
+  }
   await tx
     .update(sales)
     .set({
+      pos,
       subtotal: sesudah.subtotal,
       diskon: sesudah.diskon,
       pb1Amount: sesudah.pb1,

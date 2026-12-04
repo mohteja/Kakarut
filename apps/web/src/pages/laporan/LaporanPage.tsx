@@ -232,6 +232,14 @@ export function LaporanPage() {
 
           <GrafikTransaksiPerJam data={lap.per_jam} />
 
+          {!!lap.per_kanal?.length && <section className="mb-6">
+            <h2 className="mb-2 text-lg font-semibold">Penjualan per kanal</h2>
+            <div className="grid gap-3 sm:grid-cols-2">{lap.per_kanal.map(k=><Card key={k.kanal} className="p-4">
+              <b className="uppercase">{k.kanal}</b> · {k.jumlah} nota
+              <div>Bruto awal {formatRupiah(k.bruto)} · Menu bersih {formatRupiah(k.bersih_menu)}</div>
+              <div>Service {formatRupiah(k.service)} · Komisi {formatRupiah(k.komisi)}</div>
+              <div>Estimasi penerimaan {formatRupiah(k.penerimaan)}</div>
+            </Card>)}</div></section>}
           {lap.per_metode.length > 0 && (
             <div className="mb-6">
               <h2 className="mb-2 text-lg font-semibold text-stone-700">Metode Pembayaran</h2>

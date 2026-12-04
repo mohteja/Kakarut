@@ -77,6 +77,7 @@ export interface BonData {
    * sama — dan tamu yang melihat keduanya tak punya cara tahu mana yang benar.
    */
   diskon?: number;
+  service?: number;
   /** persen diskon bila mode persen (utk label "Diskon 10%"); null = nominal */
   diskonPersen?: number | null;
   pb1Amount: number;
@@ -149,6 +150,7 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
       formatRupiahAscii(-data.diskon),
     );
   }
+  if (data.service) b.line("Service dine-in", formatRupiahAscii(data.service));
   if (data.pb1Amount > 0) {
     b.line(`PB1${data.pb1Rate ? ` ${data.pb1Rate}%` : ""}`, formatRupiahAscii(data.pb1Amount));
   }

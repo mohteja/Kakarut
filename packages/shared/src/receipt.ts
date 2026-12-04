@@ -8,6 +8,7 @@ import { KETERANGAN_SALINAN_STRUK, cetakTandaSalinan, labelCabangKertas } from "
 import type { MetodeBayar } from "./types";
 
 const METODE_LABEL: Record<MetodeBayar, string> = {
+  campuran: "Campuran",
   tunai: "Tunai",
   qris: "QRIS",
   transfer: "Transfer",
@@ -66,10 +67,12 @@ export interface ReceiptData {
   diskon?: number;
   /** persen diskon bila mode persen (utk label "Diskon 10%"); null = nominal */
   diskonPersen?: number | null;
+  pos?: import("./types").PosNota | null;
   pb1Amount: number;
   pb1Rate?: number | null;
   total: number;
   /** metode pembayaran (null/undefined → tak ditampilkan) */
+  pembayaran?: import("./types").BagianBayar[];
   metodeBayar?: MetodeBayar | null;
   /** uang tunai diterima (untuk hitung kembalian di struk) */
   uangDiterima?: number | null;
@@ -159,6 +162,14 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
       formatRupiahAscii(-data.diskon),
     );
   }
+  if (data.pos) {
+    const p = data.pos;
+    if (p.kanal !== "toko") b.text("Kanal: " + p.kanal);
+    if (p.promo_nama) b.line("Termasuk " + p.promo_nama, formatRupiahAscii(p.promo));
+    if (p.service > 0) b.line("Service", formatRupiahAscii(p.service));
+    if (p.poin_ditukar) b.line("Poin ditukar (" + p.poin_ditukar + ")", formatRupiahAscii(p.tebus));
+    if (p.poin_diperoleh) b.line("Poin diperoleh", String(p.poin_diperoleh));
+  }
   if (data.pb1Amount > 0) {
     b.line(`PB1${data.pb1Rate ? ` ${data.pb1Rate}%` : ""}`, formatRupiahAscii(data.pb1Amount));
   }
@@ -170,9 +181,11 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
   // Metode bayar + kembalian (tunai)
   if (data.metodeBayar) {
     b.text(`Metode: ${METODE_LABEL[data.metodeBayar]}`);
-    if (data.metodeBayar === "tunai" && data.uangDiterima != null) {
-      b.line("Tunai", formatRupiahAscii(data.uangDiterima));
-      b.line("Kembali", formatRupiahAscii(Math.max(0, data.uangDiterima - data.total)));
+    for (const bagian of data.pembayaran ?? []) b.line(METODE_LABEL[bagian.metode], formatRupiahAscii(bagian.nominal));
+    const tunai = data.pembayaran?.find(b => b.metode === "tunai")?.nominal ?? data.total;
+    if ((data.metodeBayar === "tunai" || data.metodeBayar === "campuran") && data.uangDiterima != null) {
+      b.line("Uang diterima", formatRupiahAscii(data.uangDiterima));
+      b.line("Kembali", formatRupiahAscii(Math.max(0, data.uangDiterima - tunai)));
     }
   }
 

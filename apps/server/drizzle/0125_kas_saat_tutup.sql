@@ -1,0 +1,1 @@
+ALTER TABLE "shifts" ADD COLUMN "kas_saat_tutup" numeric;

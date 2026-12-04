@@ -13,11 +13,12 @@ import {
   type SelisihKasRow,
   type Shift,
   type ShiftDetail,
+  type MutasiKasRow,
   type ShiftPantauRow,
   type ShiftTransaksiRow,
 } from "@kakarut/shared";
 import { db } from "../../db/client";
-import { branches, companies, saleRefunds, sales, shifts, users } from "../../db/schema";
+import { kasShift, branches, companies, saleRefunds, sales, shifts, users } from "../../db/schema";
 import {
   branchUntukTulis,
   requireRole,
@@ -80,6 +81,19 @@ function refundShift(shiftId: string, companyId: string, branchId: string, opene
       AND s2.opened_at > ${saleRefunds.createdAt} AND s2.opened_at < ${openedAt})))`;
 }
 
+async function kunciShift(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  companyId: string,
+  branchId: string,
+  id: string,
+) {
+  const [shift] = await tx.select().from(shifts).where(and(
+    eq(shifts.id, id), eq(shifts.companyId, companyId), eq(shifts.branchId, branchId),
+  )).for("update");
+  if (!shift) throw new HTTPException(404, { message: "Shift tidak ditemukan" });
+  return shift;
+}
+
 /** Shift yang sedang terbuka di cabang — 400 bila tak ada. */
 async function shiftTerbuka(companyId: string, branchId: string) {
   const [open] = await db
@@ -111,7 +125,7 @@ async function shiftTerbuka(companyId: string, branchId: string) {
  * itu), lalu dikurangi refund yang WAKTUNYA jatuh di jendela shift ini. Untuk
  * refund pada shift yang sama hasilnya persis sama dengan sebelumnya.
  */
-async function rekapWindow(
+export async function rekapWindow(
   /**
    * Eksekutornya DISEBUT pemanggil, dan itu bukan kerapian: `POST /shift/tutup`
    * menghitung rekap ini DI DALAM transaksi yang memegang kunci baris shiftnya.
@@ -128,6 +142,7 @@ async function rekapWindow(
   const rows = await exec
     .select({
       metode: sales.metodeBayar,
+      bagianTunai: sql<number>`SUM(COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'tunai'),0))::float8`,
       total: sql<number>`COALESCE(SUM(${sales.total} + ${sales.refundTotal}), 0)::float8`,
       jumlah: sql<number>`count(*)::int`,
     })
@@ -146,7 +161,8 @@ async function rekapWindow(
   // tunai dari laci dulu dikurangkan dari saldo QRIS — laci selalu minus.
   const metodeRefund = sql<string>`COALESCE(${saleRefunds.metodeKembali}, ${sales.metodeBayar})`;
   const refundRows = await exec
-    .select({ metode: metodeRefund, nominal: sum(saleRefunds.nominal) })
+    .select({ metode: metodeRefund, nominal: sum(saleRefunds.nominal),
+      bagianTunai: sql<number>`SUM(COALESCE((SELECT nominal FROM refund_payments WHERE refund_id = ${saleRefunds.id} AND metode = 'tunai'),0))::float8` })
     .from(saleRefunds)
     .innerJoin(sales, eq(saleRefunds.saleId, sales.id))
     .where(
@@ -165,15 +181,23 @@ async function rekapWindow(
   for (const r of rows) {
     const t = Number(r.total ?? 0);
     if (r.metode === "tunai") tunai += t;
-    else nontunai += t;
+    else { tunai += r.bagianTunai; nontunai += t - r.bagianTunai; }
     jumlah += r.jumlah;
   }
   for (const r of refundRows) {
     const t = Number(r.nominal ?? 0);
     if (r.metode === "tunai") tunai -= t;
-    else nontunai -= t;
+    else { tunai -= r.bagianTunai; nontunai -= t - r.bagianTunai; }
   }
-  return { penjualan_tunai: tunai, penjualan_nontunai: nontunai, jumlah_transaksi: jumlah };
+  const [kas] = await exec.select({
+    masuk: sql<number>`COALESCE(SUM(${kasShift.nominal}) FILTER (WHERE ${kasShift.jenis} = 'masuk'),0)::float8`,
+    keluar: sql<number>`COALESCE(SUM(${kasShift.nominal}) FILTER (WHERE ${kasShift.jenis} = 'keluar'),0)::float8`,
+  }).from(kasShift).where(eq(kasShift.shiftId,shiftId));
+  return { kas_masuk: kas.masuk, kas_keluar: kas.keluar, penjualan_tunai: tunai, penjualan_nontunai: nontunai, jumlah_transaksi: jumlah };
+}
+
+export function kasRekap(modalAwal: number, rekap: Awaited<ReturnType<typeof rekapWindow>>): number {
+  return modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar;
 }
 
 /**
@@ -502,7 +526,7 @@ async function antreanSelisih(
   const semua: SelisihKasRow[] = await Promise.all(
     rows.map(async (r) => {
       const rekap = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
-      const kas = r.modalAwal + rekap.penjualan_tunai;
+      const kas = r.modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar;
       return {
         id: r.id,
         branch_nama: r.branch_nama ?? "",
@@ -526,7 +550,7 @@ async function antreanSelisih(
 
 async function toDto(r: ShiftJoinRow, role?: string | null): Promise<Shift> {
   const rekap = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
-  const kasAsli = r.modalAwal + rekap.penjualan_tunai;
+  const kasAsli = kasRekap(r.modalAwal, rekap);
   const buta = role != null && butaUntuk(role, r.closedAt, r.uangFisik);
   return {
     id: r.id,
@@ -562,6 +586,57 @@ async function toDto(r: ShiftJoinRow, role?: string | null): Promise<Shift> {
 }
 
 export const shiftRoutes = new Hono<AppEnv>()
+  .post(
+    "/mutasi-kas",
+    requireRole("cashier"),
+    zValidator("json", z.object({
+      shift_id: z.uuid(),
+      client_ref: z.uuid(),
+      jenis: z.enum(["masuk", "keluar"]),
+      nominal: z.number().int().positive().max(BATAS_UANG),
+      alasan: z.string().trim().min(1).max(300),
+    }).strict()),
+    async (c) => {
+      const auth = c.get("auth");
+      const branchId = await resolveBranchId(c);
+      const body = c.req.valid("json");
+      const hasil = await db.transaction(async (tx) => {
+        const shift = await kunciShift(tx, auth.company_id!, branchId, body.shift_id);
+        const [lama] = await tx.select().from(kasShift)
+          .where(and(eq(kasShift.shiftId, shift.id), eq(kasShift.clientRef, body.client_ref)));
+        if (lama) {
+          if (lama.jenis !== body.jenis || lama.nominal !== body.nominal ||
+              lama.alasan !== body.alasan || lama.userId !== auth.sub) {
+            throw new HTTPException(409, { message: "Referensi mutasi sudah dipakai untuk pencatatan lain" });
+          }
+          return lama;
+        }
+        if (shift.closedAt || shift.uangFisik != null) {
+          throw new HTTPException(409, { message: "Hitungan shift sudah dikunci atau shift telah ditutup" });
+        }
+        const [baru] = await tx.insert(kasShift).values({
+          shiftId: shift.id, clientRef: body.client_ref, jenis: body.jenis,
+          nominal: body.nominal, alasan: body.alasan, userId: auth.sub,
+        }).returning({ id: kasShift.id });
+        return baru;
+      });
+      return c.json({ id: hasil.id });
+    },
+  )
+  .get("/:id/mutasi-kas", requireRole("cashier", "owner", "admin", "finance"), async (c) => {
+    const auth = c.get("auth");
+    const [shift] = await db.select({ id: shifts.id }).from(shifts).where(and(
+      eq(shifts.id, c.req.param("id")), eq(shifts.companyId, auth.company_id!),
+      terikatCabang(auth.role) ? eq(shifts.branchId, auth.branch_id!) : undefined,
+    ));
+    if (!shift) throw new HTTPException(404, { message: "Shift tidak ditemukan" });
+    const rows = await db.select({
+      id: kasShift.id, jenis: kasShift.jenis, nominal: kasShift.nominal,
+      alasan: kasShift.alasan, kasir: users.nama, waktu: kasShift.waktu,
+    }).from(kasShift).innerJoin(users, eq(users.id, kasShift.userId))
+      .where(eq(kasShift.shiftId, shift.id)).orderBy(desc(kasShift.waktu));
+    return c.json(rows.map((r): MutasiKasRow => ({ ...r, waktu: r.waktu.toISOString() })));
+  })
   // shift terbuka saat ini di cabang (null bila tak ada) + rekap live
   .get("/aktif", async (c) => {
     const auth = c.get("auth");
@@ -611,6 +686,10 @@ export const shiftRoutes = new Hono<AppEnv>()
         branchId: sales.branchId,
         metode: sales.metodeBayar,
         total: sum(sales.total),
+        bagianTunai: sql<number>`SUM(CASE WHEN ${sales.metodeBayar} = 'campuran' THEN
+          COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'tunai'),0)
+          - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='tunai'),0)
+          ELSE 0 END)::float8`,
         jumlah: sql<number>`count(*)::int`,
       })
       .from(sales)
@@ -673,7 +752,7 @@ export const shiftRoutes = new Hono<AppEnv>()
       await Promise.all(
         openRows.map(async (r) => {
           const rk = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
-          return [r.branchId, rk.penjualan_tunai] as const;
+          return [r.branchId, rk] as const;
         }),
       ),
     );
@@ -683,7 +762,7 @@ export const shiftRoutes = new Hono<AppEnv>()
       const cur = salesByBranch.get(r.branchId) ?? { tunai: 0, nontunai: 0, jumlah: 0 };
       const t = Number(r.total ?? 0);
       if (r.metode === "tunai") cur.tunai += t;
-      else cur.nontunai += t;
+      else { cur.tunai += r.bagianTunai; cur.nontunai += t - r.bagianTunai; }
       cur.jumlah += Number(r.jumlah ?? 0);
       salesByBranch.set(r.branchId, cur);
     }
@@ -697,7 +776,8 @@ export const shiftRoutes = new Hono<AppEnv>()
       // `null` saat kasir tutup, BUKAN 0: tak ada shift berarti tak ada kas
       // laci untuk dilaporkan, sedangkan nol adalah angka yang sah ("shift ini
       // belum menerima tunai") yang klien tak punya cara membedakannya.
-      const tunaiShift = open ? (tunaiShiftByBranch.get(b.id) ?? 0) : null;
+      const rk = tunaiShiftByBranch.get(b.id);
+      const tunaiShift = open ? (rk?.penjualan_tunai ?? 0) : null;
       return {
         branch_id: b.id,
         branch_nama: b.nama,
@@ -711,7 +791,7 @@ export const shiftRoutes = new Hono<AppEnv>()
         penjualan_nontunai: s.nontunai,
         jumlah_transaksi: s.jumlah,
         penjualan_tunai_shift: tunaiShift,
-        kas_sistem: open ? open.modalAwal + tunaiShift! : 0,
+        kas_sistem: open ? open.modalAwal + tunaiShift! + (rk?.kas_masuk ?? 0) - (rk?.kas_keluar ?? 0) : 0,
         buka_hari_ini: bukaHariIni,
         telat_buka: Boolean(b.jamBuka) && !open && !bukaHariIni && now > b.jamBuka!,
         lupa_tutup: Boolean(open) && Boolean(b.jamTutup) && now > b.jamTutup!,
@@ -893,32 +973,20 @@ export const shiftRoutes = new Hono<AppEnv>()
       const branchId = await resolveBranchId(c);
       const body = c.req.valid("json");
       const open = await shiftTerbuka(auth.company_id!, branchId);
-      const rekap = await rekapWindow(db, auth.company_id!, branchId, open.id, open.openedAt, null);
-      const kas = open.modalAwal + rekap.penjualan_tunai;
-      if (open.uangFisik != null) {
-        const hasil = {
-          uang_fisik: open.uangFisik,
-          kas_sistem: kas,
-          selisih: open.uangFisik - kas,
-        };
-        if (Math.abs(open.uangFisik - body.uang_fisik) <= EPS_KAS) return c.json(hasil);
-        return c.json(
-          { error: `Hitungan sudah dikunci ${rupiah(open.uangFisik)}`, ...hasil },
-          409,
-        );
-      }
-      await db
-        .update(shifts)
-        .set({ uangFisik: body.uang_fisik, hitunganDikunciAt: new Date() })
-        .where(and(eq(shifts.id, open.id), isNull(shifts.uangFisik)));
-      // Baca ulang: bila dua permintaan berbarengan, yang kalah balapan harus
-      // melaporkan nominal yang BENAR-BENAR tersimpan, bukan yang ia kirim.
-      const [after] = await db
-        .select({ uangFisik: shifts.uangFisik })
-        .from(shifts)
-        .where(eq(shifts.id, open.id));
-      const terkunci = after.uangFisik ?? body.uang_fisik;
-      return c.json({ uang_fisik: terkunci, kas_sistem: kas, selisih: terkunci - kas });
+      return db.transaction(async (tx) => {
+        const locked = await kunciShift(tx, auth.company_id!, branchId, open.id);
+        if (locked.closedAt) throw new HTTPException(409, { message: "Shift sudah ditutup" });
+        const rekap = await rekapWindow(tx, auth.company_id!, branchId, open.id, locked.openedAt, null);
+        const kas = locked.modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar;
+        if (locked.uangFisik != null) {
+          const hasil = { uang_fisik: locked.uangFisik, kas_sistem: kas, selisih: locked.uangFisik - kas };
+          if (Math.abs(locked.uangFisik - body.uang_fisik) <= EPS_KAS) return c.json(hasil);
+          return c.json({ error: `Hitungan sudah dikunci ${rupiah(locked.uangFisik)}`, ...hasil }, 409);
+        }
+        await tx.update(shifts).set({ uangFisik: body.uang_fisik, hitunganDikunciAt: new Date() })
+          .where(and(eq(shifts.id, open.id), eq(shifts.companyId, auth.company_id!)));
+        return c.json({ uang_fisik: body.uang_fisik, kas_sistem: kas, selisih: body.uang_fisik - kas });
+      });
     },
   )
   /**
@@ -1008,11 +1076,14 @@ export const shiftRoutes = new Hono<AppEnv>()
        * `shifts`; penutupan hanya `shifts`.
        */
       const ditutup = await db.transaction(async (tx) => {
-        await tx.select({ id: shifts.id }).from(shifts).where(eq(shifts.id, open.id)).for("update");
+        const [terkunci] = await tx.select({uangFisik:shifts.uangFisik}).from(shifts).where(eq(shifts.id, open.id)).for("update");
+        if (terkunci.uangFisik !== null && Math.abs(terkunci.uangFisik - uangFisik) > EPS_KAS) {
+          throw new HTTPException(409,{message:`Hitungan sudah dikunci ${rupiah(terkunci.uangFisik)}. Muat ulang sebelum menutup shift.`});
+        }
         // Kas sistem dihitung DI SINI (server), bukan dikirim klien — klien tak
         // pernah memegang angka ini sebelum hitungannya dikunci.
         const rekap = await rekapWindow(tx, auth.company_id!, branchId, open.id, open.openedAt, null);
-        const selisih = uangFisik - (open.modalAwal + rekap.penjualan_tunai);
+        const selisih = uangFisik - (open.modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar);
         const perluAcc = Math.abs(selisih) > EPS_KAS;
         /*
        * `isNull(closedAt)` WAJIB ada di WHERE — bukan sekadar kerapian.
@@ -1037,6 +1108,7 @@ export const shiftRoutes = new Hono<AppEnv>()
           .set({
             closedBy: auth.sub,
             closedAt: new Date(),
+            kasSaatTutup: uangFisik - selisih,
             uangFisik,
             catatan: body.catatan ?? null,
             selisihStatus: perluAcc ? "menunggu" : null,
@@ -1138,7 +1210,7 @@ export const shiftRoutes = new Hono<AppEnv>()
         row.openedAt,
         row.closedAt,
       );
-      const selisihHidup = (row.uangFisik ?? 0) - (row.modalAwal + rekap.penjualan_tunai);
+      const selisihHidup = (row.uangFisik ?? 0) - (row.modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar);
       const statusHidup = statusSelisih(row.closedAt, row.selisihStatus, selisihHidup);
       if (statusHidup === "pas") {
         throw new HTTPException(400, {

@@ -1167,12 +1167,12 @@ cek "kasir diskon nominal 17000 (=50% > batas) ditolak (400)" "V == 400" \
   "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":17000,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 cek "kasir diskon 20% (= batas) diterima (201)" "V == 201" \
   "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"persen\",\"diskon_nilai\":20,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
-# Toleransi 0,5% ADA untuk pembulatan dan harus TETAP ada di batas bukan-nol:
-# 6.900 dari 34.000 = 20,29%, sedikit di atas batas 20% — diterima. Penjaga
-# arah-balik supaya lantai di bawah tidak dipasang dengan cara mematikan
-# toleransinya di mana-mana.
-cek "batas 20: diskon nominal 6900 (20,29% — dalam toleransi bulat) diterima (201)" "V == 201" \
-  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":6900,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+cek "batas 20% atas Rp34.000: diskon Rp6799 → 201" "V == 201" \
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":6799,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+cek "batas 20% atas Rp34.000: diskon Rp6800 → 201" "V == 201" \
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":6800,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
+cek "batas 20% atas Rp34.000: diskon Rp6801 → 400" "V == 400" \
+  "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"nominal\",\"diskon_nilai\":6801,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
 api "$OWNER" PATCH /company '{"diskon_maks_persen":0}' > /dev/null
 cek "batas 0: kasir diskon 5% ditolak (400)" "V == 400" \
   "$(jp "$KASIR" "{\"is_dine_in\":false,\"diskon_kategori\":\"promo\",\"diskon_tipe\":\"persen\",\"diskon_nilai\":5,\"items\":[{\"menu_id\":\"$PBA_ID\",\"qty\":1}]}")"
@@ -17766,7 +17766,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 40 + SaleItemRow 17 + SaleResult 4)" "V == 61" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 42 + SaleItemRow 18 + SaleResult 4)" "V == 64" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19692,7 +19692,79 @@ cek "§341 laporan diskon: ringkasan memuat ≥1 dengan PIN" "V >= 1" "$(echo "$
 cek "§341 finance boleh membaca laporan diskon" "V == 200" "$(status_code "$TFIN" GET "/laporan/diskon?branch_id=all")"
 cek "§341 kasir tak boleh membaca laporan diskon (403)" "V == 403" "$(status_code "$REISS105" GET "/laporan/diskon")"
 
+echo "── §342 pembayaran campuran, pengembalian per metode dan mutasi laci ──"
+# Nominal teruji di §342–343 dihitung tanpa PB1. Simpan setelan fixture sebelumnya.
+PB1342=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+cek "§342 siapkan fixture pembayaran tanpa PB1" "V == 200" \
+  "$(status_code_body "$OWNER" PATCH /company '{"pb1_enabled":false}')"
+SHIFT342=$(api "$REISS105" GET /shift/aktif | jq -r .id)
+MUT342=$(jq -nc --arg s "$SHIFT342" --arg r "$(uuid99)" '{shift_id:$s, client_ref:$r, jenis:"keluar", nominal:15000, alasan:"Setor kas"}')
+ID342=$(api "$REISS105" POST /shift/mutasi-kas "$MUT342" | jq -r .id)
+cek "mutasi keluar yang diulang menyimpan id yang sama" "V == 1" \
+  "$(api "$REISS105" POST /shift/mutasi-kas "$MUT342" | jq --arg i "$ID342" 'if .id==$i and .id!=null then 1 else 0 end')"
+cek "riwayat mencatat kasir dan alasan sekali" "V == 1" \
+  "$(api "$OWNER" GET "/shift/$SHIFT342/mutasi-kas" | jq --arg i "$ID342" '[.[]|select(.id==$i and .alasan=="Setor kas" and .nominal==15000 and (.kasir|length)>0)]|length')"
+cek "riwayat shift tenant lain ditolak" "V == 404" "$(status_code "$UJI260" GET "/shift/$SHIFT342/mutasi-kas")"
+CAMP342=$(jq -nc --arg m "$M336" '{items:[{menu_id:$m,qty:2}],is_dine_in:true,metode_bayar:"campuran",uang_diterima:10000,pembayaran:[{metode:"tunai",nominal:8000},{metode:"qris",nominal:12000}]}')
+CMD342=$(sync316 "$CAMP342")
+NOTA342=$(api "$REISS105" POST /sync "$CMD342" | jq '.hasil[0].data')
+SID342=$(jq -r .sale.id <<<"$NOTA342")
+cek "nota offline campuran dikenali saat dikirim ulang" "V == 1" \
+  "$(api "$REISS105" POST /sync "$CMD342" | jq --arg i "$SID342" 'if .hasil[0].data.sale.id==$i and $i!="null" then 1 else 0 end')"
+cek "cetak ulang memperlihatkan kedua nominal asli" "V == 1" \
+  "$(api "$REISS105" GET "/penjualan/$SID342" | jq 'if (.sale.pembayaran|map(.nominal)|sort)==[8000,12000] then 1 else 0 end')"
+cek "nota campuran tenant lain ditolak" "V == 404" "$(status_code "$UJI260" GET "/penjualan/$SID342")"
+REF342=$(jq -nc --arg i "$(jq -r '.items[0].id' <<<"$NOTA342")" --arg r "$(uuid99)" '{items:[{sale_item_id:$i,qty:1}],client_ref:$r,alokasi_kembali:[{metode:"tunai",nominal:3000},{metode:"transfer",nominal:7000}]}')
+cek "refund sebagian ke dua metode" "V == 200" "$(status_code_body "$OWNER" POST "/penjualan/$SID342/refund" "$REF342")"
+cek "refund diulang tidak menambah pengembalian" "V == 200" "$(status_code_body "$OWNER" POST "/penjualan/$SID342/refund" "$REF342")"
+cek "void sisa tagihan ke transfer" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$SID342/batal" '{"kategori":"pelanggan_batal","alokasi_kembali":[{"metode":"transfer","nominal":10000}]}')"
+
+echo "── Laporan tutup toko ──"
+TUTUP_TOKO=$(api "$OWNER" GET "/laporan/tutup-toko?branch_id=all")
+cek "penerimaan per metode cocok dengan nota dikurangi refund dan void" "V == 1" \
+  "$(jq 'if ((([.per_metode[] | .diterima - .dikembalikan] | add // 0) - (.penjualan - .refund - .void)) | fabs) < 0.01 then 1 else 0 end' <<<"$TUTUP_TOKO")"
+cek "kasir tidak boleh melihat kas tutup toko" "V == 403" "$(status_code "$REISS105" GET /laporan/tutup-toko)"
+cek "tanggal tutup toko tidak sah ditolak" "V == 400" "$(status_code "$OWNER" GET '/laporan/tutup-toko?tanggal=2026-02-30')"
+
 # ═══════════════════════════════════════════════════════════════════════════
+# Tarif pada fixture §342 menggunakan PB1 nonaktif. Kembalikan pengaturan sesudah uji.
+ATUR343=$(api "$OWNER" GET /aturan-kasir)
+KONF343=$(jq -c --arg m "$M336" --arg promo "$(uuid99)" '.aturan.harga.gofood={($m):25000} | .aturan.komisi.gofood=20 | .aturan.service_persen=10 | .aturan.rupiah_per_poin=10000 | .aturan.nilai_poin=1000 | .aturan.promo=[{id:$promo,nama:"Voucher regresi",aktif:true,jenis:"voucher",persen:20,kode:"REG20",kuota:1,menu_id:null,branch_id:null,mulai:"00:00",selesai:"00:00",beli:2,gratis:1}]' <<<"$ATUR343")
+VERSI343=$(api "$OWNER" PUT /aturan-kasir "$KONF343" | jq -r .versi)
+CEK343=$(jq -nc --arg m "$M336" --arg r "$(uuid99)" '{kanal:"gofood", is_dine_in:true, total_dilihat:27500, client_ref:$r, customer_nama:"Uji poin",customer_wa:"0812345678343",items:[{menu_id:$m,qty:1}]}')
+NOTA343=$(api "$REISS105" POST /penjualan "$CEK343")
+cek "harga GoFood, service dan komisi memakai dasar menu" "V == 1" "$(jq 'if .sale.total==27500 and .sale.pos.komisi==5000 and .sale.pos.service==2500 and .sale.pos.poin_diperoleh==2 then 1 else 0 end' <<<"$NOTA343")"
+MEM343=$(jq -r '.sale.customerId' <<<"$NOTA343")
+cek "mutasi poin merujuk nomor nota" "V == 1" "$(api "$OWNER" GET "/aturan-kasir/member/$MEM343" | jq --arg n "$(jq -r .sale.nomor <<<"$NOTA343")" '[.riwayat[] | select(.nomor==$n and .perubahan==2)]|length')"
+TUKAR343=$(jq -c --arg r "$(uuid99)" '.client_ref=$r | .tukar_poin=2 | .total_dilihat=25300' <<<"$CEK343")
+STRUK343=$(api "$REISS105" POST /penjualan "$TUKAR343")
+NOMOR343=$(jq -r .sale.nomor <<<"$STRUK343")
+cek "perolehan dan penukaran pada satu nota tetap bisa ditelusuri" "V == 1" \
+  "$(api "$OWNER" GET "/aturan-kasir/member/$MEM343" | jq --arg n "$NOMOR343" 'if ([.riwayat[] | select(.nomor==$n and .jenis=="penjualan") | .perubahan] | sort)==[-2,2] then 1 else 0 end')"
+REF343=$(jq -nc --arg i "$(jq -r '.items[0].id' <<<"$STRUK343")" --arg r "$(uuid99)" '{client_ref:$r, items:[{sale_item_id:$i,qty:1}]}')
+ID343=$(jq -r .sale.id <<<"$STRUK343")
+cek "refund atas nota dengan perolehan sama dengan penukarannya" "V == 200" "$(status_code_body "$OWNER" POST "/penjualan/$ID343/refund" "$REF343")"
+cek "pengulangan refund poin diterima" "V == 200" "$(status_code_body "$OWNER" POST "/penjualan/$ID343/refund" "$REF343")"
+cek "refund membalik dua gerakan tepat sekali" "V == 1" \
+  "$(api "$OWNER" GET "/aturan-kasir/member/$MEM343" | jq --arg n "$NOMOR343" 'if ([.riwayat[] | select(.nomor==$n and .jenis=="refund") | .perubahan] | sort)==[-2,2] then 1 else 0 end')"
+BATAS343=$(api "$OWNER" GET /company | jq .diskonMaksPersen)
+api "$OWNER" PATCH /company '{"diskon_maks_persen":10}' > /dev/null
+# Menu §336 Rp10.000. Voucher 20% dan manual Rp2.000 seri, sehingga izin manual wajib.
+SERI343=$(jq -nc --arg m "$M336" '{items:[{menu_id:$m,qty:1}],voucher:"REG20",diskon_tipe:"nominal",diskon_nilai:2000,diskon_kategori:"member",total_dilihat:8000}')
+cek "diskon manual seri dengan voucher tetap butuh izin" "V == 400" "$(status_code_body "$REISS105" POST /penjualan "$SERI343")"
+VOUCHER343=$(jq -c --arg r "$(uuid99)" 'del(.diskon_kategori) | .diskon_nilai=1001 | .client_ref=$r' <<<"$SERI343")
+PROMO343=$(api "$REISS105" POST /penjualan "$VOUCHER343")
+cek "voucher menang atas diskon manual Rp1 di atas batas" "V == 1" \
+  "$(jq 'if .sale.diskon==2000 and .sale.diskonKategori=="promo" and .sale.diskonCatatan=="Voucher regresi" and .sale.diskonDisetujuiOleh==null then 1 else 0 end' <<<"$PROMO343")"
+ULANG343=$(jq -c '{device_id:"ulang343",commands:[{client_ref:.client_ref,tipe:"penjualan",waktu:(now|todateiso8601),payload:del(.client_ref)}]}' <<<"$VOUCHER343")
+cek "respons pembayaran voucher hilang lalu sync mengembalikan nota yang sama" "V == 1" \
+  "$(api "$REISS105" POST /sync "$ULANG343" | jq --arg i "$(jq -r .sale.id <<<"$PROMO343")" 'if .hasil[0].status=="sudah_ada" and .hasil[0].data.sale.id==$i and $i!="null" then 1 else 0 end')"
+api "$OWNER" PATCH /company "$(jq -nc --argjson b "$BATAS343" '{diskon_maks_persen:$b}')" > /dev/null
+cek "aturan kasir dikembalikan sesudah uji" "V == 200" "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$VERSI343" '.versi=$v' <<<"$ATUR343")")"
+
+cek "§343 pulihkan PB1 setelah uji" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1342")"
+
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════
 # §309/§310 mengetuk rutenya SENDIRI, jadi jangkauannya berhenti di yang bisa

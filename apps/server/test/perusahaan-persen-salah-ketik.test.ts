@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { angkaDari, hitungPb1 } from "@kakarut/shared";
+import { angkaDari, batasDiskonRupiah, diskonPerluPin, hitungPb1 } from "@kakarut/shared";
 
 /**
  * Penjaga PERSENTASE SALAH KETIK di Pengaturan Perusahaan.
@@ -28,7 +28,6 @@ const tanpaKomentar = (s: string) =>
     .replace(/\/\/[^\n]*/g, "");
 
 const HAL = tanpaKomentar(baca("../../web/src/pages/pengaturan/PerusahaanPage.tsx"));
-const JUAL = baca("../src/modules/penjualan/service.ts");
 
 describe("premis: ketikan wajar jatuh ke nol, dan nol itu bermakna", () => {
   it("angka berlabel persen yang lazim diketik memang tak terbaca", () => {
@@ -53,16 +52,14 @@ describe("premis: ketikan wajar jatuh ke nol, dan nol itu bermakna", () => {
     expect(hitungPb1(100_000, 0)).toBe(0);
   });
 
-  it("diskon maksimal 0 menolak diskon APA PUN — toleransinya ikut nol", () => {
-    // Uji ini dulu mengunci `+ 0.5` sebagai yang benar. Niatnya betul ("0
-    // berarti 0, bukan tanpa batas") tapi batasnya bocor: toleransi 0,5% ada
-    // untuk PEMBULATAN, dan nol tak punya apa pun untuk dibulatkan. Dengan
-    // `0 + 0.5`, "kasir tak boleh memberi diskon sama sekali" diam-diam
-    // berarti "boleh, asal di bawah setengah persen" — Rp 10.000 pada nota
-    // Rp 2 juta, tiap transaksi. Perilakunya dibuktikan verify-api §178;
-    // yang dijaga di sini cuma lantainya jangan hilang lagi.
-    expect(JUAL).toMatch(/const toleransi = company\.diskonMaksPersen === 0 \? 0 : 0\.5;/);
-    expect(JUAL).toMatch(/pctEfektif > company\.diskonMaksPersen \+ toleransi/);
+  it("meminta PIN saat potongan nominal atau persen melebihi batas kasir", () => {
+    expect(diskonPerluPin(1, 100000, 0, null)).toBe(true);
+    expect(diskonPerluPin(9999, 100000, 10, null)).toBe(false);
+    expect(diskonPerluPin(10000, 100000, 10, 10)).toBe(false);
+    expect(diskonPerluPin(10001, 100000, 10, null)).toBe(true);
+    expect(batasDiskonRupiah(15, 10)).toBe(2);
+    expect(diskonPerluPin(2, 15, 10, 10)).toBe(false);
+    expect(diskonPerluPin(2, 15, 10, 11)).toBe(true);
   });
 });
 

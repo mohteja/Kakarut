@@ -263,7 +263,9 @@ export function LaporanVoidRefundPage() {
                           {formatRupiah(r.nominal)}
                         </div>
                         <div className="text-[11px] text-stone-500">
-                          {r.metode_kembali === null
+                          {r.alokasi_kembali?.length
+                            ? r.alokasi_kembali.map((b) => `${METODE[b.metode]} ${formatRupiah(b.nominal)}`).join(" · ")
+                            : r.metode_kembali === null
                             ? "belum dibayar"
                             : (METODE[r.metode_kembali] ?? r.metode_kembali)}
                         </div>

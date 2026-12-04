@@ -17,7 +17,6 @@ import { strukPenjualan } from "../penjualan/struk";
 import { bukaShift } from "../shift/routes";
 import { pangkasLedgerSync } from "./idempoten";
 import { SaleBody } from "../penjualan/routes";
-import { izinRefundKasir } from "../../lib/pin-refund";
 import { catatAbsen, cekRadius, ClockBody, SelfBody } from "../absensi/routes";
 import { pastikanWaktuKejadian, SKEW_MENIT } from "../../lib/waktu-kejadian";
 
@@ -454,12 +453,13 @@ const execPenjualan: Eksekutor = async ({ auth }, payload, waktu) => {
     // susulan tetap diterima (lihat createSale). PIN yang dibawa diperiksa.
     diskonKategori: p.diskon_kategori ?? null,
     diskonCatatan: p.diskon_catatan ?? null,
-    diskonDisetujuiOleh: p.diskon_pin_owner
-      ? await izinRefundKasir(auth.company_id!, p.diskon_pin_owner, auth.sub, "Diskon")
-      : null,
+    diskonPinOwner: p.diskon_pin_owner,
     customerNama: p.customer_nama,
     customerWa: p.customer_wa,
-    metodeBayar: p.metode_bayar,
+    kanal: p.kanal, voucher: p.voucher, tukarPoin: p.tukar_poin,
+          totalDilihat: p.total_dilihat, versiAturan: p.versi_aturan,
+          pembayaran: p.pembayaran,
+          metodeBayar: p.metode_bayar,
     uangDiterima: p.uang_diterima,
     refBayar: p.ref_bayar,
     waktu,
@@ -487,6 +487,7 @@ const execPenjualan: Eksekutor = async ({ auth }, payload, waktu) => {
     result.branch_nama,
     auth.nama,
     bolehLihatBiaya(auth.role),
+    result.pembayaran,
   );
   return {
     kode: 201,

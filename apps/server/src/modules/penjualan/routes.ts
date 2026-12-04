@@ -7,7 +7,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../../db/client";
 import { KOLOM_SALE } from "../../db/kolom-publik";
-import { branches, companies, saleItems, sales, shifts, users } from "../../db/schema";
+import { branches, companies, saleItems, salePayments, sales, shifts, users } from "../../db/schema";
 import {
   bolehLihatBiaya,
   catatanBatalWajib,
@@ -39,7 +39,12 @@ import { cadanganOpenBill, gerbangBerlaku, kebutuhanKeranjang, pesanStokKurang }
 import { loadKatalog } from "../menu/service";
 import { kelompokkanAddon, muatAddonPenjualan, PilihanAddonBody } from "../menu/addon";
 import { bahanKurang } from "../stok/service";
-import { createSale, PenjualanGagal } from "./service";
+import { createSale } from "./service";
+
+const alokasiBody = z.array(z.object({
+  metode: z.enum(["tunai", "qris", "transfer"]),
+  nominal: z.number().positive().max(BATAS_UANG).multipleOf(0.01),
+}).strict()).max(3);
 
 export const SaleBody = z.object({
   branch_id: z.string().uuid().optional(),
@@ -56,8 +61,14 @@ export const SaleBody = z.object({
   /** identitas konsumen/member (opsional) */
   customer_nama: z.string().nullish(),
   customer_wa: z.string().nullish(),
+  kanal: z.enum(["toko","gofood","grabfood","shopeefood"]).optional(),
+  voucher: z.string().trim().max(50).optional(),
+  tukar_poin: z.number().int().nonnegative().max(999999999).optional(),
+  total_dilihat: z.number().nonnegative().max(BATAS_UANG).optional(),
+  versi_aturan: z.uuid().nullable().optional(),
   /** pembayaran */
-  metode_bayar: z.enum(["tunai", "qris", "transfer"]).optional(),
+  metode_bayar: z.enum(["tunai", "qris", "transfer", "campuran"]).optional(),
+  pembayaran: alokasiBody.min(2).optional(),
   uang_diterima: z.number().nonnegative().max(BATAS_UANG).optional(),
   /** no. referensi QRIS/transfer (opsional; diabaikan untuk tunai) */
   ref_bayar: z.string().trim().max(64).nullish(),
@@ -202,29 +213,11 @@ export const penjualanRoutes = new Hono<AppEnv>()
           body.branch_id,
           "Kasir hanya boleh transaksi di cabangnya",
         );
-        // Kasir wajib DIBUKA dulu: tanpa shift terbuka di cabang, transaksi ditolak
-        // (409) — frontend menampilkan modal "Buka Kasir".
-        const [shiftAktif] = await db
-          .select({ id: shifts.id })
-          .from(shifts)
-          .where(
-            and(
-              eq(shifts.companyId, auth.company_id!),
-              eq(shifts.branchId, branchId),
-              isNull(shifts.closedAt),
-            ),
-          );
-        if (!shiftAktif) {
-          throw new PenjualanGagal(
-            409,
-            "Kasir belum dibuka — buka kasir dulu sebelum bertransaksi",
-            "kasir_belum_dibuka",
-          );
-        }
         // `shift_susulan` hanya berarti bagi jalur SINKRON (yang menyebut
         // shiftnya sendiri); di jalur online ia selalu false. Tidak ikut
         // dibalas supaya bentuk respons `POST /penjualan` tak berubah.
         const { shift_susulan: _susulan, ...result } = await createSale({
+          wajibShiftTerbuka: true,
           companyId: auth.company_id!,
           branchId,
           cashierUserId: auth.sub,
@@ -235,13 +228,12 @@ export const penjualanRoutes = new Hono<AppEnv>()
           diskonNilai: body.diskon_nilai,
           diskonKategori: body.diskon_kategori ?? null,
           diskonCatatan: body.diskon_catatan ?? null,
-          // PIN diperiksa hanya bila dikirim; createSale yang menolak bila
-          // diskonnya di atas batas tanpa izin.
-          diskonDisetujuiOleh: body.diskon_pin_owner
-            ? await izinRefundKasir(auth.company_id!, body.diskon_pin_owner, auth.sub, "Diskon")
-            : null,
+          diskonPinOwner: body.diskon_pin_owner,
           customerNama: body.customer_nama,
           customerWa: body.customer_wa,
+          kanal: body.kanal, voucher: body.voucher, tukarPoin: body.tukar_poin,
+          totalDilihat: body.total_dilihat, versiAturan: body.versi_aturan,
+          pembayaran: body.pembayaran,
           metodeBayar: body.metode_bayar,
           uangDiterima: body.uang_diterima,
           refBayar: body.ref_bayar,
@@ -263,6 +255,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           result.branch_nama,
           auth.nama,
           bolehLihatBiaya(auth.role),
+          result.pembayaran,
         );
       },
     );
@@ -427,6 +420,9 @@ export const penjualanRoutes = new Hono<AppEnv>()
         branch?.nama ?? "",
         kasirUser?.nama ?? null,
         bolehLihatBiaya(auth.role),
+        sale.metodeBayar === "campuran" ? (await db
+            .select().from(salePayments).where(eq(salePayments.saleId, sale.id)))
+            .flatMap(b => b.metode === "campuran" ? [] : [{ metode: b.metode, nominal: b.nominal }]) : [],
       ),
     );
   })
@@ -520,7 +516,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
        * yang sedang buka, closing lama tetap.
        */
       const [shiftnya] = await db
-        .select({ closedAt: shifts.closedAt })
+        .select({ closedAt: shifts.closedAt, pos:sales.pos })
         .from(sales)
         .innerJoin(shifts, eq(sales.shiftId, shifts.id))
         .where(and(eq(sales.id, c.req.param("id")), eq(sales.companyId, auth.company_id!)));
@@ -529,6 +525,9 @@ export const penjualanRoutes = new Hono<AppEnv>()
           message:
             "Shift transaksi ini sudah ditutup — hapus akan mengubah tutup kasir. Gunakan Batalkan transaksi.",
         });
+      }
+      if (shiftnya?.pos && (shiftnya.pos.poin_diperoleh || shiftnya.pos.poin_ditukar || shiftnya.pos.promo_id)) {
+        throw new HTTPException(409, {message:"Gunakan Batalkan transaksi agar promo dan poin nota ini ikut dikoreksi."});
       }
       // Cukup konfirmasi (tanpa password): SOFT-DELETE → Tempat Sampah,
       // bisa dipulihkan. Baris & item/konsumsi tetap ada (audit),
@@ -574,7 +573,8 @@ export const penjualanRoutes = new Hono<AppEnv>()
          * metode bayar penjualannya (perilaku lama). `tunai` pada penjualan
          * QRIS = diambil dari laci → mengurangi kas harapan tutup kasir.
          */
-        metode_kembali: z.enum(["tunai", "qris", "transfer"]).optional(),
+        alokasi_kembali: alokasiBody.optional(),
+          metode_kembali: z.enum(["tunai", "qris", "transfer"]).optional(),
         items: z
           .array(
             z.object({
@@ -647,6 +647,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
               userId: auth.sub,
               disetujuiOleh,
               alasan: body.alasan,
+              alokasiKembali: body.alokasi_kembali,
               metodeKembali: body.metode_kembali ?? null,
               items: body.items.map((i) => ({ saleItemId: i.sale_item_id, qty: i.qty })),
             }),
@@ -686,6 +687,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           client_ref: clientRefField,
           device_id: deviceIdField,
           pin_owner: z.string().regex(POLA_PIN_REFUND, "PIN harus 6 angka").nullish(),
+          alokasi_kembali: alokasiBody.optional(),
           metode_kembali: z.enum(["tunai", "qris", "transfer"]).optional(),
         })
         .strict(),
@@ -745,6 +747,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
                     userId: auth.sub,
                     disetujuiOleh,
                     alasan,
+                    alokasiKembali: body.alokasi_kembali,
                     metodeKembali: body.metode_kembali ?? null,
                     jenis: "void",
                     items: sisa,

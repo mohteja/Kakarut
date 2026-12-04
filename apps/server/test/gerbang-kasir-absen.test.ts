@@ -120,8 +120,10 @@ describe("bacaan shift di komponen yang sama tetap ketat", () => {
 
   it("dan itu aman karena server yang jadi penjaga sebenarnya", () => {
     const penjualan = baca("../src/modules/penjualan/routes.ts");
-    expect(penjualan).toContain("kasir_belum_dibuka");
-    expect(penjualan).toMatch(/isNull\(shifts\.closedAt\)/);
+    expect(penjualan).toContain("wajibShiftTerbuka: true");
+    const simpan = baca("../src/modules/penjualan/service.ts");
+    expect(simpan).toMatch(/isNull\(shifts\.closedAt\)/);
+    expect(simpan).toMatch(/if \(!terbuka && params\.wajibShiftTerbuka\)\s*\{\s*throw new PenjualanGagal\(409,[^;]+"kasir_belum_dibuka"\)/);
   });
 
   it("tombol Buka Kasir tidak dimatikan oleh tebakan absen sisi klien", () => {

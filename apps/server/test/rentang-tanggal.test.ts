@@ -44,6 +44,7 @@ function semuaTsx(dir: string): string[] {
  * akan menambah input kedua) tetap memaksa keputusan sadar di sini.
  */
 const TANGGAL_TUNGGAL: { berkas: string; value: string; catatan: string }[] = [
+  { berkas: "pages/laporan/TutupTokoPage.tsx", value: "tanggal", catatan: "laporan SATU hari" },
   { berkas: "pages/kasir/RiwayatPage.tsx", value: "tanggal", catatan: "riwayat SATU hari" },
   { berkas: "pages/pesanan/PesananPage.tsx", value: "tanggal", catatan: "papan SATU hari" },
   {

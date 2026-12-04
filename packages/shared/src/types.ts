@@ -2591,6 +2591,7 @@ export type SebabAddonTidakValid = "addon_tidak_valid";
  * `KOLOM_SALE` sendiri sudah menyatakan itu butuh pengukurannya sendiri.
  */
 export interface SaleRow {
+  pos?: PosNota | null;
   id: string;
   companyId: string;
   branchId: string;
@@ -2631,6 +2632,7 @@ export interface SaleRow {
   customerId: string | null;
   customerNama: string | null;
   customerWa: string | null;
+  pembayaran?: BagianBayar[];
   metodeBayar: MetodeBayar;
   uangDiterima: number | null;
   /** no. referensi QRIS/transfer yang diketik kasir; null = tak diisi / tunai */
@@ -2660,6 +2662,7 @@ export interface SaleRow {
 
 /** Satu baris `sale_items` pada struk. */
 export interface SaleItemRow {
+  pos?: PosBaris | null;
   id: string;
   saleId: string;
   menuId: string;
@@ -2859,7 +2862,21 @@ export interface SampahRow {
 }
 
 /** Metode pembayaran transaksi. */
-export type MetodeBayar = "tunai" | "qris" | "transfer";
+export type MetodeTunggal = "tunai" | "qris" | "transfer";
+export type MetodeBayar = MetodeTunggal | "campuran";
+export interface BagianBayar {
+  metode: MetodeTunggal;
+  nominal: number;
+}
+
+export interface MutasiKasRow {
+  id: string;
+  jenis: "masuk" | "keluar";
+  nominal: number;
+  alasan: string;
+  kasir: string;
+  waktu: string;
+}
 
 /** Dasar perhitungan BEP: riwayat penjualan pada rentang, atau rata-rata katalog bila rentangnya tanpa penjualan. */
 export type BasisBep = "penjualan" | "katalog";
@@ -2897,6 +2914,7 @@ export interface LaporanPerJenisRow {
 }
 
 export interface LaporanHarian {
+  per_kanal: {kanal: KanalJual; jumlah: number; bruto: number; bersih_menu: number; service: number; komisi: number; penerimaan: number}[];
   dari: string;
   sampai: string;
   omzet: number;
@@ -3211,6 +3229,7 @@ export interface OpenBillRow {
 
 /** Detail open bill (dimuat kembali ke keranjang saat dibuka). */
 export interface OpenBillDetail {
+  kanal?: KanalJual;
   id: string;
   meja_id: string | null;
   meja_label: string | null;
@@ -3359,6 +3378,8 @@ export interface PesananLogRow {
 
 /** Sesi kas (shift) per cabang. ditutup_* null → shift masih terbuka. */
 export interface Shift {
+  kas_masuk?: number;
+  kas_keluar?: number;
   id: string;
   branch_nama: string;
   dibuka_oleh: string;
@@ -3776,7 +3797,7 @@ export interface ShiftPantauRow {
    */
   penjualan_tunai_shift: number | null;
   /**
-   * Kas seharusnya di laci = `modal_awal + penjualan_tunai_shift` (0 bila kasir
+   * Kas seharusnya di laci = `modal_awal + penjualan_tunai_shift + kas masuk − kas keluar` (0 bila kasir
    * tutup). SENGAJA bukan tunai harian: uang shift yang sudah ditutup sudah
    * dihitung dan diangkat. Angka yang sama dengan `/shift/aktif` dan dengan
    * yang dibandingkan `POST /shift/tutup`.
@@ -4785,6 +4806,7 @@ export interface VoidRefundRow {
   alasan: string | null;
   /** lewat apa uangnya dikembalikan; null untuk `batal_pesanan` (belum dibayar) */
   metode_kembali: MetodeBayar | null;
+  alokasi_kembali?: BagianBayar[];
   /** Rp yang dikembalikan pada kejadian ini */
   nominal: number;
   /** "Bakso ×2, Es Teh ×1" */
@@ -4841,4 +4863,128 @@ export interface LaporanDiskon {
   total_diskon: number;
   jumlah_dengan_pin: number;
   jumlah_tanpa_alasan: number;
+}
+
+export interface TutupTokoMetode {
+  bersih: number;
+  metode: MetodeTunggal;
+  diterima: number;
+  dikembalikan: number;
+}
+
+export interface TutupTokoSumber {
+  id: string;
+  waktu: string;
+  cabang: string;
+  jenis: "penjualan" | "refund" | "void" | "kas_masuk" | "kas_keluar";
+  keterangan: string;
+  nominal: number;
+}
+
+export interface TutupTokoShift {
+  id: string;
+  cabang: string;
+  dibuka_pada: string;
+  ditutup_pada: string | null;
+  uang_fisik: number | null;
+  kas_terkini: number;
+  kas_saat_tutup: number | null;
+  selisih_saat_tutup: number | null;
+  penyesuaian: number | null;
+  ada_susulan: boolean;
+}
+
+export interface LaporanTutupToko {
+  penerimaan_bersih: number;
+  tanggal: string;
+  diperbarui_pada: string;
+  jumlah_nota: number;
+  penjualan: number;
+  diskon: number;
+  refund: number;
+  void: number;
+  kas_masuk: number;
+  kas_keluar: number;
+  per_metode: TutupTokoMetode[];
+  shift: TutupTokoShift[];
+  sumber: TutupTokoSumber[];
+  sumber_terpotong: boolean;
+}
+
+export type KanalJual = "toko" | "gofood" | "grabfood" | "shopeefood";
+export type KanalOjol = Exclude<KanalJual, "toko">;
+
+export interface PromoKasir {
+  id: string;
+  nama: string;
+  aktif: boolean;
+  jenis: "happy_hour" | "beli_gratis" | "voucher";
+  menu_id: string | null;
+  branch_id: string | null;
+  persen: number;
+  mulai: string;
+  selesai: string;
+  beli: number;
+  gratis: number;
+  kode: string;
+  kuota: number;
+}
+
+export interface AturanKasir {
+  /** Null atau tidak dikirim berarti semua cabang. Daftar kosong menonaktifkan aturan. */
+  cabang_aktif?: string[] | null;
+  harga: Partial<Record<KanalOjol, Record<string, number>>>;
+  komisi: Partial<Record<KanalOjol, number>>;
+  service_persen: number;
+  service_kena_pb1: boolean;
+  rupiah_per_poin: number;
+  nilai_poin: number;
+  promo: PromoKasir[];
+}
+
+export interface VersiAturanKasir {
+  versi: string | null;
+  aturan: AturanKasir;
+}
+
+export interface PosBaris {
+  dasar_service: number;
+  diskon: number;
+  promo: number;
+  tebus: number;
+  service: number;
+  pb1: number;
+}
+
+export interface PosNota {
+  kanal: KanalJual;
+  versi: string | null;
+  komisi_persen: number;
+  dasar_komisi: number;
+  dasar_service: number;
+  komisi: number;
+  service_persen: number;
+  service_kena_pb1: boolean;
+  service: number;
+  promo_id: string | null;
+  promo_nama: string | null;
+  tebus: number;
+  promo: number;
+  poin_diperoleh: number;
+  poin_ditukar: number;
+  rupiah_per_poin: number;
+  nilai_poin: number;
+}
+
+export interface RiwayatPoin {
+  keterangan?: string;
+  nomor: string;
+  waktu: string;
+  perubahan: number;
+  jenis: "penjualan" | "refund";
+}
+export interface SaldoPoinMember {
+  saldo: number;
+  riwayat: RiwayatPoin[];
+  riwayat_terpotong: boolean;
 }

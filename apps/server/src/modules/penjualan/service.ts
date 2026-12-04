@@ -1,3 +1,9 @@
+import { aturanUntukCabang, ATURAN_AWAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type KanalJual, type PosNota } from "@kakarut/shared";
+import { izinRefundKasir } from "../../lib/pin-refund";
+import { rincianMutasiPoin } from "../aturan-kasir/poin";
+import { bacaAturan, saldoPoin } from "../aturan-kasir/service";
+import { aturanKasir, mutasiPoin, pemakaianVoucher } from "../../db/schema";
+import { waktuDi } from "../../lib/time";
 import { ambilNomorAntrean } from "../meja/antrean";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
@@ -22,6 +28,7 @@ import {
   saleItemAddons,
   saleItems,
   sales,
+  salePayments,
   shifts,
 } from "../../db/schema";
 import {
@@ -77,6 +84,11 @@ export class DiskonButuhIzin extends HTTPException {
 }
 
 export interface CreateSaleParams {
+  kanal?: KanalJual;
+  voucher?: string;
+  tukarPoin?: number;
+  totalDilihat?: number;
+  versiAturan?: string | null;
   companyId: string;
   branchId: string;
   cashierUserId: string;
@@ -94,13 +106,13 @@ export interface CreateSaleParams {
    */
   diskonKategori?: string | null;
   diskonCatatan?: string | null;
-  /** owner/admin yang PIN-nya sudah diperiksa pemanggil — izin melewati `diskon_maks_persen` */
-  diskonDisetujuiOleh?: string | null;
+  diskonPinOwner?: string | null;
   /** identitas konsumen/member (opsional) — WA jadi kunci member */
   customerNama?: string | null;
   customerWa?: string | null;
   /** pembayaran: metode + uang tunai diterima (untuk kembalian) */
-  metodeBayar?: "tunai" | "qris" | "transfer";
+  metodeBayar?: import("@kakarut/shared").MetodeBayar;
+  pembayaran?: import("@kakarut/shared").BagianBayar[];
   uangDiterima?: number | null;
   /** no. referensi QRIS/transfer; diabaikan untuk tunai */
   refBayar?: string | null;
@@ -115,12 +127,11 @@ export interface CreateSaleParams {
    * agar transaksi susulan tetap masuk rekap shift yang benar meski `waktu`-nya
    * jatuh setelah shift ditutup.
    *
-   * Dibiarkan kosong → shift terbuka cabang ini dicari SENDIRI di dalam
-   * transaksi (lihat `kunciShiftTerbuka`). Dulu jalur online membiarkannya
-   * kosong dan berhenti di situ, sehingga SETIAP penjualan online
-   * ber-`shift_id` NULL dan hanya bisa ditautkan lewat jendela waktu.
+   * Jika kosong, cari shift cabang saat transaksi disimpan.
    */
   shiftId?: string | null;
+  /** Pembayaran online harus memiliki shift terbuka, termasuk saat berpapasan dengan tutup kasir. */
+  wajibShiftTerbuka?: boolean;
   /**
    * Open bill yang sedang dibayar. Bila diisi, baris ber-`open_bill_item_id`
    * ditagih memakai harga yang dikunci di bill saat dipesan.
@@ -246,6 +257,9 @@ export async function createSale(params: CreateSaleParams) {
           ),
         )
         .for("share");
+      if (!terbuka && params.wajibShiftTerbuka) {
+        throw new PenjualanGagal(409, "Kasir belum dibuka — buka kasir dulu sebelum bertransaksi", "kasir_belum_dibuka");
+      }
       shiftId = terbuka?.id ?? null;
     }
 
@@ -302,10 +316,22 @@ export async function createSale(params: CreateSaleParams) {
         sajianTakeaway: boolean;
       }
     >();
+    let kanal = params.kanal ?? "toko";
+    let komisiBill: number | undefined;
+    let versi = await bacaAturan(tx, params.companyId, params.waktu);
+    // Kasir offline menagih sesuai versi yang tersimpan di perangkat. Verifikasi asal versi di server.
+    if (params.transaksiSusulan && params.versiAturan == null) versi = {versi:null, aturan:ATURAN_AWAL};
+    if (params.transaksiSusulan && params.versiAturan && versi.versi !== params.versiAturan) {
+      const [lama] = await tx.select().from(aturanKasir).where(and(eq(aturanKasir.id,params.versiAturan),
+        eq(aturanKasir.companyId,params.companyId)));
+      if (!lama || (params.waktu && lama.waktu > params.waktu)) throw new HTTPException(409,{message:"Versi aturan transaksi tidak sah"});
+      versi = {versi:lama.id, aturan:lama.aturan};
+    }
+    const aturan = aturanUntukCabang(versi.aturan, branch.id);
     if (params.openBillId) {
       const [bill] = await tx
         .select({
-          id: openBills.id,
+          id: openBills.id, kanal: openBills.kanal, komisi: openBills.komisiPersen,
           branchId: openBills.branchId,
           closedAt: openBills.closedAt,
           saleId: openBills.saleId,
@@ -341,6 +367,9 @@ export async function createSale(params: CreateSaleParams) {
          */
         .for("update");
       if (!bill) throw new HTTPException(404, { message: "Open bill tidak ditemukan" });
+      if (params.kanal && params.kanal !== bill.kanal) throw new HTTPException(409, {message:"Kanal berbeda dari open bill"});
+      kanal = bill.kanal;
+      komisiBill = bill.komisi;
       antreanBill = bill.nomorAntrean;
       // Bill yang sudah ditutup tak boleh dibayar lagi — tanpa penjaga ini satu
       // bill bisa jadi dua transaksi bila tombol bayar tertekan dua kali atau
@@ -528,7 +557,7 @@ export async function createSale(params: CreateSaleParams) {
       // semuanya menghitung `harga_satuan × qty`.
       const hargaSatuan = item.open_bill_item_id
         ? hargaBill.get(item.open_bill_item_id) ?? menu.hargaJual
-        : keSkalaKolom(menu.hargaJual + hargaAddon(addons), SKALA_UANG_KOLOM);
+        : keSkalaKolom(hargaKanal(aturan, kanal, menu.id, menu.hargaJual) + hargaAddon(addons), SKALA_UANG_KOLOM);
       pastikanMuat(hargaSatuan, BATAS_HARGA, `Harga satuan "${menu.nama}"`);
       const lineTotal = keSkalaKolom(hargaSatuan * item.qty, SKALA_UANG_KOLOM);
       // Harga dan qty masing-masing SAH — `menus.harga_jual` sampai
@@ -663,31 +692,62 @@ export async function createSale(params: CreateSaleParams) {
     const nilai = params.diskonNilai ?? 0;
     if (params.diskonTipe === "persen" && nilai > 0) {
       const pct = Math.min(100, Math.max(0, nilai));
-      diskon = Math.min(subtotal, Math.round((subtotal * pct) / 100));
+      diskon = batasDiskonRupiah(subtotal, pct);
       diskonPersen = pct;
     } else if (params.diskonTipe === "nominal" && nilai > 0) {
       diskon = Math.min(subtotal, Math.max(0, Math.round(nilai)));
     }
-    /*
-     * Batas diskon kasir. Toleransi 0,5% ada untuk PEMBULATAN — diskon nominal
-     * yang dibagi subtotal jarang jatuh persis di batasnya.
-     *
-     * Tapi batas NOL tidak punya apa pun untuk dibulatkan. `0 + 0.5` membuat
-     * "kasir tak boleh memberi diskon sama sekali" diam-diam berarti "boleh,
-     * asal di bawah setengah persen" — Rp 10.000 pada nota Rp 2 juta, tiap
-     * transaksi, tanpa persetujuan siapa pun dan tanpa jejak selain angka
-     * diskon di nota. Maka pada nol, toleransinya juga nol.
-     */
-    const toleransi = company.diskonMaksPersen === 0 ? 0 : 0.5;
-    if (subtotal > 0 && diskon > 0) {
-      const pctEfektif = (diskon / subtotal) * 100;
-      // Di atas batas kini BOLEH dengan PIN owner/admin (2026-12-03), seperti
-      // POS lain — dulu langsung ditolak.
-      if (pctEfektif > company.diskonMaksPersen + toleransi && !params.diskonDisetujuiOleh) {
-        throw new DiskonButuhIzin(
-          `Diskon di atas ${company.diskonMaksPersen}% butuh PIN owner/admin`,
-          "diskon_butuh_pin",
-        );
+    const potonganManual = diskon;
+    const persenManual = diskonPersen;
+    const member = await upsertCustomer(tx, params.companyId, params.customerNama, params.customerWa);
+    const poin = params.tukarPoin ?? 0;
+    const voucher = params.voucher?.trim() ?? "";
+    if (params.transaksiSusulan && (poin > 0 || voucher)) {
+      throw new HTTPException(409,{message:"Penukaran poin dan voucher memerlukan koneksi"});
+    }
+    const subtotalNet = keSkalaKolom(subtotal - diskon, SKALA_UANG_KOLOM);
+    let pb1Amount = company.pb1Enabled ? hitungPb1(subtotalNet, company.pb1Rate) : 0;
+    let total = keSkalaKolom(subtotalNet + pb1Amount, SKALA_UANG_KOLOM);
+    let pos: PosNota | null = null;
+    if (kanal !== "toko" || aturan.service_persen || aturan.promo.some(p => p.aktif) ||
+        (member && aturan.rupiah_per_poin) || poin || voucher) {
+      const hasil = hitungAturanKasir({aturan, kanal, items: itemRows.map(it=>({
+        menu:it.menuId, harga:it.hargaSatuan, qty:it.qty, dineIn:it.isDineIn ?? isDineIn})),
+        branch:branch.id, jam:waktuDi(company.timezone, params.waktu), voucher, diskonManual:diskon,
+        poin, pb1Persen:company.pb1Enabled ? company.pb1Rate : 0, member:!!member});
+      if (poin > 0 && (!member || !aturan.nilai_poin || poin * aturan.nilai_poin > hasil.tebus ||
+          poin > await saldoPoin(tx,params.companyId,member.id))) {
+        throw new HTTPException(409,{message:"Poin melebihi saldo atau nilai belanja"});
+      }
+      if (voucher && !aturan.promo.some(p => p.aktif && p.jenis==="voucher" && p.kode.toUpperCase()===voucher.toUpperCase())) {
+        throw new HTTPException(400,{message:"Voucher tidak dikenali"});
+      }
+      if (hasil.promo?.jenis === "voucher") {
+        const promo = hasil.promo;
+        const pakai = await tx.insert(pemakaianVoucher).values({companyId:params.companyId,promoId:promo.id,jumlah:1})
+          .onConflictDoUpdate({target:[pemakaianVoucher.companyId,pemakaianVoucher.promoId],
+            set:{jumlah:sql`${pemakaianVoucher.jumlah} + 1`},setWhere:sql`${pemakaianVoucher.jumlah} < ${promo.kuota}`})
+          .returning({jumlah:pemakaianVoucher.jumlah});
+        if (!pakai.length) throw new HTTPException(409,{message:"Kuota voucher sudah habis"});
+      }
+      const komisi = komisiBill ?? hasil.tarifKomisi;
+      pos = {kanal, versi:versi.versi, komisi_persen:komisi, dasar_komisi:hasil.dasar, dasar_service:hasil.dasarService,
+        komisi:Math.round(hasil.dasar * komisi / 100), service_persen:aturan.service_persen,
+        service_kena_pb1:aturan.service_kena_pb1, service:hasil.service, promo_id:hasil.promo?.id ?? null,
+        promo_nama:hasil.promo?.nama ?? null, tebus:hasil.tebus, promo:hasil.promoNominal, poin_diperoleh:hasil.diperoleh,
+        poin_ditukar:poin, rupiah_per_poin:aturan.rupiah_per_poin, nilai_poin:aturan.nilai_poin};
+      hasil.baris.forEach((b,i)=>{itemRows[i].pos=b;});
+      if (hasil.promo || poin) diskonPersen = null;
+      diskon = hasil.diskon; pb1Amount = hasil.pb1; total = hasil.total;
+    }
+    const manualTerpakai = potonganManual > 0 && !pos?.promo_id;
+    let diskonDisetujuiOleh: string | null = null;
+    if (manualTerpakai) {
+      if (diskonPerluPin(potonganManual, subtotal, company.diskonMaksPersen, persenManual)) {
+        if (!params.diskonPinOwner) {
+          throw new DiskonButuhIzin(`Diskon di atas ${company.diskonMaksPersen}% butuh PIN owner/admin`, "diskon_butuh_pin");
+        }
+        diskonDisetujuiOleh = await izinRefundKasir(params.companyId, params.diskonPinOwner, params.cashierUserId, "Diskon", tx);
       }
       if (!params.diskonKategori && params.transaksiSusulan !== true) {
         throw new DiskonButuhIzin("Pilih alasan diskon", "alasan_diskon_wajib");
@@ -696,10 +756,12 @@ export async function createSale(params: CreateSaleParams) {
         throw new DiskonButuhIzin('Tulis catatan untuk alasan diskon "Lainnya"', "alasan_diskon_wajib");
       }
     }
-    const subtotalNet = keSkalaKolom(subtotal - diskon, SKALA_UANG_KOLOM);
-    const pb1Amount = company.pb1Enabled ? hitungPb1(subtotalNet, company.pb1Rate) : 0;
-    // Total yang DIADILI harus sama dengan total yang ditulis & dicetak.
-    const total = keSkalaKolom(subtotalNet + pb1Amount, SKALA_UANG_KOLOM);
+    if (params.totalDilihat != null && Math.round(params.totalDilihat*100) !== Math.round(total*100)) {
+      throw new HTTPException(409,{message:"Tagihan berubah. Periksa kembali harga dan aturan sebelum membayar."});
+    }
+    if (pos && params.totalDilihat == null && (pos.service || pos.promo || kanal !== "toko" || poin)) {
+      throw new HTTPException(409,{message:"Perbarui aplikasi kasir untuk mengonfirmasi total dengan aturan penjualan."});
+    }
     // PB1 ditambahkan DI ATAS subtotal yang sudah lolos batasnya, jadi total
     // bisa melewatinya justru karena pajaknya.
     pastikanMuat(total, BATAS_UANG, "Total");
@@ -709,10 +771,18 @@ export async function createSale(params: CreateSaleParams) {
     // Pembayaran: metode + uang tunai diterima. Untuk tunai, uang (bila diisi)
     // wajib ≥ total; non-tunai → tanpa uang diterima (kembalian 0).
     const metodeBayar = params.metodeBayar ?? "tunai";
+    const bagian = params.pembayaran ?? [];
+    if (metodeBayar === "campuran") {
+      if (bagian.length < 2 || new Set(bagian.map(b => b.metode)).size !== bagian.length ||
+          bagian.reduce((s,b) => s + Math.round(b.nominal * 100), 0) !== Math.round(total * 100)) {
+        throw new HTTPException(400, {message: "Rincian pembayaran harus memakai metode berbeda dan tepat sebesar total tagihan"});
+      }
+    } else if (bagian.length) throw new HTTPException(400, {message: "Pilih metode campuran untuk memakai rincian pembayaran"});
+    const tunai = metodeBayar === "tunai" ? total : bagian.find(b => b.metode === "tunai")?.nominal;
     let uangDiterima: number | null = null;
-    if (metodeBayar === "tunai" && params.uangDiterima != null) {
+    if (tunai != null && params.uangDiterima != null) {
       uangDiterima = Math.round(params.uangDiterima);
-      if (uangDiterima < total) {
+      if (uangDiterima < tunai) {
         throw new HTTPException(400, { message: "Uang diterima kurang dari total belanja" });
       }
     }
@@ -746,7 +816,7 @@ export async function createSale(params: CreateSaleParams) {
 
     // Member/pelanggan: bila WA diisi → cari-atau-buat member (dedup per WA) &
     // link ke sale. Nama disnapshot (juga saat tanpa WA) agar riwayat tetap benar.
-    const member = await upsertCustomer(tx, params.companyId, params.customerNama, params.customerWa);
+
     const customerNama = member?.nama ?? params.customerNama?.trim() ?? null;
 
     const [sale] = await tx
@@ -762,9 +832,13 @@ export async function createSale(params: CreateSaleParams) {
         subtotal,
         diskon,
         diskonPersen,
-        diskonKategori: diskon > 0 ? (params.diskonKategori ?? null) : null,
-        diskonCatatan: diskon > 0 ? params.diskonCatatan?.trim() || null : null,
-        diskonDisetujuiOleh: diskon > 0 ? (params.diskonDisetujuiOleh ?? null) : null,
+        pos,
+        diskonKategori: manualTerpakai ? (params.diskonKategori ?? null) : diskon > 0 ? "promo" : null,
+        diskonCatatan: [
+          manualTerpakai ? params.diskonCatatan?.trim() : pos?.promo_nama,
+          pos?.tebus ? `Penukaran ${pos.poin_ditukar} poin` : null,
+        ].filter(Boolean).join(" · ") || null,
+        diskonDisetujuiOleh,
         pb1Amount,
         total,
         totalHpp,
@@ -782,6 +856,14 @@ export async function createSale(params: CreateSaleParams) {
         ...(params.waktu ? { waktu: params.waktu } : {}),
       })
       .returning();
+
+    if (member && pos && (pos.poin_diperoleh || pos.poin_ditukar)) {
+      const mutasi = rincianMutasiPoin("penjualan", pos.poin_diperoleh, pos.poin_ditukar);
+      await tx.insert(mutasiPoin).values(mutasi.map(m => ({
+        companyId: params.companyId, memberId: member.id, saleId: sale.id, nomor: sale.nomor, ...m,
+      })));
+    }
+    if (bagian.length) await tx.insert(salePayments).values(bagian.map(b => ({ saleId: sale.id, ...b })));
 
     /**
      * TUTUP open bill di sini — di dalam transaksi yang sama dengan
@@ -863,6 +945,7 @@ export async function createSale(params: CreateSaleParams) {
 
     return {
       sale,
+      pembayaran: bagian,
       items: insertedItems,
       addons: addonTersimpan,
       branch_nama: branch.nama,

@@ -88,6 +88,9 @@ const KOLOM: Record<string, string[]> = {
     "supply_purchases.total_harga",
     "faktur_dana.nominal",
     "sale_refunds.nominal",
+    "kas_shift.nominal",
+    "sale_payments.nominal",
+    "refund_payments.nominal",
     "shifts.modal_awal",
     "shifts.uang_fisik",
     "ingredients.harga_beli",
@@ -176,6 +179,11 @@ const TAK_DIKLAIM: Record<string, string> = {
  * cuma bahwa daftarnya tak bertambah tanpa keputusan.
  */
 const BUKAN_KOLOM: Record<string, string> = {
+  beli: "jumlah unit syarat promo dalam JSON aturan kasir",
+  gratis: "jumlah unit hadiah promo dalam JSON aturan kasir",
+  kuota: "batas banyak penukaran voucher",
+  tukar_poin: "poin yang diminta, diverifikasi terhadap ledger",
+  total_dilihat: "nominal konfirmasi checkout, dibandingkan dengan sales.total",
   toleransi_telat_menit: "kolom integer",
   sort_order: "kolom integer",
   urutan: "kolom integer",

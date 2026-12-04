@@ -80,8 +80,9 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
     "`refundSajian(tx, params)` — barisnya disaring `saleItems.id` milik nota yang sudah diverifikasi pemanggilnya (`penjualan/routes.ts` membaca sale ber-companyId lalu 404) sebelum refund dijalankan" }],
   ["modules/profil/routes.ts", { situs: 2, alasan:
     "`eq(users.id, auth.sub)` (baca profil & simpan PIN refund, 2026-10-31) — profil MILIK PEMANGGIL SENDIRI. Tak ada tenant yang bisa dilanggar: kuncinya identitas di token, bukan id yang datang dari permintaan" }],
-  ["modules/penjualan/routes.ts", { situs: 4, alasan:
-    "`sale` datang dari select ber-companyId; `saleItems.saleId = sale.id` dan `users.id = sale.cashierUserId` mengikutinya (tabel `users` memang global — venanya sendiri)" }],
+  ["modules/shift/routes.ts", { situs: 1, alasan: "Histori dan retry hanya membaca kas_shift lewat shift.id sesudah verifikasi perusahaan dan cabang." }],
+  ["modules/penjualan/routes.ts", { situs: 5, alasan:
+    "`sale` datang dari select ber-companyId; `salePayments.saleId = sale.id`, `saleItems.saleId = sale.id` dan `users.id = sale.cashierUserId` mengikutinya (tabel `users` memang global — venanya sendiri)" }],
   ["modules/kebersihan/routes.ts", { situs: 3, alasan:
     "`ids` laporan lahir dari query ber-`syarat` yang memuat companyId; itemnya dibaca/dihapus per `reportId` dari daftar itu" }],
     ["modules/menu/routes.ts", { situs: 7, alasan:

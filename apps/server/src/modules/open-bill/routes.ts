@@ -1,3 +1,6 @@
+import { waktuDi } from "../../lib/time";
+import { aturanUntukCabang, hitungAturanKasir, hargaKanal } from "@kakarut/shared";
+import { bacaAturan } from "../aturan-kasir/service";
 import { zValidator } from "../../lib/validator";
 import { BATAS_HARGA, BATAS_QTY_BARIS, keSkalaKolom, pastikanMuat, SKALA_UANG_KOLOM } from "../../lib/batas-angka";
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -43,6 +46,7 @@ import {
 import { catatPembatalan, IzinBatalBody, periksaIzinBatal, ringkasBatal } from "../pesanan/pembatalan";
 
 const BillBody = z.object({
+  kanal: z.enum(["toko","gofood","grabfood","shopeefood"]).optional(),
   branch_id: z.string().uuid().optional(),
   meja_id: z.string().uuid().nullish(),
   customer_nama: z.string().nullish(),
@@ -176,7 +180,7 @@ async function loadDetail(
     (a) => a.openBillItemId,
   );
   return {
-    id: bill.id,
+    id: bill.id, kanal: bill.kanal,
     meja_id: bill.mejaId,
     meja_label: bill.mejaLabel,
     nomor_antrean: bill.nomorAntrean,
@@ -520,7 +524,8 @@ export const openBillRoutes = new Hono<AppEnv>()
      * biasanya terjadi karena bahannya habis, jadi tamunya justru orang yang
      * sudah dikecewakan sekali.
      */
-    const items = barisDitagih(detail.items, (it) => it.pesanan_status).map((it) => ({
+    const ditagih = barisDitagih(detail.items, (it) => it.pesanan_status);
+    const items = ditagih.map((it) => ({
         nama: it.menu_nama,
         qty: it.qty,
         hargaSatuan: it.harga_satuan,
@@ -549,6 +554,12 @@ export const openBillRoutes = new Hono<AppEnv>()
     const subtotal = items.reduce((a, it) => a + it.lineTotal, 0);
     const pb1Amount = comp?.pb1Enabled ? hitungPb1(subtotal, comp.pb1Rate) : 0;
 
+    const { aturan: tersimpan, versi } = await bacaAturan(db, auth.company_id!);
+    const aturan = aturanUntukCabang(tersimpan, branchId);
+    const kutipan = versi ? hitungAturanKasir({aturan, kanal:detail.kanal ?? "toko", branch:branchId,
+      items:ditagih.map(it=>({menu:it.menu_id ?? "",qty:it.qty,harga:it.harga_satuan,dineIn:it.dine_in_override ?? dineIn})),
+      voucher:"",poin:0,diskonManual:0,member:false,pb1Persen:comp?.pb1Enabled ? comp.pb1Rate : 0,
+      jam:waktuDi(comp?.timezone ?? "Asia/Jakarta")}) : null;
     return c.json(
       responsBon(
         {
@@ -560,9 +571,10 @@ export const openBillRoutes = new Hono<AppEnv>()
           customerNama: detail.customer_nama,
           items,
           subtotal,
-          pb1Amount,
+          diskon:kutipan?.diskon, service:kutipan?.service,
+          pb1Amount:kutipan?.pb1 ?? pb1Amount,
           pb1Rate: comp?.pb1Enabled ? comp.pb1Rate : null,
-          total: subtotal + pb1Amount,
+          total: kutipan?.total ?? subtotal + pb1Amount,
           catatan: detail.catatan,
           kasir: null,
         },
@@ -584,6 +596,10 @@ export const openBillRoutes = new Hono<AppEnv>()
       throw new HTTPException(400, { message: "pisah_dari hanya berlaku saat memperbarui bill" });
     }
     const katalog = await validateMenus(auth.company_id!, branchId, body.items);
+    const kanal = body.kanal ?? "toko";
+    const versi = await bacaAturan(db, auth.company_id!);
+    const aturan = aturanUntukCabang(versi.aturan, branchId);
+    for (const [id,m] of katalog) m.hargaJual = hargaKanal(aturan,kanal,id,m.hargaJual);
     const katalogMenu = await loadKatalog(db, auth.company_id!);
     const addonPerItem = body.items.map((it) => addonBaru(katalogMenu, katalog, it));
     const { mejaId, mejaLabel, tipe } = await resolveMeja(auth.company_id!, branchId, body.meja_id);
@@ -645,6 +661,7 @@ export const openBillRoutes = new Hono<AppEnv>()
           branchId,
           mejaId,
           mejaLabel,
+          kanal, komisiPersen: kanal === "toko" ? 0 : aturan.komisi[kanal] ?? 0,
           // Take away: nomor antrean baru (TA-1, TA-2, …) — banyak bill bawa
           // pulang berjalan bersamaan di satu meja "Kasir & Take Away".
           nomorAntrean:
@@ -735,6 +752,10 @@ export const openBillRoutes = new Hono<AppEnv>()
       );
     }
     const katalog = await validateMenus(auth.company_id!, existing.branchId, body.items);
+    const kanal = existing.kanal;
+    const versi = await bacaAturan(db, auth.company_id!);
+    const aturan = aturanUntukCabang(versi.aturan, existing.branchId);
+    for (const [id,m] of katalog) m.hargaJual = hargaKanal(aturan,kanal,id,m.hargaJual);
     const katalogMenu = await loadKatalog(db, auth.company_id!);
     const { mejaId, mejaLabel, tipe } = await resolveMeja(
       auth.company_id!,

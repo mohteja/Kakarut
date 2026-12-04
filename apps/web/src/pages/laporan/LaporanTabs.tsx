@@ -38,6 +38,7 @@ export function LaporanTabs() {
       <NavLink to={{ pathname: "/laporan/void-refund", search }} className={tab}>
         ✖ Void &amp; Refund
       </NavLink>
+      <NavLink to={{ pathname: "/laporan/tutup-toko", search }} className={tab}>Tutup toko</NavLink>
       <NavLink to={{ pathname: "/laporan/diskon", search }} className={tab}>
         🏷 Diskon
       </NavLink>

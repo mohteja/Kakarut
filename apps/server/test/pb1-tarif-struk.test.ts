@@ -122,7 +122,7 @@ describe("menolak menebak — yang tak terbukti tak dicetak", () => {
 describe("struk memakainya, dan `null` benar-benar berarti tanpa persen", () => {
   it("ReceiptModal menurunkan tarif dari penjualannya sendiri", () => {
     expect(STRUK).toContain(
-      "pb1Rate: tarifPb1Struk(data.sale.subtotal, data.sale.diskon, data.sale.pb1Amount)",
+      "pb1Rate: tarifPb1Struk(data.sale.subtotal + (data.sale.pos?.service_kena_pb1 ? data.sale.pos.service : 0), data.sale.diskon, data.sale.pb1Amount)",
     );
     expect(STRUK).toContain('import { labelCabangKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";');
   });

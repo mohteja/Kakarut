@@ -1,4 +1,4 @@
-import type { SaleItemRow, SaleResult, SaleRow } from "@kakarut/shared";
+import type { BagianBayar, SaleItemRow, SaleResult, SaleRow } from "@kakarut/shared";
 import { iso } from "../../lib/time";
 import type { saleItemAddons, saleItems, sales } from "../../db/schema";
 import { kelompokkanAddon, saleItemAddonRow } from "../menu/addon";
@@ -46,6 +46,7 @@ export function strukPenjualan(
   branchNama: string,
   kasir: string | null,
   lihatBiaya: boolean,
+  pembayaran: BagianBayar[],
 ): SaleResult {
   const baris: SaleRow = {
     id: sale.id,
@@ -70,6 +71,8 @@ export function strukPenjualan(
     customerId: sale.customerId,
     customerNama: sale.customerNama,
     customerWa: sale.customerWa,
+    pembayaran: pembayaran,
+    pos: sale.pos,
     metodeBayar: sale.metodeBayar,
     uangDiterima: sale.uangDiterima,
     refBayar: sale.refBayar,
@@ -97,6 +100,7 @@ export function strukPenjualan(
       saleId: it.saleId,
       menuId: it.menuId,
       menuNama: it.menuNama,
+      pos: it.pos,
       hargaSatuan: it.hargaSatuan,
       hppSatuan: lihatBiaya ? it.hppSatuan : null,
       qty: it.qty,
