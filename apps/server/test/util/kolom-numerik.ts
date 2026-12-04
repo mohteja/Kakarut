@@ -71,6 +71,8 @@ export const PETA: Record<string, string> = {
   "modules/menu/routes.ts|qty": "menu_components.qty",
   "modules/menu/routes.ts|qty_bahan": "menu_addons.qty_bahan",
   "modules/open-bill/routes.ts|qty": "open_bill_items.qty",
+  "modules/penjualan/routes.ts|nominal": "sale_payments.nominal",
+  "modules/shift/routes.ts|nominal": "kas_shift.nominal",
   "modules/penjualan/routes.ts|qty": "sale_items.qty",
   "modules/penjualan/routes.ts|uang_diterima": "sales.uang_diterima",
   "modules/perlengkapan/routes.ts|harga_beli": "supplies.harga_beli",

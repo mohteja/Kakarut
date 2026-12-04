@@ -255,7 +255,8 @@ function KartuCabang({
                  yang ditutup — selisih itu modal awal (laporan uji 31 Okt 2026). */
               <>
                 modal awal {formatRupiah(row.modal_awal)} + tunai shift ini{" "}
-                {formatRupiah(row.penjualan_tunai_shift)}
+                {formatRupiah(row.penjualan_tunai_shift)} + mutasi bersih{" "}
+                {formatRupiah(row.kas_sistem - row.modal_awal - row.penjualan_tunai_shift)}
               </>
             ) : undefined
           }

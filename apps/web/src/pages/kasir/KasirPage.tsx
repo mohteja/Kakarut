@@ -1,3 +1,6 @@
+import { BatalSajianModal, type IzinBatalIsian } from "../pesanan/BatalSajianModal";
+import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type SaldoPoinMember, type KanalJual, type VersiAturanKasir } from "@kakarut/shared";
+import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -37,7 +40,7 @@ import { useCabangData } from "../../context/BranchContext";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { KartuMenuKasir, StokBadge } from "../../components/KartuMenuKasir";
 import { api } from "../../lib/api";
-import { formatAngka, formatRupiah, waktuKertasWIB } from "../../lib/format";
+import { formatAngka, formatRupiah, waktuKertasWIB, zonaPerusahaan } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
 import { bacaLokal, tulisLokal } from "../../lib/simpanan";
 import { petunjukMember } from "../../lib/member-wa";
@@ -175,10 +178,20 @@ export function KasirPage() {
 
   // Menu per lokasi: kasir difilter otomatis oleh server; owner/admin
   // mengirim cabang aktif via branchQuery agar tampilan sesuai lokasi.
-  const { data: menus, isLoading } = useQuery({
+  const [kanal,setKanal] = useState<KanalJual>("toko");
+  const [voucher,setVoucher] = useState("");
+  const [poin,setPoin] = useState("");
+  const aturanQuery = isKasir ? "" : branchQuery || "?mode=kasir";
+  const { data: versi } = useQuery({
+    queryKey: ["aturan-kasir", "kasir", branchId, auth?.user.branch_id],
+    queryFn: () => api<VersiAturanKasir>(`/aturan-kasir${aturanQuery}`),
+  });
+  const aturan = versi?.aturan ?? ATURAN_AWAL;
+  const { data: menuDasar, isLoading } = useQuery({
     queryKey: ["menu", branchQuery],
     queryFn: () => api<MenuDto[]>(`/menu${branchQuery}`),
   });
+  const menus = useMemo(()=>menuDasar?.map(m=>({...m,harga_jual:hargaKanal(aturan,kanal,m.id,m.harga_jual)})),[menuDasar,kanal,aturan]);
   const { data: kategori = [] } = useQuery({
     queryKey: ["kategori"],
     queryFn: () => api<KategoriDto[]>("/kategori"),
@@ -270,6 +283,7 @@ export function KasirPage() {
   const [diskonKategori, setDiskonKategori] = useState<KategoriDiskon | null>(null);
   const [diskonCatatan, setDiskonCatatan] = useState("");
   const [diskonPin, setDiskonPin] = useState("");
+  const [alokasi,setAlokasi] = useState<IsianAlokasi>({});
   const [metodeBayar, setMetodeBayar] = useState<MetodeBayar>("tunai");
   // No. referensi QRIS/transfer — opsional, jejak untuk dicocokkan ke mutasi.
   const [refBayar, setRefBayar] = useState("");
@@ -289,8 +303,9 @@ export function KasirPage() {
    * Jadi: `resume` (pesanan + diskon + total) → `bayar` (metode + uang). Tombol
    * kembali tetap ada supaya pesanan masih bisa dikoreksi tanpa menutup modal.
    */
-  const [langkahBayar, setLangkahBayar] = useState<"resume" | "bayar">("resume");
+  const [konfirmasiBayar, setKonfirmasiBayar] = useState<{ total: number; perluUlang: boolean } | null>(null);
   // id open bill yang sedang dibuka/diedit (null = pesanan baru)
+  const [billUntukBatal, setBillUntukBatal] = useState<OpenBillRow | null>(null);
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
   /**
    * "Meja ini sudah punya bill berjalan."
@@ -370,8 +385,12 @@ export function KasirPage() {
     enabled: memberOpen && cariMember.trim().length >= 1,
   });
 
+  const [memberPoin, setMemberPoin] = useState<MemberCariRow | null>(null);
+  const saldo = useQuery({queryKey:["poin-member", memberPoin?.id], queryFn:()=>api<SaldoPoinMember>(`/aturan-kasir/member/${memberPoin!.id}`),
+    enabled: !!memberPoin && memberPoin.wa === konsumenWa && aturan.nilai_poin > 0});
   // Pilih member dari dropdown → isi nama & WA sekaligus, tutup dropdown.
   function pilihMember(m: MemberCariRow) {
+    setMemberPoin(m); setPoin("");
     setKonsumenNama(m.nama);
     setKonsumenWa(m.wa);
     setMemberOpen(false);
@@ -692,39 +711,53 @@ export function KasirPage() {
   // komanya jadi NaN, titik ribuannya jadi 10. Satu pengurai menutup dua-duanya
   // tanpa perlu percabangan per mode.
   const diskonNilaiNum = angkaDari(diskonNilai) || 0;
-  const diskonRaw =
+  const diskon =
     diskonNilaiNum <= 0
       ? 0
       : diskonTipe === "persen"
-        ? Math.min(subtotal, Math.round((subtotal * Math.min(100, diskonNilaiNum)) / 100))
+        ? batasDiskonRupiah(subtotal, Math.min(100, diskonNilaiNum))
         : Math.min(subtotal, Math.round(diskonNilaiNum));
   // batas diskon utk KASIR (owner/admin bebas → 100%)
   const maksDiskonPersen = isKasir ? (pb1Conf?.diskon_maks_persen ?? 100) : 100;
-  // Di atas batas TAK lagi dipotong diam-diam (2026-12-03): boleh dengan PIN
-  // owner/admin. Toleransi 0,5% sama dengan server (`createSale`), nol pada batas 0.
-  const diskon = diskonRaw;
-  const diskonLewatBatas =
-    isKasir &&
-    subtotal > 0 &&
-    diskon > 0 &&
-    (diskon / subtotal) * 100 > maksDiskonPersen + (maksDiskonPersen === 0 ? 0 : 0.5);
-  const diskonBelumLengkap =
-    diskon > 0 &&
-    (diskonKategori === null ||
-      (diskonKategori === "lainnya" && !diskonCatatan.trim()) ||
-      (diskonLewatBatas && diskonPin.length !== 6));
   const subtotalNet = subtotal - diskon;
   // `hitungPb1`, bukan rumusnya ditulis ulang: angka ini DIJANJIKAN ke tamu
   // sebelum ia membayar, sementara yang benar-benar ditagih dihitung server
   // dengan fungsi yang sama. Selama keduanya satu fungsi, keduanya mustahil
   // berselisih. Menyalin rumusnya membuat selisih itu cuma menunggu seseorang
   // mengubah pembulatan di satu sisi — dan kasir baru tahu saat tamu protes.
-  const pb1 = pb1Conf?.pb1_enabled ? hitungPb1(subtotalNet, pb1Conf.pb1_rate) : 0;
-  const total = subtotalNet + pb1;
+  const pb1Biasa = pb1Conf?.pb1_enabled ? hitungPb1(subtotalNet, pb1Conf.pb1_rate) : 0;
+  function hitungTagihan(waktu: Date) {
+    const jam = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zonaPerusahaan(), hour: "2-digit", minute: "2-digit",
+    }).format(waktu);
+    const pos = hitungAturanKasir({
+      aturan, kanal, jam, voucher,
+      items: cartTagih.map(l => ({
+        menu: l.menu.id, qty: l.qty, harga: hargaBaris(l), dineIn: l.dineInOverride ?? dineIn,
+      })),
+      branch: branchId ?? auth?.user.branch_id ?? "",
+      diskonManual: diskon, poin: Number(poin),
+      pb1Persen: pb1Conf?.pb1_enabled ? pb1Conf.pb1_rate : 0, member: !!konsumenWa.trim(),
+    });
+    return { pos, total: versi?.versi || kanal !== "toko" ? pos.total : subtotalNet + pb1Biasa };
+  }
+  const { pos: hitung, total } = hitungTagihan(new Date());
+  const totalBerubah = konfirmasiBayar !== null && konfirmasiBayar.total !== total;
+  const langkahBayar = konfirmasiBayar && !konfirmasiBayar.perluUlang && !totalBerubah ? "bayar" : "resume";
+  const manualTerpakai = diskon > 0 && !hitung.promo;
+  const diskonLewatBatas = isKasir && manualTerpakai &&
+    diskonPerluPin(diskon, subtotal, maksDiskonPersen, diskonTipe === "persen" ? diskonNilaiNum : null);
+  const diskonBelumLengkap = manualTerpakai &&
+    (diskonKategori === null || (diskonKategori === "lainnya" && !diskonCatatan.trim()) ||
+      (diskonLewatBatas && diskonPin.length !== 6));
+  const pb1 = versi?.versi ? hitung.pb1 : pb1Biasa;
   // pembayaran tunai: uang diterima → kembalian; kurang = uang < total
   const uangNum = Number(uangDiterima) || 0;
-  const uangKurang = metodeBayar === "tunai" && uangNum > 0 && uangNum < total;
-  const kembalian = metodeBayar === "tunai" && uangNum > total ? uangNum - total : 0;
+  const campuran = metodeBayar === "campuran";
+  const tunai = campuran ? Number(alokasi.tunai || 0) : metodeBayar === "tunai" ? total : 0;
+  const uangKurang = uangNum > 0 && uangNum < tunai;
+  const alokasiKurang = campuran && (rincian(alokasi).length < 2 || sisaAlokasi(total,alokasi) !== 0);
+  const kembalian = Math.max(0,uangNum-tunai);
 
   /**
    * KUNCI IDEMPOTENSI satu pembayaran, bertahan melintasi percobaan ulang.
@@ -760,34 +793,22 @@ export function KasirPage() {
            * yang benar — uangnya sudah berpindah untuk transaksi yang itu.
            */
           client_ref: refPembayaran.current,
+          ...(versi && {kanal, versi_aturan:versi.versi, total_dilihat:total, voucher:voucher.trim(), tukar_poin:Number(poin)}),
           ...(!isKasir && branchId ? { branch_id: branchId } : {}),
           is_dine_in: dineIn,
           meja_id: mejaId ?? undefined,
           ...(konsumenNama.trim() ? { customer_nama: konsumenNama.trim() } : {}),
           ...(konsumenWa.trim() ? { customer_wa: konsumenWa.trim() } : {}),
           metode_bayar: metodeBayar,
-          ...(metodeBayar === "tunai" && uangNum > 0 ? { uang_diterima: uangNum } : {}),
-          ...(metodeBayar !== "tunai" && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
-          // Yang DIKIRIM harus sama persis dengan yang DITAMPILKAN. `diskon` di
-          // atas sudah dipotong ke jatah maksimal kasir, dan layar resume sudah
-          // menuliskan angka terpotong itu berikut totalnya — uang yang
-          // diterima kasir mengikuti angka itu. Mengirim `diskonNilaiNum`
-          // mentah membuat server menghitung diskon PENUH, mendapati diskon itu
-          // melebihi batas kasir, lalu menolak seluruh transaksi dengan 400 —
-          // padahal layarnya sudah menulis "dibatasi" seolah sudah diurus, dan
-          // kasir tak punya petunjuk bahwa ia harus mengetik ulang diskonnya.
-          //
-          // Saat terpotong, kirim sebagai NOMINAL: persentasenya memang tidak
-          // jadi dipakai, jadi menyimpannya sebagai "persen" akan membuat struk
-          // menulis "Diskon (20%)" di sebelah nilai 10% — angka yang tak pernah
-          // terjadi. Saat tidak terpotong, kirim apa adanya agar persentasenya
-          // tetap tercatat untuk laporan.
+          ...(campuran ? {pembayaran:rincian(alokasi)} : {}),
+          ...(tunai > 0 && uangNum > 0 ? { uang_diterima: uangNum } : {}),
+          ...(!campuran && metodeBayar !== "tunai" && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
           ...(diskon > 0
             ? {
                 diskon_tipe: diskonTipe,
                 diskon_nilai: diskonNilaiNum,
-                diskon_kategori: diskonKategori,
-                diskon_catatan: diskonCatatan.trim() || null,
+                diskon_kategori: manualTerpakai ? diskonKategori : null,
+                diskon_catatan: manualTerpakai ? diskonCatatan.trim() || null : null,
                 ...(diskonLewatBatas ? { diskon_pin_owner: diskonPin } : {}),
               }
             : {}),
@@ -843,6 +864,7 @@ export function KasirPage() {
   // Kosongkan seluruh state transaksi (dipakai setelah bayar / simpan bill).
   function resetTransaksi() {
     setCart([]);
+    setKanal("toko"); setPoin(""); setVoucher("");
     setKonsumenNama("");
     setKonsumenWa("");
     setCariMember("");
@@ -852,9 +874,10 @@ export function KasirPage() {
     setDiskonCatatan("");
     setDiskonPin("");
     setMetodeBayar("tunai");
+    setAlokasi({});
     setRefBayar("");
     setUangDiterima("");
-    setLangkahBayar("resume");
+    setKonfirmasiBayar(null);
     setMejaId(null);
     setEditingBillId(null);
   }
@@ -977,8 +1000,8 @@ export function KasirPage() {
           addons: l.addons.map((a) => ({ nama: a.nama, jumlah: a.jumlah, harga: a.harga })),
         })),
         subtotal,
-        diskon,
-        diskonPersen: diskonTipe === "persen" && diskon > 0 ? diskonNilaiNum : null,
+        diskon: hitung.diskon, service:hitung.service,
+        diskonPersen: !hitung.promo && !hitung.tebus && diskonTipe === "persen" && diskon > 0 ? diskonNilaiNum : null,
         pb1Amount: pb1,
         pb1Rate: pb1Conf?.pb1_enabled ? pb1Conf.pb1_rate : null,
         total,
@@ -997,6 +1020,7 @@ export function KasirPage() {
   const simpanBill = useMutation({
     mutationFn: () => {
       const body = {
+        ...(versi && {kanal}),
         ...(!isKasir && branchId ? { branch_id: branchId } : {}),
         meja_id: mejaId ?? undefined,
         // Dikirim SELALU, termasuk saat kosong — sebagai `null`, bukan
@@ -1034,6 +1058,18 @@ export function KasirPage() {
       queryClient.invalidateQueries({ queryKey: ["meja-status"] });
       // Bill memesan bahannya saat disimpan → sisa porsi menu ikut turun.
       queryClient.invalidateQueries({ queryKey: ["menu-ketersediaan"] });
+    },
+  });
+
+  const batalBill = useMutation({
+    mutationFn: ({ id, izin }: { id: string; izin: IzinBatalIsian }) =>
+      api(`/open-bill/${id}`, { method: "DELETE", body: izin }),
+    onSuccess: (_, { id }) => {
+      setBillUntukBatal(null);
+      if (editingBillId === id) resetTransaksi();
+      for (const key of ["open-bill", "pesanan", "meja-status", "menu-ketersediaan", "laporan-void-refund"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
   });
 
@@ -1084,6 +1120,7 @@ export function KasirPage() {
         pesananStatus: it.pesanan_status,
       });
     }
+    setKanal(bill.kanal ?? "toko");
     setCart(lines);
     setMejaId(bill.meja_id);
     setKonsumenNama(bill.customer_nama ?? "");
@@ -1097,6 +1134,10 @@ export function KasirPage() {
   return (
     <div className="flex flex-col gap-4 md:h-[calc(100vh-3rem)]">
       <CabangDataBar />
+      {versi && <label className="flex items-center gap-2">Kanal penjualan
+        <select className={inputClass} value={kanal} disabled={cart.length>0 || !!editingBillId} onChange={e=>setKanal(e.target.value as KanalJual)}>
+          {KANAL_JUAL.map(k=><option key={k} value={k}>{k==="toko"?"Toko":k==="gofood"?"GoFood":k==="grabfood"?"GrabFood":"ShopeeFood"}</option>)}
+        </select></label>}
       <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
       {/* Katalog — di BAWAH keranjang pada mobile, kiri pada desktop */}
       <div className="order-2 flex min-w-0 flex-col md:order-1 md:flex-1">
@@ -1310,6 +1351,24 @@ export function KasirPage() {
           </div>
         )}
 
+        {isKasir && billDibuka && (
+          <button type="button" className="mb-3 self-start text-sm font-medium text-red-700 underline"
+            onClick={() => { batalBill.reset(); setBillUntukBatal(billDibuka); }}>
+            Batalkan seluruh bill
+          </button>
+        )}
+        {billUntukBatal && (
+          <BatalSajianModal
+            judul={`Batalkan seluruh bill ${labelMejaPesanan(billUntukBatal.meja_label, billUntukBatal.nomor_antrean) ?? billUntukBatal.customer_nama ?? ""}?`}
+            keterangan={`Semua sajian tersimpan pada bill ini (${billUntukBatal.jumlah_item} item) akan dibatalkan. Alasan dan pemberi izin akan tercatat di Laporan Void & Refund.`}
+            labelPin="PIN owner/admin batal bill"
+            sibuk={batalBill.isPending}
+            galat={batalBill.error}
+            onTutup={() => { if (!batalBill.isPending) setBillUntukBatal(null); }}
+            onKirim={(izin) => batalBill.mutate({ id: billUntukBatal.id, izin })}
+          />
+        )}
+
         {/* Meja terpilih (dipilih lewat modal di awal transaksi) + tombol ganti */}
         <button
           onClick={() => {
@@ -1380,6 +1439,7 @@ export function KasirPage() {
             <input
               value={konsumenWa}
               onChange={(e) => {
+                setMemberPoin(null); setPoin("");
                 setKonsumenWa(e.target.value);
                 setCariMember(e.target.value);
                 setMemberOpen(true);
@@ -1714,7 +1774,7 @@ export function KasirPage() {
             <button
               onClick={() => {
                 // selalu mulai dari baca-ulang pesanan, bukan dari layar uang
-                setLangkahBayar("resume");
+                setKonfirmasiBayar(null);
                 setResumeOpen(true);
               }}
               // `cartTagih`: bila SEMUA sajian dibatalkan dapur, tak ada yang
@@ -1770,6 +1830,11 @@ export function KasirPage() {
               {` · ${cartTagih.reduce((a, l) => a + l.qty, 0)} item`}
             </div>
 
+            {totalBerubah && (
+              <p role="status" className="mb-3 text-sm text-amber-800">
+                Total berubah dari Rp{formatAngka(konfirmasiBayar.total)} menjadi Rp{formatAngka(total)}. Konfirmasikan kembali dengan pembeli.
+              </p>
+            )}
             {/* Baca ulang pesanan — hanya di langkah resume. Di langkah bayar,
                 yang dibutuhkan kasir cuma nominal; daftar panjang justru
                 menutupi angka yang harus ia baca ke tamu. */}
@@ -1816,7 +1881,7 @@ export function KasirPage() {
               <div>
                 <div className="flex items-center justify-between gap-2 text-sm text-stone-600">
                   <div className="flex items-center gap-1.5">
-                    <span>Diskon</span>
+                    <span>Diskon manual</span>
                     <div className="flex overflow-hidden rounded-md border border-stone-300 text-xs">
                       <button
                         type="button"
@@ -1855,7 +1920,7 @@ export function KasirPage() {
                     />
                   </div>
                   <span className="text-red-600">
-                    {diskon > 0 ? `−${formatRupiah(diskon)}` : "—"}
+                    {manualTerpakai ? `−${formatRupiah(diskon)}` : "—"}
                   </span>
                 </div>
                 {isKasir && maksDiskonPersen < 100 && (
@@ -1865,7 +1930,7 @@ export function KasirPage() {
                       : `Tanpa PIN sampai ${maksDiskonPersen}%`}
                   </div>
                 )}
-                {diskon > 0 && (
+                {manualTerpakai && (
                   <div className="mt-2 space-y-2 rounded-lg bg-orange-50 p-2" data-testid="alasan-diskon">
                     <div className="text-xs font-medium text-orange-900">Alasan diskon (wajib)</div>
                     <div className="flex flex-wrap gap-1">
@@ -1913,6 +1978,15 @@ export function KasirPage() {
                 )}
               </div>
               )}
+              {langkahBayar === "resume" && versi && <div className="grid gap-2">
+                {aturan.promo.some(p=>p.aktif && p.jenis==="voucher") && <label>Kode voucher<input className={inputClass} value={voucher} onChange={e=>setVoucher(e.target.value)}/></label>}
+                {memberPoin?.wa === konsumenWa && saldo.data && <div>Saldo member · {saldo.data.saldo} poin</div>}
+                {aturan.nilai_poin>0 && konsumenWa && <label>Tukar poin member<input className={inputClass} inputMode="numeric" value={poin} onChange={e=>setPoin(e.target.value.replace(/\D/g,""))}/></label>}
+                {hitung.promo && <div>{hitung.promo.nama} · −{formatRupiah(hitung.promoNominal)}</div>}
+                {Number(poin)>0 && <div>Penukaran {poin} poin · −{formatRupiah(hitung.tebus)}</div>}
+                {hitung.diperoleh>0 && <div>Poin diperoleh {hitung.diperoleh}</div>}
+                {hitung.service>0 && <div>Service dine-in ({aturan.service_persen}% × {formatRupiah(hitung.dasarService)}) · {formatRupiah(hitung.service)}</div>}
+              </div>}
               {langkahBayar === "resume" && pb1 > 0 && (
                 <div className="flex justify-between text-sm text-stone-600">
                   <span>PB1 ({pb1Conf?.pb1_rate}%)</span>
@@ -1924,17 +1998,17 @@ export function KasirPage() {
               {langkahBayar === "resume" ? (
                 <div className="flex justify-between text-xl font-bold text-stone-800">
                   <span>Total</span>
-                  <span>{formatRupiah(total)}</span>
+                  <span>Rp{formatAngka(total)}</span>
                 </div>
               ) : (
                 <div className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-center">
                   <div className="text-xs font-medium tracking-wide text-stone-500 uppercase">
                     Total tagihan
                   </div>
-                  <div className="text-3xl font-bold text-stone-800">{formatRupiah(total)}</div>
-                  {diskon > 0 && (
+                  <div className="text-3xl font-bold text-stone-800">Rp{formatAngka(total)}</div>
+                  {hitung.diskon > 0 && (
                     <div className="text-xs text-stone-500">
-                      sudah termasuk diskon {formatRupiah(diskon)}
+                      Total potongan {formatRupiah(hitung.diskon)}
                     </div>
                   )}
                 </div>
@@ -1943,7 +2017,7 @@ export function KasirPage() {
               {/* Metode pembayaran — langkah 2 saja */}
               {langkahBayar === "bayar" && (
               <div className="grid grid-cols-3 gap-1.5 pt-1">
-                {(["tunai", "qris", "transfer"] as const).map((m) => (
+                {(["tunai", "qris", "transfer", "campuran"] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -1954,12 +2028,13 @@ export function KasirPage() {
                         : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50"
                     }`}
                   >
-                    {m === "tunai" ? "💵 Tunai" : m === "qris" ? "📱 QRIS" : "🏦 Transfer"}
+                    {m === "tunai" ? "💵 Tunai" : m === "qris" ? "📱 QRIS" : m === "transfer" ? "🏦 Transfer" : "Campuran"}
                   </button>
                 ))}
               </div>
               )}
-              {langkahBayar === "bayar" && metodeBayar !== "tunai" && (
+              {langkahBayar === "bayar" && campuran && <AlokasiBayar total={total} nilai={alokasi} ubah={setAlokasi}/> }
+              {langkahBayar === "bayar" && !campuran && metodeBayar !== "tunai" && (
                 <input
                   value={refBayar}
                   onChange={(e) => setRefBayar(e.target.value.slice(0, 64))}
@@ -1968,7 +2043,7 @@ export function KasirPage() {
                   className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
                 />
               )}
-              {langkahBayar === "bayar" && metodeBayar === "tunai" && (
+              {langkahBayar === "bayar" && tunai > 0 && (
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5">
                     {/* nominal berformat: prefix Rp + pemisah ribuan (titik).
@@ -1988,7 +2063,7 @@ export function KasirPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setUangDiterima(String(total))}
+                      onClick={() => setUangDiterima(String(Math.ceil(tunai)))}
                       className="shrink-0 rounded-lg border border-stone-300 px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
                     >
                       Uang pas
@@ -1997,7 +2072,7 @@ export function KasirPage() {
                   <div className="flex flex-wrap gap-1.5">
                     {/* Pecahan uang yang masuk akal untuk TOTAL INI saja —
                         dulu tetap Rp 20.000 untuk tagihan Rp 50.000. */}
-                    {pecahanCepat(total).map((n) => (
+                    {pecahanCepat(tunai).map((n) => (
                       <button
                         key={n}
                         type="button"
@@ -2013,7 +2088,7 @@ export function KasirPage() {
                       className={`flex justify-between text-sm font-semibold ${uangKurang ? "text-red-600" : "text-green-600"}`}
                     >
                       <span>{uangKurang ? "Uang kurang" : "Kembalian"}</span>
-                      <span>{formatRupiah(uangKurang ? total - uangNum : kembalian)}</span>
+                      <span>{formatRupiah(uangKurang ? tunai - uangNum : kembalian)}</span>
                     </div>
                   )}
                 </div>
@@ -2025,7 +2100,7 @@ export function KasirPage() {
                     ← Kembali
                   </button>
                   <button
-                    onClick={() => setLangkahBayar("bayar")}
+                    onClick={() => setKonfirmasiBayar({ total, perluUlang: false })}
                     disabled={diskonBelumLengkap}
                     title={diskonBelumLengkap ? "Lengkapi alasan diskon (dan PIN bila di atas batas)" : undefined}
                     className={`${btnPrimary} py-3`}
@@ -2040,14 +2115,20 @@ export function KasirPage() {
                     {/* Kembali ke resume, BUKAN menutup modal — pesanan masih
                         bisa dikoreksi tanpa kehilangan konteks pembayaran. */}
                     <button
-                      onClick={() => setLangkahBayar("resume")}
+                      onClick={() => setKonfirmasiBayar(null)}
                       className={`${btnSecondary} py-3`}
                     >
                       ← Ubah pesanan
                     </button>
                     <button
-                      onClick={() => bayar.mutate()}
-                      disabled={uangKurang || bayar.isPending}
+                      onClick={() => {
+                        if (hitungTagihan(new Date()).total !== total) {
+                          setKonfirmasiBayar({ total, perluUlang: true });
+                          return;
+                        }
+                        bayar.mutate();
+                      }}
+                      disabled={alokasiKurang || uangKurang || bayar.isPending}
                       className={`${btnPrimary} py-3`}
                     >
                       {bayar.isPending ? "Menyimpan…" : "💾 Simpan & Cetak"}

@@ -1,3 +1,5 @@
+import { MutasiKas } from "./MutasiKas";
+import { useAuth } from "../../context/AuthContext";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -40,6 +42,7 @@ function Stat({ label, value, warna = "text-stone-800" }: { label: string; value
 }
 
 export function ShiftPage() {
+  const kasir = useAuth().auth?.user.role === "cashier";
   const qc = useQueryClient();
   // Shift kas berjalan per cabang — dari Kantor pilih cabang kasnya.
   const { query: branchQuery } = useCabangData();
@@ -257,6 +260,8 @@ export function ShiftPage() {
               <Stat label="Transaksi" value={`${aktif.jumlah_transaksi}×`} />
               <Stat label="Kas seharusnya" value={rp(aktif.kas_sistem)} warna="text-orange-600" />
             </div>
+            <div className="my-2 text-sm">Kas masuk {formatRupiah(aktif.kas_masuk ?? 0)} · Kas keluar {formatRupiah(aktif.kas_keluar ?? 0)}</div>
+            {kasir && !terkunci && <MutasiKas key={aktif.id} shiftId={aktif.id} branchQuery={branchQuery}/>}
             {aktif.hitung_buta && (
               <div className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
                 🔒 <b>Hitung dulu, angka menyusul.</b> Kas yang seharusnya ada di laci

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { CustomerDetail, CustomerListDto } from "@kakarut/shared";
+import type { CustomerDetail, CustomerListDto, SaldoPoinMember } from "@kakarut/shared";
 import {
   Card,
   ErrorText,
@@ -243,6 +243,7 @@ function MemberDetailModal({
     queryKey: ["customer", id],
     queryFn: () => api<CustomerDetail>(`/customer/${id}`),
   });
+  const poin = useQuery({queryKey:["poin-member",id],queryFn:()=>api<SaldoPoinMember>(`/aturan-kasir/member/${id}`)});
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
@@ -291,6 +292,13 @@ function MemberDetailModal({
               </div>
             </div>
 
+            <ErrorText error={poin.error}/>
+            {poin.data && <details className="mb-3 rounded-lg bg-stone-50 p-3">
+              <summary className="cursor-pointer font-semibold">Saldo member · {poin.data.saldo} poin</summary>
+              {poin.data.riwayat.length === 0 && <p>Belum ada mutasi poin.</p>}
+              {poin.data.riwayat_terpotong && <small>100 mutasi terbaru</small>}
+              {poin.data.riwayat.map((r,i)=><div key={i} className="mt-1 text-sm">{formatTanggalRingkas(r.waktu)} · {r.nomor} · {r.keterangan ?? r.jenis} · {r.perubahan > 0 ? "+" : ""}{r.perubahan}</div>)}
+            </details>}
             <div className="mb-2 text-sm font-semibold text-stone-700">
               Riwayat transaksi{" "}
               {data.transaksi_terpotong && (

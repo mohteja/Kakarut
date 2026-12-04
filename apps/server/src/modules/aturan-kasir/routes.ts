@@ -1,0 +1,147 @@
+import { tolakTamu } from "../../lib/tamu";
+import { deskripsiMutasiPoin } from "./poin";
+import { Hono } from "hono";
+import { z } from "zod";
+import { HTTPException } from "hono/http-exception";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { aturanUntukCabang, type SaldoPoinMember } from "@kakarut/shared";
+import { cabangDariQuery, requireRole, resolveBranchId, type AppEnv } from "../../middleware/auth";
+import { zValidator } from "../../lib/validator";
+import { db } from "../../db/client";
+import { aturanKasir, branches, companies, customers, menus, mutasiPoin } from "../../db/schema";
+import { bacaAturan, saldoPoin } from "./service";
+
+const persen = z.number().min(0).max(100);
+const rupiah = z.number().int().nonnegative().max(9999999999);
+const ojol = z.enum(["gofood", "grabfood", "shopeefood"]);
+const jam = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const promo = z
+  .object({
+    id: z.uuid(),
+    nama: z.string().trim().min(1).max(80),
+    aktif: z.boolean(),
+    jenis: z.enum(["happy_hour", "beli_gratis", "voucher"]),
+    menu_id: z.uuid().nullable(),
+    branch_id: z.uuid().nullable(),
+    persen,
+    mulai: jam,
+    selesai: jam,
+    beli: z.number().int().positive().max(1000),
+    gratis: z.number().int().positive().max(1000),
+    kode: z.string().trim().max(50),
+    kuota: z.number().int().positive().max(10000000),
+  })
+  .strict();
+const aturan = z
+  .object({
+    cabang_aktif: z.array(z.uuid()).max(100).nullable().optional(),
+    harga: z.partialRecord(ojol, z.record(z.uuid(), rupiah)),
+    komisi: z.partialRecord(ojol, persen),
+    service_persen: persen,
+    service_kena_pb1: z.boolean(),
+    rupiah_per_poin: rupiah,
+    nilai_poin: rupiah,
+    promo: z.array(promo).max(100),
+  })
+  .strict();
+
+export const aturanKasirRoutes = new Hono<AppEnv>()
+  .get("/", requireRole("owner", "cashier", "admin"), async (c) => {
+    const auth = c.get("auth");
+    const versi = await bacaAturan(db, auth.company_id!);
+    const branchId = auth.role === "cashier" || c.req.query("mode") === "kasir"
+      ? await resolveBranchId(c)
+      : await cabangDariQuery(c);
+    return c.json(branchId ? { ...versi, aturan: aturanUntukCabang(versi.aturan, branchId) } : versi);
+  })
+  .put(
+    "/",
+    requireRole("owner"),
+    tolakTamu,
+    zValidator("json", z.object({ versi: z.uuid().nullable(), aturan }).strict()),
+    async (c) => {
+      const auth = c.get("auth");
+      const companyId = auth.company_id!;
+      const body = c.req.valid("json");
+      const a = body.aturan;
+      const ids = new Set(Object.values(a.harga).flatMap((v) => Object.keys(v)));
+      const lokasi = new Set<string>(a.cabang_aktif ?? []),
+        unik = new Set<string>(),
+        kode = new Set<string>();
+      for (const p of a.promo) {
+        if (p.menu_id) ids.add(p.menu_id);
+        if (p.branch_id) lokasi.add(p.branch_id);
+        if (unik.has(p.id)) throw new HTTPException(400, { message: "ID promo ganda" });
+        unik.add(p.id);
+        if (p.jenis === "voucher") {
+          const k = p.kode.toUpperCase();
+          if (!k || kode.has(k)) throw new HTTPException(400, { message: "Isi kode voucher yang unik" });
+          kode.add(k);
+        }
+      }
+      const hasil = await db.transaction(async (tx) => {
+        await tx
+          .select({ id: companies.id })
+          .from(companies)
+          .where(eq(companies.id, companyId))
+          .for("update");
+        const lama = await bacaAturan(tx, companyId);
+        if (lama.versi !== body.versi)
+          throw new HTTPException(409, { message: "Aturan berubah. Muat ulang sebelum menyimpan." });
+        if (
+          ids.size &&
+          (
+            await tx
+              .select({ id: menus.id })
+              .from(menus)
+              .where(and(eq(menus.companyId, companyId), inArray(menus.id, [...ids])))
+          ).length !== ids.size
+        )
+          throw new HTTPException(400, { message: "Menu tidak tersedia di usaha ini" });
+        if (
+          lokasi.size &&
+          (
+            await tx
+              .select({ id: branches.id })
+              .from(branches)
+              .where(and(eq(branches.companyId, companyId), inArray(branches.id, [...lokasi])))
+          ).length !== lokasi.size
+        )
+          throw new HTTPException(400, { message: "Cabang tidak tersedia di usaha ini" });
+        const [row] = await tx
+          .insert(aturanKasir)
+          .values({ companyId: auth.company_id!, aturan: {
+            ...a,
+            cabang_aktif: a.cabang_aktif === undefined ? lama.aturan.cabang_aktif : a.cabang_aktif,
+          }, waktu: new Date() })
+          .returning();
+        return { versi: row.id, aturan: row.aturan };
+      });
+      return c.json(hasil);
+    },
+  )
+  .get("/member/:id", requireRole("owner", "admin", "cashier"), async (c) => {
+    const companyId = c.get("auth").company_id!,
+      id = c.req.param("id");
+    const [member] = await db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(and(eq(customers.companyId, companyId), eq(customers.id, id)));
+    if (!member) throw new HTTPException(404, { message: "Member tidak ditemukan" });
+    const rows = await db
+      .select({
+        nomor: mutasiPoin.nomor,
+        waktu: mutasiPoin.waktu,
+        perubahan: mutasiPoin.perubahan,
+        jenis: mutasiPoin.jenis,
+      })
+      .from(mutasiPoin)
+      .where(and(eq(mutasiPoin.companyId, companyId), eq(mutasiPoin.memberId, id)))
+      .orderBy(desc(mutasiPoin.waktu), desc(mutasiPoin.id))
+      .limit(101);
+    return c.json({
+      saldo: await saldoPoin(db, companyId, id),
+      riwayat: rows.slice(0, 100).map((r) => ({ ...r, ...deskripsiMutasiPoin(r.jenis), waktu: r.waktu.toISOString() })),
+      riwayat_terpotong: rows.length > 100,
+    } satisfies SaldoPoinMember);
+  });

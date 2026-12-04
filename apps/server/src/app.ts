@@ -28,6 +28,7 @@ import { adminTenantsRoutes } from "./modules/admin-tenants/routes";
 import { authRoutes } from "./modules/auth/routes";
 import { bahanRoutes } from "./modules/bahan/routes";
 import { cabangRoutes } from "./modules/branches/routes";
+import { aturanKasirRoutes } from "./modules/aturan-kasir/routes";
 import { companyRoutes } from "./modules/company/routes";
 import { customerRoutes, memberCariRoutes } from "./modules/customer/routes";
 import { kategoriRoutes } from "./modules/kategori/routes";
@@ -253,6 +254,7 @@ export function createApp() {
   );
   tenant
     .route("/company", companyRoutes)
+    .route("/aturan-kasir", aturanKasirRoutes)
     .route("/customer", customerRoutes)
     .route("/cabang", cabangRoutes)
     .route("/bahan", bahanRoutes)

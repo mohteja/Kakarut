@@ -13,6 +13,7 @@ import type {
 } from "@kakarut/shared";
 
 const METODE_LABEL: Record<MetodeBayar, string> = {
+  campuran: "Campuran",
   tunai: "Tunai",
   qris: "QRIS",
   transfer: "Transfer",
@@ -180,6 +181,7 @@ export function ReceiptModal({
       subtotal: data.sale.subtotal,
       diskon: data.sale.diskon,
       diskonPersen: data.sale.diskonPersen,
+      pos: data.sale.pos,
       pb1Amount: data.sale.pb1Amount,
       // Diturunkan dari angka struk INI, bukan dari setelan perusahaan hari
       // ini. Penjualan tak menyimpan tarifnya, jadi setelan itu cuma TAMPAK
@@ -187,10 +189,11 @@ export function ReceiptModal({
       // Riwayat menuliskan persen yang tak menghasilkan nominal di sebelahnya
       // — dan itu kertas yang dibawa pulang tamu. `null` (tak terbukti)
       // mencetak "PB1" saja, sama seperti struk di layar.
-      pb1Rate: tarifPb1Struk(data.sale.subtotal, data.sale.diskon, data.sale.pb1Amount),
+      pb1Rate: tarifPb1Struk(data.sale.subtotal + (data.sale.pos?.service_kena_pb1 ? data.sale.pos.service : 0), data.sale.diskon, data.sale.pb1Amount),
       total: data.sale.total,
       refundTotal: data.sale.refundTotal,
       metodeBayar: data.sale.metodeBayar,
+      pembayaran: data.sale.pembayaran,
       uangDiterima: data.sale.uangDiterima,
       catatan: data.sale.catatan,
       kasir: data.kasir ?? null,
@@ -346,6 +349,13 @@ export function ReceiptModal({
                 <span>−{formatRupiah(data.sale.diskon)}</span>
               </div>
             )}
+            {data.sale.pos && <div>
+              {data.sale.pos.kanal !== "toko" && <div>Kanal {data.sale.pos.kanal}</div>}
+              {data.sale.pos.promo_nama && <div>Termasuk {data.sale.pos.promo_nama} · {formatRupiah(data.sale.pos.promo)}</div>}
+              {data.sale.pos.service > 0 && <div>Service dine-in ({data.sale.pos.service_persen}% × {formatRupiah(data.sale.pos.dasar_service)}) · {formatRupiah(data.sale.pos.service)}</div>}
+              {data.sale.pos.poin_ditukar > 0 && <div>Poin ditukar {data.sale.pos.poin_ditukar} · {formatRupiah(data.sale.pos.tebus)}</div>}
+              {data.sale.pos.poin_diperoleh > 0 && <div>Poin diperoleh {data.sale.pos.poin_diperoleh}</div>}
+            </div>}
             {data.sale.pb1Amount > 0 && (
               <div className="flex justify-between">
                 <span>PB1</span>
@@ -369,21 +379,22 @@ export function ReceiptModal({
               <span>Metode</span>
               <span>{METODE_LABEL[data.sale.metodeBayar]}</span>
             </div>
+            {data.sale.pembayaran?.map(b => <div key={b.metode} className="flex justify-between"><span>{METODE_LABEL[b.metode]}</span><span>{formatRupiah(b.nominal)}</span></div>)}
             {data.sale.refBayar && (
               <div className="flex justify-between">
                 <span>No. ref</span>
                 <span className="font-mono">{data.sale.refBayar}</span>
               </div>
             )}
-            {data.sale.metodeBayar === "tunai" && data.sale.uangDiterima != null && (
+            {(data.sale.metodeBayar === "campuran" || data.sale.metodeBayar === "tunai") && data.sale.uangDiterima != null && (
               <>
                 <div className="flex justify-between">
-                  <span>Tunai</span>
+                  <span>Uang diterima</span>
                   <span>{formatRupiah(data.sale.uangDiterima)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Kembali</span>
-                  <span>{formatRupiah(Math.max(0, data.sale.uangDiterima - data.sale.total))}</span>
+                  <span>{formatRupiah(Math.max(0, data.sale.uangDiterima - (data.sale.pembayaran?.find(b=>b.metode==="tunai")?.nominal ?? data.sale.total)))}</span>
                 </div>
               </>
             )}

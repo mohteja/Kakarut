@@ -1,3 +1,4 @@
+import { RiwayatMutasi } from "../pages/kasir/MutasiKas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ShiftDetail } from "@kakarut/shared";
@@ -116,6 +117,9 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
 
           {/* Rekap kas */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <RiwayatMutasi shiftId={data.id}/>
+            <Baris label="Kas masuk" value={formatRupiah(data.kas_masuk ?? 0)}/>
+            <Baris label="Kas keluar" value={formatRupiah(data.kas_keluar ?? 0)}/>
             <Baris label="Modal awal" value={formatRupiah(data.modal_awal)} />
             {/* "•••" = hitung buta: shift masih terbuka, hitungan belum
                 dikunci, dan yang melihat kasir */}

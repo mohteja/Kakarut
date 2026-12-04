@@ -19,6 +19,7 @@ export interface IzinBatalIsian {
  */
 export function BatalSajianModal({
   judul,
+  labelPin = "PIN owner/admin batal sajian",
   keterangan,
   sibuk,
   galat,
@@ -26,6 +27,7 @@ export function BatalSajianModal({
   onKirim,
 }: {
   judul: string;
+  labelPin?: string;
   keterangan: string;
   sibuk: boolean;
   galat: unknown;
@@ -87,7 +89,7 @@ export function BatalSajianModal({
             type="password"
             autoComplete="off"
             placeholder="Minta owner/admin mengetikkan PIN"
-            aria-label="PIN owner/admin batal sajian"
+            aria-label={labelPin}
             className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm tracking-widest"
           />
         </label>

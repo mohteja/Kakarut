@@ -1,3 +1,4 @@
+import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import {
@@ -32,10 +33,12 @@ export function BatalPanel({
   const [kategori, setKategori] = useState<KategoriBatal | null>(null);
   const [catatan, setCatatan] = useState("");
   const [pin, setPin] = useState("");
-  const nonTunai = data.sale.metodeBayar !== "tunai";
+  const [alokasi,setAlokasi] = useState<IsianAlokasi>({});
+  const campuran = data.sale.metodeBayar === "campuran";
+  const nonTunai = !campuran && data.sale.metodeBayar !== "tunai";
   const [metodeKembali, setMetodeKembali] = useState<
     "tunai" | "qris" | "transfer" | null
-  >(nonTunai ? null : "tunai");
+  >(campuran || nonTunai ? null : "tunai");
   // Satu kejadian pembatalan = satu kunci idempoten (pembatalan ganda ditolak
   // server juga, tapi kiriman ulang yang sama tak boleh jadi galat palsu).
   const refKejadian = useRef<string | null>(null);
@@ -48,6 +51,7 @@ export function BatalPanel({
         method: "POST",
         body: {
           client_ref: refKejadian.current,
+          ...(campuran ? {alokasi_kembali:rincian(alokasi)} : {}),
           kategori,
           catatan: catatan.trim() || null,
           ...(butuhPin ? { pin_owner: pin } : {}),
@@ -106,6 +110,7 @@ export function BatalPanel({
         />
       </label>
 
+      {campuran && sisaUang > 0 && <AlokasiBayar total={sisaUang} nilai={alokasi} ubah={v=>{refKejadian.current=null;setAlokasi(v);}}/>}
       {nonTunai && sisaUang > 0 && (
         <div data-testid="batal-metode-kembali">
           <div className="text-xs font-medium text-red-900">
@@ -128,7 +133,7 @@ export function BatalPanel({
                 key={m}
                 type="button"
                 data-testid={`batal-metode-${m}`}
-                onClick={() => setMetodeKembali(m)}
+                onClick={() => m !== "campuran" && setMetodeKembali(m)}
                 className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
                   metodeKembali === m
                     ? "border-red-600 bg-red-600 text-white"
@@ -180,7 +185,7 @@ export function BatalPanel({
             kurangCatatan ||
             kirim.isPending ||
             (butuhPin && pin.length !== 6) ||
-            (nonTunai && sisaUang > 0 && metodeKembali === null)
+            (campuran && sisaAlokasi(sisaUang,alokasi) !== 0) || (nonTunai && sisaUang > 0 && metodeKembali === null)
           }
           className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
         >

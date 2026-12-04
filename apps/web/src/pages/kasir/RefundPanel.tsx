@@ -1,6 +1,7 @@
+import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { hitungUangSetelahRefund, nominalRefund, qtyDitagih } from "@kakarut/shared";
+import { sisaPos, hitungUangSetelahRefund, nominalRefund, qtyDitagih } from "@kakarut/shared";
 import { ErrorText, btnSecondary } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../lib/api";
@@ -88,9 +89,11 @@ export function RefundPanel({
    * laci — dulu dikurangkan dari saldo QRIS, jadi tutup kasir selalu minus.
    * Penjualan tunai selalu dikembalikan tunai. Non-tunai: WAJIB dipilih.
    */
-  const nonTunai = data.sale.metodeBayar !== "tunai";
+  const [alokasi,setAlokasi] = useState<IsianAlokasi>({});
+  const campuran = data.sale.metodeBayar === "campuran";
+  const nonTunai = !campuran && data.sale.metodeBayar !== "tunai";
   const [metodeKembali, setMetodeKembali] = useState<"tunai" | "qris" | "transfer" | null>(
-    nonTunai ? null : "tunai",
+    campuran || nonTunai ? null : "tunai",
   );
 
   function ubah(id: string, delta: number, maks: number) {
@@ -105,14 +108,10 @@ export function RefundPanel({
   const dipilih = Object.entries(pilih).filter(([, q]) => q > 0);
   // Pratinjau memakai aritmetika server: `qtyRefund` KUMULATIF, jadi pilihan
   // kali ini ditambahkan ke yang sudah pernah dikembalikan.
-  const sesudah = hitungUangSetelahRefund(
-    data.items.map((it) => ({
-      hargaSatuan: it.hargaSatuan,
-      qty: it.qty,
-      qtyRefund: it.qtyRefund + (pilih[it.id] ?? 0),
-    })),
-    asal,
-  );
+  const baris = data.items.map((it) => ({
+    hargaSatuan: it.hargaSatuan, qty: it.qty, qtyRefund: it.qtyRefund + (pilih[it.id] ?? 0), pos: it.pos!,
+  }));
+  const sesudah = data.sale.pos ? sisaPos(baris) : hitungUangSetelahRefund(baris, asal);
   const nominal = nominalRefund({ ...asal, total: data.sale.total }, sesudah);
 
   const kirim = useMutation({
@@ -122,6 +121,7 @@ export function RefundPanel({
         method: "POST",
         body: {
           client_ref: refKejadian.current,
+          ...(campuran ? {alokasi_kembali:rincian(alokasi)} : {}),
           alasan: alasan.trim() || null,
           ...(butuhPin ? { pin_owner: pin } : {}),
           ...(metodeKembali ? { metode_kembali: metodeKembali } : {}),
@@ -216,6 +216,7 @@ export function RefundPanel({
         </div>
       )}
 
+      {campuran && nominal > 0 && <AlokasiBayar total={nominal} nilai={alokasi} ubah={v=>{refKejadian.current=null;setAlokasi(v);}}/>}
       {nonTunai && (
         <div data-testid="pilih-metode-kembali">
           <div className="text-xs font-medium text-amber-900">
@@ -234,7 +235,7 @@ export function RefundPanel({
                 data-testid={`metode-kembali-${m}`}
                 onClick={() => {
                   if (metodeKembali !== m) refKejadian.current = null;
-                  setMetodeKembali(m);
+                  m !== "campuran" && setMetodeKembali(m);
                 }}
                 className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
                   metodeKembali === m
@@ -279,7 +280,7 @@ export function RefundPanel({
           type="button"
           onClick={() => kirim.mutate()}
           disabled={
-            dipilih.length === 0 || kirim.isPending || (butuhPin && pin.length !== 6) || metodeKembali === null
+            dipilih.length === 0 || kirim.isPending || (butuhPin && pin.length !== 6) || (campuran ? sisaAlokasi(nominal,alokasi) !== 0 : metodeKembali === null)
           }
           className="flex-1 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
         >

@@ -144,6 +144,7 @@ function semuaBerkas(): Berkas[] {
  * alasan yang bisa diperiksa, bukan "belum sempat".
  */
 const DIKECUALIKAN = new Map<string, string>([
+  ["modules/penjualan/refund.ts:rincianMutasiPoin", "selisih jumlah poin bulat pada nota: perolehan dibulatkan ke bawah dan jumlah yang ditukar berupa integer"],
   // bukan aritmetika: tanda minus di dalam literal TANGGAL "1900-01-01"
   ["modules/gaji/routes.ts:karyawanPerusahaan", "literal tanggal '1900-01-01', bukan pengurangan"],
   // aritmetika JAM: bilangan bulat, tak berderau.
@@ -287,6 +288,8 @@ export function situsSatuHop(
  * pengukuran, bukan oleh argumen.
  */
 const DIKECUALIKAN_HOP = new Map<string, string>([
+  ["aturan-kasir.ts:bagi","bobot kotor per baris sudah dibulatkan ke sen sebelum dialokasikan"],
+  ["aturan-kasir.ts:hitungPb1","jumlah dasar pajak dibulatkan ke sen sebelum fungsi PB1 bersama"],
   // Saran takaran resep (Laporan Selisih Pemakaian, 2026-12-01): `faktor` =
   // 1 + selisih÷resep dipakai sebagai ANJURAN takaran 2 desimal untuk dibaca
   // orang, bukan putusan; derau ~1e-16 tak menggeser pembulatan ke 0,01.

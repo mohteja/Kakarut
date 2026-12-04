@@ -223,11 +223,11 @@ export function adu(
  */
 export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
   ...[
-    "/absensi/status", "/absensi", "/absensi/rekap", "/auth/me", "/bahan",
+    "/absensi/status", "/absensi", "/absensi/rekap", "/auth/me", "/aturan-kasir", "/bahan",
     "/bahan/resep-ringkas", "/cabang", "/company", "/member-cari", "/customer",
     "/kategori", "/kategori-bahan", "/kebersihan/area", "/kebersihan/rekap",
     "/kebersihan/ringkas", "/kebersihan", "/laporan", "/laporan/pembelian",
-    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/bep?biaya_tetap=10000000",
+    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/tutup-toko", "/laporan/bep?biaya_tetap=10000000",
     "/meja", "/meja/status", "/meja/ruangan", "/menu/panduan-markup", "/menu", "/menu/ketersediaan",
     "/menu/analisis-harga", "/onboarding/status", "/penerimaan", "/penerimaan/riwayat",
     "/penerimaan/anomali", "/pengajuan", "/penjualan", "/penyimpanan", "/perlengkapan",
@@ -292,6 +292,7 @@ export const DETAIL: RuteDetail[] = [
   { jalur: "/bahan/:id/resep", peran: "owner", dari: "/bahan", sel: "[].id" },
   { jalur: "/bahan/:id/riwayat-resep", peran: "owner", dari: "/bahan", sel: "[].id" },
   { jalur: "/bahan/:id/supplier", peran: "owner", dari: "/bahan", sel: "[].id" },
+  { jalur: "/aturan-kasir/member/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
   { jalur: "/customer/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
   { jalur: "/kebersihan/:id", peran: "owner", dari: "/kebersihan", sel: "[].id" },
   { jalur: "/karyawan/:userId/aktivitas", peran: "owner", dari: "/karyawan", sel: "[].user_id" },
@@ -316,6 +317,7 @@ export const DETAIL: RuteDetail[] = [
   { jalur: "/produksi/dana/:fakturId", peran: "owner", dari: "/produksi", sel: "rows[].faktur_id" },
   { jalur: "/produksi/faktur/:fakturId", peran: "owner", dari: "/produksi", sel: "rows[].faktur_id" },
   { jalur: "/produksi/log/:fakturId", peran: "owner", dari: "/produksi", sel: "rows[].faktur_id" },
+  { jalur: "/shift/:id/mutasi-kas", peran: "owner", dari: "/shift", sel: "[].id" },
   { jalur: "/shift/:id", peran: "owner", dari: "/shift", sel: "[].id" },
   { jalur: "/stok/fifo/:ingredientId", peran: "owner", dari: "/stok", sel: "[].ingredient_id" },
   { jalur: "/stok/kartu/:ingredientId", peran: "owner", dari: "/stok", sel: "[].ingredient_id" },

@@ -869,6 +869,27 @@
       "when": 1796317004625,
       "tag": "0123_wakeful_silver_centurion",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796355286148,
+      "tag": "0124_pembayaran_campuran_kas_shift",
+      "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796369007166,
+      "tag": "0125_kas_saat_tutup",
+      "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796370072243,
+      "tag": "0126_aturan_kanal_service_promo_poin",
+      "breakpoints": true
     }
   ]
 }

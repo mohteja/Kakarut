@@ -1,3 +1,4 @@
+import { AturanKasirPanel } from "./AturanKasirPanel";
 import { JENIS_USAHA, ZONA_WAKTU, angkaDari, teksAngka, type CompanyRow } from "@kakarut/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -159,7 +160,8 @@ function KartuMode({ company }: { company: Company }) {
 
 export function PerusahaanPage() {
   // Akun demo: PATCH /company ditolak server (`akun_tamu`).
-  const tamu = useAuth().auth?.user.is_tamu === true;
+  const pengguna = useAuth().auth?.user;
+  const tamu = pengguna?.is_tamu === true;
   const queryClient = useQueryClient();
   const { data: company, isLoading, error: errorCompany } = useQuery({
     queryKey: ["company"],
@@ -267,6 +269,7 @@ export function PerusahaanPage() {
     <div className="max-w-2xl">
       <PageTitle>Pengaturan Perusahaan</PageTitle>
       <KartuMode company={company} />
+      {pengguna?.role === "owner" && !tamu && <AturanKasirPanel />}
       <Card className="space-y-4 p-5">
         <div className="text-sm text-stone-500">
           Paket langganan: <span className="font-semibold uppercase">{company.plan}</span>

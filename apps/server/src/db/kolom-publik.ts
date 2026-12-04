@@ -60,6 +60,7 @@ export const KOLOM_CUSTOMER = {
  * perubahan kontrak tersendiri yang butuh pengukurannya sendiri.
  */
 export const KOLOM_SALE = {
+  pos: sales.pos,
   id: sales.id,
   companyId: sales.companyId,
   branchId: sales.branchId,

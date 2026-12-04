@@ -1,3 +1,5 @@
+import type { JenisMutasiPoin } from "../modules/aturan-kasir/poin";
+import type { AturanKasir, KanalJual, PosBaris, PosNota } from "@kakarut/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -107,7 +109,7 @@ export const penyesuaianStatusEnum = pgEnum("penyesuaian_status", [
 export const pesananStatusEnum = pgEnum("pesanan_status", ["dikerjakan", "selesai", "batal"]);
 /** jenis meja: meja makan biasa (dine-in) vs meja "Ruang Tunggu" untuk take away */
 export const mejaTipeEnum = pgEnum("meja_tipe", ["dine_in", "takeaway"]);
-export const metodeBayarEnum = pgEnum("metode_bayar", ["tunai", "qris", "transfer"]);
+export const metodeBayarEnum = pgEnum("metode_bayar", ["tunai", "qris", "transfer", "campuran"]);
 /** jenis cap absensi karyawan: masuk (datang) vs keluar (pulang) */
 export const attendanceTipeEnum = pgEnum("attendance_tipe", ["masuk", "keluar"]);
 
@@ -1277,6 +1279,7 @@ export const shifts = pgTable(
      * (kunci → angka terbuka → tutup) dari penutupan satu langkah; tanpa kolom
      * ini keduanya terlihat sama persis setelah shift tertutup.
      */
+    kasSaatTutup: numeric("kas_saat_tutup", { mode: "number" }),
     hitunganDikunciAt: timestamp("hitungan_dikunci_at", { withTimezone: true }),
     catatan: text("catatan"),
     /**
@@ -1661,6 +1664,7 @@ export const cleaningReportItems = pgTable(
 export const sales = pgTable(
   "sales",
   {
+    pos: jsonb("pos").$type<PosNota>(),
     id: uuid("id").primaryKey().defaultRandom(),
     companyId: uuid("company_id")
       .notNull()
@@ -1795,6 +1799,7 @@ export const sales = pgTable(
 export const saleItems = pgTable(
   "sale_items",
   {
+    pos: jsonb("pos").$type<PosBaris>(),
     id: uuid("id").primaryKey().defaultRandom(),
     saleId: uuid("sale_id")
       .notNull()
@@ -2008,6 +2013,8 @@ export const saleConsumptions = pgTable(
 export const openBills = pgTable(
   "open_bills",
   {
+    kanal: text("kanal").$type<KanalJual>().notNull().default("toko"),
+    komisiPersen: numeric("komisi_persen", { mode: "number" }).notNull().default(0),
     id: uuid("id").primaryKey().defaultRandom(),
     companyId: uuid("company_id")
       .notNull()
@@ -3266,3 +3273,52 @@ export const ingredientLogs = pgTable(
     index("ingredient_logs_company_bahan_idx").on(t.companyId, t.ingredientId, t.createdAt),
   ],
 );
+
+/** Rincian pembayaran asli untuk nota campuran. Nota satu metode memakai kolom sales. */
+export const salePayments = pgTable("sale_payments", {
+  saleId: uuid("sale_id").notNull().references(() => sales.id, { onDelete: "cascade" }),
+  metode: metodeBayarEnum("metode").notNull(),
+  nominal: numeric("nominal", { precision: 14, scale: 2, mode: "number" }).notNull(),
+}, t => [primaryKey({ columns: [t.saleId, t.metode] }), check("sale_payment_valid", sql`${t.nominal} > 0`)]);
+
+/** Alokasi uang per kejadian refund, ditautkan ke satu baris audit kejadian. */
+export const refundPayments = pgTable("refund_payments", {
+  refundId: uuid("refund_id").notNull().references(() => saleRefunds.id, { onDelete: "cascade" }),
+  metode: metodeBayarEnum("metode").notNull(),
+  nominal: numeric("nominal", { precision: 14, scale: 2, mode: "number" }).notNull(),
+}, t => [primaryKey({ columns: [t.refundId, t.metode] })]);
+
+export const kasShift = pgTable("kas_shift", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  shiftId: uuid("shift_id").notNull().references(() => shifts.id, { onDelete: "cascade" }),
+  clientRef: uuid("client_ref").notNull(),
+  jenis: text("jenis").$type<"masuk" | "keluar">().notNull(),
+  nominal: numeric("nominal", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  alasan: text("alasan").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  waktu: timestamp("waktu", { withTimezone: true }).defaultNow().notNull(),
+}, t => [uniqueIndex("kas_shift_ref_uq").on(t.shiftId,t.clientRef), check("kas_shift_valid", sql`${t.nominal} > 0 and ${t.jenis} in ('masuk','keluar')`)]);
+
+export const aturanKasir = pgTable("aturan_kasir", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
+  aturan: jsonb("aturan").$type<AturanKasir>().notNull(),
+}, t => [index("aturan_kasir_waktu_idx").on(t.companyId, t.waktu)]);
+
+export const mutasiPoin = pgTable("mutasi_poin", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  memberId: uuid("member_id").notNull().references(() => customers.id, {onDelete:"cascade"}),
+  saleId: uuid("sale_id").references(() => sales.id, {onDelete:"set null"}),
+  nomor: text("nomor").notNull(),
+  perubahan: bigint("perubahan", { mode: "number" }).notNull(),
+  jenis: text("jenis").$type<JenisMutasiPoin>().notNull(),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
+}, t => [index("mutasi_poin_member_idx").on(t.companyId, t.memberId, t.waktu)]);
+
+export const pemakaianVoucher = pgTable("pemakaian_voucher", {
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  promoId: uuid("promo_id").notNull(),
+  jumlah: integer("jumlah").notNull(),
+}, t => [primaryKey({columns:[t.companyId,t.promoId]})]);

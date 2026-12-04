@@ -185,7 +185,7 @@ describe("uang yang disusun di JS dikembalikan ke skala kolomnya", () => {
       "totalHpp = keSkalaKolom(totalHpp + hppSatuan * item.qty, SKALA_HPP_KOLOM)",
     );
     expect(SVC, "total yang DIADILI kembali mentah").toMatch(
-      /const total = keSkalaKolom\(subtotalNet \+ pb1Amount, SKALA_UANG_KOLOM\)/,
+      /(?:const|let) total = keSkalaKolom\(subtotalNet \+ pb1Amount, SKALA_UANG_KOLOM\)/,
     );
     expect(SVC, "baris penjualan kembali mentah").toMatch(
       /const lineTotal = keSkalaKolom\(hargaSatuan \* item\.qty, SKALA_UANG_KOLOM\)/,

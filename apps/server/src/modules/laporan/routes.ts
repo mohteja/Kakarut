@@ -1,3 +1,4 @@
+import type { MetodeBayar } from "@kakarut/shared";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql, sum } from "drizzle-orm";
 import { Hono } from "hono";
 import { alias } from "drizzle-orm/pg-core";
@@ -29,6 +30,7 @@ import type {
 } from "@kakarut/shared";
 import type { DiskonRow, LaporanDiskon, LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
 import { db } from "../../db/client";
+import { tutupToko } from "./tutup-toko";
 import { rapatkanJam } from "./per-jam";
 import {
   companies,
@@ -99,6 +101,11 @@ async function branchCondPembelian(c: Context<AppEnv>) {
 }
 
 export const laporanRoutes = new Hono<AppEnv>()
+  .get("/tutup-toko", async (c) => {
+    const auth = c.get("auth");
+    const branchId = c.req.query("branch_id") === "all" ? null : await resolveBranchId(c);
+    return c.json(await tutupToko(auth.company_id!, branchId, tanggalQuery(c, "tanggal")));
+  })
   .get("/", async (c) => {
     const auth = c.get("auth");
     const branchCond = await branchCondLaporan(c);
@@ -240,16 +247,16 @@ export const laporanRoutes = new Hono<AppEnv>()
       .orderBy(desc(sum(saleConsumptions.qty)));
 
     // rekap uang masuk per metode bayar (total = nilai yang benar-benar dibayar)
-    const perMetode = await db
-      .select({
-        metode: sales.metodeBayar,
-        jumlah: sql<number>`count(*)::int`,
-        total: sum(sales.total),
-      })
-      .from(sales)
-      .where(saleFilter)
-      .groupBy(sales.metodeBayar)
-      .orderBy(desc(sum(sales.total)));
+    const perMetode = (await db.execute<{metode: MetodeBayar; jumlah:number; total:number}>(sql`
+      SELECT metode, count(*)::int AS jumlah, sum(nominal)::float8 AS total FROM (
+        SELECT ${sales.id}, tender.metode, sum(tender.nominal) AS nominal FROM ${sales}
+        CROSS JOIN LATERAL (
+          SELECT ${sales.metodeBayar} AS metode, ${sales.total} AS nominal WHERE ${sales.metodeBayar} <> 'campuran'
+          UNION ALL SELECT p.metode,p.nominal FROM sale_payments p WHERE p.sale_id=${sales.id}
+          UNION ALL SELECT p.metode,-p.nominal FROM refund_payments p JOIN sale_refunds r ON p.refund_id=r.id WHERE r.sale_id=${sales.id}
+        ) tender WHERE ${saleFilter ?? sql`TRUE`} GROUP BY ${sales.id}, tender.metode
+      ) distribusi GROUP BY metode ORDER BY total DESC
+    `)).rows;
 
     /*
      * SEBARAN PER JAM. Ember jamnya dihitung di ZONA PERUSAHAAN, bukan UTC:
@@ -298,7 +305,18 @@ export const laporanRoutes = new Hono<AppEnv>()
     const omzet = Number(agg?.omzet ?? 0);
     const totalDiskon = Number(agg?.diskon ?? 0);
     const totalHpp = Number(agg?.totalHpp ?? 0);
+    const kanal = sql<"toko" | "gofood" | "grabfood" | "shopeefood">`coalesce(${sales.pos}->>'kanal', 'toko')`;
+    const komisi = sql`coalesce((${sales.pos}->>'komisi')::numeric, 0)`;
+    const perKanal = await db.select({
+      kanal, jumlah:sql<number>`count(*)::int`,
+      bruto:sql<number>`sum(coalesce(${sales.subtotalAsal},${sales.subtotal}))::float8`,
+      bersih_menu:sql<number>`sum(${sales.subtotal} - ${sales.diskon})::float8`,
+      service:sql<number>`coalesce(sum((${sales.pos}->>'service')::numeric),0)::float8`,
+      komisi:sql<number>`sum(${komisi})::float8`,
+      penerimaan:sql<number>`sum(${sales.total} - ${komisi})::float8`,
+    }).from(sales).where(saleFilter).groupBy(kanal).orderBy(kanal);
     const laporan: LaporanHarian = {
+      per_kanal: perKanal,
       dari,
       sampai,
       omzet,
@@ -633,9 +651,14 @@ export const laporanRoutes = new Hono<AppEnv>()
         MAX(a.nama) AS disetujui_oleh,
         MAX(r.alasan) AS alasan,
         MAX(COALESCE(r.metode_kembali, s.metode_bayar)::text) AS metode_kembali,
+        (jsonb_agg(bagian.alokasi) FILTER (WHERE bagian.alokasi IS NOT NULL))->0 AS alokasi_kembali,
         SUM(r.nominal)::float8 AS nominal,
         string_agg(si.menu_nama || ' ×' || trim(to_char(r.qty, 'FM999999990.##')), ', ') AS item
       FROM sale_refunds r
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object('metode', p.metode, 'nominal', p.nominal)) AS alokasi
+        FROM refund_payments p WHERE p.refund_id = r.id
+      ) bagian ON TRUE
       JOIN sales s ON s.id = r.sale_id
       JOIN sale_items si ON si.id = r.sale_item_id
       LEFT JOIN branches b ON b.id = r.branch_id
@@ -692,6 +715,7 @@ export const laporanRoutes = new Hono<AppEnv>()
       disetujui_oleh: r.disetujui_oleh == null ? null : String(r.disetujui_oleh),
       alasan: r.alasan == null ? null : String(r.alasan),
       metode_kembali: String(r.metode_kembali) as NonNullable<VoidRefundRow["metode_kembali"]>,
+      ...(r.alokasi_kembali ? { alokasi_kembali: r.alokasi_kembali as VoidRefundRow["alokasi_kembali"] } : {}),
       nominal: Number(r.nominal),
       item: r.item == null ? "" : String(r.item),
     }));

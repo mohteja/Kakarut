@@ -36,6 +36,8 @@ GET /api/admin/sistem/backup/:id/unduh
 GET /api/admin/sistem/smtp
 GET /api/admin/tenants
 GET /api/admin/tenants/:id
+GET /api/aturan-kasir
+GET /api/aturan-kasir/member/:id
 GET /api/auth/me
 GET /api/bahan
 GET /api/bahan/:id/detail
@@ -74,6 +76,7 @@ GET /api/laporan/durasi-pesanan
 GET /api/laporan/menu-laris
 GET /api/laporan/pembelian
 GET /api/laporan/selisih-pemakaian
+GET /api/laporan/tutup-toko
 GET /api/laporan/void-refund
 GET /api/meja
 GET /api/meja/:id/log
@@ -130,6 +133,7 @@ GET /api/sampah
 GET /api/satuan
 GET /api/shift
 GET /api/shift/:id
+GET /api/shift/:id/mutasi-kas
 GET /api/shift/aktif
 GET /api/shift/pantau
 GET /api/shift/selisih
@@ -279,6 +283,7 @@ POST /api/satuan
 POST /api/shift/:id/selisih/putuskan
 POST /api/shift/buka
 POST /api/shift/kunci-hitungan
+POST /api/shift/mutasi-kas
 POST /api/shift/tutup
 POST /api/stok/awal
 POST /api/stok/cek-harian
@@ -296,6 +301,7 @@ POST /api/transfer-stok
 POST /api/transfer-stok/:fakturId/batal
 POST /api/upload
 PUT /api/admin/sistem/smtp
+PUT /api/aturan-kasir
 PUT /api/bahan/:id
 PUT /api/bahan/:id/langkah
 PUT /api/bahan/:id/resep

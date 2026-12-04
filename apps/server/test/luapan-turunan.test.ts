@@ -98,6 +98,7 @@ const PUTUSAN: Record<string, string> = {
   "sales.pb1_asal": "salinan sales.pb1_amount",
   "sales.refund_total": "jumlah refund, tak pernah melebihi sales.total",
   "sales.diskon_persen": "persen, dijepit [0, 100] — kolomnya numeric(5,2)",
+  "refund_payments.nominal": "alokasi refund dibatasi BATAS_UANG dan jumlahnya harus tepat sebesar refund",
   "sale_refunds.nominal": "bagian dari sales.total baris yang direfund",
   "sale_refunds.qty": "tak pernah melebihi sale_items.qty",
   "sale_items.qty_refund": "akumulasi refund, dijepit ke sale_items.qty",

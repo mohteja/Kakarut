@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
-import { db } from "../db/client";
+import { db, type Db, type Tx } from "../db/client";
 import { memberships, users } from "../db/schema";
 
 /** PIN refund: tepat 6 angka. */
@@ -58,6 +58,7 @@ export async function izinRefundKasir(
   kasirId = "-",
   /** kata kerja di pesan galat: "Refund" / "Pembatalan" (2026-12-03) */
   apa = "Refund",
+  koneksi: Db | Tx = db,
 ): Promise<string> {
   const kunci = `${companyId}:${kasirId}`;
   const kini = Date.now();
@@ -66,7 +67,7 @@ export async function izinRefundKasir(
       message: "Terlalu banyak PIN salah — coba lagi 15 menit lagi.",
     });
   }
-  const penyetuju = await db
+  const penyetuju = await koneksi
     .select({ id: users.id, hash: users.pinRefundHash })
     .from(memberships)
     .innerJoin(users, eq(memberships.userId, users.id))
