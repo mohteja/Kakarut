@@ -63,7 +63,7 @@ describe("audit invarian basis data terpasang & tak menyusut", () => {
 
   it("invarian yang paling tak bisa jadi CHECK biasa masih ada", () => {
     /*
-     * Identitas uangnya menyilang empat kolom sekaligus, dan ia menahan SELURUH
+     * Identitas uangnya menyilang beberapa kolom sekaligus, dan ia menahan SELURUH
      * jalur yang menulis angka penjualan — `createSale`, refund bertahap,
      * rekalkulasi HPP — dengan satu kalimat.
      *
@@ -72,7 +72,7 @@ describe("audit invarian basis data terpasang & tak menyusut", () => {
      * `supply_mutations.qty >= 0` menuduh 58 baris yang justru BENAR, sebab
      * TANDA-nya yang membawa arah.
      */
-    expect(SKRIP).toContain("total - (subtotal - diskon + pb1_amount)");
+    expect(SKRIP).toContain("total - (subtotal - diskon + coalesce((pos->>'service')::numeric, 0) + pb1_amount)");
     expect(SKRIP).toContain("tipe IN ('masuk','terima') AND qty <= 0");
     expect(SKRIP).toContain("tipe IN ('pakai','auto','kirim') AND qty >= 0");
     expect(SKRIP).toContain("qty_refund > qty");

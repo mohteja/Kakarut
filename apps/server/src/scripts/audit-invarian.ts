@@ -15,7 +15,7 @@
  * KENAPA BUKAN `CHECK` SAJA. Sebagian invarian di bawah memang bisa jadi
  * `CHECK` (`qty > 0`), dan yang begitu memang sebaiknya begitu. Tapi yang
  * paling berharga di sini justru yang TAK BISA: identitas uang
- * `total = subtotal − diskon + pb1` menyilang beberapa kolom sekaligus, dan
+ * `total = subtotal − diskon + service + pb1` menyilang beberapa kolom sekaligus, dan
  * kecocokan tanda `qty` dengan `tipe` bergantung pada enum di kolom lain.
  * `CHECK` menolak baris yang salah SAAT DITULIS; audit ini menjawab pertanyaan
  * yang berbeda — "sesudah semua rute dijalankan, adakah yang tersisa salah?"
@@ -69,9 +69,9 @@ const INVARIAN: Invarian[] = [
      * — dengan satu kalimat: totalnya harus tetap sama dengan bagian-bagiannya.
      * Toleransi 0,01 untuk pembulatan rupiah.
      */
-    nama: "IDENTITAS: total = subtotal − diskon + pb1_amount",
+    nama: "IDENTITAS: total = subtotal − diskon + service + pb1_amount",
     langgar:
-      "SELECT count(*) n FROM sales WHERE abs(total - (subtotal - diskon + pb1_amount)) > 0.01",
+      "SELECT count(*) n FROM sales WHERE abs(total - (subtotal - diskon + coalesce((pos->>'service')::numeric, 0) + pb1_amount)) > 0.01",
   },
 
   // ── Mutasi perlengkapan: TANDA membawa arah ────────────────────────────
