@@ -17,7 +17,7 @@ import {
   type SebabPenjualanGagal,
 } from "@kakarut/shared";
 import { cadanganOpenBill, gerbangBerlaku, pesanStokKurang } from "./stok-keranjang";
-import { db } from "../../db/client";
+import { db, type Tx } from "../../db/client";
 import {
   branches,
   companies,
@@ -156,11 +156,18 @@ export interface CreateSaleParams {
  * aturan dine-in: kemasan tidak dikonsumsi, complement × 0.5).
  */
 export async function createSale(params: CreateSaleParams) {
+  return db.transaction(async (tx) => {
+    const nota = await siapkanPenjualan(tx, params);
+    return simpanPenjualan(tx, { companyId: params.companyId, openBillId: params.openBillId, pembayaran: params.pembayaran }, nota);
+  });
+}
+
+// QRIS memakai perhitungan kasir yang sama. Simpan snapshot sebelum menghubungi gateway.
+export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQris = false) {
   if (params.items.length === 0) {
     throw new HTTPException(400, { message: "Transaksi tanpa item" });
   }
 
-  return db.transaction(async (tx) => {
     // Lock baris cabang → nomor struk berurutan aman dari race
     const [branch] = await tx
       .select()
@@ -395,6 +402,7 @@ export async function createSale(params: CreateSaleParams) {
       const barisBill = await tx
         .select({
           id: openBillItems.id,
+          dariQr: openBillItems.dariQr,
           menuId: openBillItems.menuId,
           menuNama: openBillItems.menuNama,
           hargaSatuan: openBillItems.hargaSatuan,
@@ -406,6 +414,10 @@ export async function createSale(params: CreateSaleParams) {
         })
         .from(openBillItems)
         .where(eq(openBillItems.billId, bill.id));
+      const ditagih = new Set(params.items.map(i => i.open_bill_item_id));
+      if (barisBill.some(b => b.dariQr && !dibatalkanDapur(b.pesananStatus) && !ditagih.has(b.id))) {
+        throw new HTTPException(409, { message: "Ada pesanan meja yang belum ditagih. Buka ulang bill sebelum membayar." });
+      }
       const byId = new Map(barisBill.map((b) => [b.id, b]));
       const snapPerBaris = kelompokkanAddon(
         await muatAddonBill(
@@ -759,7 +771,7 @@ export async function createSale(params: CreateSaleParams) {
     if (params.totalDilihat != null && Math.round(params.totalDilihat*100) !== Math.round(total*100)) {
       throw new HTTPException(409,{message:"Tagihan berubah. Periksa kembali harga dan aturan sebelum membayar."});
     }
-    if (pos && params.totalDilihat == null && (pos.service || pos.promo || kanal !== "toko" || poin)) {
+    if (!untukQris && pos && params.totalDilihat == null && (pos.service || pos.promo || kanal !== "toko" || poin)) {
       throw new HTTPException(409,{message:"Perbarui aplikasi kasir untuk mengonfirmasi total dengan aturan penjualan."});
     }
     // PB1 ditambahkan DI ATAS subtotal yang sudah lolos batasnya, jadi total
@@ -787,27 +799,6 @@ export async function createSale(params: CreateSaleParams) {
       }
     }
 
-    /*
-     * Urutan diambil dari SEQ terbesar hari itu (bukan count, supaya void di
-     * tengah hari tidak memakai ulang nomor bekas) — dan maksimumnya dihitung
-     * NUMERIK atas 4 digit terakhir, BUKAN teks atas nomor utuh.
-     *
-     * Versi teks (`ORDER BY nomor DESC` lalu `slice(-4)`) mengandaikan prefiks
-     * cabang tak pernah berubah. Ganti nama cabang mematahkannya, terukur
-     * (2026-08-24): cabang "Pusat" (101 nota `PUSAT-…-0106`) berganti nama →
-     * satu nota `CABANGG248-…-0107` lahir → max TEKSTUAL memilih `PUSAT-…`
-     * ('P' > 'C'), seq berikutnya dihitung 0106+1 = 0107 → 23505 → 500 — dan
-     * karena bacaannya deterministik, SETIAP penjualan berikutnya di cabang
-     * itu 500 sampai ganti tanggal bisnis. Max numerik lintas prefiks memberi
-     * seq yang lebih besar dari semua baris hari itu, prefiks apa pun.
-     */
-    const [last] = await tx
-      .select({ seq: sql<number>`COALESCE(MAX(RIGHT(${sales.nomor}, 4)::int), 0)::int` })
-      .from(sales)
-      .where(and(eq(sales.branchId, branch.id), eq(sales.saleDate, saleDate)))
-      .limit(1);
-    const seq = (last?.seq ?? 0) + 1;
-    const nomor = `${kodeCabang(branch.nama)}-${saleDate.replaceAll("-", "")}-${String(seq).padStart(4, "0")}`;
     // Antrean take away: bill yang dibayar membawa nomornya sendiri (yang
     // sudah tercetak di slip dapur); penjualan langsung di meja take away
     // mengambil nomor baru. Dine-in tak bernomor.
@@ -819,13 +810,10 @@ export async function createSale(params: CreateSaleParams) {
 
     const customerNama = member?.nama ?? params.customerNama?.trim() ?? null;
 
-    const [sale] = await tx
-      .insert(sales)
-      .values({
+    const nota = {
         companyId: params.companyId,
         branchId: branch.id,
         cashierUserId: params.cashierUserId,
-        nomor,
         isDineIn,
         mejaId,
         mejaLabel,
@@ -854,13 +842,51 @@ export async function createSale(params: CreateSaleParams) {
         asalOpenBillId: params.openBillId ?? null,
         nomorAntrean,
         ...(params.waktu ? { waktu: params.waktu } : {}),
-      })
-      .returning();
+    } satisfies Omit<typeof sales.$inferInsert, "nomor">;
+    return { nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan };
+}
 
-    if (member && pos && (pos.poin_diperoleh || pos.poin_ditukar)) {
+export type PersiapanNota = Awaited<ReturnType<typeof siapkanPenjualan>>;
+
+export async function simpanPenjualan(
+  tx: Tx,
+  params: Pick<CreateSaleParams, "companyId" | "openBillId" | "pembayaran">,
+  siap: PersiapanNota,
+) {
+    const { nota, itemRows, addonRows, konsumsi, branch, shiftSusulan } = siap;
+    const { saleDate, pos } = nota;
+    const bagian = params.pembayaran ?? [];
+    /*
+     * Urutan diambil dari SEQ terbesar hari itu (bukan count, supaya void di
+     * tengah hari tidak memakai ulang nomor bekas) — dan maksimumnya dihitung
+     * NUMERIK atas 4 digit terakhir, BUKAN teks atas nomor utuh.
+     *
+     * Versi teks (`ORDER BY nomor DESC` lalu `slice(-4)`) mengandaikan prefiks
+     * cabang tak pernah berubah. Ganti nama cabang mematahkannya, terukur
+     * (2026-08-24): cabang "Pusat" (101 nota `PUSAT-…-0106`) berganti nama →
+     * satu nota `CABANGG248-…-0107` lahir → max TEKSTUAL memilih `PUSAT-…`
+     * ('P' > 'C'), seq berikutnya dihitung 0106+1 = 0107 → 23505 → 500 — dan
+     * karena bacaannya deterministik, SETIAP penjualan berikutnya di cabang
+     * itu 500 sampai ganti tanggal bisnis. Max numerik lintas prefiks memberi
+     * seq yang lebih besar dari semua baris hari itu, prefiks apa pun.
+     */
+    // Semua pemanggil memegang kunci cabang yang sama. Validasi snapshot dan kunci pada titik terbit nomor juga.
+    const [terkunci] = await tx.select({ id: branches.id }).from(branches)
+      .where(and(eq(branches.companyId,params.companyId), eq(branches.id,branch.id))).for("update");
+    if (!terkunci || nota.companyId !== params.companyId) throw new HTTPException(409,{message:"Cabang nota tidak cocok."});
+    const [last] = await tx
+      .select({ seq: sql<number>`COALESCE(MAX(RIGHT(${sales.nomor}, 4)::int), 0)::int` })
+      .from(sales)
+      .where(and(eq(sales.branchId, branch.id), eq(sales.saleDate, saleDate)))
+      .limit(1);
+    const seq = (last?.seq ?? 0) + 1;
+    const nomor = `${kodeCabang(branch.nama)}-${saleDate.replaceAll("-", "")}-${String(seq).padStart(4, "0")}`;
+    const [sale] = await tx.insert(sales).values({ ...nota, companyId: params.companyId, nomor }).returning();
+
+    if (nota.customerId && pos && (pos.poin_diperoleh || pos.poin_ditukar)) {
       const mutasi = rincianMutasiPoin("penjualan", pos.poin_diperoleh, pos.poin_ditukar);
       await tx.insert(mutasiPoin).values(mutasi.map(m => ({
-        companyId: params.companyId, memberId: member.id, saleId: sale.id, nomor: sale.nomor, ...m,
+        companyId: params.companyId, memberId: nota.customerId!, saleId: sale.id, nomor: sale.nomor, ...m,
       })));
     }
     if (bagian.length) await tx.insert(salePayments).values(bagian.map(b => ({ saleId: sale.id, ...b })));
@@ -930,7 +956,7 @@ export async function createSale(params: CreateSaleParams) {
             )
             .returning();
 
-    if (konsumsi.size > 0) {
+    if (konsumsi.length > 0) {
       await tx.insert(saleConsumptions).values(
         [...konsumsi].map(([ingredientId, qty]) => ({
           saleId: sale.id,
@@ -951,5 +977,4 @@ export async function createSale(params: CreateSaleParams) {
       branch_nama: branch.nama,
       shift_susulan: shiftSusulan,
     };
-  });
 }

@@ -243,7 +243,7 @@ export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
   ...["/admin/error-log", "/admin/sistem", "/admin/sistem/backup", "/admin/sistem/smtp", "/admin/tenants"].map(
     (jalur) => ({ peran: "sa" as const, jalur }),
   ),
-  ...["/open-bill", "/shift/aktif"].map((jalur) => ({ peran: "kasir" as const, jalur })),
+  ...["/open-bill", "/shift/aktif", "/pesan-meja-staf"].map((jalur) => ({ peran: "kasir" as const, jalur })),
 ];
 
 /**
@@ -274,6 +274,8 @@ export interface RuteDetail {
  * cakupan: rute baru tak bisa lolos hanya karena tak ditulis di mana pun.
  */
 export const KECUALI: Record<string, string> = {
+  "/pesan-meja": "Memerlukan token QR meja aktif di header. Diuji melalui browser tamu dan verify-api.",
+  "/pesan-meja/status/:ref": "Memerlukan QR meja dan referensi pesanan privat. Diperiksa dengan pesanan nyata di verify-api.",
   "/gaji/slip/:id":
     "id slip tak ada di rute DAFTAR mana pun (hanya di dalam detail periode) — bentuk GajiSlipDetailDto diadu verify-api §326",
   "/profil/slip-gaji/:id":

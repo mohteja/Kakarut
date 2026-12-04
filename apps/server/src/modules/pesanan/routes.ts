@@ -1,3 +1,4 @@
+import { pembayaranMeja } from "../../db/schema";
 import { zValidator } from "../../lib/validator";
 import { addonBarisDto, kelompokkanAddon, muatAddonBill, muatAddonPenjualan } from "../menu/addon";
 import { zTanggal } from "../../lib/tanggal-query";
@@ -339,6 +340,7 @@ async function pastikanKartu(
         eq(sales.id, id),
         eq(sales.companyId, companyId),
         eq(sales.branchId, branchId),
+        sql`not exists (select 1 from ${pembayaranMeja} q where q.sale_id = ${sales.id} and q.diterima_pada is null)`,
         isNull(sales.deletedAt),
       ),
     );
@@ -460,7 +462,8 @@ export const pesananRoutes = new Hono<AppEnv>()
           and(
             eq(sales.companyId, auth.company_id!),
             eq(sales.branchId, branchId),
-            eq(sales.saleDate, tanggal),
+            sql`coalesce((select (q.diterima_pada at time zone ${tz})::date from ${pembayaranMeja} q where q.sale_id = ${sales.id}), ${sales.saleDate}) = ${tanggal}::date`,
+            sql`not exists (select 1 from ${pembayaranMeja} q where q.sale_id = ${sales.id} and q.diterima_pada is null)`,
             isNull(sales.deletedAt),
           ),
         )

@@ -1,3 +1,5 @@
+import { pembayaranMeja, pesananMejaQr } from "../../db/schema";
+import { tolakPermintaanMeja } from "../pesan-meja/permintaan";
 import { zValidator } from "../../lib/validator";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -296,6 +298,7 @@ export const mejaRoutes = new Hono<AppEnv>()
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtext(${`meja-kosong:${id}`}))`,
         );
+        await tx.select({id:meja.id}).from(meja).where(and(eq(meja.id,id),eq(meja.companyId,auth.company_id!),eq(meja.branchId,branchId))).for("update");
         const [okupansi] = await hitungOkupansi(tx, {
           companyId: auth.company_id!,
           branchId,
@@ -304,6 +307,7 @@ export const mejaRoutes = new Hono<AppEnv>()
         if (!okupansi || !sedangTerisi(okupansi)) {
           // Sudah kosong (mis. rekan menekan duluan) — bukan galat, dan JANGAN
           // menulis jejak kedua untuk pembersihan yang tak terjadi.
+          await tolakPermintaanMeja(tx,auth.company_id!,id);
           return c.json({ ok: true, status: "kosong", sudah_kosong: true });
         }
         if (okupansi.bill_terbuka > 0 && !paksa) {
@@ -319,6 +323,7 @@ export const mejaRoutes = new Hono<AppEnv>()
             409,
           );
         }
+        await tolakPermintaanMeja(tx,auth.company_id!,id);
         await tx.insert(mejaKosongLogs).values({
           companyId: auth.company_id!,
           branchId,
@@ -656,6 +661,10 @@ export const mejaRoutes = new Hono<AppEnv>()
     // meja yang masih dipakai membuat tagihannya yatim — masih hidup, tapi tak
     // lagi menempati apa pun, jadi tak akan pernah muncul di papan meja mana pun.
     await tolakBilaTerisi(existing.id, existing.branchId, auth);
+    const [tagihan] = await db.select({id:pembayaranMeja.id}).from(pembayaranMeja)
+      .innerJoin(pesananMejaQr,eq(pesananMejaQr.id,pembayaranMeja.id))
+      .where(and(eq(pembayaranMeja.companyId,auth.company_id!),eq(pesananMejaQr.mejaId,existing.id))).limit(1);
+    if (tagihan) throw new HTTPException(409,{message:"Meja memiliki riwayat QRIS. Nonaktifkan meja untuk menyimpan riwayat pembayaran."});
     await db
       .delete(meja)
       .where(

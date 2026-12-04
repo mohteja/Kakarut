@@ -40,6 +40,7 @@ import { aliasBerkas, aliasPeran, penjagaPrefiks, peranEfektif, PERAN } from "./
  * sudah ditembak dengan token peran `bar` dan diadjudikasi.
  */
 const TERBUKA_SENGAJA = new Map<string, string>([
+  ["/pesan-meja", "Tamu dengan token QR meja dapat meminta konfirmasi kasir. Tanpa token ditolak, termasuk staf."],
   ["/auth", "pra-otentikasi: login, daftar, reset & verifikasi email"],
   ["/onboarding", "menerima/menolak undangan & membuat perusahaan sendiri"],
   ["/absensi", "absen milik sendiri — penjaga prefiksnya memang keenam peran"],
@@ -73,6 +74,8 @@ const TERBUKA_SENGAJA = new Map<string, string>([
  * memuat delapan pintu yang artinya berbeda-beda.
  */
 const TERBUKA_SENGAJA_BACA = new Map<string, string>([
+  ["/pesan-meja", "Katalog publik terbatas ke cabang pemilik QR. Token staf saja ditolak."],
+  ["/pesan-meja/status/:ref", "Status publik membutuhkan token meja dan referensi acak milik pemesan."],
   // — identitas & milik sendiri —
   ["/auth/me", "identitas pemegang token itu sendiri"],
   ["/profil", "profil milik sendiri"],

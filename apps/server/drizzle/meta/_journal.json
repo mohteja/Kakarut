@@ -890,6 +890,27 @@
       "when": 1796370072243,
       "tag": "0126_aturan_kanal_service_promo_poin",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796382000000,
+      "tag": "0127_pesan_meja_qr",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1796383755056,
+      "tag": "0128_midtrans_qris_sandbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796385944172,
+      "tag": "0129_qris_statis_cabang",
+      "breakpoints": true
     }
   ]
 }

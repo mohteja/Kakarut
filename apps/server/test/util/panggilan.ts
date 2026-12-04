@@ -342,9 +342,17 @@ export function grafPanggilan(
       const arg = letak ? argumenTenant(n, letak, b, dim) : undefined;
       const teks = arg ? b.isi.slice(arg.start, arg.end) : "";
       const jejak = arg ? asalTeks(arg, b, dim) : "";
+      // Kedua pintu QR publik mendapatkan tenant dari baris DB. Cocokkan asal argumen
+      // yang ditelusuri, situs panggil, dan berkas; input baru tetap harus dibuktikan.
+      const tenantQrTerverifikasi = dim === TENANT && (
+        (b.nama === "modules/pesan-meja/routes.ts" && nama === "siapkanQris" && teks === "m" &&
+          /^await kunciMejaPublik\(tx, c\.req\.header\("X-Meja-QR"\)\)$/.test(jejak)) ||
+        (b.nama === "modules/qris/service.ts" && nama === "perbarui" && teks === "t" &&
+          /^await tagihanDenganAkun\(id\)$/.test(jejak))
+      );
       const kelas: KelasArgumen = !arg
         ? "LAIN"
-        : dim.auth.test(jejak) || dim.auth.test(teks)
+        : tenantQrTerverifikasi || dim.auth.test(jejak) || dim.auth.test(teks)
           ? "AUTH"
           : dim.klien.test(jejak) || dim.klien.test(teks)
             ? "KLIEN"

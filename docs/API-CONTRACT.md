@@ -1760,6 +1760,25 @@ lengkap (termasuk per hari) sebagai POTRET saat dihitung.
 
 ---
 
+### QRIS Midtrans sandbox untuk pesanan meja
+
+Pemilik menghubungkan Merchant ID dan Server Key sandbox di **Pengaturan → Meja → Pembayaran meja**. Akun berlaku untuk satu perusahaan. Setiap cabang memiliki sakelar aktivasi sendiri. Server membutuhkan kunci enkripsi acak 32 byte Base64 di `MIDTRANS_ENCRYPTION_KEY` yang disimpan permanen bersama rahasia instalasi.
+
+- `GET/PUT /api/pesan-meja-staf/pengaturan/qris?branch_id=…` khusus owner. PUT menerima `aktif` dan pasangan opsional `merchant_id`, `server_key`. GET hanya menampilkan status dan Merchant ID.
+- `POST /api/pesan-meja` menerima `bayar: "qris"` atau `"kasir"`. Referensi kiriman bersifat idempoten. Status pelanggan memuat nominal final dan URL gambar QRIS saat siap.
+- Daftarkan HTTPS publik `/api/pesan-meja/midtrans` sebagai Payment Notification URL di dashboard sandbox. Saat bekerja di localhost, pengecekan status berkala tetap mengonfirmasi pembayaran dari simulator Midtrans.
+- Settlement yang terverifikasi menerbitkan satu nota QRIS pada shift asal. Kasir membuka **Papan Pesanan → Terima ke dapur** untuk memulai pengerjaan. Gunakan perusahaan uji untuk sandbox karena simulasi membukukan nota dan stok pada laporan perusahaan itu.
+
+UAT lokal memerlukan database hasil migrasi dan seed bernama `midtrans_sandbox_uji_…` di loopback. Dari akar repo jalankan `node --import tsx apps/server/test/qris-sandbox-uat.mts` dengan `DATABASE_URL` mengarah ke database uji itu. UAT mengganti transport Midtrans dengan respons simulasi di proses tes saja.
+
+### QRIS statis per cabang
+
+Owner mengatur penerima melalui **Atur Meja → QRIS statis cabang**. Pemasangan, penggantian, dan penonaktifan membutuhkan password owner serta kode sekali pakai yang dikirim ke email terverifikasi. Kode berlaku 10 menit, maksimal lima percobaan, dan terikat pada cabang, tindakan, serta sidik QR yang diajukan. Setiap perubahan tercatat. Server membutuhkan layanan email dan secret `QRIS_STATIC_ENCRYPTION_KEY` berisi 32 byte acak dalam Base64. Simpan secret bersama pengelola rahasia server dan cadangkan secara terpisah dari database.
+
+Pelanggan memilih `bayar: "statis"` dan mengirim gambar bukti dengan token meja serta referensi pesanannya. Tagihan mengikat versi QR saat pesanan dibuat. Payload QR dan bukti terenkripsi, hanya dikirim melalui respons privat, dan gambar QR dibentuk langsung di perangkat pelanggan. Gunakan HTTPS di lingkungan operasional.
+
+Bukti masuk ke antrean **Papan Pesanan** dengan status `verifikasi`. Kasir membuka bukti, mencocokkan transaksi pada aplikasi merchant lalu memasukkan referensi dan mengonfirmasi. Server membukukan satu nota dan melepas pesanan ke dapur dalam transaksi database yang sama. Kasir dapat meminta bukti ulang dengan alasan. Gambar bukti dihapus dari baris aktif setelah keputusan, sedangkan metadata verifikasi disimpan.
+
 ## Lampiran A — Referensi DTO (`packages/shared/src/types.ts`)
 
 Seluruh isi file tipe bersama disalin utuh di bawah sebagai acuan bentuk data
@@ -6755,5 +6774,66 @@ export interface SaldoPoinMember {
   saldo: number;
   riwayat: RiwayatPoin[];
   riwayat_terpotong: boolean;
+}
+
+/** Menu publik QR hanya memuat pilihan yang boleh dilihat pelanggan. */
+export interface KatalogMejaQrDto {
+  meja: string;
+  cabang: string;
+  usaha: string;
+  buka: boolean;
+  qris_sandbox?: boolean;
+  qris_statis?: boolean;
+  menu: import("./pesan-meja").MenuMejaQr[];
+}
+export interface StatusMejaQrDto {
+  id: string;
+  status: "menunggu" | "diterima" | "ditolak" | "berakhir";
+  pembayaran?: {
+    status: "baru" | "pending" | "verifikasi" | "lunas" | "gagal" | "kedaluwarsa";
+    statis?: boolean;
+    nominal: number;
+    qr_url: string | null;
+    berakhir: string;
+  };
+
+}
+export interface TokenMejaQrDto {
+  token: string;
+}
+
+export interface PengaturanQrisDto {
+  aktif: boolean;
+  merchant_id: string | null;
+}
+
+export interface RiwayatPerubahanQrStatisDto {
+  id: string;
+  merchant: string;
+  owner: string;
+  status: string;
+  aksi: string;
+  sidik: string;
+  waktu: string;
+}
+export interface SetelanQrStatisDto {
+  merchant: string | null;
+  riwayat: RiwayatPerubahanQrStatisDto[];
+}
+export interface UsulanQrStatisDto {
+  id: string;
+  merchant: string;
+  sidik: string;
+}
+export interface GambarQrStatisDto {
+  merchant: string;
+  payload: string | null;
+  catatan: string | null;
+}
+export interface PemeriksaanQrStatisDto {
+  merchant: string;
+  nominal: number;
+  png: string;
+  tiket: string;
 }
 ```

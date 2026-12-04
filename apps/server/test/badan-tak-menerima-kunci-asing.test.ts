@@ -155,6 +155,7 @@ function pemakaian(): Pemakaian[] {
  * bisa diperiksa, dan satu punya syarat cabut.
  */
 const DIKECUALIKAN: Record<string, string> = {
+  "modules/pesan-meja/routes.ts|notifikasiBody": "Webhook Midtrans membawa kolom tambahan menurut acquirer; hanya order, nominal, kode, dan tanda tangan dibaca. Status pembayaran diminta ulang langsung ke sandbox.",
   "modules/meja/routes.ts|TataLetakBody":
     "Ketujuh build ponsel yang pernah rilis (1.0.0+3 … +10) mengirim `branch_id` " +
     "di badan sini, termasuk yang terpasang hari ini — perbaikannya (4e02a0b) " +

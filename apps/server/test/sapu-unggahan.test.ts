@@ -31,6 +31,7 @@ const SAPU = butaKomentar(
 
 /** Kolom URL yang SENGAJA tidak disapu, dengan alasan yang bisa diperiksa. */
 const DIKECUALIKAN: Record<string, string> = {
+  qr_url: "Gambar QRIS berasal dari host Midtrans sandbox, bukan objek upload milik aplikasi.",
   // (kosong hari ini — kolom URL baru yang bukan unggahan ditulis di sini)
 };
 

@@ -21,6 +21,7 @@ DELETE /api/perlengkapan/:id
 DELETE /api/perlengkapan/beli/:id
 DELETE /api/perlengkapan/beli/faktur/:fakturId
 DELETE /api/perlengkapan/opname/sesi/:sessionId
+DELETE /api/pesan-meja-staf/qr/:id
 DELETE /api/produksi/faktur/:key
 DELETE /api/rekomendasi/permintaan/:rencanaId
 DELETE /api/satuan/:id
@@ -117,6 +118,11 @@ GET /api/perlengkapan/kiriman
 GET /api/perlengkapan/master
 GET /api/perlengkapan/opname/riwayat
 GET /api/perlengkapan/opname/sesi/:sessionId
+GET /api/pesan-meja
+GET /api/pesan-meja-staf
+GET /api/pesan-meja-staf/pengaturan/qris
+GET /api/pesan-meja-staf/pengaturan/statis
+GET /api/pesan-meja/status/:ref
 GET /api/pesanan
 GET /api/pesanan/:jenis/:id/log
 GET /api/produksi
@@ -261,6 +267,16 @@ POST /api/perlengkapan/opname/sesi/:sessionId/acc
 POST /api/perlengkapan/opname/sesi/:sessionId/tolak
 POST /api/perlengkapan/permintaan-otomatis
 POST /api/perlengkapan/stok-awal
+POST /api/pesan-meja
+POST /api/pesan-meja-staf/:id
+POST /api/pesan-meja-staf/pengaturan/statis/sahkan
+POST /api/pesan-meja-staf/pengaturan/statis/usul
+POST /api/pesan-meja-staf/qr/:id
+POST /api/pesan-meja-staf/statis/lihat
+POST /api/pesan-meja-staf/statis/putus
+POST /api/pesan-meja/midtrans
+POST /api/pesan-meja/statis/bukti
+POST /api/pesan-meja/statis/gambar
 POST /api/pesanan/:jenis/:id/item/:itemId/sajian
 POST /api/pesanan/:jenis/:id/item/:itemId/status
 POST /api/pesanan/:jenis/:id/sajian
@@ -319,4 +335,5 @@ PUT /api/penyimpanan/:id/bahan
 PUT /api/penyimpanan/:id/petugas
 PUT /api/perlengkapan/:id/aturan
 PUT /api/perlengkapan/:id/supplier
+PUT /api/pesan-meja-staf/pengaturan/qris
 PUT /api/profil/pin

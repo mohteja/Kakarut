@@ -44,6 +44,7 @@ import { temuanEmailGagal } from "../src/lib/pemeriksaan-setelan";
  * sini, dan itulah satu-satunya gunanya.
  */
 const BOLEH_TELANJANG = new Map<string, string>([
+  ["modules/qris-statis/pengaturan.ts","Kegagalan email membatalkan usulan dan mengembalikan HTTP 503. Kode wajib terkirim agar perubahan bisa disahkan."],
   [
     "modules/mail/service.ts",
     "rumahnya sendiri — di sinilah `kirimEmail` didefinisikan dan dipanggil `kirimEmailDiam`",

@@ -19765,6 +19765,12 @@ cek "aturan kasir dikembalikan sesudah uji" "V == 200" "$(status_code_body "$OWN
 
 cek "§343 pulihkan PB1 setelah uji" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1342")"
 
+if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
+  cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
+else
+  gagal "Verifikasi pesanan QR meja"
+fi
+
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════
 # §309/§310 mengetuk rutenya SENDIRI, jadi jangkauannya berhenti di yang bisa
@@ -19815,6 +19821,7 @@ if [ -s "$REKAM311" ]; then
 else
   gagal "§311 rekaman balasan TIDAK ADA di $REKAM311 — server tak diboot dengan ADU_TIPE="
 fi
+
 
 if [ "$FAIL" -gt 0 ]; then
   echo

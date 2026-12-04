@@ -1,3 +1,4 @@
+import { pesanMejaPublik, pesanMejaStaf } from "./modules/pesan-meja/routes";
 import { appendFile } from "node:fs/promises";
 import { eq, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
@@ -145,6 +146,7 @@ export function createApp() {
         build: getBuildId(),
       });
     })
+    .route("/pesan-meja", pesanMejaPublik)
     .route("/auth", authRoutes)
     // Onboarding + lifecycle akun (butuh login, TIDAK butuh perusahaan):
     // status, buat perusahaan sendiri, terima/tolak undangan, hapus akun.
@@ -271,6 +273,7 @@ export function createApp() {
     // transfer stok antar lokasi (faktur TF-, multi bahan)
     .route("/transfer-stok", transferRoutes)
     .route("/penyimpanan", penyimpananRoutes)
+    .route("/pesan-meja-staf", pesanMejaStaf)
     .route("/meja", mejaRoutes)
     .route("/open-bill", openBillRoutes)
     .route("/pesanan", pesananRoutes)

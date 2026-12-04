@@ -3,7 +3,7 @@ import { aturanUntukCabang, hitungAturanKasir, hargaKanal } from "@kakarut/share
 import { bacaAturan } from "../aturan-kasir/service";
 import { zValidator } from "../../lib/validator";
 import { BATAS_HARGA, BATAS_QTY_BARIS, keSkalaKolom, pastikanMuat, SKALA_UANG_KOLOM } from "../../lib/batas-angka";
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -44,6 +44,8 @@ import {
   type AppEnv,
 } from "../../middleware/auth";
 import { catatPembatalan, IzinBatalBody, periksaIzinBatal, ringkasBatal } from "../pesanan/pembatalan";
+
+export const BATAS_BARIS_BILL = 500;
 
 const BillBody = z.object({
   kanal: z.enum(["toko","gofood","grabfood","shopeefood"]).optional(),
@@ -91,7 +93,7 @@ const BillBody = z.object({
       }),
     )
     .min(1)
-    .max(500),
+    .max(BATAS_BARIS_BILL),
 }).strict();
 
 /**
@@ -234,16 +236,17 @@ function sajianDariKasir(dineInOverride: boolean | null | undefined): boolean {
  * take-away baris (bila ada) mengalahkan tipe transaksi, sebab kemasan hanya
  * terpakai pada porsi yang benar-benar dibungkus.
  */
-async function pastikanStokCukup(
+export async function pastikanStokCukup(
   companyId: string,
   branchId: string,
   items: { menu_id: string; qty: number; dine_in_override?: boolean | null; addons?: PilihanAddon[] }[],
   billDineIn: boolean,
   /** katalog yang sudah dimuat pemanggil — dipakai ulang, tak dimuat dua kali */
   katalog: KatalogMenu,
+  dbx: Tx,
 ): Promise<void> {
   if (items.length === 0) return;
-  const [company] = await db
+  const [company] = await dbx
     .select({ blokir: companies.blokirJualMinus })
     .from(companies)
     .where(eq(companies.id, companyId));
@@ -271,8 +274,8 @@ async function pastikanStokCukup(
   // Pesanan bill lain (dan baris lama bill INI saat diperbarui) sudah memesan
   // bahannya — yang dicek hanya sisa yang masih bebas. `butuh` sendiri hanya
   // memuat baris BARU, jadi baris lama tak terhitung dua kali.
-  const cadangan = await cadanganOpenBill(db, companyId, branchId, katalog);
-  const kurang = await bahanKurang(db, companyId, branchId, butuh, cadangan);
+  const cadangan = await cadanganOpenBill(dbx, companyId, branchId, katalog);
+  const kurang = await bahanKurang(dbx, companyId, branchId, butuh, cadangan);
   if (kurang.length > 0) {
     throw new HTTPException(400, { message: pesanStokKurang(kurang) });
   }
@@ -282,7 +285,7 @@ async function pastikanStokCukup(
  * Baris BARU: nama + harga di-snapshot dari katalog saat ini — harga TERMASUK
  * add-on terpilih, karena yang terkunci adalah harga yang disepakati pembeli.
  */
-function barisBaru(
+export function barisBaru(
   billId: string,
   it: BillItemInput,
   katalog: KatalogHarga,
@@ -319,7 +322,7 @@ function addonBaru(katalogMenu: KatalogMenu, katalog: KatalogHarga, it: BillItem
 }
 
 /** Sisipkan snapshot add-on untuk baris-baris yang baru disisipkan (indeks sejajar). */
-async function simpanAddonBaris(
+export async function simpanAddonBaris(
   tx: Tx,
   companyId: string,
   barisIds: string[],
@@ -359,6 +362,13 @@ function cocokPerMenu(
   return lama.find(
     (r) => !terpakai.has(r.id) && r.menuId === it.menu_id && (tanda === null || r.tanda === tanda),
   )?.id;
+}
+
+// Gerbang stok berlaku untuk seluruh cabang. Kunci baris yang juga dikunci
+// createSale sebelum meja dan bill, sampai reservasi bahan tersimpan.
+export async function kunciCabangBill(tx: Tx, companyId: string, branchId: string) {
+  await tx.select({ id: branches.id }).from(branches)
+    .where(and(eq(branches.companyId, companyId), eq(branches.id, branchId))).for("update");
 }
 
 export const openBillRoutes = new Hono<AppEnv>()
@@ -605,7 +615,6 @@ export const openBillRoutes = new Hono<AppEnv>()
     const { mejaId, mejaLabel, tipe } = await resolveMeja(auth.company_id!, branchId, body.meja_id);
     // Sesudah `resolveMeja`: tipe meja yang menentukan dine-in bill, dan
     // dine-in menentukan apakah bahan kemasan ikut terpakai.
-    await pastikanStokCukup(auth.company_id!, branchId, body.items, tipe === "dine_in", katalogMenu);
     /**
      * SATU MEJA DINE-IN = SATU BILL BERJALAN.
      *
@@ -635,6 +644,8 @@ export const openBillRoutes = new Hono<AppEnv>()
       | { bentrok: { id: string; mejaLabel: string | null }; id?: undefined }
       | { id: string; bentrok?: undefined };
     const hasil: HasilSimpan = await db.transaction(async (tx): Promise<HasilSimpan> => {
+      await kunciCabangBill(tx,auth.company_id!,branchId);
+      await pastikanStokCukup(auth.company_id!, branchId, body.items, tipe === "dine_in", katalogMenu, tx);
       // Kunci + periksa + sisipkan dalam SATU transaksi. Kalau pemeriksaannya
       // di transaksi terpisah, kuncinya lepas begitu transaksi itu commit dan
       // celah balapannya terbuka lagi tepat sebelum penyisipan.
@@ -832,7 +843,6 @@ export const openBillRoutes = new Hono<AppEnv>()
     // DIPASANGKAN ke baris lama (klien lama, atau pasangan per tanda add-on)
     // sudah masuk dapur — menghitungnya lagi menolak penyimpanan ulang yang
     // tak menambah pesanan apa pun.
-    await pastikanStokCukup(auth.company_id!, existing.branchId, akanBaru, tipe === "dine_in", katalogMenu);
     const akanTerhapus = lamaCek.filter((r) => !terpakaiCek.has(r.id));
     if (akanTerhapus.length > 0) {
       // Pesan ditulis untuk KASIR, bukan developer: klien menampilkan `error`
@@ -849,6 +859,8 @@ export const openBillRoutes = new Hono<AppEnv>()
       );
     }
     const konflik = await db.transaction(async (tx) => {
+      await kunciCabangBill(tx,auth.company_id!,existing.branchId);
+      await pastikanStokCukup(auth.company_id!, existing.branchId, akanBaru, tipe === "dine_in", katalogMenu, tx);
       /*
        * PEMERIKSAAN ULANG DI DALAM TRANSAKSI, di bawah kunci baris.
        *
@@ -875,6 +887,13 @@ export const openBillRoutes = new Hono<AppEnv>()
         .from(openBills)
         .where(eq(openBills.id, id))
         .for("update");
+      // Kasir lain bisa menerima pesanan QR sejak pemeriksaan di luar transaksi.
+      const [tambahanQr] = await tx.select({ id: openBillItems.id }).from(openBillItems)
+        .where(and(eq(openBillItems.billId, id), eq(openBillItems.dariQr, true),
+          notInArray(openBillItems.id, lamaBaris.map(r => r.id)))).limit(1);
+      if (tambahanQr) {
+        throw new HTTPException(409, { message: "Ada tambahan pesanan meja. Buka ulang bill." });
+      }
       if (!kini || kini.closedAt) {
         // Sebab & bentuk badan persis sama dengan penjaga di atas — klien
         // sudah menanganinya, dan sebab baru justru terbaca asing olehnya.

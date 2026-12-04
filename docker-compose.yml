@@ -14,6 +14,8 @@ services:
       # Wajib.
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET}
+      QRIS_STATIC_ENCRYPTION_KEY: ${QRIS_STATIC_ENCRYPTION_KEY:-}
+      MIDTRANS_ENCRYPTION_KEY: ${MIDTRANS_ENCRYPTION_KEY:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
 
       # Jalankan seed sekali saat deploy pertama (set true), lalu kembalikan false.

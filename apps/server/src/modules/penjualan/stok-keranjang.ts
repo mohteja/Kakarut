@@ -1,8 +1,8 @@
 import type { BahanKurangDto, PilihanAddon } from "@kakarut/shared";
 import { formatAngkaId } from "@kakarut/shared";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client";
-import { meja, openBillItems, openBills } from "../../db/schema";
+import { meja, openBillItems, openBills, pembayaranMeja } from "../../db/schema";
 import { muatAddonBill } from "../menu/addon";
 import { snapDariPilihan, tambahKebutuhanBaris, type KatalogMenu } from "../menu/service";
 
@@ -168,7 +168,14 @@ export async function cadanganOpenBill(
         ...(kecualiBillId ? [ne(openBills.id, kecualiBillId)] : []),
       ),
     );
-  if (rows.length === 0) return new Map();
+  const reservasi = await exec.select({ bahan: pembayaranMeja.cadangan }).from(pembayaranMeja)
+    .where(and(eq(pembayaranMeja.companyId, companyId), eq(pembayaranMeja.branchId, branchId),
+      inArray(pembayaranMeja.status, ["baru", "pending","verifikasi"])));
+  const cadangan = new Map<string, number>();
+  for (const { bahan } of reservasi) {
+    for (const [id, qty] of bahan) cadangan.set(id, (cadangan.get(id) ?? 0) + qty);
+  }
+  if (rows.length === 0) return cadangan;
   const addonPerBaris = new Map<string, PilihanAddon[]>();
   for (const a of await muatAddonBill(exec, companyId, rows.map((r) => r.id))) {
     if (!a.addonId) continue;
@@ -176,7 +183,7 @@ export async function cadanganOpenBill(
     arr.push({ id: a.addonId, jumlah: a.jumlah });
     addonPerBaris.set(a.openBillItemId, arr);
   }
-  return kebutuhanKeranjang(
+  const dariBill = kebutuhanKeranjang(
     katalog,
     rows.map((r) => ({
       menu_id: r.menuId,
@@ -186,4 +193,6 @@ export async function cadanganOpenBill(
     })),
     true,
   );
+  for (const [id, qty] of dariBill) cadangan.set(id, (cadangan.get(id) ?? 0) + qty);
+  return cadangan;
 }

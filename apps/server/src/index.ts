@@ -1,3 +1,4 @@
+import { jadwalkanQris } from "./modules/qris/service";
 import { ruteWebDikenal } from "@kakarut/shared";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -298,12 +299,13 @@ jadwalkanResetDemo(env.DEMO_RESET_HOUR);
 // Pemeriksaan setelan: hal-hal yang SAH menurut skema env, servernya menyala
 // tanpa keluhan, dan salahnya baru ketahuan berbulan-bulan kemudian.
 jadwalkanPemeriksaanSetelan();
+jadwalkanQris();
 
 // Log galat platform (panel super admin): buang yang kedaluwarsa + kelebihan
 // kuota. Tanpa ini satu klien yang ngambek bisa menulis ratusan ribu baris.
 jadwalkanPangkasErrorLog();
 
-serve({ fetch: app.fetch, port: env.PORT }, (info) => {
+serve({ fetch: app.fetch, port: env.PORT, hostname: process.env.LISTEN_HOST }, (info) => {
   console.log(`Terakasir berjalan di http://localhost:${info.port}`);
   console.log(`Mode penyimpanan upload: ${storage.mode}`);
   console.log(`Frontend: ${existsSync(webDist) ? "tersedia (dist)" : "belum di-build"}`);
