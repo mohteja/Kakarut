@@ -837,7 +837,6 @@ export function KasirPage() {
       // ulang kunci ini akan membuat server membalas struk yang lama untuk
       // transaksi berikutnya, dan penjualan yang sesungguhnya tak pernah
       // tercatat.
-      refPembayaran.current = null;
       setStruk(data);
       setResumeOpen(false);
       // bill ditutup SERVER di dalam transaksi createSale (open_bills.closed_at
@@ -863,6 +862,8 @@ export function KasirPage() {
 
   // Kosongkan seluruh state transaksi (dipakai setelah bayar / simpan bill).
   function resetTransaksi() {
+    refPembayaran.current = null;
+    setMemberPoin(null);
     setCart([]);
     setKanal("toko"); setPoin(""); setVoucher("");
     setKonsumenNama("");
@@ -1120,6 +1121,7 @@ export function KasirPage() {
         pesananStatus: it.pesanan_status,
       });
     }
+    if (editingBillId !== id) resetTransaksi();
     setKanal(bill.kanal ?? "toko");
     setCart(lines);
     setMejaId(bill.meja_id);

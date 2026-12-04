@@ -17766,7 +17766,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 40 + SaleItemRow 17 + SaleResult 4)" "V == 61" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 42 + SaleItemRow 18 + SaleResult 4)" "V == 64" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19693,6 +19693,10 @@ cek "§341 finance boleh membaca laporan diskon" "V == 200" "$(status_code "$TFI
 cek "§341 kasir tak boleh membaca laporan diskon (403)" "V == 403" "$(status_code "$REISS105" GET "/laporan/diskon")"
 
 echo "── §342 pembayaran campuran, pengembalian per metode dan mutasi laci ──"
+# Nominal teruji di §342–343 dihitung tanpa PB1. Simpan setelan fixture sebelumnya.
+PB1342=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+cek "§342 siapkan fixture pembayaran tanpa PB1" "V == 200" \
+  "$(status_code_body "$OWNER" PATCH /company '{"pb1_enabled":false}')"
 SHIFT342=$(api "$REISS105" GET /shift/aktif | jq -r .id)
 MUT342=$(jq -nc --arg s "$SHIFT342" --arg r "$(uuid99)" '{shift_id:$s, client_ref:$r, jenis:"keluar", nominal:15000, alasan:"Setor kas"}')
 ID342=$(api "$REISS105" POST /shift/mutasi-kas "$MUT342" | jq -r .id)
@@ -19758,6 +19762,8 @@ cek "respons pembayaran voucher hilang lalu sync mengembalikan nota yang sama" "
   "$(api "$REISS105" POST /sync "$ULANG343" | jq --arg i "$(jq -r .sale.id <<<"$PROMO343")" 'if .hasil[0].status=="sudah_ada" and .hasil[0].data.sale.id==$i and $i!="null" then 1 else 0 end')"
 api "$OWNER" PATCH /company "$(jq -nc --argjson b "$BATAS343" '{diskon_maks_persen:$b}')" > /dev/null
 cek "aturan kasir dikembalikan sesudah uji" "V == 200" "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$VERSI343" '.versi=$v' <<<"$ATUR343")")"
+
+cek "§343 pulihkan PB1 setelah uji" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1342")"
 
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════
