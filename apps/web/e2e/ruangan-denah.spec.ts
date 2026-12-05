@@ -24,10 +24,11 @@ test("denah: tambah ruangan, tarik sudutnya → ukurannya tersimpan", async ({ p
 
   const kotak = page.getByTestId("ruangan-denah").filter({ hasText: nama });
   await expect(kotak).toBeVisible({ timeout: 15_000 });
+  const pegangan = kotak.getByTestId("ruangan-pegangan");
+  await pegangan.scrollIntoViewIfNeeded();
   const sebelum = (await kotak.boundingBox())!;
 
   // Tarik sudut kanan bawah → lebih lebar & lebih panjang.
-  const pegangan = kotak.getByTestId("ruangan-pegangan");
   const p = (await pegangan.boundingBox())!;
   await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
   await page.mouse.down();

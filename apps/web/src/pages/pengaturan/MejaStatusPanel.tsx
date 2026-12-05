@@ -40,7 +40,7 @@ export function lamaDuduk(sejak: string | null): string {
 export function labelStatus(s: MejaStatusDto): string {
   if (s.status === "kosong") return "Kosong";
   if (s.lunas_masih_duduk) return `✓ Sudah bayar · ${lamaDuduk(s.sejak)}`;
-  return `Belum bayar · ${s.bill_terbuka} pesanan`;
+  return `Belum bayar · ${s.bill_terbuka + (s.qr_menunggu_bayar ?? 0)} pesanan`;
 }
 
 /**
@@ -82,7 +82,7 @@ export function KosongkanMejaModal({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [perluPaksa, setPerluPaksa] = useState(false);
+  const [peringatan, setPeringatan] = useState<{ bill: number; qr: number } | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [lihatRiwayat, setLihatRiwayat] = useState(false);
 
@@ -122,13 +122,14 @@ export function KosongkanMejaModal({
       api(`/meja/${meja.meja_id}/kosongkan${branchQuery}`, { method: "POST", body: { paksa } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["meja-status"] });
+      queryClient.invalidateQueries({ queryKey: ["pesanan-meja-qr"] });
       queryClient.invalidateQueries({ queryKey: ["meja-log", meja.meja_id] });
       // (prefiks, jadi ia tetap mencakup kunci yang kini berakhiran cabang)
       onClose();
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.data?.kode === "bill_berjalan") {
-        setPerluPaksa(true);
+      if (e instanceof ApiError && (e.data?.kode === "bill_berjalan" || e.data?.kode === "qr_menunggu_bayar")) {
+        setPeringatan({ bill: Number(e.data.bill_terbuka ?? meja.bill_terbuka), qr: Number(e.data.qr_menunggu_bayar ?? 0) });
         setGalat(null);
         return;
       }
@@ -140,16 +141,13 @@ export function KosongkanMejaModal({
 
   return (
     <Modal open onClose={onClose} title={`Bereskan ${meja.nama}?`}>
-      {perluPaksa ? (
+      {peringatan ? (
         <div className="space-y-3">
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-            Meja ini masih punya <b>{meja.bill_terbuka} pesanan yang belum dibayar</b>.
+            Meja ini masih punya <b>{peringatan.bill + peringatan.qr} pesanan yang belum dibayar</b>.
           </div>
-          <p className="text-sm text-stone-600">
-            Tagihannya <b>tidak dibatalkan dan tidak hilang</b> — tetap ada di daftar Open Bill
-            kasir dan tetap bisa ditagih. Yang berubah hanya: meja ini berhenti ditandai terisi
-            sehingga bisa dipakai tamu berikutnya.
-          </p>
+          {peringatan.qr > 0 && <p>{peringatan.qr} pesanan QR akan ditolak saat meja dikosongkan.</p>}
+          {peringatan.bill > 0 && <p>{peringatan.bill} tagihan tetap bisa dibuka dan dibayar melalui daftar Open Bill.</p>}
         </div>
       ) : (
         <div className="space-y-3">
@@ -161,6 +159,7 @@ export function KosongkanMejaModal({
             {meja.bill_terbuka > 0 && (
               <div>🧾 {meja.bill_terbuka} pesanan belum dibayar</div>
             )}
+            {!!meja.qr_menunggu_bayar && <div>{meja.qr_menunggu_bayar} pesanan QR menunggu pembayaran di kasir</div>}
             {meja.transaksi_aktif > 0 && (
               <div>✓ {meja.transaksi_aktif} transaksi sudah dibayar</div>
             )}
@@ -188,14 +187,14 @@ export function KosongkanMejaModal({
           <button
             type="button"
             disabled={kosongkan.isPending}
-            onClick={() => kosongkan.mutate(perluPaksa)}
+            onClick={() => kosongkan.mutate(!!peringatan)}
             className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
-              perluPaksa ? "bg-red-600 hover:bg-red-700" : "bg-green-600 hover:bg-green-700"
+              peringatan ? "bg-red-600 hover:bg-red-700" : "bg-green-600 hover:bg-green-700"
             }`}
           >
             {kosongkan.isPending
               ? "Menyimpan…"
-              : perluPaksa
+              : peringatan
                 ? "Ya, tetap kosongkan"
                 : "Ya, kosongkan meja"}
           </button>

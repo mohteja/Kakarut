@@ -32,6 +32,20 @@ export function formatRupiah(n: number | null | undefined): string {
   return rupiah.format(Math.round(n));
 }
 
+const rupiahTagihan = new Intl.NumberFormat("id-ID", {
+  style: "currency", currency: "IDR", minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
+
+/** Nominal yang ditunjukkan kepada tamu dan kasir saat membayar pesanan meja. */
+export function formatRupiahTagihan(n: number): string {
+  return rupiahTagihan.format(n);
+}
+
+/** Kode untuk mencocokkan pesanan QR di meja yang sama dengan layar pelanggan. */
+export function kodePesananMeja(id: string): string {
+  return id.split("-")[0].toUpperCase();
+}
+
 export function formatAngka(n: number | null | undefined, maxDecimals = 2): string {
   if (n == null || !Number.isFinite(n)) return TAK_DIKETAHUI;
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: maxDecimals }).format(n);

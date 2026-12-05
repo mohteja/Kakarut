@@ -171,9 +171,10 @@ async function tolakBilaTerisi(
 }
 
 /** Ringkas untuk kolom `detail` di jejak — dibaca manusia, bukan mesin. */
-function ringkasPengosongan(bill: number, jual: number): string {
+function ringkasPengosongan(bill: number, jual: number, qr: number): string {
   const bagian: string[] = [];
   if (jual > 0) bagian.push(`${jual} transaksi lunas`);
+  if (qr > 0) bagian.push(`${qr} pesanan QR menunggu bayar ditolak`);
   if (bill > 0) bagian.push(`${bill} bill belum dibayar`);
   return bagian.join(" · ") || "tanpa transaksi";
 }
@@ -232,8 +233,9 @@ export const mejaRoutes = new Hono<AppEnv>()
           nama: r.nama,
           status: sedangTerisi(r) ? "isi" : "kosong",
           bill_terbuka: r.bill_terbuka,
+          qr_menunggu_bayar: r.qr_menunggu_bayar,
           transaksi_aktif: r.transaksi_aktif,
-          lunas_masih_duduk: r.bill_terbuka === 0 && r.transaksi_aktif > 0,
+          lunas_masih_duduk: r.bill_terbuka === 0 && r.qr_menunggu_bayar === 0 && r.transaksi_aktif > 0,
           sejak: r.sejak ? r.sejak.toISOString() : null,
           dikosongkan_pada: r.dikosongkan_pada
             ? r.dikosongkan_pada.toISOString()
@@ -310,6 +312,13 @@ export const mejaRoutes = new Hono<AppEnv>()
           await tolakPermintaanMeja(tx,auth.company_id!,id);
           return c.json({ ok: true, status: "kosong", sudah_kosong: true });
         }
+        if (okupansi.qr_menunggu_bayar > 0 && !paksa) {
+          return c.json({
+            error: `Ada ${okupansi.qr_menunggu_bayar} pesanan QR yang menunggu pembayaran di kasir. Mengosongkan meja akan menolak pesanan tersebut.`,
+            kode: "qr_menunggu_bayar", qr_menunggu_bayar: okupansi.qr_menunggu_bayar,
+            bill_terbuka: okupansi.bill_terbuka,
+          }, 409);
+        }
         if (okupansi.bill_terbuka > 0 && !paksa) {
           // DIKEMBALIKAN, bukan di-throw: penangan galat global membentuk ulang
           // HTTPException jadi `{error}` saja, dan `kode` yang dibutuhkan klien
@@ -328,13 +337,14 @@ export const mejaRoutes = new Hono<AppEnv>()
           companyId: auth.company_id!,
           branchId,
           mejaId: id,
-          aksi: paksa
+          aksi: paksa && okupansi.bill_terbuka > 0
             ? "Meja dikosongkan (masih ada bill belum dibayar)"
             : "Meja dikosongkan",
           paksa,
           detail: ringkasPengosongan(
             okupansi.bill_terbuka,
             okupansi.transaksi_aktif,
+            okupansi.qr_menunggu_bayar,
           ),
           userId: auth.sub,
           // WATERMARK, bukan `now()`: batasnya adalah transaksi TERBARU yang

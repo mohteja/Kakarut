@@ -79,6 +79,7 @@ export interface CompanyRow {
   receiptFooter: string | null;
   receiptShowAlamat: boolean;
   diskonMaksPersen: number;
+  bayarDuluQrMeja?: boolean;
   blokirJualMinus: boolean;
   /**
    * target omzet bulanan; `null` = belum diatur ATAU peminta bukan manajemen
@@ -2136,8 +2137,10 @@ export interface MejaStatusDto {
   meja_id: string;
   nama: string;
   status: MejaStatus;
-  /** tagihan yang BELUM dibayar di meja ini (0 = semua sudah lunas) */
+  /** Open bill yang belum dibayar */
   bill_terbuka: number;
+  /** Pesanan QR yang masih menunggu pembayaran di kasir */
+  qr_menunggu_bayar?: number;
   /** transaksi lunas yang masih dianggap menempati meja ini */
   transaksi_aktif: number;
   /**
@@ -4995,11 +4998,13 @@ export interface KatalogMejaQrDto {
   cabang: string;
   usaha: string;
   buka: boolean;
+  bayar_dulu?: boolean;
   qris_sandbox?: boolean;
   qris_statis?: boolean;
   menu: import("./pesan-meja").MenuMejaQr[];
 }
 export interface StatusMejaQrDto {
+  bayar_dulu?: boolean;
   id: string;
   status: "menunggu" | "diterima" | "ditolak" | "berakhir";
   pembayaran?: {
@@ -5010,6 +5015,9 @@ export interface StatusMejaQrDto {
     berakhir: string;
   };
 
+}
+export interface TagihanKasirMejaDto {
+  total: number;
 }
 export interface TokenMejaQrDto {
   token: string;

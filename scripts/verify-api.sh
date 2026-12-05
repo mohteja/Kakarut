@@ -15631,8 +15631,10 @@ done
 # dipaku DUA ARAH terhadap kontraknya, bukan terhadap daftar yang diketik di
 # skrip ini.
 K273C=$(medan296 CompanyRow)
-cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (23 medan)" "V == 23" \
+cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (24 medan)" "V == 24" \
   "$(echo "$K273C" | grep -c .)"
+cek "§273 aturan bayar di kasir QR meja bernilai boolean" "V == 1" \
+  "$(jq 'if (.bayarDuluQrMeja | type) == "boolean" then 1 else 0 end' <<<"$CO273")"
 cek "§273 kunci GET /company == CompanyRow (DUA ARAH — arah yang dulu luput)" "V == 0" \
   "$(selisih296 "$(jq -r 'keys[]' <<<"$CO273")" "$K273C")"
 cek "§273 kasir menerima kunci yang SAMA (rute [any])" "V == 0" \

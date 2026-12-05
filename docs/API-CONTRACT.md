@@ -858,6 +858,7 @@ Aksesnya sengaja **asimetris**: membaca terbuka untuk seluruh peran cabang
 - `GET /api/meja` — [any] — query: `branch_id?` — res: `MejaDto[]`
 - `GET /api/meja/status` — [any] — query: `branch_id?` — res: `MejaStatusDto[]` — **hanya meja `dine_in`**
 - `POST /api/meja/:id/kosongkan` — **[owner/admin/cashier/tim]** — req: `{ paksa?: bool }` — res: `{ ok: true, status: "kosong", sudah_kosong: bool }` — error: **400** (meja takeaway), **404**, **409** `{ kode: "bill_berjalan", bill_terbuka: N }`
+- Bila meja memiliki pesanan QR yang menunggu bayar di kasir, pengosongan mengembalikan **409** dengan `kode` bernilai `qr_menunggu_bayar` dan jumlah `qr_menunggu_bayar` serta `bill_terbuka`. Konfirmasi `paksa: true` menolak pesanan QR yang tertunda dan membiarkan open bill tetap dapat ditagih.
 - `GET /api/meja/:id/log` — [any] — res: `MejaKosongLogRow[]` (maks 50, terbaru dulu)
 - `POST /api/meja` — **[owner/admin/cashier]** — req: `{ branch_id?: uuid, nama: string, tipe?: "dine_in"|"takeaway", is_active?: bool }` — res: **201** `MejaDto` — error: **403**, **409** nama ada di cabang
 - `PUT /api/meja/tata-letak` — **[owner/admin/cashier]** — query: `branch_id?` — req: `{ items: [{id:uuid, pos_x:int(0..100), pos_y:int(0..100)}] (max 500) }` — res: `MejaDto[]`
@@ -877,6 +878,7 @@ Aksesnya sengaja **asimetris**: membaca terbuka untuk seluruh peran cabang
 > yang memang sudah tercatat. Sebuah meja `dine_in` disebut **isi** bila salah
 > satu ini benar:
 >
+> - ada **pesanan QR menunggu pembayaran di kasir** pada shift aktif, atau
 > - masih ada **bill belum dibayar** yang menunjuk meja itu, atau
 > - ada **transaksi lunas** di meja itu yang belum dibereskan.
 >
@@ -1765,7 +1767,9 @@ lengkap (termasuk per hari) sebagai POTRET saat dihitung.
 Pemilik menghubungkan Merchant ID dan Server Key sandbox di **Pengaturan → Meja → Pembayaran meja**. Akun berlaku untuk satu perusahaan. Setiap cabang memiliki sakelar aktivasi sendiri. Server membutuhkan kunci enkripsi acak 32 byte Base64 di `MIDTRANS_ENCRYPTION_KEY` yang disimpan permanen bersama rahasia instalasi.
 
 - `GET/PUT /api/pesan-meja-staf/pengaturan/qris?branch_id=…` khusus owner. PUT menerima `aktif` dan pasangan opsional `merchant_id`, `server_key`. GET hanya menampilkan status dan Merchant ID.
-- `POST /api/pesan-meja` menerima `bayar: "qris"` atau `"kasir"`. Referensi kiriman bersifat idempoten. Status pelanggan memuat nominal final dan URL gambar QRIS saat siap.
+- `POST /api/pesan-meja` menerima `bayar` bernilai `kasir`, `qris`, atau `statis`. Referensi kiriman bersifat idempoten. Untuk QRIS dinamis, status pelanggan memuat nominal final dan URL gambar saat siap.
+- Pemilik dapat mengubah `bayar_dulu_qr_meja` melalui `PATCH /api/company`. Nilai awalnya `false`. Katalog publik memuat `bayar_dulu`. Klien dapat mengirim `bayar_dulu_dilihat` agar server menolak perubahan aturan sejak katalog dibaca dengan HTTP 409.
+- Untuk pembayaran di kasir, pesanan menyimpan pilihan pemilik pada saat dikirim. Jika `bayar_dulu` aktif, kasir mengambil total dengan `POST /api/pesan-meja-staf/:id` dan `{"aksi":"tagihan"}`. Setelah menerima uang, kasir mengirim `{"aksi":"bayar","metode":"tunai","total_dilihat":25000}`. Metode lainnya adalah `qris` dan `transfer`. Konfirmasi mencatat satu nota per pesanan dan mengirimnya ke dapur dalam satu transaksi. Pengiriman ulang mengembalikan keputusan yang sudah tercatat.
 - Daftarkan HTTPS publik `/api/pesan-meja/midtrans` sebagai Payment Notification URL di dashboard sandbox. Saat bekerja di localhost, pengecekan status berkala tetap mengonfirmasi pembayaran dari simulator Midtrans.
 - Settlement yang terverifikasi menerbitkan satu nota QRIS pada shift asal. Kasir membuka **Papan Pesanan → Terima ke dapur** untuk memulai pengerjaan. Gunakan perusahaan uji untuk sandbox karena simulasi membukukan nota dan stok pada laporan perusahaan itu.
 
@@ -1866,6 +1870,7 @@ export interface CompanyRow {
   receiptFooter: string | null;
   receiptShowAlamat: boolean;
   diskonMaksPersen: number;
+  bayarDuluQrMeja?: boolean;
   blokirJualMinus: boolean;
   /**
    * target omzet bulanan; `null` = belum diatur ATAU peminta bukan manajemen
@@ -3923,8 +3928,10 @@ export interface MejaStatusDto {
   meja_id: string;
   nama: string;
   status: MejaStatus;
-  /** tagihan yang BELUM dibayar di meja ini (0 = semua sudah lunas) */
+  /** Open bill yang belum dibayar */
   bill_terbuka: number;
+  /** Pesanan QR yang masih menunggu pembayaran di kasir */
+  qr_menunggu_bayar?: number;
   /** transaksi lunas yang masih dianggap menempati meja ini */
   transaksi_aktif: number;
   /**
@@ -6782,11 +6789,13 @@ export interface KatalogMejaQrDto {
   cabang: string;
   usaha: string;
   buka: boolean;
+  bayar_dulu?: boolean;
   qris_sandbox?: boolean;
   qris_statis?: boolean;
   menu: import("./pesan-meja").MenuMejaQr[];
 }
 export interface StatusMejaQrDto {
+  bayar_dulu?: boolean;
   id: string;
   status: "menunggu" | "diterima" | "ditolak" | "berakhir";
   pembayaran?: {
@@ -6797,6 +6806,9 @@ export interface StatusMejaQrDto {
     berakhir: string;
   };
 
+}
+export interface TagihanKasirMejaDto {
+  total: number;
 }
 export interface TokenMejaQrDto {
   token: string;

@@ -1,11 +1,12 @@
+import { TagihMeja } from "./TagihMeja";
 import { PeriksaStatis } from "./PeriksaStatis";
 import { useCabangData } from "../../context/BranchContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ItemPesanMeja } from "@kakarut/shared";
 import { api } from "../../lib/api";
 import { ErrorText, btnPrimary, btnSecondary } from "../../components/ui";
-import { formatRupiah } from "../../lib/format";
-type Order = { id: string; meja: string; items: ItemPesanMeja[]; pembayaran?: string|null; nominal?: number|null };
+import { kodePesananMeja, formatRupiahTagihan as formatRupiah } from "../../lib/format";
+type Order = { id: string; meja: string; items: ItemPesanMeja[]; bayar_dulu?: boolean; pembayaran?: string|null; nominal?: number|null };
 export function AntreanQr() {
   const client = useQueryClient();
   const { query: branchQuery } = useCabangData();
@@ -32,6 +33,7 @@ export function AntreanQr() {
       {q.data?.map((o) => (
         <div key={o.id} className="mt-3 border-t border-amber-200 pt-3">
           <b>{o.meja}</b>
+          {o.bayar_dulu && <p>Kode pesanan <strong>{kodePesananMeja(o.id)}</strong></p>}
           {o.pembayaran === "lunas" && <p className="font-semibold text-emerald-700">Lunas QRIS sandbox · {formatRupiah(o.nominal ?? 0)}</p>}
           {o.items.map((i, n) => (
             <p key={n}>
@@ -43,14 +45,14 @@ export function AntreanQr() {
           {o.pembayaran === "verifikasi" ? <div className="mt-2">
             <p>Menunggu verifikasi · {formatRupiah(o.nominal ?? 0)}</p>
             <PeriksaStatis id={o.id} meja={o.meja} cabang={branchQuery} selesai={()=>{for(const key of ["pesanan-meja-qr","pesanan","meja-status","open-bill"]) void client.invalidateQueries({queryKey:[key]});}}/>
-          </div> : <div className="mt-2 flex gap-2">
-            <button
+          </div> : <div className="mt-2 flex flex-wrap gap-2">
+            {o.bayar_dulu ? <TagihMeja id={o.id} meja={o.meja} cabang={branchQuery} /> : <button
               disabled={aksi.isPending}
               className={btnPrimary}
               onClick={() => aksi.mutate({ id: o.id, aksi: "terima" })}
             >
               Terima ke dapur
-            </button>
+            </button>}
             <button
               disabled={aksi.isPending}
               className={btnSecondary}
