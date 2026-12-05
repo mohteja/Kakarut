@@ -2,7 +2,7 @@ import {aksesMeja as akses} from "./akses-meja";
 import {BayarStatis} from "./BayarStatis";
 import { uuidV4 } from "../../lib/idempoten";
 import { useCallback, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   hargaAddon,
   validasiPilihanAddon,
@@ -13,9 +13,9 @@ import {
   type PilihanAddon,
 } from "@kakarut/shared";
 import { ErrorText, Modal, btnPrimary, btnSecondary, inputClass } from "../../components/ui";
-import { formatRupiah as rp } from "../../lib/format";
+import { kodePesananMeja, formatRupiahTagihan as rp } from "../../lib/format";
 
-type Draft = { items: ItemPesanMeja[]; ref?: string; terkirim?: boolean; bayar?: "kasir"|"qris"|"statis" };
+type Draft = { items: ItemPesanMeja[]; ref?: string; terkirim?: boolean; bayarDulu?: boolean; bayar?: "kasir"|"qris"|"statis" };
 const baru = (): Draft => ({ items: [] });
 
 function Opsi({
@@ -115,6 +115,7 @@ function Opsi({
 }
 
 function MenuTamu({ token }: { token: string }) {
+  const client = useQueryClient();
   const key = "pesan-meja." + token;
   const [draft, setDraft] = useState<Draft>(() => {
     try {
@@ -156,7 +157,7 @@ function MenuTamu({ token }: { token: string }) {
   });
   useEffect(() => {
     if (status.data && !draft.terkirim && draft.ref) {
-      simpan({ ...draft, terkirim: true });
+      simpan({ ...draft, bayarDulu: status.data.bayar_dulu, terkirim: true });
       setReview(false);
     }
   }, [draft, status.data, simpan]);
@@ -169,8 +170,9 @@ function MenuTamu({ token }: { token: string }) {
     setSibuk(true);
     setGalat(null);
     try {
-      await akses(token, "", {
+      const hasil = await akses<StatusMejaQrDto>(token, "", {
         ref, bayar,
+        ...(bayar === "kasir" && data?.bayar_dulu !== undefined && { bayar_dulu_dilihat: data.bayar_dulu }),
         items: draft.items.map(({ menu_id, qty, harga, catatan, addons }) => ({
           menu_id,
           qty,
@@ -179,7 +181,8 @@ function MenuTamu({ token }: { token: string }) {
           addons,
         })),
       });
-      simpan({ ...draft, ref, bayar, terkirim: true });
+      if (hasil.bayar_dulu) client.setQueryData(["status-tamu", token, ref], hasil);
+      simpan({ ...draft, ref, bayar, bayarDulu: hasil.bayar_dulu, terkirim: true });
       setReview(false);
     } catch (e) {
       setGalat(e);
@@ -199,6 +202,10 @@ function MenuTamu({ token }: { token: string }) {
   }
   if (!token) return <p className="p-8 text-center">Pindai QR di meja untuk membuka menu.</p>;
   const data = q.data;
+  const cekUlangBayar = (draft.bayarDulu || status.data?.bayar_dulu) &&
+    (!status.data || (status.isError && status.data.status === "menunggu"));
+  const menungguBayar = !cekUlangBayar && status.data?.bayar_dulu && status.data.status === "menunggu";
+  const instruksiBayar = `Segera bayar ke kasir dan sebutkan ${data?.meja ?? "nomor meja Anda"}. Dapur mulai memproses pesanan setelah pembayaran diterima.`;
   const daftar = data?.menu.filter((m) => m.nama.toLowerCase().includes(cari.toLowerCase())) ?? [];
   const pesan: Record<string, string> = {
     menunggu: "Menunggu konfirmasi kasir",
@@ -224,7 +231,10 @@ function MenuTamu({ token }: { token: string }) {
               : status.data?.pembayaran || draft.bayar === "qris"
               ? ({verifikasi:"Menunggu verifikasi kasir",baru:"Menyiapkan QRIS sandbox",pending:"Menunggu pembayaran QRIS",lunas:pesan[status.data?.status ?? "menunggu"],
                   kedaluwarsa:"QRIS kedaluwarsa",gagal:"Pembayaran QRIS gagal"})[status.data?.pembayaran?.status ?? "baru"]
-              : pesan[status.data?.status ?? "menunggu"]}</h2>
+              : cekUlangBayar ? (status.isError ? "Status pembayaran belum tersedia" : "Memeriksa status pembayaran…")
+              : menungguBayar ? "Menunggu pembayaran di kasir" : pesan[status.data?.status ?? "menunggu"]}</h2>
+            {menungguBayar && <p className="rounded-lg bg-amber-50 p-3 font-medium text-amber-950">{instruksiBayar}</p>}
+            {status.data?.bayar_dulu && <p>Kode pesanan <strong>{kodePesananMeja(status.data.id)}</strong></p>}
             <ErrorText error={status.error} />
             {draft.items.map((i, n) => (
               <p key={n}>
@@ -240,7 +250,7 @@ function MenuTamu({ token }: { token: string }) {
                 <p>Gunakan simulator QRIS Midtrans. Berlaku sampai {new Date(status.data.pembayaran.berakhir).toLocaleTimeString("id-ID")}.</p>
                 <a className="underline" href={status.data.pembayaran.qr_url} target="_blank" rel="noreferrer">Buka gambar QRIS</a>
               </>}
-            </div> : (!draft.bayar || draft.bayar==="kasir") && <p>Pembayaran di kasir.</p>}
+            </div> : !cekUlangBayar && !menungguBayar && (!draft.bayar || draft.bayar==="kasir") && <p>{status.data?.bayar_dulu && status.data.status === "diterima" ? "Lunas di kasir." : "Pembayaran di kasir."}</p>}
             {status.data && status.data.status !== "menunggu" && (
               <button
                 className={btnSecondary}
@@ -363,13 +373,14 @@ function MenuTamu({ token }: { token: string }) {
                 ? "Pilih bayar di kasir atau pindai QRIS sandbox. Nominal QRIS sudah mencakup promo, biaya layanan, dan pajak yang berlaku."
                 : "Bayar di kasir. Promo, biaya layanan, dan pajak dihitung saat pembayaran."}
             </p>
+            {data?.bayar_dulu && (!draft.bayar || draft.bayar === "kasir") && <p className="rounded-lg bg-amber-50 p-3 font-medium text-amber-950">Jika memilih bayar di kasir, sebutkan {data.meja} dan segera lakukan pembayaran. Pesanan diproses setelah dibayar.</p>}
             <ErrorText error={galat} />
             <button
               className={btnPrimary}
               disabled={sibuk || !draft.items.length || (!data?.buka && !draft.ref)}
               onClick={() => kirim(draft.ref ? (draft.bayar ?? "kasir") : "kasir")}
             >
-              {sibuk ? "Mengirim…" : draft.ref ? "Periksa dan kirim ulang" : "Kirim ke kasir"}
+              {sibuk ? "Mengirim…" : draft.ref ? "Periksa dan kirim ulang" : data?.bayar_dulu ? "Pesan dan bayar di kasir" : "Kirim ke kasir"}
             </button>
             {data?.qris_statis && !draft.ref && <button className={btnSecondary} disabled={sibuk || !draft.items.length || !data.buka} onClick={()=>kirim("statis")}>Bayar dengan QRIS statis</button>}
             {data?.qris_sandbox && !draft.ref && <button className={btnSecondary}

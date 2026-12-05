@@ -197,6 +197,7 @@ export const companies = pgTable("companies", {
    * bersaldo minus — keadaan yang lazim justru pada data lama. Menyalakannya
    * harus jadi keputusan sadar pemiliknya, bukan efek samping pembaruan.
    */
+  bayarDuluQrMeja: boolean("bayar_dulu_qr_meja").notNull().default(false),
   blokirJualMinus: boolean("blokir_jual_minus").notNull().default(false),
   /** target penjualan (Rp) default untuk rekomendasi kebutuhan bahan baku */
   targetPenjualan: numeric("target_penjualan", { precision: 14, scale: 2, mode: "number" }),
@@ -3330,6 +3331,8 @@ export const pesananMejaQr = pgTable("pesanan_meja_qr", {
   id: uuid("id").primaryKey().defaultRandom(),
   mejaId: uuid("meja_id").notNull().references(() => meja.id, { onDelete: "cascade" }),
   shiftId: uuid("shift_id").notNull().references(() => shifts.id, { onDelete: "cascade" }),
+  bayarDulu: boolean("bayar_dulu").notNull().default(false),
+  saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
   ref: uuid("ref").notNull(),
   items: jsonb("items").$type<ItemPesanMeja[]>().notNull(),
   status: text("status").$type<"menunggu" | "diterima" | "ditolak">().notNull().default("menunggu"),

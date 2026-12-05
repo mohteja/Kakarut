@@ -4,9 +4,10 @@ import { setelanCabang, siapkanQris, statusPublik, prosesNotifikasi } from "../q
 import { notifikasiBody } from "../qris/midtrans";
 import { pengaturanQris } from "../qris/pengaturan";
 import { tolakPermintaanMeja } from "./permintaan";
-import { hargaAddon, validasiPilihanAddon, type MenuMejaQr } from "@kakarut/shared";
+import { hargaAddon, validasiPilihanAddon, type MenuMejaQr, type TagihanKasirMejaDto } from "@kakarut/shared";
 import { and, asc, count, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import { BATAS_HARGA } from "../../lib/batas-angka";
+import { siapkanPenjualan, simpanPenjualan } from "../penjualan/service";
+import { BATAS_HARGA, BATAS_UANG } from "../../lib/batas-angka";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -49,7 +50,7 @@ const itemBody = z
   })
   .strict()
   .transform(({ harga_dilihat, ...it }) => ({ ...it, harga: harga_dilihat }));
-const orderBody = z.object({ ref: z.uuid(), bayar: z.enum(["kasir","qris","statis"]).default("kasir"), items: z.array(itemBody).min(1).max(50) }).strict();
+const orderBody = z.object({ ref: z.uuid(), bayar_dulu_dilihat: z.boolean().optional(), bayar: z.enum(["kasir","qris","statis"]).default("kasir"), items: z.array(itemBody).min(1).max(50) }).strict();
 const tidakAda = () =>
   new HTTPException(404, { message: "QR meja tidak aktif. Minta bantuan kasir." });
 
@@ -63,6 +64,7 @@ async function mejaPublik(dbx: Db | Tx, token: string | undefined, kunci = false
       cabang: branches.nama,
       companyId: companies.id,
       usaha: companies.nama,
+      bayarDulu: companies.bayarDuluQrMeja,
     })
     .from(meja)
     .innerJoin(branches, eq(branches.id, meja.branchId))
@@ -175,7 +177,7 @@ function hargaPilihan(m: MenuMejaQr, it: z.infer<typeof itemBody>) {
 }
 const shiftTerbuka = (branch: string) =>
   and(eq(shifts.branchId, branch), isNull(shifts.closedAt), isNull(shifts.hitunganDikunciAt));
-const statusTamu = (r: typeof pesananMejaQr.$inferSelect) => ({ id: r.id, status: r.status });
+const statusTamu = (r: typeof pesananMejaQr.$inferSelect) => ({ id: r.id, status: r.status, ...(r.bayarDulu && { bayar_dulu: true }) });
 export const pesanMejaPublik = new Hono<AppEnv>()
   .use("*", async (c, next) => {
     await next();
@@ -202,6 +204,7 @@ export const pesanMejaPublik = new Hono<AppEnv>()
       cabang: m.cabang,
       usaha: m.usaha,
       buka: !!shift,
+      bayar_dulu: m.bayarDulu,
       qris_statis:!!(await qrAktif(db,m.companyId,m.branch)),
       qris_sandbox: (await setelanCabang(db, m.companyId, m.branch))[0]?.aktif ?? false,
       menu: await katalog(db, m.companyId, m.branch),
@@ -263,6 +266,8 @@ export const pesanMejaPublik = new Hono<AppEnv>()
           if ((bayar?.versiStatisId ? "statis" : bayar ? "qris" : "kasir") !== body.bayar) throw new HTTPException(409,{message:"Metode pembayaran pesanan sudah dipilih."});
           return c.json({...statusTamu(lama), ...(bayar && {pembayaran:statusPublik(bayar)})});
         }
+        if (body.bayar === "kasir" && body.bayar_dulu_dilihat !== undefined && body.bayar_dulu_dilihat !== m.bayarDulu)
+          throw new HTTPException(409, { message: "Aturan pembayaran meja berubah. Periksa pilihan bayar lalu kirim kembali." });
         const [shift] = await tx
           .select({ id: shifts.id, openedBy: shifts.openedBy })
           .from(shifts)
@@ -305,7 +310,8 @@ export const pesanMejaPublik = new Hono<AppEnv>()
             items,
             waktu: sql`clock_timestamp()`,
             ref: body.ref,
-            billId: body.bayar === "kasir" ? current?.id : null,
+            bayarDulu: body.bayar === "kasir" && m.bayarDulu,
+            billId: body.bayar === "kasir" && !m.bayarDulu ? current?.id : null,
           })
           .returning();
         if (body.bayar !== "kasir") await siapkanQris(tx, m, shift, baru,body.bayar==="statis");
@@ -331,6 +337,14 @@ async function kunciPesananQr(tx: Tx, id: string, branch: string, company: strin
   if (!order) throw new HTTPException(404, { message: "Pesanan tidak ditemukan." });
   return { ...order, m };
 }
+
+const keputusanStaf = z.object({ aksi: z.enum(["terima", "tolak", "tagihan"]) }).strict();
+const konfirmasiBayar = z.object({
+  aksi: z.literal("bayar"),
+  metode: z.enum(["tunai", "qris", "transfer"]),
+  total_dilihat: z.number().min(0).max(BATAS_UANG),
+}).strict();
+const aksiStaf = keputusanStaf.or(konfirmasiBayar);
 
 export const pesanMejaStaf = new Hono<AppEnv>()
   .route("/pengaturan/qris", pengaturanQris)
@@ -381,6 +395,7 @@ export const pesanMejaStaf = new Hono<AppEnv>()
         meja: meja.nama,
         items: pesananMejaQr.items,
         waktu: pesananMejaQr.waktu,
+        bayar_dulu: pesananMejaQr.bayarDulu,
         pembayaran: pembayaranMeja.status,
         nominal: pembayaranMeja.nominal,
       })
@@ -399,11 +414,12 @@ export const pesanMejaStaf = new Hono<AppEnv>()
   .post(
     "/:id",
     requireRole("cashier"),
-    zValidator("json", z.object({ aksi: z.enum(["terima", "tolak"]) }).strict()),
+    zValidator("json", aksiStaf),
     async (c) => {
       const branch = await resolveBranchId(c),
         auth = c.get("auth"),
-        status = c.req.valid("json").aksi === "terima" ? "diterima" : "ditolak";
+        body = c.req.valid("json"),
+        status = body.aksi === "tolak" ? "ditolak" : "diterima";
       return db.transaction(async (tx) => {
         if (status === "diterima") await kunciCabangBill(tx, auth.company_id!, branch);
         const { r, m, waktuTepat } = await kunciPesananQr(
@@ -412,7 +428,20 @@ export const pesanMejaStaf = new Hono<AppEnv>()
           branch,
           auth.company_id!,
         );
-        if (r.status === status) return c.json(statusTamu(r));
+        const penagihan = body.aksi === "tagihan" || body.aksi === "bayar";
+        if (penagihan && !r.bayarDulu)
+          throw new HTTPException(409, { message: "Pesanan ini memakai alur pembayaran lain." });
+        if (r.bayarDulu && body.aksi === "terima")
+          throw new HTTPException(409, { message: "Terima pembayaran di kasir sebelum mengirim ke dapur." });
+        if (body.aksi === "bayar" && r.status === "diterima") {
+          const [nota] = r.saleId ? await tx.select({ total: sales.total, metode: sales.metodeBayar })
+            .from(sales).where(and(eq(sales.id, r.saleId), eq(sales.companyId, auth.company_id!),
+              eq(sales.branchId, branch), isNull(sales.deletedAt))) : [];
+          if (!nota || nota.metode !== body.metode || nota.total !== body.total_dilihat)
+            throw new HTTPException(409, { message: "Pesanan sudah dibayar. Periksa nota di riwayat transaksi." });
+          return c.json({ ...statusTamu(r), sale_id: r.saleId });
+        }
+        if (r.status === status && body.aksi !== "tagihan") return c.json(statusTamu(r));
         if (r.status !== "menunggu")
           throw new HTTPException(409, { message: "Pesanan sudah ditangani." });
         const [bayar] = await tx.select().from(pembayaranMeja)
@@ -456,7 +485,8 @@ export const pesanMejaStaf = new Hono<AppEnv>()
               ),
             )
             .limit(1);
-          const [selesai] = await tx
+          // Hanya pesanan yang akan digabung ke open bill bergantung pada penutupan bill lain.
+          const [selesai] = r.bayarDulu ? [] : await tx
             .select({ id: openBills.id })
             .from(openBills)
             .where(
@@ -477,12 +507,29 @@ export const pesanMejaStaf = new Hono<AppEnv>()
               message: "Tagihan meja sudah berubah. Tolak pesanan dan minta tamu memesan ulang.",
             });
           const list = new Map((await katalog(tx, auth.company_id!, branch)).map((m) => [m.id, m]));
-          const bahan = await loadKatalog(tx, auth.company_id!);
-          const harga = new Map<string, { nama: string; hargaJual: number }>();
-          const addons = r.items.map((it) => {
+          const menuPesanan = r.items.map(it => {
             const menu = list.get(it.menu_id);
             if (!menu) throw new HTTPException(409, { message: "Menu sudah tidak tersedia." });
             hargaPilihan(menu, it);
+            return menu;
+          });
+          if (body.aksi === "tagihan" || body.aksi === "bayar") {
+            const siap = await siapkanPenjualan(tx, {
+              companyId: auth.company_id!, branchId: branch, cashierUserId: auth.sub,
+              isDineIn: true, mejaId: m.id, shiftId: shift.id, wajibShiftTerbuka: true, items: r.items,
+              ...(body.aksi === "bayar" && { metodeBayar: body.metode, totalDilihat: body.total_dilihat }),
+            }, body.aksi === "tagihan");
+            if (siap.itemRows.some((it, i) => it.hargaSatuan !== r.items[i].harga))
+              throw new HTTPException(409, { message: "Harga menu berubah. Periksa pesanan kembali." });
+            if (body.aksi === "tagihan") return c.json({ total: siap.nota.total } satisfies TagihanKasirMejaDto);
+            const { sale } = await simpanPenjualan(tx, { companyId: auth.company_id! }, siap);
+            await tx.update(pesananMejaQr).set({ status, saleId: sale.id }).where(eq(pesananMejaQr.id, r.id));
+            return c.json({ ...statusTamu({ ...r, status }), sale_id: sale.id });
+          }
+          const bahan = await loadKatalog(tx, auth.company_id!);
+          const harga = new Map<string, { nama: string; hargaJual: number }>();
+          const addons = r.items.map((it, i) => {
+            const menu = menuPesanan[i];
             harga.set(menu.id, { nama: menu.nama, hargaJual: menu.harga });
             return pastikanAddon(bahan, menu, it.addons);
           });

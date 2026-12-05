@@ -1,3 +1,4 @@
+import { BayarDuluMeja } from "./BayarDuluMeja";
 import { StatisMeja } from "./StatisMeja";
 import { MidtransMeja } from "./MidtransMeja";
 import { QrMeja } from "./QrMeja";
@@ -388,6 +389,7 @@ export function MejaPage() {
         Meja ({list.length}
         {jumlahIsi === null ? " · status tak diketahui" : jumlahIsi > 0 ? ` · ${jumlahIsi} terisi` : ""})
       </PageTitle>
+      {peran === "owner" && <BayarDuluMeja />}
       {peran === "owner" && branchId && <StatisMeja key={"statis"+branchQuery} branchQuery={branchQuery} />}
       {peran === "owner" && <MidtransMeja key={branchQuery} branchQuery={branchQuery} />}
 

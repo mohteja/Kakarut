@@ -6,7 +6,8 @@ import type { Db, Tx } from "../../db/client";
  *
  * Sebuah meja dine-in disebut TERISI bila salah satu ini benar:
  *   (a) masih ada bill BELUM DIBAYAR yang menunjuk meja itu, atau
- *   (b) ada transaksi lunas di meja itu yang belum dibereskan.
+ *   (b) ada transaksi lunas di meja itu yang belum dibereskan, atau
+ *   (c) ada pesanan QR yang sedang menunggu pembayaran di kasir pada shift aktif.
  *
  * Kenapa dihitung dan bukan disimpan sebagai kolom: kalau statusnya jadi
  * catatan terpisah, setiap pesanan yang dibatalkan, dipindah meja, dihapus,
@@ -40,6 +41,7 @@ export interface BarisOkupansi {
   meja_id: string;
   nama: string;
   bill_terbuka: number;
+  qr_menunggu_bayar: number;
   transaksi_aktif: number;
   /** waktu tagihan paling awal yang masih menempati meja ini */
   sejak: Date | null;
@@ -108,6 +110,15 @@ export async function hitungOkupansi(
          AND ob.created_at > COALESCE(b.sampai_paksa, '-infinity'::timestamptz)
        GROUP BY ob.meja_id
     ),
+    qr AS (
+      SELECT p.meja_id, COUNT(*)::int AS jumlah, MIN(p.waktu) AS sejak, MAX(p.waktu) AS sampai
+        FROM pesanan_meja_qr p
+        JOIN shifts s ON s.id = p.shift_id
+       WHERE s.company_id = ${opts.companyId} AND s.branch_id = ${opts.branchId}
+         AND s.closed_at IS NULL AND s.hitungan_dikunci_at IS NULL
+         AND p.bayar_dulu AND p.status = 'menunggu'
+       GROUP BY p.meja_id
+    ),
     konsumen AS (
       SELECT DISTINCT ON (s.meja_id)
              s.meja_id, s.customer_nama, s.customer_wa
@@ -155,14 +166,16 @@ export async function hitungOkupansi(
            m.nama                           AS nama,
            COALESCE(bill.jumlah, 0)         AS bill_terbuka,
            COALESCE(jual.jumlah, 0)         AS transaksi_aktif,
-           LEAST(bill.sejak,  jual.sejak)   AS sejak,
+           COALESCE(qr.jumlah, 0)           AS qr_menunggu_bayar,
+           LEAST(bill.sejak, jual.sejak, qr.sejak) AS sejak,
            -- ::text SENGAJA (presisi mikrodetik) — lihat komentar di tipenya
-           GREATEST(bill.sampai, jual.sampai)::text AS batas_baru,
+           GREATEST(bill.sampai, jual.sampai, qr.sampai)::text AS batas_baru,
            terakhir.waktu                   AS dikosongkan_pada,
            terakhir.oleh                    AS dikosongkan_oleh,
            konsumen.customer_nama           AS konsumen_nama,
            konsumen.customer_wa             AS konsumen_wa
       FROM meja m
+      LEFT JOIN qr       ON qr.meja_id       = m.id
       LEFT JOIN bill     ON bill.meja_id     = m.id
       LEFT JOIN jual     ON jual.meja_id     = m.id
       LEFT JOIN terakhir ON terakhir.meja_id = m.id
@@ -183,6 +196,7 @@ export async function hitungOkupansi(
       meja_id: String(row.meja_id),
       nama: String(row.nama),
       bill_terbuka: Number(row.bill_terbuka ?? 0),
+      qr_menunggu_bayar: Number(row.qr_menunggu_bayar ?? 0),
       transaksi_aktif: Number(row.transaksi_aktif ?? 0),
       sejak: tgl(row.sejak),
       batas_baru: row.batas_baru ? String(row.batas_baru) : null,
@@ -195,4 +209,4 @@ export async function hitungOkupansi(
 }
 
 /** Meja sedang dipakai bila ada tagihan belum dibayar ATAU transaksi aktif. */
-export const sedangTerisi = (b: BarisOkupansi) => b.bill_terbuka > 0 || b.transaksi_aktif > 0;
+export const sedangTerisi = (b: BarisOkupansi) => b.bill_terbuka > 0 || b.transaksi_aktif > 0 || b.qr_menunggu_bayar > 0;

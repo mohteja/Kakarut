@@ -476,6 +476,7 @@ test("harga desimal dan referensi tetap benar saat respons hilang lalu server me
   await page.getByLabel("Jumlah Ekstra").fill("1");
   await page.getByRole("button", { name: /Tambah ke pesanan/ }).click();
   await page.getByRole("button", { name: /Lihat pesanan/ }).click();
+  await expect(page.getByText(/Subtotal menu/)).toHaveText(/Rp\s*30,3/);
   await page.getByRole("button", { name: "Kirim ke kasir" }).click();
   const ulang = page.getByRole("button", { name: "Periksa dan kirim ulang" });
   await ulang.click();
