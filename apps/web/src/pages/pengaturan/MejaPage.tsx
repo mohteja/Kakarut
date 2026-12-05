@@ -389,7 +389,7 @@ export function MejaPage() {
         Meja ({list.length}
         {jumlahIsi === null ? " · status tak diketahui" : jumlahIsi > 0 ? ` · ${jumlahIsi} terisi` : ""})
       </PageTitle>
-      {peran === "owner" && <BayarDuluMeja />}
+      {peran === "owner" && !editing && <BayarDuluMeja />}
       {peran === "owner" && branchId && <StatisMeja key={"statis"+branchQuery} branchQuery={branchQuery} />}
       {peran === "owner" && <MidtransMeja key={branchQuery} branchQuery={branchQuery} />}
 
