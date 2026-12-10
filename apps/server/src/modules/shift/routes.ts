@@ -8,6 +8,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import {
   formatRupiahAscii as rupiah,
+  type KasShiftRow,
   type RingkasSelisihDto,
   selisihTerlambat,
   type SelisihKasRow,
@@ -17,7 +18,7 @@ import {
   type ShiftTransaksiRow,
 } from "@kakarut/shared";
 import { db } from "../../db/client";
-import { branches, companies, saleRefunds, sales, shifts, users } from "../../db/schema";
+import { branches, companies, saleRefunds, sales, shifts, users, kasShift } from "../../db/schema";
 import {
   branchUntukTulis,
   requireRole,
@@ -26,6 +27,7 @@ import {
   type AppEnv,
 } from "../../middleware/auth";
 import { bentrokUnik } from "../../lib/pg-galat";
+import { clientRefField, denganKlaimIdempoten, deviceIdField } from "../sync/idempoten";
 import { tanggalDi, waktuDi } from "../../lib/time";
 import { sedangHadir } from "../absensi/routes";
 
@@ -173,7 +175,33 @@ async function rekapWindow(
     if (r.metode === "tunai") tunai -= t;
     else nontunai -= t;
   }
-  return { penjualan_tunai: tunai, penjualan_nontunai: nontunai, jumlah_transaksi: jumlah };
+  // KAS MASUK / KELUAR laci shift ini (2026-12-10).
+  const [kas] = await exec
+    .select({
+      masuk: sql<number>`COALESCE(SUM(${kasShift.nominal}) FILTER (WHERE ${kasShift.jenis} = 'masuk'), 0)::float8`,
+      keluar: sql<number>`COALESCE(SUM(${kasShift.nominal}) FILTER (WHERE ${kasShift.jenis} = 'keluar'), 0)::float8`,
+    })
+    .from(kasShift)
+    .where(and(eq(kasShift.companyId, companyId), eq(kasShift.shiftId, shiftId)));
+  return {
+    penjualan_tunai: tunai,
+    penjualan_nontunai: nontunai,
+    jumlah_transaksi: jumlah,
+    kas_masuk: Number(kas?.masuk ?? 0),
+    kas_keluar: Number(kas?.keluar ?? 0),
+  };
+}
+
+/**
+ * KAS SEHARUSNYA DI LACI — satu rumah untuk keenam layar yang menyebutnya
+ * (aktif, detail, riwayat, selisih, kunci hitungan, tutup). Sejak 2026-12-10
+ * ikut kas masuk/keluar shift.
+ */
+function kasSistem(
+  modalAwal: number,
+  rekap: { penjualan_tunai: number; kas_masuk: number; kas_keluar: number },
+): number {
+  return modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar;
 }
 
 /**
@@ -198,6 +226,9 @@ const BATAS_SELISIH = 50;
  * daftarnya kini mengaku saat ia pendek karena dipotong. Lihat rute `GET /`.
  */
 const BATAS_RIWAYAT_SHIFT = 50;
+
+/** Kas masuk/keluar satu shift yang dimuat ke layar (dipotong ber-header). */
+const BATAS_KAS_SHIFT = 300;
 
 /**
  * Berapa banyak yang DIAMBIL saat statusnya masih harus dihitung di JS.
@@ -502,7 +533,7 @@ async function antreanSelisih(
   const semua: SelisihKasRow[] = await Promise.all(
     rows.map(async (r) => {
       const rekap = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
-      const kas = r.modalAwal + rekap.penjualan_tunai;
+      const kas = kasSistem(r.modalAwal, rekap);
       return {
         id: r.id,
         branch_nama: r.branch_nama ?? "",
@@ -526,7 +557,7 @@ async function antreanSelisih(
 
 async function toDto(r: ShiftJoinRow, role?: string | null): Promise<Shift> {
   const rekap = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
-  const kasAsli = r.modalAwal + rekap.penjualan_tunai;
+  const kasAsli = kasSistem(r.modalAwal, rekap);
   const buta = role != null && butaUntuk(role, r.closedAt, r.uangFisik);
   return {
     id: r.id,
@@ -673,7 +704,7 @@ export const shiftRoutes = new Hono<AppEnv>()
       await Promise.all(
         openRows.map(async (r) => {
           const rk = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
-          return [r.branchId, rk.penjualan_tunai] as const;
+          return [r.branchId, rk] as const;
         }),
       ),
     );
@@ -697,7 +728,8 @@ export const shiftRoutes = new Hono<AppEnv>()
       // `null` saat kasir tutup, BUKAN 0: tak ada shift berarti tak ada kas
       // laci untuk dilaporkan, sedangkan nol adalah angka yang sah ("shift ini
       // belum menerima tunai") yang klien tak punya cara membedakannya.
-      const tunaiShift = open ? (tunaiShiftByBranch.get(b.id) ?? 0) : null;
+      const rkShift = open ? tunaiShiftByBranch.get(b.id) : undefined;
+      const tunaiShift = open ? (rkShift?.penjualan_tunai ?? 0) : null;
       return {
         branch_id: b.id,
         branch_nama: b.nama,
@@ -711,7 +743,9 @@ export const shiftRoutes = new Hono<AppEnv>()
         penjualan_nontunai: s.nontunai,
         jumlah_transaksi: s.jumlah,
         penjualan_tunai_shift: tunaiShift,
-        kas_sistem: open ? open.modalAwal + tunaiShift! : 0,
+        kas_sistem: open
+          ? kasSistem(open.modalAwal, rkShift ?? { penjualan_tunai: 0, kas_masuk: 0, kas_keluar: 0 })
+          : 0,
         buka_hari_ini: bukaHariIni,
         telat_buka: Boolean(b.jamBuka) && !open && !bukaHariIni && now > b.jamBuka!,
         lupa_tutup: Boolean(open) && Boolean(b.jamTutup) && now > b.jamTutup!,
@@ -884,6 +918,101 @@ export const shiftRoutes = new Hono<AppEnv>()
    * mengulang permintaan yang sama bukan kecurangan, dan menolaknya akan
    * menyandera shift.
    */
+  /**
+   * KAS MASUK / KAS KELUAR LACI (permintaan pemilik 2026-12-10) — uang yang
+   * diambil dari / ditambahkan ke laci di luar penjualan. Dicatat pada shift
+   * yang sedang buka, jadi "kas seharusnya" tutup kasir ikut bergeser.
+   *
+   * DITOLAK sesudah hitungan dikunci: kas yang dicatat SETELAH kasir melihat
+   * selisihnya adalah cara menambal selisih, bukan mencatat uang.
+   */
+  .post(
+    "/kas",
+    requireRole("cashier", "owner", "admin"),
+    zValidator(
+      "json",
+      z
+        .object({
+          jenis: z.enum(["masuk", "keluar"]),
+          nominal: z.number().positive().max(BATAS_UANG),
+          keterangan: z.string().trim().min(3, "Tulis keterangannya (mis. beli es batu)").max(200),
+          client_ref: clientRefField,
+          device_id: deviceIdField,
+        })
+        .strict(),
+    ),
+    async (c) => {
+      const auth = c.get("auth");
+      const branchId = await resolveBranchId(c);
+      const body = c.req.valid("json");
+      const { data } = await denganKlaimIdempoten(
+        {
+          companyId: auth.company_id!,
+          clientRef: body.client_ref,
+          userId: auth.sub,
+          deviceId: body.device_id ?? null,
+          tipe: "kas_shift",
+        },
+        async () => {
+          const open = await shiftTerbuka(auth.company_id!, branchId);
+          if (open.uangFisik != null) {
+            throw new HTTPException(409, {
+              message: "Hitungan laci sudah dikunci — kas masuk/keluar tak bisa dicatat lagi di shift ini",
+            });
+          }
+          const [row] = await db
+            .insert(kasShift)
+            .values({
+              companyId: auth.company_id!,
+              branchId,
+              shiftId: open.id,
+              jenis: body.jenis,
+              nominal: body.nominal,
+              keterangan: body.keterangan.trim(),
+              userId: auth.sub,
+            })
+            .returning({ id: kasShift.id, createdAt: kasShift.createdAt });
+          return { ok: true, id: row.id, shift_id: open.id, waktu: row.createdAt.toISOString() };
+        },
+      );
+      return c.json(data, 201);
+    },
+  )
+  /** Daftar kas masuk/keluar satu shift (terbaru dulu). */
+  .get("/:id/kas", async (c) => {
+    const auth = c.get("auth");
+    const [sh] = await db
+      .select({ branchId: shifts.branchId })
+      .from(shifts)
+      .where(and(eq(shifts.id, c.req.param("id")), eq(shifts.companyId, auth.company_id!)));
+    if (!sh || (terikatCabang(auth.role) && sh.branchId !== auth.branch_id)) {
+      throw new HTTPException(404, { message: "Shift tidak ditemukan" });
+    }
+    const rows = await db
+      .select({
+        id: kasShift.id,
+        jenis: kasShift.jenis,
+        nominal: kasShift.nominal,
+        keterangan: kasShift.keterangan,
+        oleh: users.nama,
+        waktu: kasShift.createdAt,
+      })
+      .from(kasShift)
+      .leftJoin(users, eq(kasShift.userId, users.id))
+      .where(and(eq(kasShift.companyId, auth.company_id!), eq(kasShift.shiftId, c.req.param("id"))))
+      .orderBy(desc(kasShift.createdAt), desc(kasShift.id))
+      .limit(BATAS_KAS_SHIFT + 1);
+    const dipakai = potongLarik(c, rows, BATAS_KAS_SHIFT);
+    const hasil: KasShiftRow[] = dipakai.map((r) => ({
+      id: r.id,
+      jenis: r.jenis,
+      nominal: r.nominal,
+      keterangan: r.keterangan,
+      oleh: r.oleh,
+      waktu: r.waktu.toISOString(),
+    }));
+    return c.json(hasil);
+  })
   .post(
     "/kunci-hitungan",
     requireRole("cashier"),
@@ -894,7 +1023,7 @@ export const shiftRoutes = new Hono<AppEnv>()
       const body = c.req.valid("json");
       const open = await shiftTerbuka(auth.company_id!, branchId);
       const rekap = await rekapWindow(db, auth.company_id!, branchId, open.id, open.openedAt, null);
-      const kas = open.modalAwal + rekap.penjualan_tunai;
+      const kas = kasSistem(open.modalAwal, rekap);
       if (open.uangFisik != null) {
         const hasil = {
           uang_fisik: open.uangFisik,
@@ -1012,7 +1141,7 @@ export const shiftRoutes = new Hono<AppEnv>()
         // Kas sistem dihitung DI SINI (server), bukan dikirim klien — klien tak
         // pernah memegang angka ini sebelum hitungannya dikunci.
         const rekap = await rekapWindow(tx, auth.company_id!, branchId, open.id, open.openedAt, null);
-        const selisih = uangFisik - (open.modalAwal + rekap.penjualan_tunai);
+        const selisih = uangFisik - kasSistem(open.modalAwal, rekap);
         const perluAcc = Math.abs(selisih) > EPS_KAS;
         /*
        * `isNull(closedAt)` WAJIB ada di WHERE — bukan sekadar kerapian.
@@ -1138,7 +1267,7 @@ export const shiftRoutes = new Hono<AppEnv>()
         row.openedAt,
         row.closedAt,
       );
-      const selisihHidup = (row.uangFisik ?? 0) - (row.modalAwal + rekap.penjualan_tunai);
+      const selisihHidup = (row.uangFisik ?? 0) - kasSistem(row.modalAwal, rekap);
       const statusHidup = statusSelisih(row.closedAt, row.selisihStatus, selisihHidup);
       if (statusHidup === "pas") {
         throw new HTTPException(400, {

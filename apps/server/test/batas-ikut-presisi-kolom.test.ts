@@ -88,6 +88,7 @@ const KOLOM: Record<string, string[]> = {
     "supply_purchases.total_harga",
     "faktur_dana.nominal",
     "sale_refunds.nominal",
+    "kas_shift.nominal",
     "shifts.modal_awal",
     "shifts.uang_fisik",
     "ingredients.harga_beli",

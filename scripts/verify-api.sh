@@ -19692,6 +19692,35 @@ cek "§341 laporan diskon: ringkasan memuat ≥1 dengan PIN" "V >= 1" "$(echo "$
 cek "§341 finance boleh membaca laporan diskon" "V == 200" "$(status_code "$TFIN" GET "/laporan/diskon?branch_id=all")"
 cek "§341 kasir tak boleh membaca laporan diskon (403)" "V == 403" "$(status_code "$REISS105" GET "/laporan/diskon")"
 
+echo "── §342 kas masuk / kas keluar laci di shift ──"
+# Permintaan pemilik (2026-12-10): uang laci di luar penjualan ikut menggeser
+# kas seharusnya, supaya tutup kasir tak minus karenanya.
+SH342=$(api "$OWNER" GET /shift/aktif)
+SID342=$(echo "$SH342" | jq -r '.id // ""')
+K0342=$(echo "$SH342" | jq '.kas_sistem')
+cek "§342 premis: shift REISS105 terbuka" "V == 1" "$([ -n "$SID342" ] && echo 1 || echo 0)"
+cek "§342 keterangan terlalu pendek → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /shift/kas '{"jenis":"keluar","nominal":15000,"keterangan":"x"}')"
+cek "§342 nominal 0 → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /shift/kas '{"jenis":"keluar","nominal":0,"keterangan":"beli es batu"}')"
+REF342=$(python3 -c "import uuid;print(uuid.uuid4())")
+K1342=$(api "$REISS105" POST /shift/kas "{\"jenis\":\"keluar\",\"nominal\":15000,\"keterangan\":\"beli es batu\",\"client_ref\":\"$REF342\"}")
+cek "§342 kas keluar tercatat di shift berjalan" "V == 1" \
+  "$(echo "$K1342" | jq --arg s "$SID342" '((.ok==true) and (.shift_id==$s))|if . then 1 else 0 end')"
+K1B342=$(api "$REISS105" POST /shift/kas "{\"jenis\":\"keluar\",\"nominal\":15000,\"keterangan\":\"beli es batu\",\"client_ref\":\"$REF342\"}")
+cek "§342 kiriman ulang (client_ref sama) tak dicatat dua kali" "V == 1" \
+  "$(jq -n --argjson a "$K1342" --argjson b "$K1B342" '($a.id == $b.id)|if . then 1 else 0 end')"
+api "$REISS105" POST /shift/kas '{"jenis":"masuk","nominal":50000,"keterangan":"tambah uang kembalian"}' > /dev/null
+SH342B=$(api "$OWNER" GET /shift/aktif)
+cek "§342 rekap: kas_keluar 15.000 & kas_masuk 50.000" "V == 1" \
+  "$(echo "$SH342B" | jq '((.kas_keluar >= 15000) and (.kas_masuk >= 50000))|if . then 1 else 0 end')"
+cek "§342 kas seharusnya bergeser +35.000 (masuk − keluar)" "abs(V - 35000) < 0.001" \
+  "$(echo "$SH342B" | jq --argjson k "$K0342" '.kas_sistem - $k')"
+cek "§342 daftar kas shift: 2 baris, terbaru dulu" "V == 1" \
+  "$(api "$REISS105" GET "/shift/$SID342/kas" | jq '((length == 2) and (.[0].jenis == "masuk") and (.[1].keterangan == "beli es batu"))|if . then 1 else 0 end')"
+cek "§342 finance tak boleh mencatat kas laci (403)" "V == 403" \
+  "$(status_code_body "$TFIN" POST /shift/kas '{"jenis":"keluar","nominal":1000,"keterangan":"uji finance"}')"
+
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════

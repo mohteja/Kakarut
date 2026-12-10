@@ -317,6 +317,7 @@ export const DETAIL: RuteDetail[] = [
   { jalur: "/produksi/faktur/:fakturId", peran: "owner", dari: "/produksi", sel: "rows[].faktur_id" },
   { jalur: "/produksi/log/:fakturId", peran: "owner", dari: "/produksi", sel: "rows[].faktur_id" },
   { jalur: "/shift/:id", peran: "owner", dari: "/shift", sel: "[].id" },
+  { jalur: "/shift/:id/kas", peran: "owner", dari: "/shift", sel: "[].id" },
   { jalur: "/stok/fifo/:ingredientId", peran: "owner", dari: "/stok", sel: "[].ingredient_id" },
   { jalur: "/stok/kartu/:ingredientId", peran: "owner", dari: "/stok", sel: "[].ingredient_id" },
   { jalur: "/stok/opname/sesi/:sessionId", peran: "owner", dari: "/stok/opname/riwayat", sel: "[].session_id" },

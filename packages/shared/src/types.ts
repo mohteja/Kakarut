@@ -3373,7 +3373,11 @@ export interface Shift {
   penjualan_tunai: number | null;
   penjualan_nontunai: number;
   jumlah_transaksi: number;
-  /** kas seharusnya di laci = modal_awal + penjualan_tunai; null bila `hitung_buta` */
+  /** kas masuk laci di luar penjualan (2026-12-10) — tak dibutakan */
+  kas_masuk: number;
+  /** kas keluar laci di luar penjualan (beli es batu, setor ke owner) */
+  kas_keluar: number;
+  /** kas seharusnya di laci = modal_awal + penjualan_tunai + kas_masuk − kas_keluar; null bila `hitung_buta` */
   kas_sistem: number | null;
   /** uang_fisik − kas_sistem (null sebelum hitungan dikunci / bila `hitung_buta`) */
   selisih: number | null;
@@ -4841,4 +4845,15 @@ export interface LaporanDiskon {
   total_diskon: number;
   jumlah_dengan_pin: number;
   jumlah_tanpa_alasan: number;
+}
+
+/** Satu kas masuk/keluar laci di sebuah shift (`GET /shift/:id/kas`, 2026-12-10). */
+export interface KasShiftRow {
+  id: string;
+  jenis: "masuk" | "keluar";
+  nominal: number;
+  keterangan: string;
+  oleh: string | null;
+  /** ISO */
+  waktu: string;
 }

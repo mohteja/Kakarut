@@ -128,6 +128,9 @@ const BELUM_TAYANG = new Set([
   // PARUH "belum di-merge" KOSONG LAGI sejak 2026-12-04 — batalkan transaksi,
   // pembatalan sebelum bayar, dan diskon kasir tayang lewat merge PR #256
   // (`9cf54e8`); stempelnya dipasang pada commit yang SAMA.
+  //
+  // BELUM DI-MERGE (2026-12-10): kas masuk / keluar laci di shift.
+  "## 🟢 Kas masuk / kas keluar laci di shift (`POST /shift/kas`)",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

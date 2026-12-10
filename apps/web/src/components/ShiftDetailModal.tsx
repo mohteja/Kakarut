@@ -1,3 +1,4 @@
+import { KasShiftPanel } from "./KasShiftPanel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ShiftDetail } from "@kakarut/shared";
@@ -122,6 +123,8 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
             <Baris label="Penjualan tunai" value={rp(data.penjualan_tunai)} />
             <Baris label="Non-tunai" value={formatRupiah(data.penjualan_nontunai)} />
             <Baris label="Transaksi" value={`${data.jumlah_transaksi}×`} />
+            <Baris label="Kas masuk" value={formatRupiah(data.kas_masuk)} warna="text-green-700" />
+            <Baris label="Kas keluar" value={formatRupiah(data.kas_keluar)} warna="text-red-600" />
             <Baris label="Kas seharusnya" value={rp(data.kas_sistem)} warna="text-orange-600" />
             <Baris
               label="Uang fisik"
@@ -211,6 +214,12 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
               </div>
             </div>
           )}
+
+          {/* Kas masuk/keluar laci shift ini (2026-12-10) — baca saja. */}
+          <div>
+            <div className="mb-1 text-sm font-semibold text-stone-700">Kas masuk / keluar</div>
+            <KasShiftPanel shiftId={data.id} bolehCatat={false} />
+          </div>
 
           {/* Daftar transaksi di jendela shift */}
           <div>

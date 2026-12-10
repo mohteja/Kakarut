@@ -64,7 +64,7 @@ describe("server: daftar transaksi shift tahu kapan dirinya dipotong", () => {
     // Inti kenapa perbaikan ini soal kejujuran tampilan, bukan uang. Kalau
     // premis ini gugur, batas 300 berubah jadi rekap kas yang salah — dan uji
     // ini yang harus memberi tahu, bukan kasir yang kebingungan.
-    const iAgregat = SHIFT.indexOf("jumlah_transaksi: jumlah };");
+    const iAgregat = SHIFT.indexOf("jumlah_transaksi: jumlah,\n    kas_masuk:");
     const iDaftar = SHIFT.indexOf("async function transaksiWindow");
     expect(iAgregat, "agregat uang shift tak ditemukan").toBeGreaterThan(0);
     expect(iDaftar, "transaksiWindow tak ditemukan").toBeGreaterThan(iAgregat);

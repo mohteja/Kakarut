@@ -1280,6 +1280,8 @@ lahir sebagai pekerjaan baru yang belum tersentuh.
 - `GET /api/shift` — [owner/admin/cashier] — query: `branch_id?` — res: `Shift[]` (shift tertutup, maks 50; **`X-Kakarut-Terpotong: 50`** bila ada yang lebih lama)
 - `GET /api/shift/:id` — [owner/admin/cashier; cashier terkunci cabangnya] — res: `ShiftDetail` (= `Shift` + `transaksi: ShiftTransaksiRow[]`, maks 300, urut waktu desc, + `transaksi_terpotong: boolean` — true bila masih ada transaksi lain di luar 300 itu; `jumlah_transaksi` tetap hitungan SEBENARNYA dari agregat tanpa batas, jadi rekap kas tak terpengaruh pemotongan) — error: **403** shift bukan cabang kasir, **404**
 - `POST /api/shift/buka` — **[cashier]** — req: `{ modal_awal: number(≥0)=0 }` — res: **201** `Shift` — error: **400** shift sudah terbuka **atau kasir belum absen masuk hari ini** (pesan: "Absen masuk dulu sebelum buka kasir"), **403** luar cabang
+- `POST /api/shift/kas` — **[cashier/owner/admin]** (sejak 2026-12-10) — query: `branch_id?` — req: `{ jenis: "masuk"|"keluar", nominal: number(>0, ≤ BATAS_UANG), keterangan: string(3..200), client_ref?: uuid, device_id? }` (`.strict()`) — res **201** `{ ok, id, shift_id, waktu }` — **KAS MASUK / KELUAR LACI** di shift yang sedang buka. `Shift` + `kas_masuk`, `kas_keluar`; `kas_sistem` = modal_awal + penjualan_tunai + kas_masuk − kas_keluar (semua layar: aktif, detail, riwayat, selisih, kunci hitungan, tutup, pantau). Error: **400** tak ada shift terbuka / validasi, **409** hitungan laci sudah dikunci (mencatat kas sesudah melihat selisih = menambal selisih).
+- `GET /api/shift/:id/kas` — [owner/admin/cashier cabangnya] — res: `KasShiftRow[]` `{id, jenis, nominal, keterangan, oleh, waktu}` terbaru dulu, maks 300 + **`X-Kakarut-Terpotong`** — error: **404**.
 - `POST /api/shift/kunci-hitungan` — **[cashier]** — query: `branch_id?` — req: `{ uang_fisik: number(≥0) }` — res: `{ uang_fisik, kas_sistem, selisih }` — error: **400** tak ada shift terbuka, **409** hitungan sudah dikunci dengan nominal LAIN. **Ini "reveal"-nya**: `kas_sistem` & `selisih` dibuka di sini, setelah nominal fisik terkunci. Nominal yang **sama** dikirim ulang tetap **200** (retry jaringan bukan kecurangan). Respons 409 tetap membawa `uang_fisik`/`kas_sistem`/`selisih` milik penguncian pertama, di samping `error`.
 - `POST /api/shift/tutup` — **[cashier]** — req: `{ uang_fisik?: number(≥0)|null, catatan?|null, selisih_alasan?|null (max300) }` — `selisih_alasan` diisi `selisih_alasan?.trim() || catatan?.trim() || null`, hanya saat `selisih ≠ 0` — res: `Shift` — error: **400** tak ada shift terbuka / tak ada nominal (belum dikunci & `uang_fisik` tak dikirim), **409** `uang_fisik` berbeda dari yang sudah dikunci. Sudah `kunci-hitungan` → `uang_fisik` boleh dihilangkan. Belum mengunci → wajib diisi (jalur satu langkah untuk klien yang membutakan di UI saja). Selisih (|selisih| > 0,005) → `status_selisih: "menunggu"`; uang PAS → `status_selisih: "pas"` (tak butuh persetujuan). `selisih_alasan` diisi dari field itu, atau dari `catatan` bila tak dikirim (klien lama hanya punya satu kolom catatan).
 - `GET /api/shift/selisih` — **[owner/admin]** — query: `status?: "pas"|"menunggu"|"disetujui"|"ditolak"` (default `menunggu`), `branch_id?` — res: `SelisihKasRow[]` (maks 50, urut tutup terbaru). Sumber badge "perlu ACC". Sengaja terpisah dari `/pantau`: selisih yang menunggu bisa berasal dari shift kemarin di cabang yang hari ini belum buka.
@@ -5124,7 +5126,11 @@ export interface Shift {
   penjualan_tunai: number | null;
   penjualan_nontunai: number;
   jumlah_transaksi: number;
-  /** kas seharusnya di laci = modal_awal + penjualan_tunai; null bila `hitung_buta` */
+  /** kas masuk laci di luar penjualan (2026-12-10) — tak dibutakan */
+  kas_masuk: number;
+  /** kas keluar laci di luar penjualan (beli es batu, setor ke owner) */
+  kas_keluar: number;
+  /** kas seharusnya di laci = modal_awal + penjualan_tunai + kas_masuk − kas_keluar; null bila `hitung_buta` */
   kas_sistem: number | null;
   /** uang_fisik − kas_sistem (null sebelum hitungan dikunci / bila `hitung_buta`) */
   selisih: number | null;
@@ -6592,5 +6598,16 @@ export interface LaporanDiskon {
   total_diskon: number;
   jumlah_dengan_pin: number;
   jumlah_tanpa_alasan: number;
+}
+
+/** Satu kas masuk/keluar laci di sebuah shift (`GET /shift/:id/kas`, 2026-12-10). */
+export interface KasShiftRow {
+  id: string;
+  jenis: "masuk" | "keluar";
+  nominal: number;
+  keterangan: string;
+  oleh: string | null;
+  /** ISO */
+  waktu: string;
 }
 ```

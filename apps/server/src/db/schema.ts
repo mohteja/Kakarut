@@ -1312,6 +1312,38 @@ export const shifts = pgTable(
 );
 
 /**
+ * KAS MASUK / KAS KELUAR LACI DI SEBUAH SHIFT (permintaan pemilik 2026-12-10,
+ * poin 4 perbandingan POS): uang yang diambil dari laci (beli es batu, setor ke
+ * owner) atau ditambahkan ke laci (tambah uang kembalian) — dulu tak tercatat,
+ * sehingga tutup kasir minus. Kas seharusnya = modal + penjualan tunai − refund
+ * tunai + kas masuk − kas keluar.
+ */
+export const kasJenisEnum = pgEnum("kas_jenis", ["masuk", "keluar"]);
+export const kasShift = pgTable(
+  "kas_shift",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    shiftId: uuid("shift_id")
+      .notNull()
+      .references(() => shifts.id),
+    jenis: kasJenisEnum("jenis").notNull(),
+    nominal: numeric("nominal", { precision: 14, scale: 2, mode: "number" }).notNull(),
+    keterangan: text("keterangan").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("kas_shift_shift_idx").on(t.shiftId)],
+);
+
+/**
  * Absensi karyawan: satu baris per cap (masuk/keluar). Pasangan masuk↔keluar
  * ditentukan dari urutan waktu per (perusahaan, karyawan, tanggal) — cap
  * berikutnya menjadi lawan cap terakhir hari itu.

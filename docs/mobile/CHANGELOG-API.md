@@ -25,6 +25,20 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Kas masuk / kas keluar laci di shift (`POST /shift/kas`)
+
+🟡 **PERLU DICEK** — `kas_sistem` kini ikut kas masuk/keluar.
+
+- `POST /shift/kas` `{jenis, nominal, keterangan, client_ref?}` — kasir/owner/
+  admin, shift terbuka; **409** sesudah hitungan laci dikunci.
+- `GET /shift/:id/kas` → `KasShiftRow[]` (dipotong 300, header
+  `X-Kakarut-Terpotong`).
+- `Shift` + `kas_masuk`, `kas_keluar`; `kas_sistem` = modal + tunai + masuk −
+  keluar. Klien yang menjumlah sendiri harus ikut — atau tampilkan angka
+  server saja.
+
+---
+
 ## 🔴 Diskon kasir wajib alasan; di atas batas dengan PIN + Laporan Diskon
 
 🔴 **WAJIB** — `POST /penjualan` dengan diskon tanpa `diskon_kategori` kini

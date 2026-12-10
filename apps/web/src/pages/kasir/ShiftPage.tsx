@@ -14,6 +14,7 @@ import {
 import { useCabangData } from "../../context/BranchContext";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { ShiftDetailModal } from "../../components/ShiftDetailModal";
+import { KasShiftPanel } from "../../components/KasShiftPanel";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
 
@@ -255,6 +256,8 @@ export function ShiftPage() {
               <Stat label="Penjualan tunai" value={rp(aktif.penjualan_tunai)} />
               <Stat label="Non-tunai" value={formatRupiah(aktif.penjualan_nontunai)} />
               <Stat label="Transaksi" value={`${aktif.jumlah_transaksi}×`} />
+              <Stat label="Kas masuk" value={formatRupiah(aktif.kas_masuk)} warna="text-green-700" />
+              <Stat label="Kas keluar" value={formatRupiah(aktif.kas_keluar)} warna="text-red-600" />
               <Stat label="Kas seharusnya" value={rp(aktif.kas_sistem)} warna="text-orange-600" />
             </div>
             {aktif.hitung_buta && (
@@ -264,6 +267,13 @@ export function ShiftPage() {
                 benar-benar hasil menghitung.
               </div>
             )}
+          </Card>
+
+          {/* KAS MASUK / KELUAR LACI (2026-12-10): uang laci di luar penjualan —
+              dulu tak tercatat, sehingga tutup kasir minus. */}
+          <Card className="space-y-3 p-5">
+            <h2 className="text-lg font-bold text-stone-800">Kas masuk / keluar</h2>
+            <KasShiftPanel shiftId={aktif.id} bolehCatat={!terkunci} branchQuery={branchQuery} />
           </Card>
 
           <Card className="space-y-3 p-5">

@@ -47,20 +47,22 @@ const PANTAU = (() => {
 })();
 
 describe("kas seharusnya: satu angka untuk semua layar", () => {
-  it("tiap `modal_awal + X` memakai X yang berjendela SHIFT", () => {
-    // `!` (non-null assertion) ikut dilucuti: `tunaiShift!` dan `tunaiShift`
-    // adalah nilai yang sama.
-    const penjumlah = [...SHIFT.matchAll(/modalAwal\s*\+\s*([A-Za-z_$][\w$.]*)!?/g)].map(
-      (m) => m[1],
+  it("kas seharusnya punya SATU rumah (`kasSistem`), berjendela SHIFT", () => {
+    /*
+     * Sejak 2026-12-10 kas laci = modal + penjualan tunai + kas masuk − kas
+     * keluar (kas masuk/keluar shift). Rumusnya ditulis SEKALI di `kasSistem`
+     * dan diberi rekap milik shift (`rekapWindow`) — agregat harian (`s.tunai`)
+     * tak boleh dipakai di sini. Penjumlahan `modalAwal +` di luar fungsi itu
+     * adalah salinan yang akan tertinggal.
+     */
+    expect(SHIFT).toContain(
+      "return modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar;",
     );
-    // Non-vakum: kalau penyapunya berhenti menemukan perhitungan kas, seluruh
-    // pemeriksaan di bawah lulus tanpa memeriksa apa pun.
-    expect(penjumlah.length, "tak satu pun perhitungan kas laci terbaca").toBeGreaterThanOrEqual(3);
+    expect([...SHIFT.matchAll(/modalAwal\s*\+/g)].length, "kas laci dijumlah di luar kasSistem").toBe(1);
     expect(
-      [...new Set(penjumlah)].sort(),
-      "kas laci dijumlah dengan angka yang bukan milik shift berjalan — agregat " +
-        "harian (`s.tunai`) tak boleh dipakai di sini; lihat komentar uji ini",
-    ).toEqual(["rekap.penjualan_tunai", "tunaiShift"]);
+      [...SHIFT.matchAll(/kasSistem\(/g)].length,
+      "tak satu pun layar memakai kasSistem",
+    ).toBeGreaterThanOrEqual(6);
   });
 
   it("`/pantau` menghitung kasnya lewat `rekapWindow`, bukan agregat harian", () => {
@@ -71,7 +73,7 @@ describe("kas seharusnya: satu angka untuk semua layar", () => {
       PANTAU.includes("rekapWindow("),
       "/pantau tidak lagi memanggil rekapWindow — kasnya kembali dihitung sendiri",
     ).toBe(true);
-    expect(PANTAU).toContain("kas_sistem: open ? open.modalAwal + tunaiShift! : 0,");
+    expect(PANTAU).toMatch(/kas_sistem: open\s*\?\s*kasSistem\(open\.modalAwal, rkShift/);
   });
 
   it("tapi rekap HARI INI tetap harian — bukan ikut disempitkan ke shift", () => {
@@ -107,6 +109,6 @@ describe("kas seharusnya: satu angka untuk semua layar", () => {
   it("kasir tutup → tak ada kas laci untuk dilaporkan (null, bukan 0)", () => {
     // Nol adalah angka yang sah ("shift ini belum menerima tunai"); klien tak
     // punya cara membedakannya dari "tak ada shift".
-    expect(PANTAU).toContain("const tunaiShift = open ? (tunaiShiftByBranch.get(b.id) ?? 0) : null;");
+    expect(PANTAU).toContain("const tunaiShift = open ? (rkShift?.penjualan_tunai ?? 0) : null;");
   });
 });
