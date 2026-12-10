@@ -19721,6 +19721,26 @@ cek "§342 daftar kas shift: 2 baris, terbaru dulu" "V == 1" \
 cek "§342 finance tak boleh mencatat kas laci (403)" "V == 403" \
   "$(status_code_body "$TFIN" POST /shift/kas '{"jenis":"keluar","nominal":1000,"keterangan":"uji finance"}')"
 
+echo "── §343 laporan tutup toko (satu hari, semua shift) ──"
+# Permintaan pemilik (2026-12-10, poin 5): satu lembar akhir hari — penjualan
+# per metode, void/refund, batal, kas laci, dan selisih tiap shift.
+TT343=$(api "$OWNER" GET "/laporan/tutup-toko?branch_id=all")
+cek "§343 total kotor = jumlah per metode" "abs(V) < 0.01" \
+  "$(echo "$TT343" | jq '.penjualan.total_kotor - (.penjualan.per_metode.tunai + .penjualan.per_metode.qris + .penjualan.per_metode.transfer)')"
+cek "§343 bersih per metode = kotor − uang kembali lewat metode itu" "V == 1" \
+  "$(echo "$TT343" | jq '[("tunai","qris","transfer") as $m | ((.bersih[$m] - (.penjualan.per_metode[$m] - .pengembalian.per_metode[$m]))|fabs < 0.01)] | all | if . then 1 else 0 end')"
+cek "§343 total bersih = total kotor − void − refund" "abs(V) < 0.01" \
+  "$(echo "$TT343" | jq '.total_bersih - (.penjualan.total_kotor - .pengembalian.void_total - .pengembalian.refund_total)')"
+cek "§343 kas keluar hari ini memuat 15.000 dari §342" "V >= 15000" "$(echo "$TT343" | jq '.kas.keluar')"
+cek "§343 shift §342 tampil dengan kas laci & kas seharusnya-nya" "V == 1" \
+  "$(echo "$TT343" | jq --arg s "$SID342" '[.shift[]|select(.id==$s)][0] | ((.kas_keluar >= 15000) and (.kas_sistem == (.modal_awal + .penjualan_tunai + .kas_masuk - .kas_keluar)))|if . then 1 else 0 end')"
+cek "§343 shift masih terbuka dihitung (angka belum final)" "V >= 1" "$(echo "$TT343" | jq '.shift_masih_terbuka')"
+cek "§343 tanggal tak valid → 400" "V == 400" "$(status_code "$OWNER" GET "/laporan/tutup-toko?tanggal=2026-13-45")"
+TT343K=$(api "$OWNER" GET "/laporan/tutup-toko?tanggal=2001-01-01&branch_id=all")
+cek "§343 hari tanpa transaksi: nol, bukan galat" "V == 1" \
+  "$(echo "$TT343K" | jq '((.penjualan.total_kotor==0) and (.shift|length==0) and (.total_selisih==0))|if . then 1 else 0 end')"
+cek "§343 finance boleh membaca" "V == 200" "$(status_code "$TFIN" GET "/laporan/tutup-toko?branch_id=all")"
+
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════

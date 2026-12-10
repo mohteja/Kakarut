@@ -27,7 +27,16 @@ import type {
   MenuLarisRow,
   AddonLarisRow,
 } from "@kakarut/shared";
-import type { DiskonRow, LaporanDiskon, LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
+import type {
+  DiskonRow,
+  LaporanDiskon,
+  LaporanTutupToko,
+  LaporanVoidRefund,
+  PerMetode,
+  TutupTokoShiftRow,
+  VoidRefundRow,
+} from "@kakarut/shared";
+import { kasSistem, rekapWindow, statusSelisih } from "../shift/routes";
 import { db } from "../../db/client";
 import { rapatkanJam } from "./per-jam";
 import {
@@ -42,6 +51,8 @@ import {
   saleItems,
   saleRefunds,
   sales,
+  branches,
+  shifts,
   suppliers,
   users,
 } from "../../db/schema";
@@ -80,6 +91,9 @@ const tglValid = (c: Context<AppEnv>, nama: string) => tanggalQuery(c, nama);
  * boleh memilih satu cabang via ?branch_id=<id>, atau "Semua cabang" via
  * ?branch_id=all (tanpa filter cabang → gabungan seluruh cabang perusahaan).
  */
+/** Shift yang dibuka dalam SATU hari — langit-langit pengaman, bukan potongan. */
+const BATAS_SHIFT_TUTUP_TOKO = 200;
+
 /** Langit-langit daftar Laporan Void & Refund (kejadian per periode). */
 const BATAS_VOID_REFUND = 2000;
 
@@ -798,6 +812,182 @@ export const laporanRoutes = new Hono<AppEnv>()
       total_diskon: Number(agg?.total ?? 0),
       jumlah_dengan_pin: Number(agg?.dengan_pin ?? 0),
       jumlah_tanpa_alasan: Number(agg?.tanpa_alasan ?? 0),
+    };
+    return c.json(hasil);
+  })
+  /**
+   * LAPORAN TUTUP TOKO (permintaan pemilik 2026-12-10, poin 5 perbandingan
+   * POS) — satu hari, semua shift digabung: penjualan per metode, diskon,
+   * void/refund menurut jalur uang kembali, batal pesanan, kas masuk/keluar,
+   * dan tiap shift dengan selisihnya. Angka shift memakai `rekapWindow` +
+   * `kasSistem` — sama persis dengan Tutup Kasir.
+   */
+  .get("/tutup-toko", async (c) => {
+    const auth = c.get("auth");
+    const semua = auth.role !== "cashier" && c.req.query("branch_id") === "all";
+    const branchId = semua ? null : await resolveBranchId(c);
+    const [company] = await db
+      .select({ timezone: companies.timezone })
+      .from(companies)
+      .where(eq(companies.id, auth.company_id!));
+    const tz = company?.timezone ?? "Asia/Jakarta";
+    const tanggal = tglValid(c, "tanggal") ?? tanggalDi(tz);
+    const nol = (): PerMetode => ({ tunai: 0, qris: 0, transfer: 0 });
+    const metode = (m: unknown): keyof PerMetode =>
+      m === "qris" ? "qris" : m === "transfer" ? "transfer" : "tunai";
+    const condSale = branchId ? sql`AND s.branch_id = ${branchId}` : sql``;
+
+    // Penjualan hari itu — nilai DITAGIH saat transaksi (total + refund_total).
+    const jual = (
+      await db.execute(sql`
+        SELECT s.metode_bayar::text AS metode,
+               COALESCE(SUM(s.total + s.refund_total), 0)::float8 AS kotor,
+               count(*)::int AS jumlah,
+               COALESCE(SUM(COALESCE(s.diskon_asal, s.diskon)), 0)::float8 AS diskon,
+               COALESCE(SUM(COALESCE(s.pb1_asal, s.pb1_amount)), 0)::float8 AS pb1
+        FROM sales s
+        WHERE s.company_id = ${auth.company_id!} AND s.deleted_at IS NULL
+          AND s.sale_date = ${tanggal}::date ${condSale}
+        GROUP BY 1
+        LIMIT 10 -- satu baris per METODE BAYAR (enum)
+      `)
+    ).rows as Record<string, unknown>[];
+    const kotor = nol();
+    let jumlahTransaksi = 0;
+    let diskon = 0;
+    let pb1 = 0;
+    for (const r of jual) {
+      kotor[metode(r.metode)] += Number(r.kotor);
+      jumlahTransaksi += Number(r.jumlah);
+      diskon += Number(r.diskon);
+      pb1 += Number(r.pb1);
+    }
+
+    // Uang kembali HARI ITU (waktu kejadian), menurut jalur uangnya.
+    const condRefund = branchId ? sql`AND r.branch_id = ${branchId}` : sql``;
+    const kembali = (
+      await db.execute(sql`
+        SELECT r.jenis::text AS jenis,
+               COALESCE(r.metode_kembali, s.metode_bayar)::text AS metode,
+               COALESCE(SUM(r.nominal), 0)::float8 AS nominal,
+               count(DISTINCT (r.sale_id, r.created_at))::int AS kejadian
+        FROM sale_refunds r JOIN sales s ON s.id = r.sale_id
+        WHERE r.company_id = ${auth.company_id!} AND s.deleted_at IS NULL
+          AND (r.created_at AT TIME ZONE ${tz})::date = ${tanggal}::date ${condRefund}
+        GROUP BY 1, 2
+        LIMIT 20 -- jenis (2) × metode (3): langit-langit enum
+      `)
+    ).rows as Record<string, unknown>[];
+    const perMetodeKembali = nol();
+    const peng = { void_jumlah: 0, void_total: 0, refund_jumlah: 0, refund_total: 0 };
+    for (const r of kembali) {
+      const n = Number(r.nominal);
+      perMetodeKembali[metode(r.metode)] += n;
+      if (r.jenis === "void") {
+        peng.void_total += n;
+        peng.void_jumlah += Number(r.kejadian);
+      } else {
+        peng.refund_total += n;
+        peng.refund_jumlah += Number(r.kejadian);
+      }
+    }
+
+    const condBatal = branchId ? sql`AND p.branch_id = ${branchId}` : sql``;
+    const [batal] = (
+      await db.execute(sql`
+        SELECT count(*)::int AS jumlah, COALESCE(SUM(p.nilai), 0)::float8 AS nilai
+        FROM pembatalan_pesanan p
+        WHERE p.company_id = ${auth.company_id!}
+          AND (p.created_at AT TIME ZONE ${tz})::date = ${tanggal}::date ${condBatal}
+      `)
+    ).rows as Record<string, unknown>[];
+
+    // Shift yang DIBUKA hari itu (urut buka). Satu baris per shift.
+    const pembuka = alias(users, "pembuka");
+    const penutup = alias(users, "penutup");
+    const baris = await db
+      .select({
+        id: shifts.id,
+        companyId: shifts.companyId,
+        branchId: shifts.branchId,
+        branchNama: branches.nama,
+        openedAt: shifts.openedAt,
+        closedAt: shifts.closedAt,
+        modalAwal: shifts.modalAwal,
+        uangFisik: shifts.uangFisik,
+        selisihStatus: shifts.selisihStatus,
+        opener: pembuka.nama,
+        closer: penutup.nama,
+      })
+      .from(shifts)
+      .leftJoin(branches, eq(shifts.branchId, branches.id))
+      .leftJoin(pembuka, eq(shifts.openedBy, pembuka.id))
+      .leftJoin(penutup, eq(shifts.closedBy, penutup.id))
+      .where(
+        and(
+          eq(shifts.companyId, auth.company_id!),
+          branchId ? eq(shifts.branchId, branchId) : undefined,
+          sql`(${shifts.openedAt} AT TIME ZONE ${tz})::date = ${tanggal}::date`,
+        ),
+      )
+      .orderBy(shifts.openedAt, shifts.id)
+      .limit(BATAS_SHIFT_TUTUP_TOKO + 1);
+    // Lebih dari BATAS shift dalam sehari = penanda, bukan diam-diam dipotong.
+    const shiftTerpotong = baris.length > BATAS_SHIFT_TUTUP_TOKO;
+    if (shiftTerpotong) baris.length = BATAS_SHIFT_TUTUP_TOKO;
+    const kas = { masuk: 0, keluar: 0 };
+    let totalSelisih = 0;
+    let masihTerbuka = 0;
+    const shiftRows: TutupTokoShiftRow[] = [];
+    for (const r of baris) {
+      const rk = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
+      const sistem = kasSistem(r.modalAwal, rk);
+      const selisih = r.uangFisik == null ? null : r.uangFisik - sistem;
+      kas.masuk += rk.kas_masuk;
+      kas.keluar += rk.kas_keluar;
+      if (selisih !== null) totalSelisih += selisih;
+      if (!r.closedAt) masihTerbuka += 1;
+      shiftRows.push({
+        id: r.id,
+        branch_nama: r.branchNama ?? "",
+        dibuka_oleh: r.opener ?? "",
+        dibuka_pada: r.openedAt.toISOString(),
+        ditutup_oleh: r.closer,
+        ditutup_pada: r.closedAt ? r.closedAt.toISOString() : null,
+        modal_awal: r.modalAwal,
+        penjualan_tunai: rk.penjualan_tunai,
+        kas_masuk: rk.kas_masuk,
+        kas_keluar: rk.kas_keluar,
+        kas_sistem: sistem,
+        uang_fisik: r.uangFisik,
+        selisih,
+        status_selisih: statusSelisih(r.closedAt, r.selisihStatus, selisih ?? 0),
+      });
+    }
+    const bersih: PerMetode = {
+      tunai: kotor.tunai - perMetodeKembali.tunai,
+      qris: kotor.qris - perMetodeKembali.qris,
+      transfer: kotor.transfer - perMetodeKembali.transfer,
+    };
+    const hasil: LaporanTutupToko = {
+      tanggal,
+      branch_id: branchId,
+      penjualan: {
+        per_metode: kotor,
+        total_kotor: kotor.tunai + kotor.qris + kotor.transfer,
+        jumlah_transaksi: jumlahTransaksi,
+        diskon,
+        pb1,
+      },
+      pengembalian: { ...peng, per_metode: perMetodeKembali },
+      batal_pesanan: { jumlah: Number(batal?.jumlah ?? 0), nilai: Number(batal?.nilai ?? 0) },
+      kas,
+      bersih,
+      total_bersih: bersih.tunai + bersih.qris + bersih.transfer,
+      shift: shiftRows,
+      shift_terpotong: shiftTerpotong,
+      total_selisih: totalSelisih,
+      shift_masih_terbuka: masihTerbuka,
     };
     return c.json(hasil);
   })

@@ -113,7 +113,7 @@ async function shiftTerbuka(companyId: string, branchId: string) {
  * itu), lalu dikurangi refund yang WAKTUNYA jatuh di jendela shift ini. Untuk
  * refund pada shift yang sama hasilnya persis sama dengan sebelumnya.
  */
-async function rekapWindow(
+export async function rekapWindow(
   /**
    * Eksekutornya DISEBUT pemanggil, dan itu bukan kerapian: `POST /shift/tutup`
    * menghitung rekap ini DI DALAM transaksi yang memegang kunci baris shiftnya.
@@ -197,7 +197,7 @@ async function rekapWindow(
  * (aktif, detail, riwayat, selisih, kunci hitungan, tutup). Sejak 2026-12-10
  * ikut kas masuk/keluar shift.
  */
-function kasSistem(
+export function kasSistem(
   modalAwal: number,
   rekap: { penjualan_tunai: number; kas_masuk: number; kas_keluar: number },
 ): number {

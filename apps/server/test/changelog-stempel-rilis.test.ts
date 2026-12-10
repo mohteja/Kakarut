@@ -131,6 +131,7 @@ const BELUM_TAYANG = new Set([
   //
   // BELUM DI-MERGE (2026-12-10): kas masuk / keluar laci di shift.
   "## 🟢 Kas masuk / kas keluar laci di shift (`POST /shift/kas`)",
+  "## 🟢 Laporan Tutup Toko (`GET /laporan/tutup-toko`)",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

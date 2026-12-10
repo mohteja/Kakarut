@@ -1559,6 +1559,7 @@ Laporan:
 - `GET /api/laporan/selisih-pemakaian` — **[owner/admin]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?`, `ambang?` (persen 0–100, bawaan 5; bukan angka → **400**) — res: `LaporanSelisihPemakaian` `{dari, sampai, ambang_persen, total_nilai_selisih, total_nilai_waste, jumlah_lewat_ambang, jumlah_belum_dihitung, rows: SelisihPemakaianRow[]}`. Per bahan ber-`track_stok`: `pakai_resep` = Σ `sale_consumptions` penjualan pada rentang (`sale_date`); dari baris `stock_opnames` **disetujui** ber-`opname_date` pada rentang: `waste` = −Σ selisih kategori `waste_*`, `koreksi` = −Σ selisih `koreksi_pencatatan`, `selisih` = −Σ selisih lainnya (positif = terpakai lebih dari resep); `pakai_nyata` = resep + selisih (**null** bila tak ada opname → `status: belum_dihitung`); `persen` = selisih ÷ resep × 100 (1 desimal); `nilai_selisih` = selisih × harga acuan (`harga_beli/isi`); `status` `wajar|lebih|kurang|belum_dihitung|tanpa_resep` (ambang ±`ambang`%); untuk `lebih|kurang`: `faktor` & `saran[]` `{menu_id, menu_nama, qty_resep, qty_saran}` (menu aktif yang resepnya memakai bahan itu). Urut: lebih, kurang, tanpa_resep, wajar, belum_dihitung; lalu |nilai| terbesar. **Baru 2026-12-01.**
 - `GET /api/laporan/void-refund` — **[owner/admin/finance]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanVoidRefund` `{dari, sampai, rows: VoidRefundRow[], rows_terpotong: boolean, jumlah_void, total_void, jumlah_refund, total_refund}`. Satu baris = satu KEJADIAN pengembalian uang (baris `sale_refunds` per sajian digabung per `(sale, waktu, jenis)`): `{sale_id, nomor, cabang, jenis: "void"|"refund", waktu, kasir (pembuat transaksi), oleh (pelaku), disetujui_oleh (pemberi PIN; null = owner/admin sendiri), alasan, metode_kembali, nominal, item}`. Terbaru dulu; maks 2000 (`rows_terpotong: true` bila lebih). **Baru 2026-12-03.**
 - `GET /api/laporan/diskon` — **[owner/admin/finance]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanDiskon` `{dari, sampai, batas_persen, rows: DiskonRow[], rows_terpotong, jumlah, total_diskon, jumlah_dengan_pin, jumlah_tanpa_alasan}`; `DiskonRow` `{sale_id, nomor, cabang, waktu, kasir, subtotal, diskon, persen, alasan, disetujui_oleh, dibatalkan}` (subtotal & diskon ASAL, sebelum refund; persen dihitung server). Ringkasan atas seluruh periode; baris maks 2000 terbaru. **Baru 2026-12-03.**
+- `GET /api/laporan/tutup-toko` — **[owner/admin/finance]** — query: `tanggal?` (YYYY-MM-DD, default hari ini zona perusahaan; tak valid → **400**), `branch_id?` (atau `all`) — res: `LaporanTutupToko` `{tanggal, branch_id, penjualan{per_metode: PerMetode, total_kotor, jumlah_transaksi, diskon, pb1}, pengembalian{void_jumlah, void_total, refund_jumlah, refund_total, per_metode}, batal_pesanan{jumlah, nilai}, kas{masuk, keluar}, bersih: PerMetode, total_bersih, shift: TutupTokoShiftRow[], shift_terpotong, total_selisih, shift_masih_terbuka}`; `PerMetode` `{tunai, qris, transfer}`; `TutupTokoShiftRow` `{id, branch_nama, dibuka_oleh, dibuka_pada, ditutup_oleh, ditutup_pada, modal_awal, penjualan_tunai, kas_masuk, kas_keluar, kas_sistem, uang_fisik, selisih, status_selisih}`. Penjualan = nilai DITAGIH (total + refund_total) per `sale_date`; uang kembali per tanggal KEJADIAN; shift = yang DIBUKA pada tanggal itu (maks 200). bersih = penjualan − uang kembali, per metode. **Baru 2026-12-10.**
 - `GET /api/laporan/menu-laris` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `MenuLaris`
   - **Sejak 2026-12-01:** baris membawa `qty_paket` (porsi menu ini sebagai isi paket = Σ porsi paket ditagih × `base_mult`, susunan paket SAAT INI, satu tingkat), `qty_total` (= qty + qty_paket; dasar urutan), `tipe`, `isi_paket`. Menu yang hanya terjual lewat paket ikut tampil dengan `qty` 0 & `omzet` 0. `total_qty` tetap Σ `qty`. Balasan membawa `addons: AddonLarisRow[]` `{grup, nama, jumlah, omzet}` (jumlah = pilihan × porsi ditagih; omzet sudah termasuk di omzet menunya).
 - `GET /api/laporan/bep` — query: `biaya_tetap` (wajib, >0), `branch_id?` (atau `all`), `dari?`, `sampai?` — res: perhitungan BEP — error: **400** (biaya_tetap hilang/invalid, margin ≤ 0, tak ada menu). **Margin kontribusi dihitung SESUDAH diskon**: `(Σ subtotal − Σ diskon − Σ total_hpp) ÷ Σ porsi ditagih` — definisi laba yang sama dengan `estimasi_profit` di `GET /laporan`, jadi kedua layar tak bisa berselisih. `rata_harga_jual` juga net diskon (harga yang benar-benar diterima). PB1 tidak dikurangkan: ia titipan pajak, dan `subtotal` memang belum memuatnya. Uangnya dari tingkat nota (diskon hanya ada di sana), porsinya dari tingkat baris; keduanya sudah menyusut sendiri saat refund.
@@ -6609,5 +6610,69 @@ export interface KasShiftRow {
   oleh: string | null;
   /** ISO */
   waktu: string;
+}
+
+/** Angka per metode bayar — tunai / QRIS / transfer. */
+export interface PerMetode {
+  tunai: number;
+  qris: number;
+  transfer: number;
+}
+
+/** Satu shift di Laporan Tutup Toko (angka = rekap shift yang sama dengan Tutup Kasir). */
+export interface TutupTokoShiftRow {
+  id: string;
+  branch_nama: string;
+  dibuka_oleh: string;
+  dibuka_pada: string;
+  ditutup_oleh: string | null;
+  /** null = masih terbuka */
+  ditutup_pada: string | null;
+  modal_awal: number;
+  penjualan_tunai: number;
+  kas_masuk: number;
+  kas_keluar: number;
+  kas_sistem: number;
+  uang_fisik: number | null;
+  /** null bila belum ditutup / hitungan belum dikunci */
+  selisih: number | null;
+  status_selisih: StatusSelisih | null;
+}
+
+/**
+ * `GET /laporan/tutup-toko` — LAPORAN TUTUP TOKO satu hari (2026-12-10): semua
+ * shift digabung. Semua angka dari server.
+ */
+export interface LaporanTutupToko {
+  tanggal: string;
+  /** null = semua cabang */
+  branch_id: string | null;
+  penjualan: {
+    /** nilai ditagih saat transaksi (sebelum refund), per metode bayar */
+    per_metode: PerMetode;
+    total_kotor: number;
+    jumlah_transaksi: number;
+    diskon: number;
+    pb1: number;
+  };
+  pengembalian: {
+    void_jumlah: number;
+    void_total: number;
+    refund_jumlah: number;
+    refund_total: number;
+    /** void + refund menurut LEWAT APA uangnya kembali */
+    per_metode: PerMetode;
+  };
+  batal_pesanan: { jumlah: number; nilai: number };
+  kas: { masuk: number; keluar: number };
+  /** kotor − pengembalian, per metode — uang yang semestinya ada */
+  bersih: PerMetode;
+  total_bersih: number;
+  shift: TutupTokoShiftRow[];
+  /** true bila shift hari itu lebih dari batas server dan daftarnya dipotong. */
+  shift_terpotong: boolean;
+  /** Σ selisih shift yang sudah dikunci/ditutup */
+  total_selisih: number;
+  shift_masih_terbuka: number;
 }
 ```

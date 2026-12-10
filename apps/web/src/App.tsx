@@ -42,6 +42,7 @@ const LaporanPage = lazy(() => import("./pages/laporan/LaporanPage").then((m) =>
 const LaporanMenuLarisPage = lazy(() => import("./pages/laporan/LaporanMenuLarisPage").then((m) => ({ default: m.LaporanMenuLarisPage })));
 const LaporanDurasiPesananPage = lazy(() => import("./pages/laporan/LaporanDurasiPesananPage").then((m) => ({ default: m.LaporanDurasiPesananPage })));
 const LaporanSelisihPage = lazy(() => import("./pages/laporan/LaporanSelisihPage").then((m) => ({ default: m.LaporanSelisihPage })));
+const LaporanTutupTokoPage = lazy(() => import("./pages/laporan/LaporanTutupTokoPage").then((m) => ({ default: m.LaporanTutupTokoPage })));
 const LaporanDiskonPage = lazy(() => import("./pages/laporan/LaporanDiskonPage").then((m) => ({ default: m.LaporanDiskonPage })));
 const LaporanVoidRefundPage = lazy(() => import("./pages/laporan/LaporanVoidRefundPage").then((m) => ({ default: m.LaporanVoidRefundPage })));
 const LaporanPembelianPage = lazy(() => import("./pages/laporan/LaporanPembelianPage").then((m) => ({ default: m.LaporanPembelianPage })));
@@ -217,6 +218,7 @@ export default function App() {
                 <Route path="/laporan/selisih-pemakaian" element={<LaporanSelisihPage />} />
                 <Route path="/laporan/void-refund" element={<LaporanVoidRefundPage />} />
                 <Route path="/laporan/diskon" element={<LaporanDiskonPage />} />
+                <Route path="/laporan/tutup-toko" element={<LaporanTutupTokoPage />} />
                 <Route path="/profil" element={<ProfilPage />} />
                 <Route path="/kasir/riwayat" element={<RiwayatPage />} />
                 <Route path="/stok" element={<StokPage />} />
@@ -374,6 +376,7 @@ export default function App() {
                   <Route path="/laporan/selisih-pemakaian" element={<LaporanSelisihPage />} />
                 <Route path="/laporan/void-refund" element={<LaporanVoidRefundPage />} />
                 <Route path="/laporan/diskon" element={<LaporanDiskonPage />} />
+                <Route path="/laporan/tutup-toko" element={<LaporanTutupTokoPage />} />
                   <Route path="/sampah" element={<TempatSampahPage />} />
                   <Route path="/member" element={<MemberPage />} />
                   <Route path="/menu" element={<MenuListPage />} />

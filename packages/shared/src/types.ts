@@ -4857,3 +4857,67 @@ export interface KasShiftRow {
   /** ISO */
   waktu: string;
 }
+
+/** Angka per metode bayar — tunai / QRIS / transfer. */
+export interface PerMetode {
+  tunai: number;
+  qris: number;
+  transfer: number;
+}
+
+/** Satu shift di Laporan Tutup Toko (angka = rekap shift yang sama dengan Tutup Kasir). */
+export interface TutupTokoShiftRow {
+  id: string;
+  branch_nama: string;
+  dibuka_oleh: string;
+  dibuka_pada: string;
+  ditutup_oleh: string | null;
+  /** null = masih terbuka */
+  ditutup_pada: string | null;
+  modal_awal: number;
+  penjualan_tunai: number;
+  kas_masuk: number;
+  kas_keluar: number;
+  kas_sistem: number;
+  uang_fisik: number | null;
+  /** null bila belum ditutup / hitungan belum dikunci */
+  selisih: number | null;
+  status_selisih: StatusSelisih | null;
+}
+
+/**
+ * `GET /laporan/tutup-toko` — LAPORAN TUTUP TOKO satu hari (2026-12-10): semua
+ * shift digabung. Semua angka dari server.
+ */
+export interface LaporanTutupToko {
+  tanggal: string;
+  /** null = semua cabang */
+  branch_id: string | null;
+  penjualan: {
+    /** nilai ditagih saat transaksi (sebelum refund), per metode bayar */
+    per_metode: PerMetode;
+    total_kotor: number;
+    jumlah_transaksi: number;
+    diskon: number;
+    pb1: number;
+  };
+  pengembalian: {
+    void_jumlah: number;
+    void_total: number;
+    refund_jumlah: number;
+    refund_total: number;
+    /** void + refund menurut LEWAT APA uangnya kembali */
+    per_metode: PerMetode;
+  };
+  batal_pesanan: { jumlah: number; nilai: number };
+  kas: { masuk: number; keluar: number };
+  /** kotor − pengembalian, per metode — uang yang semestinya ada */
+  bersih: PerMetode;
+  total_bersih: number;
+  shift: TutupTokoShiftRow[];
+  /** true bila shift hari itu lebih dari batas server dan daftarnya dipotong. */
+  shift_terpotong: boolean;
+  /** Σ selisih shift yang sudah dikunci/ditutup */
+  total_selisih: number;
+  shift_masih_terbuka: number;
+}

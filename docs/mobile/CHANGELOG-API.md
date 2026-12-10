@@ -25,6 +25,19 @@ tanpa akses repo server.
 
 ---
 
+## 🟢 Laporan Tutup Toko (`GET /laporan/tutup-toko`)
+
+🟢 **TAMBAHAN** — pintu baru, tak ada yang berubah bentuk.
+
+- `GET /laporan/tutup-toko?tanggal=YYYY-MM-DD&branch_id=…|all` →
+  `LaporanTutupToko`: penjualan per metode, void/refund (per metode uang
+  kembali), batal sebelum bayar, kas laci, penerimaan bersih, dan tiap shift
+  yang DIBUKA hari itu (kas seharusnya, uang fisik, selisih). Owner/admin/
+  finance. Daftar shift dipotong 200 → `shift_terpotong: true`.
+- Semua angka dari server; klien hanya menampilkan.
+
+---
+
 ## 🟢 Kas masuk / kas keluar laci di shift (`POST /shift/kas`)
 
 🟡 **PERLU DICEK** — `kas_sistem` kini ikut kas masuk/keluar.
