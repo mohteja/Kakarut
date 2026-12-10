@@ -58,6 +58,21 @@ export const SaleBody = z.object({
   customer_wa: z.string().nullish(),
   /** pembayaran */
   metode_bayar: z.enum(["tunai", "qris", "transfer"]).optional(),
+  /**
+   * PEMBAYARAN CAMPURAN (2026-12-11): porsi metode lain dengan nominal tetap;
+   * `metode_bayar` membayar SISANYA. Maks 2 (tiga metode seluruhnya).
+   */
+  pembayaran_lain: z
+    .array(
+      z
+        .object({
+          metode: z.enum(["tunai", "qris", "transfer"]),
+          nominal: z.number().positive().max(BATAS_UANG),
+        })
+        .strict(),
+    )
+    .max(2)
+    .nullish(),
   uang_diterima: z.number().nonnegative().max(BATAS_UANG).optional(),
   /** no. referensi QRIS/transfer (opsional; diabaikan untuk tunai) */
   ref_bayar: z.string().trim().max(64).nullish(),
@@ -243,6 +258,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           customerNama: body.customer_nama,
           customerWa: body.customer_wa,
           metodeBayar: body.metode_bayar,
+          pembayaranLain: body.pembayaran_lain ?? null,
           uangDiterima: body.uang_diterima,
           refBayar: body.ref_bayar,
           openBillId: body.open_bill_id,

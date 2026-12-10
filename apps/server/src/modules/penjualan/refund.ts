@@ -78,6 +78,7 @@ export async function refundSajian(
       refundTotal: sales.refundTotal,
       uangDiterima: sales.uangDiterima,
       metodeBayar: sales.metodeBayar,
+      bayarNontunai: sql<number>`(${sales.bayarQris} + ${sales.bayarTransfer})::float8`,
     })
     .from(sales)
     .where(and(eq(sales.id, params.saleId), eq(sales.companyId, params.companyId), isNull(sales.deletedAt)))
@@ -211,7 +212,9 @@ export async function refundSajian(
       // Uang tunai yang benar-benar tinggal di laci = yang diterima dikurangi
       // yang dikembalikan. Tanpa ini, "kembalian" di struk (uang_diterima −
       // total) membengkak sebesar refund — angka yang tak pernah diserahkan.
-      ...(sale.metodeBayar === "tunai" && sale.uangDiterima != null
+      // Pembayaran campuran: kembalian = uang diterima − PORSI tunai, dan
+      // porsinya tak berubah oleh refund — jadi uang diterima juga tidak.
+      ...(sale.metodeBayar === "tunai" && sale.uangDiterima != null && Number(sale.bayarNontunai) === 0
         ? { uangDiterima: Math.max(sesudah.total, sale.uangDiterima - nominal) }
         : {}),
     })

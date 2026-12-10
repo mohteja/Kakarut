@@ -2,7 +2,10 @@ import { ambilNomorAntrean } from "../meja/antrean";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import {
+  bagiPembayaran,
+  bayarCampuran,
   dibatalkanDapur,
+  type PorsiBayar,
   hargaAddon,
   hitungPb1,
   penandaSajian,
@@ -101,6 +104,11 @@ export interface CreateSaleParams {
   customerWa?: string | null;
   /** pembayaran: metode + uang tunai diterima (untuk kembalian) */
   metodeBayar?: "tunai" | "qris" | "transfer";
+  /**
+   * PEMBAYARAN CAMPURAN (2026-12-11): porsi metode LAIN dengan nominal tetap;
+   * `metodeBayar` membayar sisanya. Kosong = satu metode (perilaku lama).
+   */
+  pembayaranLain?: PorsiBayar[] | null;
   uangDiterima?: number | null;
   /** no. referensi QRIS/transfer; diabaikan untuk tunai */
   refBayar?: string | null;
@@ -709,11 +717,37 @@ export async function createSale(params: CreateSaleParams) {
     // Pembayaran: metode + uang tunai diterima. Untuk tunai, uang (bila diisi)
     // wajib ≥ total; non-tunai → tanpa uang diterima (kembalian 0).
     const metodeBayar = params.metodeBayar ?? "tunai";
+    // Pembagian per metode. Transaksi susulan (offline) yang porsinya kini
+    // melebihi total — harga berubah selama offline — TIDAK ditolak: uangnya
+    // sudah diterima. Porsi tetap dipangkas berurutan sampai menutup total.
+    let porsiLain = params.pembayaranLain ?? [];
+    let bagi = bagiPembayaran(total, metodeBayar, porsiLain);
+    if (!bagi.ok && params.transaksiSusulan) {
+      let sisaTotal = total;
+      porsiLain = porsiLain
+        .filter((p, i, a) => p.metode !== metodeBayar && a.findIndex((q) => q.metode === p.metode) === i)
+        .map((p) => {
+          const n = Math.max(0, Math.min(p.nominal, sisaTotal));
+          sisaTotal -= n;
+          return { metode: p.metode, nominal: n };
+        })
+        .filter((p) => p.nominal > 0);
+      const b = { tunai: 0, qris: 0, transfer: 0 };
+      for (const p of porsiLain) b[p.metode] = p.nominal;
+      b[metodeBayar] += Math.max(0, keSkalaKolom(sisaTotal, SKALA_UANG_KOLOM));
+      bagi = { ok: true, bayar: b };
+    }
+    if (!bagi.ok) throw new HTTPException(400, { message: bagi.pesan });
+    const bayar = bagi.bayar;
     let uangDiterima: number | null = null;
-    if (metodeBayar === "tunai" && params.uangDiterima != null) {
+    if (bayar.tunai > 0 && params.uangDiterima != null) {
       uangDiterima = Math.round(params.uangDiterima);
-      if (uangDiterima < total) {
-        throw new HTTPException(400, { message: "Uang diterima kurang dari total belanja" });
+      if (uangDiterima < bayar.tunai) {
+        throw new HTTPException(400, {
+          message: bayarCampuran(bayar)
+            ? "Uang tunai diterima kurang dari porsi tunai"
+            : "Uang diterima kurang dari total belanja",
+        });
       }
     }
 
@@ -773,8 +807,11 @@ export async function createSale(params: CreateSaleParams) {
         customerNama: customerNama || null,
         customerWa: member?.wa ?? null,
         metodeBayar,
+        bayarTunai: bayar.tunai,
+        bayarQris: bayar.qris,
+        bayarTransfer: bayar.transfer,
         uangDiterima,
-        refBayar: metodeBayar === "tunai" ? null : params.refBayar?.trim() || null,
+        refBayar: bayar.qris + bayar.transfer === 0 ? null : params.refBayar?.trim() || null,
         saleDate,
         shiftId,
         asalOpenBillId: params.openBillId ?? null,

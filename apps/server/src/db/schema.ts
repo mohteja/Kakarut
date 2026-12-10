@@ -1745,6 +1745,18 @@ export const sales = pgTable(
     // pembayaran: metode + uang tunai diterima (null = pas/non-tunai). Kembalian
     // dihitung dari uang_diterima − total saat perlu (struk/riwayat).
     metodeBayar: metodeBayarEnum("metode_bayar").notNull().default("tunai"),
+    /**
+     * PEMBAYARAN CAMPURAN (2026-12-11) — porsi uang per metode yang DITAGIH saat
+     * transaksi; jumlah ketiganya = total + refund_total (tak berubah oleh
+     * refund). Transaksi satu metode: seluruhnya di kolom metode itu.
+     * `metode_bayar` = metode yang membayar SISANYA (porsi lain nominalnya tetap).
+     * Rekap shift & laporan per metode menjumlah kolom-kolom ini.
+     */
+    bayarTunai: numeric("bayar_tunai", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    bayarQris: numeric("bayar_qris", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    bayarTransfer: numeric("bayar_transfer", { precision: 14, scale: 2, mode: "number" })
+      .notNull()
+      .default(0),
     uangDiterima: numeric("uang_diterima", { precision: 14, scale: 2, mode: "number" }),
     /**
      * No. referensi pembayaran non-tunai (QRIS/transfer) — opsional, diketik
@@ -1821,6 +1833,10 @@ export const sales = pgTable(
     index("sales_shift_idx").on(t.shiftId),
     // papan meja: "transaksi apa saja di meja X sejak jam sekian"
     index("sales_meja_idx").on(t.branchId, t.mejaId, t.waktu),
+    check(
+      "sales_bayar_ck",
+      sql`${t.bayarTunai} >= 0 AND ${t.bayarQris} >= 0 AND ${t.bayarTransfer} >= 0`,
+    ),
   ],
 );
 

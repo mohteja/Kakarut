@@ -274,6 +274,11 @@ export function KasirPage() {
   // No. referensi QRIS/transfer — opsional, jejak untuk dicocokkan ke mutasi.
   const [refBayar, setRefBayar] = useState("");
   const [uangDiterima, setUangDiterima] = useState("");
+  /**
+   * PEMBAYARAN CAMPURAN (2026-12-11): satu porsi metode LAIN dengan nominal
+   * tetap; `metodeBayar` membayar sisanya. null = satu metode.
+   */
+  const [porsiLain, setPorsiLain] = useState<{ metode: MetodeBayar; nominal: string } | null>(null);
   const [struk, setStruk] = useState<SaleResult | null>(null);
   // Modal "Resume Order" muncul saat tombol Lanjut ditekan
   const [resumeOpen, setResumeOpen] = useState(false);
@@ -723,8 +728,24 @@ export function KasirPage() {
   const total = subtotalNet + pb1;
   // pembayaran tunai: uang diterima → kembalian; kurang = uang < total
   const uangNum = Number(uangDiterima) || 0;
-  const uangKurang = metodeBayar === "tunai" && uangNum > 0 && uangNum < total;
-  const kembalian = metodeBayar === "tunai" && uangNum > total ? uangNum - total : 0;
+  // Pembayaran campuran: porsi tetap + sisa. Uang tunai diterima dibanding
+  // PORSI TUNAI-nya saja, bukan total.
+  const porsiNum = porsiLain ? Number(porsiLain.nominal) || 0 : 0;
+  const campuran = porsiLain != null && porsiNum > 0;
+  const sisaBayar = total - porsiNum;
+  const porsiTidakSah = porsiLain != null && (porsiNum <= 0 || sisaBayar <= 0);
+  const tagihanTunai = campuran
+    ? metodeBayar === "tunai"
+      ? sisaBayar
+      : porsiLain.metode === "tunai"
+        ? porsiNum
+        : 0
+    : metodeBayar === "tunai"
+      ? total
+      : 0;
+  const adaNontunai = metodeBayar !== "tunai" || (campuran && porsiLain.metode !== "tunai");
+  const uangKurang = tagihanTunai > 0 && uangNum > 0 && uangNum < tagihanTunai;
+  const kembalian = tagihanTunai > 0 && uangNum > tagihanTunai ? uangNum - tagihanTunai : 0;
 
   /**
    * KUNCI IDEMPOTENSI satu pembayaran, bertahan melintasi percobaan ulang.
@@ -766,8 +787,9 @@ export function KasirPage() {
           ...(konsumenNama.trim() ? { customer_nama: konsumenNama.trim() } : {}),
           ...(konsumenWa.trim() ? { customer_wa: konsumenWa.trim() } : {}),
           metode_bayar: metodeBayar,
-          ...(metodeBayar === "tunai" && uangNum > 0 ? { uang_diterima: uangNum } : {}),
-          ...(metodeBayar !== "tunai" && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
+          ...(campuran ? { pembayaran_lain: [{ metode: porsiLain.metode, nominal: porsiNum }] } : {}),
+          ...(tagihanTunai > 0 && uangNum > 0 ? { uang_diterima: uangNum } : {}),
+          ...(adaNontunai && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
           // Yang DIKIRIM harus sama persis dengan yang DITAMPILKAN. `diskon` di
           // atas sudah dipotong ke jatah maksimal kasir, dan layar resume sudah
           // menuliskan angka terpotong itu berikut totalnya — uang yang
@@ -852,6 +874,7 @@ export function KasirPage() {
     setDiskonCatatan("");
     setDiskonPin("");
     setMetodeBayar("tunai");
+    setPorsiLain(null);
     setRefBayar("");
     setUangDiterima("");
     setLangkahBayar("resume");
@@ -1947,7 +1970,13 @@ export function KasirPage() {
                   <button
                     key={m}
                     type="button"
-                    onClick={() => setMetodeBayar(m)}
+                    onClick={() => {
+                      setMetodeBayar(m);
+                      // Porsi lain tak boleh bermetode sama dengan penanggung sisa.
+                      if (porsiLain?.metode === m) {
+                        setPorsiLain({ ...porsiLain, metode: m === "qris" ? "tunai" : "qris" });
+                      }
+                    }}
                     className={`rounded-lg border px-2 py-1.5 text-sm font-medium ${
                       metodeBayar === m
                         ? "border-orange-600 bg-orange-600 text-white"
@@ -1959,16 +1988,75 @@ export function KasirPage() {
                 ))}
               </div>
               )}
-              {langkahBayar === "bayar" && metodeBayar !== "tunai" && (
+              {langkahBayar === "bayar" &&
+                (porsiLain == null ? (
+                  <button
+                    type="button"
+                    data-testid="tambah-porsi-bayar"
+                    onClick={() => setPorsiLain({ metode: metodeBayar === "qris" ? "tunai" : "qris", nominal: "" })}
+                    className="text-xs font-medium text-orange-700 hover:underline"
+                  >
+                    ➕ Bayar sebagian dengan metode lain
+                  </button>
+                ) : (
+                  <div className="space-y-1 rounded-lg border border-orange-200 bg-orange-50 p-2" data-testid="porsi-bayar">
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={porsiLain.metode}
+                        onChange={(e) => setPorsiLain({ ...porsiLain, metode: e.target.value as MetodeBayar })}
+                        aria-label="Metode porsi lain"
+                        className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
+                      >
+                        {(["tunai", "qris", "transfer"] as const)
+                          .filter((m) => m !== metodeBayar)
+                          .map((m) => (
+                            <option key={m} value={m}>
+                              {m === "tunai" ? "💵 Tunai" : m === "qris" ? "📱 QRIS" : "🏦 Transfer"}
+                            </option>
+                          ))}
+                      </select>
+                      <div className="relative w-full">
+                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-stone-400">
+                          Rp
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={porsiLain.nominal ? formatAngka(Number(porsiLain.nominal), 0) : ""}
+                          onChange={(e) => setPorsiLain({ ...porsiLain, nominal: e.target.value.replace(/\D/g, "") })}
+                          placeholder="Nominal"
+                          aria-label="Nominal porsi lain"
+                          className="w-full rounded-lg border border-stone-300 py-1.5 pl-9 pr-3 text-right text-sm"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPorsiLain(null)}
+                        aria-label="Hapus porsi lain"
+                        className="shrink-0 rounded-lg px-2 py-1 text-sm text-stone-500 hover:bg-stone-100"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div className={`text-xs ${porsiTidakSah && porsiNum > 0 ? "text-red-600" : "text-stone-600"}`}>
+                      {porsiTidakSah && porsiNum > 0
+                        ? "Porsi ini sudah menutup total — kurangi, atau bayar satu metode saja."
+                        : `Sisa ${formatRupiah(Math.max(0, sisaBayar))} dibayar ${
+                            metodeBayar === "tunai" ? "tunai" : metodeBayar === "qris" ? "QRIS" : "transfer"
+                          }.`}
+                    </div>
+                  </div>
+                ))}
+              {langkahBayar === "bayar" && adaNontunai && (
                 <input
                   value={refBayar}
                   onChange={(e) => setRefBayar(e.target.value.slice(0, 64))}
-                  placeholder={metodeBayar === "qris" ? "No. referensi QRIS (opsional)" : "No. referensi transfer (opsional)"}
+                  placeholder={(metodeBayar !== "tunai" ? metodeBayar : porsiLain?.metode) === "qris" ? "No. referensi QRIS (opsional)" : "No. referensi transfer (opsional)"}
                   aria-label="No. referensi pembayaran"
                   className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
                 />
               )}
-              {langkahBayar === "bayar" && metodeBayar === "tunai" && (
+              {langkahBayar === "bayar" && tagihanTunai > 0 && (
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5">
                     {/* nominal berformat: prefix Rp + pemisah ribuan (titik).
@@ -1988,7 +2076,7 @@ export function KasirPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setUangDiterima(String(total))}
+                      onClick={() => setUangDiterima(String(tagihanTunai))}
                       className="shrink-0 rounded-lg border border-stone-300 px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
                     >
                       Uang pas
@@ -1997,7 +2085,7 @@ export function KasirPage() {
                   <div className="flex flex-wrap gap-1.5">
                     {/* Pecahan uang yang masuk akal untuk TOTAL INI saja —
                         dulu tetap Rp 20.000 untuk tagihan Rp 50.000. */}
-                    {pecahanCepat(total).map((n) => (
+                    {pecahanCepat(tagihanTunai).map((n) => (
                       <button
                         key={n}
                         type="button"
@@ -2013,7 +2101,7 @@ export function KasirPage() {
                       className={`flex justify-between text-sm font-semibold ${uangKurang ? "text-red-600" : "text-green-600"}`}
                     >
                       <span>{uangKurang ? "Uang kurang" : "Kembalian"}</span>
-                      <span>{formatRupiah(uangKurang ? total - uangNum : kembalian)}</span>
+                      <span>{formatRupiah(uangKurang ? tagihanTunai - uangNum : kembalian)}</span>
                     </div>
                   )}
                 </div>
@@ -2047,7 +2135,7 @@ export function KasirPage() {
                     </button>
                     <button
                       onClick={() => bayar.mutate()}
-                      disabled={uangKurang || bayar.isPending}
+                      disabled={uangKurang || porsiTidakSah || bayar.isPending}
                       className={`${btnPrimary} py-3`}
                     >
                       {bayar.isPending ? "Menyimpan…" : "💾 Simpan & Cetak"}

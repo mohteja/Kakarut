@@ -44,7 +44,7 @@ function petaMount(): Map<string, string[]> {
   return keluar;
 }
 
-const PENANDA = /potongLarik\(|\brows_terpotong\s*:|\briwayat_terpotong\s*:/g;
+const PENANDA = /potongLarik\(|\brows_terpotong\s*:|\briwayat_terpotong\s*:|\bshift_terpotong\s*:/g;
 
 /** Jalur PENUH tiap situs pengirim pemotongan di server, diurai dari sumbernya. */
 export function rutePengirimServer(): string[] {

@@ -13,15 +13,9 @@ dicek terhadap kode pada 2026-12-03.
 | — | Batalkan transaksi (void) + Laporan Void & Refund; hapus transaksi shift tertutup ditolak | PR #256 |
 | 4 | Kas masuk / kas keluar laci di shift; `kas_sistem` ikut bergeser | belum di-merge (2026-12-10) |
 | 5 | Laporan Tutup Toko: satu hari, semua shift, bisa dicetak (web) & tab ponsel | belum di-merge (2026-12-10) |
+| 3 | Pembayaran campuran: porsi metode lain + sisanya; struk mencetak tiap porsi; rekap shift & laporan menjumlah porsi | belum di-merge (2026-12-11) |
 
 ## Belum dikerjakan (urutan saran)
-
-### 3. Pembayaran campuran (split payment)
-- **Sekarang:** satu transaksi hanya satu metode (`sales.metode_bayar`).
-- **POS lain:** satu struk bisa sebagian tunai + sebagian QRIS/transfer.
-- **Catatan rancangan:** tabel `sale_payments` (metode, nominal) per transaksi;
-  rekap shift menjumlah per metode dari tabel itu; refund/void memilih jalur
-  uang kembali per metode; struk mencetak tiap pembayaran; antrean offline ikut.
 
 ### 6. Harga per kanal ojol (GoFood, GrabFood, ShopeeFood)
 - **Sekarang:** satu harga jual per menu; komisi ojol tak tercatat.

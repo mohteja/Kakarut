@@ -2632,6 +2632,14 @@ export interface SaleRow {
   customerNama: string | null;
   customerWa: string | null;
   metodeBayar: MetodeBayar;
+  /**
+   * Porsi per metode yang DITAGIH (2026-12-11); jumlahnya = total +
+   * refundTotal. Lebih dari satu yang > 0 = pembayaran campuran, dan
+   * `metodeBayar` adalah metode yang membayar sisanya.
+   */
+  bayarTunai: number;
+  bayarQris: number;
+  bayarTransfer: number;
   uangDiterima: number | null;
   /** no. referensi QRIS/transfer yang diketik kasir; null = tak diisi / tunai */
   refBayar: string | null;

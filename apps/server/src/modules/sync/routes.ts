@@ -460,6 +460,7 @@ const execPenjualan: Eksekutor = async ({ auth }, payload, waktu) => {
     customerNama: p.customer_nama,
     customerWa: p.customer_wa,
     metodeBayar: p.metode_bayar,
+    pembayaranLain: p.pembayaran_lain ?? null,
     uangDiterima: p.uang_diterima,
     refBayar: p.ref_bayar,
     waktu,

@@ -1,3 +1,4 @@
+import { porsiBersih } from "../penjualan/porsi-bayar";
 import { zValidator } from "../../lib/validator";
 import { BATAS_UANG } from "../../lib/batas-angka";
 import { HEADER_TERPOTONG, potongLarik } from "../../lib/potong";
@@ -127,10 +128,13 @@ export async function rekapWindow(
   openedAt: Date,
   closedAt: Date | null,
 ) {
-  const rows = await exec
+  // Porsi per metode (pembayaran campuran, 2026-12-11): jumlah ketiganya =
+  // total + refund_total, jadi untuk transaksi satu metode hasilnya sama
+  // persis dengan pengelompokan per `metode_bayar` sebelumnya.
+  const [jual] = await exec
     .select({
-      metode: sales.metodeBayar,
-      total: sql<number>`COALESCE(SUM(${sales.total} + ${sales.refundTotal}), 0)::float8`,
+      tunai: sql<number>`COALESCE(SUM(${sales.bayarTunai}), 0)::float8`,
+      nontunai: sql<number>`COALESCE(SUM(${sales.bayarQris} + ${sales.bayarTransfer}), 0)::float8`,
       jumlah: sql<number>`count(*)::int`,
     })
     .from(sales)
@@ -141,8 +145,7 @@ export async function rekapWindow(
         isNull(sales.deletedAt),
         milikShift(shiftId, openedAt, closedAt),
       ),
-    )
-    .groupBy(sales.metodeBayar);
+    );
   // Metode = LEWAT APA UANGNYA DIKEMBALIKAN (`metode_kembali`), bawaan metode
   // bayar penjualannya. Laporan pemilik 2026-12-02: refund QRIS yang diambil
   // tunai dari laci dulu dikurangkan dari saldo QRIS — laci selalu minus.
@@ -161,15 +164,9 @@ export async function rekapWindow(
     )
     .groupBy(sql`1`);
 
-  let tunai = 0;
-  let nontunai = 0;
-  let jumlah = 0;
-  for (const r of rows) {
-    const t = Number(r.total ?? 0);
-    if (r.metode === "tunai") tunai += t;
-    else nontunai += t;
-    jumlah += r.jumlah;
-  }
+  let tunai = Number(jual?.tunai ?? 0);
+  let nontunai = Number(jual?.nontunai ?? 0);
+  const jumlah = Number(jual?.jumlah ?? 0);
   for (const r of refundRows) {
     const t = Number(r.nominal ?? 0);
     if (r.metode === "tunai") tunai -= t;
@@ -640,8 +637,9 @@ export const shiftRoutes = new Hono<AppEnv>()
     const salesRows = await db
       .select({
         branchId: sales.branchId,
-        metode: sales.metodeBayar,
-        total: sum(sales.total),
+        // Porsi bersih (pembayaran campuran) — lihat `porsiBersih`.
+        tunai: sql<number>`COALESCE(SUM(${porsiBersih("tunai")}), 0)::float8`,
+        nontunai: sql<number>`COALESCE(SUM(${porsiBersih("qris")} + ${porsiBersih("transfer")}), 0)::float8`,
         jumlah: sql<number>`count(*)::int`,
       })
       .from(sales)
@@ -653,7 +651,8 @@ export const shiftRoutes = new Hono<AppEnv>()
           isNull(sales.deletedAt),
         ),
       )
-      .groupBy(sales.branchId, sales.metodeBayar);
+      .groupBy(sales.branchId)
+      .orderBy(sales.branchId);
     // Shift yang sedang TERBUKA per cabang.
     const openRows = await baseSelect().where(
       and(
@@ -711,12 +710,11 @@ export const shiftRoutes = new Hono<AppEnv>()
 
     const salesByBranch = new Map<string, { tunai: number; nontunai: number; jumlah: number }>();
     for (const r of salesRows) {
-      const cur = salesByBranch.get(r.branchId) ?? { tunai: 0, nontunai: 0, jumlah: 0 };
-      const t = Number(r.total ?? 0);
-      if (r.metode === "tunai") cur.tunai += t;
-      else cur.nontunai += t;
-      cur.jumlah += Number(r.jumlah ?? 0);
-      salesByBranch.set(r.branchId, cur);
+      salesByBranch.set(r.branchId, {
+        tunai: Number(r.tunai ?? 0),
+        nontunai: Number(r.nontunai ?? 0),
+        jumlah: Number(r.jumlah ?? 0),
+      });
     }
     const openByBranch = new Map(openRows.map((r) => [r.branchId, r]));
     const openedToday = new Set(openedTodayRows.map((r) => r.branchId));

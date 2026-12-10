@@ -17766,7 +17766,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 40 + SaleItemRow 17 + SaleResult 4)" "V == 61" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 43 + SaleItemRow 17 + SaleResult 4)" "V == 64" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19740,6 +19740,35 @@ TT343K=$(api "$OWNER" GET "/laporan/tutup-toko?tanggal=2001-01-01&branch_id=all"
 cek "§343 hari tanpa transaksi: nol, bukan galat" "V == 1" \
   "$(echo "$TT343K" | jq '((.penjualan.total_kotor==0) and (.shift|length==0) and (.total_selisih==0))|if . then 1 else 0 end')"
 cek "§343 finance boleh membaca" "V == 200" "$(status_code "$TFIN" GET "/laporan/tutup-toko?branch_id=all")"
+
+echo "── §344 pembayaran campuran (QRIS sebagian, sisanya tunai) ──"
+# Permintaan pemilik (2026-12-11, poin 3): satu struk dibayar dua metode.
+SH344=$(api "$OWNER" GET /shift/aktif)
+T0344=$(echo "$SH344" | jq '.penjualan_tunai'); N0344=$(echo "$SH344" | jq '.penjualan_nontunai')
+jual344() { status_code_body "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"tunai\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}],$1}"; }
+cek "§344 porsi lain menutup seluruh total → 400" "V == 400" \
+  "$(jual344 '"pembayaran_lain":[{"metode":"qris","nominal":99000000}]')"
+cek "§344 porsi bermetode sama dengan penanggung sisa → 400" "V == 400" \
+  "$(jual344 '"pembayaran_lain":[{"metode":"tunai","nominal":1000}]')"
+cek "§344 nominal porsi 0 → 400" "V == 400" \
+  "$(jual344 '"pembayaran_lain":[{"metode":"qris","nominal":0}]')"
+cek "§344 uang tunai kurang dari porsi tunai → 400" "V == 400" \
+  "$(jual344 '"pembayaran_lain":[{"metode":"qris","nominal":1000}],"uang_diterima":1')"
+S344=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"tunai\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}],\"pembayaran_lain\":[{\"metode\":\"qris\",\"nominal\":1000}],\"uang_diterima\":99000000,\"ref_bayar\":\"QR-344\"}")
+TOT344=$(echo "$S344" | jq '.sale.total')
+cek "§344 porsi tersimpan: QRIS 1.000, tunai = sisanya, jumlahnya = total" "V == 1" \
+  "$(echo "$S344" | jq '.sale | ((.bayarQris == 1000) and (.bayarTransfer == 0) and ((.bayarTunai - (.total - 1000))|fabs < 0.01) and (.metodeBayar == "tunai") and (.refBayar == "QR-344"))|if . then 1 else 0 end')"
+SH344B=$(api "$OWNER" GET /shift/aktif)
+cek "§344 rekap shift: tunai naik sebesar porsi tunai" "abs(V) < 0.01" \
+  "$(echo "$SH344B" | jq --argjson t "$T0344" --argjson tot "$TOT344" '.penjualan_tunai - $t - ($tot - 1000)')"
+cek "§344 rekap shift: non-tunai naik sebesar porsi QRIS" "abs(V - 1000) < 0.01" \
+  "$(echo "$SH344B" | jq --argjson n "$N0344" '.penjualan_nontunai - $n')"
+TT344=$(api "$OWNER" GET "/laporan/tutup-toko?branch_id=all")
+cek "§344 tutup toko: total per metode = total kotor (porsi, bukan metode utama)" "abs(V) < 0.01" \
+  "$(echo "$TT344" | jq '.penjualan.total_kotor - (.penjualan.per_metode.tunai + .penjualan.per_metode.qris + .penjualan.per_metode.transfer)')"
+SID344=$(echo "$S344" | jq -r '.sale.id')
+cek "§344 struk ulang (GET /penjualan/:id) membawa porsinya" "V == 1000" \
+  "$(api "$REISS105" GET "/penjualan/$SID344" | jq '.sale.bayarQris')"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

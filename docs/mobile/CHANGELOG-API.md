@@ -25,6 +25,20 @@ tanpa akses repo server.
 
 ---
 
+## 🟡 Pembayaran campuran (`pembayaran_lain` di `POST /penjualan` & `/sync`)
+
+🟡 **PERLU DICEK** — klien yang menghitung kembalian sendiri.
+
+- Req opsional `pembayaran_lain: [{metode, nominal}]` (maks 2): porsi metode
+  lain dengan nominal tetap; `metode_bayar` membayar SISANYA. Klien lama tak
+  berubah.
+- `SaleRow` + `bayarTunai`, `bayarQris`, `bayarTransfer`. Lebih dari satu > 0 =
+  campuran; kembalian = `uangDiterima − bayarTunai`, bukan `− total`.
+- `uang_diterima` dibandingkan dengan PORSI tunai (400 bila kurang).
+- Rekap shift & laporan per metode menjumlah porsi.
+
+---
+
 ## 🟢 Laporan Tutup Toko (`GET /laporan/tutup-toko`)
 
 🟢 **TAMBAHAN** — pintu baru, tak ada yang berubah bentuk.

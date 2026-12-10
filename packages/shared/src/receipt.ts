@@ -5,7 +5,8 @@
 import { teksAddon } from "./addon";
 import { EscPosBuilder } from "./escpos";
 import { KETERANGAN_SALINAN_STRUK, cetakTandaSalinan, labelCabangKertas } from "./order-slip";
-import type { MetodeBayar } from "./types";
+import { METODE_BAYAR, bayarCampuran } from "./pembayaran";
+import type { MetodeBayar, PerMetode } from "./types";
 
 const METODE_LABEL: Record<MetodeBayar, string> = {
   tunai: "Tunai",
@@ -71,6 +72,12 @@ export interface ReceiptData {
   total: number;
   /** metode pembayaran (null/undefined → tak ditampilkan) */
   metodeBayar?: MetodeBayar | null;
+  /**
+   * Porsi per metode (pembayaran campuran, 2026-12-11). Bila lebih dari satu
+   * metode > 0, struk mencetak tiap porsi dan kembalian dihitung dari porsi
+   * tunai. Kosong / satu metode = perilaku lama.
+   */
+  bayar?: PerMetode | null;
   /** uang tunai diterima (untuk hitung kembalian di struk) */
   uangDiterima?: number | null;
   /**
@@ -168,7 +175,16 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
   }
 
   // Metode bayar + kembalian (tunai)
-  if (data.metodeBayar) {
+  if (data.bayar && bayarCampuran(data.bayar)) {
+    b.text("Metode: Campuran");
+    for (const m of METODE_BAYAR) {
+      if (data.bayar[m] > 0) b.line(`  ${METODE_LABEL[m]}`, formatRupiahAscii(data.bayar[m]));
+    }
+    if (data.bayar.tunai > 0 && data.uangDiterima != null) {
+      b.line("Tunai diterima", formatRupiahAscii(data.uangDiterima));
+      b.line("Kembali", formatRupiahAscii(Math.max(0, data.uangDiterima - data.bayar.tunai)));
+    }
+  } else if (data.metodeBayar) {
     b.text(`Metode: ${METODE_LABEL[data.metodeBayar]}`);
     if (data.metodeBayar === "tunai" && data.uangDiterima != null) {
       b.line("Tunai", formatRupiahAscii(data.uangDiterima));

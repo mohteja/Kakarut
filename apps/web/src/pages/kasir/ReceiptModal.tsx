@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { labelCabangKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";
 import { KETERANGAN_SALINAN_STRUK, TEKS_SALINAN } from "@kakarut/shared";
 import { labelMejaPesanan } from "@kakarut/shared";
+import { METODE_BAYAR, bayarCampuran } from "@kakarut/shared";
 import type {
   CabangDto,
   CompanyRow,
@@ -104,6 +105,9 @@ export function ReceiptModal({
   onRefunded?: () => void;
 }) {
   const { auth } = useAuth();
+  // Pembayaran campuran (2026-12-11): porsi per metode dari server.
+  const bayarSale = { tunai: data.sale.bayarTunai, qris: data.sale.bayarQris, transfer: data.sale.bayarTransfer };
+  const campuran = bayarCampuran(bayarSale);
   const { settings, isThermal, canAutoPrint, printReceipt, printOrderSlip } = usePrinter();
   const { data: company, error: companyGagal } = useQuery({
     queryKey: ["company"],
@@ -191,6 +195,7 @@ export function ReceiptModal({
       total: data.sale.total,
       refundTotal: data.sale.refundTotal,
       metodeBayar: data.sale.metodeBayar,
+      bayar: bayarSale,
       uangDiterima: data.sale.uangDiterima,
       catatan: data.sale.catatan,
       kasir: data.kasir ?? null,
@@ -367,23 +372,34 @@ export function ReceiptModal({
             )}
             <div className="mt-1 flex justify-between">
               <span>Metode</span>
-              <span>{METODE_LABEL[data.sale.metodeBayar]}</span>
+              <span>{campuran ? "Campuran" : METODE_LABEL[data.sale.metodeBayar]}</span>
             </div>
+            {campuran &&
+              METODE_BAYAR.filter((m) => bayarSale[m] > 0).map((m) => (
+                <div key={m} className="flex justify-between pl-3" data-testid={`porsi-struk-${m}`}>
+                  <span>{METODE_LABEL[m]}</span>
+                  <span>{formatRupiah(bayarSale[m])}</span>
+                </div>
+              ))}
             {data.sale.refBayar && (
               <div className="flex justify-between">
                 <span>No. ref</span>
                 <span className="font-mono">{data.sale.refBayar}</span>
               </div>
             )}
-            {data.sale.metodeBayar === "tunai" && data.sale.uangDiterima != null && (
+            {(campuran ? bayarSale.tunai > 0 : data.sale.metodeBayar === "tunai") && data.sale.uangDiterima != null && (
               <>
                 <div className="flex justify-between">
-                  <span>Tunai</span>
+                  <span>{campuran ? "Tunai diterima" : "Tunai"}</span>
                   <span>{formatRupiah(data.sale.uangDiterima)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Kembali</span>
-                  <span>{formatRupiah(Math.max(0, data.sale.uangDiterima - data.sale.total))}</span>
+                  <span>
+                    {formatRupiah(
+                      Math.max(0, data.sale.uangDiterima - (campuran ? bayarSale.tunai : data.sale.total)),
+                    )}
+                  </span>
                 </div>
               </>
             )}

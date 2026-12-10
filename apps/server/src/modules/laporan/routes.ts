@@ -1,3 +1,4 @@
+import { porsiBersih } from "../penjualan/porsi-bayar";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql, sum } from "drizzle-orm";
 import { Hono } from "hono";
 import { alias } from "drizzle-orm/pg-core";
@@ -254,16 +255,30 @@ export const laporanRoutes = new Hono<AppEnv>()
       .orderBy(desc(sum(saleConsumptions.qty)));
 
     // rekap uang masuk per metode bayar (total = nilai yang benar-benar dibayar)
-    const perMetode = await db
+    // Pembayaran campuran (2026-12-11): satu transaksi bisa menyumbang ke dua
+    // metode — `jumlah` per metode menghitung transaksi yang porsinya > 0, dan
+    // totalnya porsi bersih (lihat `porsiBersih`).
+    const [pm] = await db
       .select({
-        metode: sales.metodeBayar,
-        jumlah: sql<number>`count(*)::int`,
-        total: sum(sales.total),
+        tunai: sql<number>`COALESCE(SUM(${porsiBersih("tunai")}), 0)::float8`,
+        qris: sql<number>`COALESCE(SUM(${porsiBersih("qris")}), 0)::float8`,
+        transfer: sql<number>`COALESCE(SUM(${porsiBersih("transfer")}), 0)::float8`,
+        nTunai: sql<number>`count(*) FILTER (WHERE ${sales.bayarTunai} > 0)::int`,
+        nQris: sql<number>`count(*) FILTER (WHERE ${sales.bayarQris} > 0)::int`,
+        nTransfer: sql<number>`count(*) FILTER (WHERE ${sales.bayarTransfer} > 0)::int`,
       })
       .from(sales)
-      .where(saleFilter)
-      .groupBy(sales.metodeBayar)
-      .orderBy(desc(sum(sales.total)));
+      .where(saleFilter);
+    const perMetode = (
+      [
+        { metode: "tunai" as const, jumlah: Number(pm?.nTunai ?? 0), total: Number(pm?.tunai ?? 0) },
+        { metode: "qris" as const, jumlah: Number(pm?.nQris ?? 0), total: Number(pm?.qris ?? 0) },
+        { metode: "transfer" as const, jumlah: Number(pm?.nTransfer ?? 0), total: Number(pm?.transfer ?? 0) },
+      ] as const
+    )
+      .filter((r) => r.jumlah > 0)
+      // terbesar dulu
+      .sort((a, b) => (a.total < b.total ? 1 : a.total > b.total ? -1 : 0));
 
     /*
      * SEBARAN PER JAM. Ember jamnya dihitung di ZONA PERUSAHAAN, bukan UTC:
@@ -317,11 +332,7 @@ export const laporanRoutes = new Hono<AppEnv>()
       sampai,
       omzet,
       jumlah_transaksi: agg?.jumlah ?? 0,
-      per_metode: perMetode.map((r) => ({
-        metode: r.metode,
-        jumlah: r.jumlah,
-        total: Number(r.total ?? 0),
-      })),
+      per_metode: perMetode.map((r) => ({ metode: r.metode, jumlah: r.jumlah, total: r.total })),
       total_diskon: totalDiskon,
       total_refund: Number(aggRefund?.nominal ?? 0),
       jumlah_refund: aggRefund?.jumlah ?? 0,
@@ -840,24 +851,26 @@ export const laporanRoutes = new Hono<AppEnv>()
     // Penjualan hari itu — nilai DITAGIH saat transaksi (total + refund_total).
     const jual = (
       await db.execute(sql`
-        SELECT s.metode_bayar::text AS metode,
-               COALESCE(SUM(s.total + s.refund_total), 0)::float8 AS kotor,
+        SELECT COALESCE(SUM(s.bayar_tunai), 0)::float8 AS tunai,
+               COALESCE(SUM(s.bayar_qris), 0)::float8 AS qris,
+               COALESCE(SUM(s.bayar_transfer), 0)::float8 AS transfer,
                count(*)::int AS jumlah,
                COALESCE(SUM(COALESCE(s.diskon_asal, s.diskon)), 0)::float8 AS diskon,
                COALESCE(SUM(COALESCE(s.pb1_asal, s.pb1_amount)), 0)::float8 AS pb1
         FROM sales s
         WHERE s.company_id = ${auth.company_id!} AND s.deleted_at IS NULL
           AND s.sale_date = ${tanggal}::date ${condSale}
-        GROUP BY 1
-        LIMIT 10 -- satu baris per METODE BAYAR (enum)
       `)
     ).rows as Record<string, unknown>[];
     const kotor = nol();
     let jumlahTransaksi = 0;
     let diskon = 0;
     let pb1 = 0;
+    // Porsi per metode yang ditagih (pembayaran campuran, 2026-12-11).
     for (const r of jual) {
-      kotor[metode(r.metode)] += Number(r.kotor);
+      kotor.tunai += Number(r.tunai);
+      kotor.qris += Number(r.qris);
+      kotor.transfer += Number(r.transfer);
       jumlahTransaksi += Number(r.jumlah);
       diskon += Number(r.diskon);
       pb1 += Number(r.pb1);
