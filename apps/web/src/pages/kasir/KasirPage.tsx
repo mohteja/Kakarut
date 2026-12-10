@@ -19,7 +19,15 @@ import type {
   Shift,
   StatusHadirDto,
 } from "@kakarut/shared";
-import { angkaDari, dibatalkanDapur, hargaAddon, hitungPb1, ringkasAddon, tandaAddon } from "@kakarut/shared";
+import {
+  angkaDari,
+  dibatalkanDapur,
+  hargaAddon,
+  hitungPb1,
+  hitungService,
+  ringkasAddon,
+  tandaAddon,
+} from "@kakarut/shared";
 import { labelAntrean, labelMejaPesanan } from "@kakarut/shared";
 import { KATEGORI_DISKON, type KategoriDiskon } from "@kakarut/shared";
 import {
@@ -724,8 +732,12 @@ export function KasirPage() {
   // dengan fungsi yang sama. Selama keduanya satu fungsi, keduanya mustahil
   // berselisih. Menyalin rumusnya membuat selisih itu cuma menunggu seseorang
   // mengubah pembulatan di satu sisi — dan kasir baru tahu saat tamu protes.
-  const pb1 = pb1Conf?.pb1_enabled ? hitungPb1(subtotalNet, pb1Conf.pb1_rate) : 0;
-  const total = subtotalNet + pb1;
+  // Service charge (2026-12-11) atas net; PB1 atas net + service — cermin
+  // `createSale`.
+  const service = pb1Conf?.service_enabled ? hitungService(subtotalNet, pb1Conf.service_rate) : 0;
+  const dasarPb1 = subtotalNet + service;
+  const pb1 = pb1Conf?.pb1_enabled ? hitungPb1(dasarPb1, pb1Conf.pb1_rate) : 0;
+  const total = dasarPb1 + pb1;
   // pembayaran tunai: uang diterima → kembalian; kurang = uang < total
   const uangNum = Number(uangDiterima) || 0;
   // Pembayaran campuran: porsi tetap + sisa. Uang tunai diterima dibanding
@@ -1002,6 +1014,8 @@ export function KasirPage() {
         subtotal,
         diskon,
         diskonPersen: diskonTipe === "persen" && diskon > 0 ? diskonNilaiNum : null,
+        serviceAmount: service,
+        serviceRate: pb1Conf?.service_enabled ? pb1Conf.service_rate : null,
         pb1Amount: pb1,
         pb1Rate: pb1Conf?.pb1_enabled ? pb1Conf.pb1_rate : null,
         total,
@@ -1935,6 +1949,12 @@ export function KasirPage() {
                   </div>
                 )}
               </div>
+              )}
+              {langkahBayar === "resume" && service > 0 && (
+                <div className="flex justify-between text-sm text-stone-600" data-testid="baris-service">
+                  <span>Service ({pb1Conf?.service_rate}%)</span>
+                  <span>{formatRupiah(service)}</span>
+                </div>
               )}
               {langkahBayar === "resume" && pb1 > 0 && (
                 <div className="flex justify-between text-sm text-stone-600">

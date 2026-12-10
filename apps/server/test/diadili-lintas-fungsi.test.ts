@@ -295,6 +295,9 @@ const DIKECUALIKAN_HOP = new Map<string, string>([
   // membuat derau `subtotal - diskon` mengubah hasil `Math.round` di
   // `hitungPb1`. Deraunya ≈1e-13; jarak ke batas pembulatan 0,5.
   ["modules/open-bill/routes.ts:hitungPb1", "drift 1e-13 tak pernah mengubah pembulatan (diukur)"],
+  // Service charge (2026-12-11) memakai rumus yang SAMA (`hitungService` =
+  // `hitungPb1`) atas subtotal yang sama, jadi pengukuran di atas berlaku.
+  ["modules/open-bill/routes.ts:hitungService", "rumus & operan sama dengan hitungPb1 di atas (diukur)"],
   ["hpp.ts:hitungPb1", "sama: `net` berskala-2, drift tak mengubah Math.round (diukur)"],
   // Penjaga LANGIT-LANGIT: yang dinilai apakah angkanya muat di kolom, dan
   // meleset satu ULP di 10¹⁰ tak mengubah jawabannya.

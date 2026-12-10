@@ -91,9 +91,9 @@ describe("SaleRow / SaleItemRow / SaleResult == bentuk yang dibangun strukPenjua
   const dibangunItem = kunciSaleItemRow(struk);
   const kontrakItem = medanInterface(tipe, "SaleItemRow");
 
-  it("PREMIS: sebesar yang diukur lewat HTTP — sale 43 (+refBayar, +nomorAntrean, +5 medan batal & +3 medan diskon 2026-12-03, +3 porsi bayar 2026-12-11), item 17 (+addons), atas 4", () => {
-    expect(dibangunSale.length).toBe(43);
-    expect(kontrakSale.length).toBe(43);
+  it("PREMIS: sebesar yang diukur lewat HTTP — sale 43 (+refBayar, +nomorAntrean, +5 medan batal & +3 medan diskon 2026-12-03, +3 porsi bayar & +2 service 2026-12-11), item 17 (+addons), atas 4", () => {
+    expect(dibangunSale.length).toBe(45);
+    expect(kontrakSale.length).toBe(45);
     expect(dibangunItem.length).toBe(17);
     expect(kontrakItem.length).toBe(17);
     expect(kunciSaleResult(struk)).toEqual(["branch_nama", "items", "kasir", "sale"]);

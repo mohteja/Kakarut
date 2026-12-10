@@ -180,6 +180,14 @@ export const companies = pgTable("companies", {
   pb1Rate: numeric("pb1_rate", { precision: 5, scale: 2, mode: "number" })
     .notNull()
     .default(10),
+  /**
+   * SERVICE CHARGE (2026-12-11) — persen atas subtotal net; PB1 lalu dihitung
+   * atas net + service. Mati bawaan: angka perusahaan lama tak berubah.
+   */
+  serviceEnabled: boolean("service_enabled").notNull().default(false),
+  serviceRate: numeric("service_rate", { precision: 5, scale: 2, mode: "number" })
+    .notNull()
+    .default(5),
   receiptFooter: text("receipt_footer"),
   receiptShowAlamat: boolean("receipt_show_alamat").notNull().default(true),
   /** batas maksimal diskon (%) yang boleh diberikan KASIR; owner/admin bebas. 100 = tanpa batas */
@@ -1716,6 +1724,10 @@ export const sales = pgTable(
     pb1Amount: numeric("pb1_amount", { precision: 14, scale: 2, mode: "number" })
       .notNull()
       .default(0),
+    /** service charge (2026-12-11) — total = subtotal − diskon + service + pb1 */
+    serviceAmount: numeric("service_amount", { precision: 14, scale: 2, mode: "number" })
+      .notNull()
+      .default(0),
     total: numeric("total", { precision: 14, scale: 2, mode: "number" }).notNull(),
     /**
      * ANGKA ASAL sebelum refund apa pun — jangkar tetap untuk menghitung
@@ -1731,6 +1743,7 @@ export const sales = pgTable(
     subtotalAsal: numeric("subtotal_asal", { precision: 14, scale: 2, mode: "number" }),
     diskonAsal: numeric("diskon_asal", { precision: 14, scale: 2, mode: "number" }),
     pb1Asal: numeric("pb1_asal", { precision: 14, scale: 2, mode: "number" }),
+    serviceAsal: numeric("service_asal", { precision: 14, scale: 2, mode: "number" }),
     /** total uang yang sudah dikembalikan ke pembeli (kumulatif, Rp) */
     refundTotal: numeric("refund_total", { precision: 14, scale: 2, mode: "number" })
       .notNull()

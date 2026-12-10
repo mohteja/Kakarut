@@ -184,6 +184,10 @@ export function ReceiptModal({
       subtotal: data.sale.subtotal,
       diskon: data.sale.diskon,
       diskonPersen: data.sale.diskonPersen,
+      serviceAmount: data.sale.serviceAmount,
+      // Tarif service diturunkan dari angka struk dengan rumus yang sama;
+      // dasarnya bersih (subtotal − diskon), tanpa service itu sendiri.
+      serviceRate: tarifPb1Struk(data.sale.subtotal, data.sale.diskon, data.sale.serviceAmount),
       pb1Amount: data.sale.pb1Amount,
       // Diturunkan dari angka struk INI, bukan dari setelan perusahaan hari
       // ini. Penjualan tak menyimpan tarifnya, jadi setelan itu cuma TAMPAK
@@ -191,7 +195,7 @@ export function ReceiptModal({
       // Riwayat menuliskan persen yang tak menghasilkan nominal di sebelahnya
       // — dan itu kertas yang dibawa pulang tamu. `null` (tak terbukti)
       // mencetak "PB1" saja, sama seperti struk di layar.
-      pb1Rate: tarifPb1Struk(data.sale.subtotal, data.sale.diskon, data.sale.pb1Amount),
+      pb1Rate: tarifPb1Struk(data.sale.subtotal, data.sale.diskon, data.sale.pb1Amount, data.sale.serviceAmount),
       total: data.sale.total,
       refundTotal: data.sale.refundTotal,
       metodeBayar: data.sale.metodeBayar,
@@ -349,6 +353,12 @@ export function ReceiptModal({
               <div className="flex justify-between">
                 <span>Diskon{data.sale.diskonPersen ? ` ${data.sale.diskonPersen}%` : ""}</span>
                 <span>−{formatRupiah(data.sale.diskon)}</span>
+              </div>
+            )}
+            {data.sale.serviceAmount > 0 && (
+              <div className="flex justify-between" data-testid="service-struk">
+                <span>Service</span>
+                <span>{formatRupiah(data.sale.serviceAmount)}</span>
               </div>
             )}
             {data.sale.pb1Amount > 0 && (

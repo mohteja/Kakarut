@@ -6,7 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { OpenBillDetail, OpenBillRow, PilihanAddon } from "@kakarut/shared";
 import { db, type Tx } from "../../db/client";
-import { barisDitagih, hargaAddon, hitungPb1, labelMejaPesanan, tandaAddon, waktuKertas } from "@kakarut/shared";
+import { barisDitagih, hargaAddon, hitungPb1, hitungService, labelMejaPesanan, tandaAddon, waktuKertas } from "@kakarut/shared";
 import { ambilNomorAntreanHariIni } from "../meja/antrean";
 import { opsiKertasDariQuery, responsBon, responsSlip } from "../print/kertas";
 import { loadKatalog, type AddonSnapBaris, type KatalogMenu } from "../menu/service";
@@ -497,6 +497,8 @@ export const openBillRoutes = new Hono<AppEnv>()
         timezone: companies.timezone,
         pb1Enabled: companies.pb1Enabled,
         pb1Rate: companies.pb1Rate,
+        serviceEnabled: companies.serviceEnabled,
+        serviceRate: companies.serviceRate,
       })
       .from(companies)
       .where(eq(companies.id, auth.company_id!));
@@ -547,7 +549,10 @@ export const openBillRoutes = new Hono<AppEnv>()
      * sendiri di kakinya.
      */
     const subtotal = items.reduce((a, it) => a + it.lineTotal, 0);
-    const pb1Amount = comp?.pb1Enabled ? hitungPb1(subtotal, comp.pb1Rate) : 0;
+    // Service charge (2026-12-11) atas subtotal; PB1 atas subtotal + service.
+    const serviceAmount = comp?.serviceEnabled ? hitungService(subtotal, comp.serviceRate) : 0;
+    const dasarPb1 = keSkalaKolom(subtotal + serviceAmount, SKALA_UANG_KOLOM);
+    const pb1Amount = comp?.pb1Enabled ? hitungPb1(dasarPb1, comp.pb1Rate) : 0;
 
     return c.json(
       responsBon(
@@ -560,9 +565,11 @@ export const openBillRoutes = new Hono<AppEnv>()
           customerNama: detail.customer_nama,
           items,
           subtotal,
+          serviceAmount,
+          serviceRate: comp?.serviceEnabled ? comp.serviceRate : null,
           pb1Amount,
           pb1Rate: comp?.pb1Enabled ? comp.pb1Rate : null,
-          total: subtotal + pb1Amount,
+          total: dasarPb1 + pb1Amount,
           catatan: detail.catatan,
           kasir: null,
         },

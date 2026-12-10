@@ -76,6 +76,9 @@ export interface CompanyRow {
   jenisUsaha: string | null;
   pb1Enabled: boolean;
   pb1Rate: number;
+  /** service charge (2026-12-11) — persen atas subtotal net; PB1 atas net + service */
+  serviceEnabled: boolean;
+  serviceRate: number;
   receiptFooter: string | null;
   receiptShowAlamat: boolean;
   diskonMaksPersen: number;
@@ -114,6 +117,9 @@ export interface CompanyDto {
   logo_url: string | null;
   pb1_enabled: boolean;
   pb1_rate: number;
+  /** service charge (2026-12-11) — kasir menghitungnya sebelum Bayar */
+  service_enabled: boolean;
+  service_rate: number;
   diskon_maks_persen: number;
   /**
    * Setelan "tolak jual saat stok minus". Dikirim supaya kasir bisa
@@ -2603,6 +2609,8 @@ export interface SaleRow {
   diskon: number;
   diskonPersen: number | null;
   pb1Amount: number;
+  /** service charge (2026-12-11); total = subtotal − diskon + service + PB1 */
+  serviceAmount: number;
   total: number;
   /**
    * Jangkar SEBELUM refund pertama — `null` berarti transaksi ini belum pernah
@@ -2613,6 +2621,7 @@ export interface SaleRow {
   subtotalAsal: number | null;
   diskonAsal: number | null;
   pb1Asal: number | null;
+  serviceAsal: number | null;
   /** uang yang sudah dikembalikan ke pembeli (kumulatif, Rp) */
   refundTotal: number;
   /**
@@ -2934,6 +2943,11 @@ export interface LaporanHarian {
    */
   omzet_sebelum_refund: number;
   pb1_terkumpul: number;
+  /**
+   * Service charge terkumpul (2026-12-11). TIDAK ikut `estimasi_profit` —
+   * banyak usaha meneruskannya ke karyawan.
+   */
+  service_terkumpul: number;
   total_hpp: number;
   estimasi_profit: number;
   /**
@@ -4908,6 +4922,8 @@ export interface LaporanTutupToko {
     jumlah_transaksi: number;
     diskon: number;
     pb1: number;
+    /** service charge ditagih (2026-12-11) */
+    service: number;
   };
   pengembalian: {
     void_jumlah: number;

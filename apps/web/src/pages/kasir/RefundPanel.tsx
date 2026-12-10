@@ -45,6 +45,7 @@ export function RefundPanel({
     subtotal: data.sale.subtotalAsal ?? data.sale.subtotal,
     diskon: data.sale.diskonAsal ?? data.sale.diskon,
     pb1: data.sale.pb1Asal ?? data.sale.pb1Amount,
+    service: data.sale.serviceAsal ?? data.sale.serviceAmount,
   };
 
   /**

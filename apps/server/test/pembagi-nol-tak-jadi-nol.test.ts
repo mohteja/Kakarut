@@ -127,9 +127,10 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; kelas: Kelas; alasan: st
   [
     "shared/refund.ts",
     {
-      situs: 1,
+      situs: 2,
       kelas: "BENAR",
       alasan:
+        "PB1 & service charge (2026-12-11) proporsional saat refund — keduanya dengan alasan sama. " +
         "PB1 proporsional saat refund: bila nota asalnya TAK ber-PB1 (`asal.pb1 = 0`), " +
         "PB1 yang dikembalikan memang NOL rupiah. Ini jawaban yang diketahui, bukan " +
         "ketidaktahuan yang menyamar — mengubahnya jadi null akan membuat refund tak bisa dihitung",

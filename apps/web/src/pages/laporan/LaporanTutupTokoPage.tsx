@@ -194,6 +194,9 @@ export function LaporanTutupTokoPage() {
                 nilai={formatRupiah(lap.penjualan.diskon)}
                 warna="text-orange-700"
               />
+              {lap.penjualan.service > 0 && (
+                <Baris label="Service" nilai={formatRupiah(lap.penjualan.service)} />
+              )}
               <Baris label="PB1" nilai={formatRupiah(lap.penjualan.pb1)} />
             </Card>
             <Card className="p-4">

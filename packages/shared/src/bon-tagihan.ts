@@ -79,6 +79,9 @@ export interface BonData {
   diskon?: number;
   /** persen diskon bila mode persen (utk label "Diskon 10%"); null = nominal */
   diskonPersen?: number | null;
+  /** service charge (2026-12-11); 0/undefined = tak ada barisnya */
+  serviceAmount?: number;
+  serviceRate?: number | null;
   pb1Amount: number;
   pb1Rate?: number | null;
   /** subtotal − diskon + pb1 */
@@ -147,6 +150,12 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
     b.line(
       `Diskon${data.diskonPersen ? ` ${data.diskonPersen}%` : ""}`,
       formatRupiahAscii(-data.diskon),
+    );
+  }
+  if (data.serviceAmount && data.serviceAmount > 0) {
+    b.line(
+      `Service${data.serviceRate ? ` ${data.serviceRate}%` : ""}`,
+      formatRupiahAscii(data.serviceAmount),
     );
   }
   if (data.pb1Amount > 0) {

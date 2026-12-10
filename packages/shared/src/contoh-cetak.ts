@@ -66,6 +66,7 @@ export function contohStruk(opts: OpsiContohStruk): SaleResult {
       diskon,
       diskonPersen: null,
       pb1Amount: pb1,
+      serviceAmount: 0,
       total,
       waktu: opts.waktu ?? new Date().toISOString(),
       isDineIn: true,
@@ -82,6 +83,7 @@ export function contohStruk(opts: OpsiContohStruk): SaleResult {
       subtotalAsal: null,
       diskonAsal: null,
       pb1Asal: null,
+      serviceAsal: null,
       refundTotal: 0,
       // Struk contoh dicetak dari halaman Printer oleh siapa pun yang boleh
       // membukanya; biayanya tak pernah ikut. `null` di sini berarti hal yang

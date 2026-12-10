@@ -491,6 +491,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 - `GET /api/penjualan/:id` — [any] — res: **`SaleResult`** — bentuk yang SAMA PERSIS dengan `POST /api/penjualan` (satu penulis, `strukPenjualan`; dijaga verify-api §298 dari kawat, dua arah). Biaya ditahan untuk non-manajemen, sama seperti di POST — error: **403** kasir luar cabang, **404**
 - `DELETE /api/penjualan/:id` — [owner/admin] — soft delete → Tempat Sampah — res: `{ ok, nomor }` — error: **404**; **409** (sejak 2026-12-03) bila shift transaksinya sudah ditutup — menghapusnya akan mengubah angka tutup kasir; pakai `POST /api/penjualan/:id/batal`.
 - **Diskon kasir (sejak 2026-12-03):** `POST /api/penjualan` (dan perintah `penjualan` di `/sync`) menerima `diskon_kategori` (`KATEGORI_DISKON`: `member|promo|kompensasi|karyawan|tamu_khusus|lainnya`), `diskon_catatan?` (wajib untuk `lainnya`), `diskon_pin_owner?`. Ada diskon tanpa kategori → **400** `sebab: "alasan_diskon_wajib"` (KECUALI transaksi susulan `/sync` — diterima, tercatat tanpa alasan). Diskon di atas `diskon_maks_persen` kini **boleh dengan PIN owner/admin** (dulu selalu 400); tanpa PIN → **400** `sebab: "diskon_butuh_pin"`, PIN salah → **403** `pin_refund_salah`. `SaleRow` + `diskonKategori`, `diskonCatatan`, `diskonDisetujuiOleh`.
+- **Service charge (sejak 2026-12-11):** setelan perusahaan `service_enabled` (bawaan `false`) & `service_rate` (persen 0..100, bawaan 5) lewat `PATCH /api/company`; `GET /api/company` mengembalikan `serviceEnabled`/`serviceRate`, sesi (`CompanyDto`) `service_enabled`/`service_rate`. Saat aktif, `createSale`: `service = hitungService(subtotal − diskon, service_rate)` (rumus sama dengan `hitungPb1`), `pb1 = hitungPb1(subtotal − diskon + service, pb1_rate)`, `total = subtotal − diskon + service + pb1`. `SaleRow` + `serviceAmount`, `serviceAsal` (jangkar refund; refund menyusutkan service sebanding bersih dari angka asal). `GET /api/laporan` + `service_terkumpul` (tidak masuk `estimasi_profit`), `GET /api/laporan/tutup-toko` `penjualan.service`. Bon open bill & struk mencetak `Service X%` sebelum PB1. Invarian basis data: `total = subtotal − diskon + service_amount + pb1_amount`.
 - **Pembayaran campuran (sejak 2026-12-11):** `POST /api/penjualan` (dan perintah `penjualan` di `/sync`) menerima `pembayaran_lain?: [{ metode: "tunai"|"qris"|"transfer", nominal: number(>0, ≤ BATAS_UANG) }]` (maks 2, `.strict()`) — porsi metode LAIN dengan nominal TETAP; `metode_bayar` membayar **sisanya** (total dihitung server). Error **400**: metode disebut dua kali / sama dengan `metode_bayar`, porsi menutup seluruh total, `uang_diterima` kurang dari **porsi tunai** (bukan total). `/sync` tidak menolak porsi yang kini melebihi total (harga berubah selama offline) — porsinya dipangkas berurutan. `SaleRow` + `bayarTunai`, `bayarQris`, `bayarTransfer` (jumlahnya = `total + refundTotal`, tak berubah oleh refund; transaksi lama terisi penuh di metodenya). Kembalian transaksi campuran = `uangDiterima − bayarTunai`. Rekap shift (`penjualan_tunai`/`penjualan_nontunai`), `GET /shift/pantau`, `GET /laporan` `per_metode` (cacah = transaksi berporsi > 0 pada metode itu; total = porsi bersih sebanding), dan `GET /laporan/tutup-toko` kini menjumlah porsi, bukan mengelompokkan per `metode_bayar`.
 - `POST /api/penjualan/:id/batal` — **[owner/admin/cashier]** (sejak 2026-12-03) — **BATALKAN TRANSAKSI (VOID)**: req `{ kategori: "salah_input"|"dobel_input"|"pelanggan_batal"|"pembayaran_gagal"|"lainnya", catatan?: string|null (≤300; WAJIB untuk "lainnya"), client_ref?: uuid, device_id?: string|null, pin_owner?: string (6 angka, WAJIB untuk kasir — aturan & `sebab` sama dengan refund), metode_kembali?: "tunai"|"qris"|"transfer" }` (`.strict()`) — res: `{ ok, nominal, metode_kembali: string|null, alasan }`. Transaksi TIDAK dihapus: sisa porsinya dikembalikan lewat refund penuh (`sale_refunds.jenis = "void"`) yang ditanggung shift yang SEDANG buka (closing lama tak berubah), stok bahan kembali, lalu `sales.dibatalkan_at/oleh`, `batal_kategori/catatan`, `batal_disetujui_oleh` diisi. `SaleRow` + `dibatalkanAt`, `dibatalkanOleh`, `batalKategori`, `batalCatatan`, `batalDisetujuiOleh`; `GET /api/penjualan` tiap baris + `dibatalkan: boolean`, `batal_alasan: string|null`. Error: **400** kategori/catatan; **403** PIN (kasir); **404**; **409** sudah dibatalkan.
 - `POST /api/penjualan/:id/refund` — **[owner/admin/cashier]** — req: `{ alasan?: string|null, client_ref?: uuid, device_id?: string|null, pin_owner?: string (6 angka), items: [{ sale_item_id: uuid, qty: number(>0) }] (min 1) }` — res: `{ ok, nominal, total_lama, total_baru }` — error: **400** (sajian bukan milik transaksi ini / qty ≤ 0 / melebihi sisa porsi), **403** (KASIR saja, sejak 2026-10-31) `sebab`: `pin_refund_wajib` (tak mengirim `pin_owner`) · `pin_refund_belum_diatur` (belum ada owner/admin ber-PIN — minta owner mengatur di `PUT /api/profil/pin`) · `pin_refund_salah`; **429** sesudah 5 PIN salah dalam 15 menit; **404** (transaksi tak ada, sudah di Tempat Sampah, atau bukan cabang kasir ini). Owner/admin tak perlu PIN. Penyetujunya tercatat di `sale_refunds.disetujui_oleh`.
@@ -1831,6 +1832,9 @@ export interface CompanyRow {
   jenisUsaha: string | null;
   pb1Enabled: boolean;
   pb1Rate: number;
+  /** service charge (2026-12-11) — persen atas subtotal net; PB1 atas net + service */
+  serviceEnabled: boolean;
+  serviceRate: number;
   receiptFooter: string | null;
   receiptShowAlamat: boolean;
   diskonMaksPersen: number;
@@ -1869,6 +1873,9 @@ export interface CompanyDto {
   logo_url: string | null;
   pb1_enabled: boolean;
   pb1_rate: number;
+  /** service charge (2026-12-11) — kasir menghitungnya sebelum Bayar */
+  service_enabled: boolean;
+  service_rate: number;
   diskon_maks_persen: number;
   /**
    * Setelan "tolak jual saat stok minus". Dikirim supaya kasir bisa
@@ -4358,6 +4365,8 @@ export interface SaleRow {
   diskon: number;
   diskonPersen: number | null;
   pb1Amount: number;
+  /** service charge (2026-12-11); total = subtotal − diskon + service + PB1 */
+  serviceAmount: number;
   total: number;
   /**
    * Jangkar SEBELUM refund pertama — `null` berarti transaksi ini belum pernah
@@ -4368,6 +4377,7 @@ export interface SaleRow {
   subtotalAsal: number | null;
   diskonAsal: number | null;
   pb1Asal: number | null;
+  serviceAsal: number | null;
   /** uang yang sudah dikembalikan ke pembeli (kumulatif, Rp) */
   refundTotal: number;
   /**
@@ -4689,6 +4699,11 @@ export interface LaporanHarian {
    */
   omzet_sebelum_refund: number;
   pb1_terkumpul: number;
+  /**
+   * Service charge terkumpul (2026-12-11). TIDAK ikut `estimasi_profit` —
+   * banyak usaha meneruskannya ke karyawan.
+   */
+  service_terkumpul: number;
   total_hpp: number;
   estimasi_profit: number;
   /**
@@ -6663,6 +6678,8 @@ export interface LaporanTutupToko {
     jumlah_transaksi: number;
     diskon: number;
     pb1: number;
+    /** service charge ditagih (2026-12-11) */
+    service: number;
   };
   pengembalian: {
     void_jumlah: number;

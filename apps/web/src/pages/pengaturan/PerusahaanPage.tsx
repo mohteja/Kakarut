@@ -32,6 +32,8 @@ type Company = Pick<
   | "logoUrl"
   | "pb1Enabled"
   | "pb1Rate"
+  | "serviceEnabled"
+  | "serviceRate"
   | "diskonMaksPersen"
   | "blokirJualMinus"
   | "plan"
@@ -173,6 +175,8 @@ export function PerusahaanPage() {
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [pb1Enabled, setPb1Enabled] = useState(false);
   const [pb1Rate, setPb1Rate] = useState("10");
+  const [serviceEnabled, setServiceEnabled] = useState(false);
+  const [serviceRate, setServiceRate] = useState("5");
   const [diskonMaksPersen, setDiskonMaksPersen] = useState("100");
   const [blokirJualMinus, setBlokirJualMinus] = useState(false);
   const [metodeHpp, setMetodeHpp] = useState<"average" | "fifo">("average");
@@ -196,6 +200,8 @@ export function PerusahaanPage() {
     setLogoUrl(company.logoUrl);
     setPb1Enabled(company.pb1Enabled);
     setPb1Rate(teksAngka(company.pb1Rate));
+    setServiceEnabled(company.serviceEnabled);
+    setServiceRate(teksAngka(company.serviceRate));
     setDiskonMaksPersen(teksAngka(company.diskonMaksPersen));
     setBlokirJualMinus(company.blokirJualMinus ?? false);
     setMetodeHpp(company.metodeHpp ?? "average");
@@ -230,6 +236,7 @@ export function PerusahaanPage() {
   const persenSalahKetik = (
     [
       ["Tarif PB1", pb1Rate],
+      ["Tarif service charge", serviceRate],
       ["Diskon maksimal kasir", diskonMaksPersen],
       ["Ambang food cost sehat", foodCostMaks],
     ] as const
@@ -249,6 +256,8 @@ export function PerusahaanPage() {
           logo_url: logoUrl,
           pb1_enabled: pb1Enabled,
           pb1_rate: Math.min(100, Math.max(0, angkaDari(pb1Rate) || 0)),
+          service_enabled: serviceEnabled,
+          service_rate: Math.min(100, Math.max(0, angkaDari(serviceRate) || 0)),
           diskon_maks_persen: Math.min(100, Math.max(0, angkaDari(diskonMaksPersen) || 0)),
           blokir_jual_minus: blokirJualMinus,
           metode_hpp: metodeHpp,
@@ -346,6 +355,35 @@ export function PerusahaanPage() {
               %
             </div>
           )}
+        </div>
+
+        <div className="rounded-lg border border-stone-200 p-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={serviceEnabled}
+              onChange={(e) => setServiceEnabled(e.target.checked)}
+              aria-label="Aktifkan service charge"
+            />
+            Aktifkan service charge pada transaksi
+          </label>
+          {serviceEnabled && (
+            <div className="mt-2 flex items-center gap-2 text-sm">
+              Tarif:
+              <input
+                type="text"
+                inputMode="decimal"
+                value={serviceRate}
+                onChange={(e) => setServiceRate(e.target.value)}
+                aria-label="Tarif service charge"
+                className="w-20 rounded-lg border border-stone-300 px-2 py-1 text-right"
+              />
+              %
+            </div>
+          )}
+          <p className="mt-1 text-xs text-stone-500">
+            Dihitung dari subtotal setelah diskon. Bila PB1 aktif, PB1 dihitung dari subtotal + service charge.
+          </p>
         </div>
 
         <div className="rounded-lg border border-stone-200 p-3">

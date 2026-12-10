@@ -63,6 +63,7 @@ export const PETA: Record<string, string> = {
   "modules/company/routes.ts|diskon_maks_persen": "companies.diskon_maks_persen",
   "modules/company/routes.ts|food_cost_maks": "companies.food_cost_maks",
   "modules/company/routes.ts|pb1_rate": "companies.pb1_rate",
+  "modules/company/routes.ts|service_rate": "companies.service_rate",
   "modules/company/routes.ts|target_penjualan": "companies.target_penjualan",
   "modules/menu/routes.ts|base_mult": "menus.base_mult",
   "modules/menu/routes.ts|harga": "menu_addons.harga",

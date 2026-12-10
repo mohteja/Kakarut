@@ -36,6 +36,11 @@ export interface UangPenjualan {
   subtotal: number;
   diskon: number;
   pb1: number;
+  /**
+   * Service charge (2026-12-11). Ada HANYA bila `asal.service` diberikan —
+   * pemanggil lama (dan cermin ponselnya) tak berubah bentuk.
+   */
+  service?: number;
   total: number;
 }
 
@@ -61,14 +66,15 @@ export function qtyDitagih(b: { qty: number; qtyRefund: number }): number {
  */
 export function hitungUangSetelahRefund(
   baris: BarisRefund[],
-  asal: { subtotal: number; diskon: number; pb1: number },
+  asal: { subtotal: number; diskon: number; pb1: number; service?: number },
 ): UangPenjualan {
+  const adaService = asal.service !== undefined;
   const subtotal = baris.reduce((a, b) => a + b.hargaSatuan * qtyDitagih(b), 0);
 
   // Penjualan kosong / seluruh sajian dikembalikan → tak ada apa pun tersisa.
   // Dijaga eksplisit supaya pembagian di bawah tak pernah menyentuh nol.
   if (asal.subtotal <= 0 || subtotal <= 0) {
-    return { subtotal: 0, diskon: 0, pb1: 0, total: 0 };
+    return { subtotal: 0, diskon: 0, pb1: 0, ...(adaService ? { service: 0 } : {}), total: 0 };
   }
 
   // Diskon menyusut sebanding, lalu dijaga tak melebihi subtotal barunya —
@@ -83,8 +89,14 @@ export function hitungUangSetelahRefund(
   // tarif bisa sudah berubah sejak transaksi terjadi, dan yang dikembalikan
   // harus mengikuti yang DULU dibayar.
   const pb1 = asal.pb1 > 0 && netAsal > 0 ? Math.round((asal.pb1 * net) / netAsal) : 0;
+  // Service charge ikut menyusut sebanding NET, dari angka ASAL — sama
+  // seperti PB1, dan dengan alasan yang sama.
+  const sAsal = asal.service ?? 0;
+  const service = sAsal > 0 && netAsal > 0 ? Math.round((sAsal * net) / netAsal) : 0;
 
-  return { subtotal, diskon, pb1, total: net + pb1 };
+  return adaService
+    ? { subtotal, diskon, pb1, service, total: net + service + pb1 }
+    : { subtotal, diskon, pb1, total: net + pb1 };
 }
 
 /**

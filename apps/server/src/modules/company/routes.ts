@@ -53,6 +53,8 @@ export function companyRow(row: BarisCompany): CompanyRow {
     jenisUsaha: row.jenisUsaha,
     pb1Enabled: row.pb1Enabled,
     pb1Rate: row.pb1Rate,
+    serviceEnabled: row.serviceEnabled,
+    serviceRate: row.serviceRate,
     receiptFooter: row.receiptFooter,
     receiptShowAlamat: row.receiptShowAlamat,
     diskonMaksPersen: row.diskonMaksPersen,
@@ -82,6 +84,9 @@ const PatchBody = z.object({
   logo_url: z.string().nullish(),
   pb1_enabled: z.boolean().optional(),
   pb1_rate: z.number().min(0).max(100).optional(),
+  /** service charge (2026-12-11) — persen atas subtotal net */
+  service_enabled: z.boolean().optional(),
+  service_rate: z.number().min(0).max(100).optional(),
   receipt_footer: z.string().trim().max(200).nullish(),
   receipt_show_alamat: z.boolean().optional(),
   target_penjualan: z.number().min(0).max(BATAS_UANG).nullish(),
@@ -216,6 +221,8 @@ export const companyRoutes = new Hono<AppEnv>()
         ...(body.jenis_usaha !== undefined && { jenisUsaha: body.jenis_usaha }),
         ...(body.pb1_enabled !== undefined && { pb1Enabled: body.pb1_enabled }),
         ...(body.pb1_rate !== undefined && { pb1Rate: body.pb1_rate }),
+        ...(body.service_enabled !== undefined && { serviceEnabled: body.service_enabled }),
+        ...(body.service_rate !== undefined && { serviceRate: body.service_rate }),
         ...(body.receipt_footer !== undefined && { receiptFooter: body.receipt_footer || null }),
         ...(body.receipt_show_alamat !== undefined && {
           receiptShowAlamat: body.receipt_show_alamat,

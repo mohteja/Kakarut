@@ -25,6 +25,24 @@ tanpa akses repo server.
 
 ---
 
+## 🟡 Service charge (`service_enabled` / `service_rate` perusahaan)
+
+🟡 **PERLU DICEK** — klien yang menghitung total keranjang sendiri.
+
+- Setelan perusahaan baru (bawaan MATI, tarif bawaan 5): `PATCH /company`
+  `service_enabled`, `service_rate` (0..100); sesi (`/auth/me`, login)
+  membawa `company.service_enabled` & `company.service_rate`.
+- Saat aktif: `service = round(bersih × tarif ÷ 100)` atas bersih (subtotal −
+  diskon), lalu **PB1 dihitung atas bersih + service**;
+  `total = bersih + service + PB1`. Klien yang menampilkan total sebelum Bayar
+  wajib memakai urutan yang sama.
+- `SaleRow` + `serviceAmount`, `serviceAsal` (jangkar refund, null = belum
+  pernah direfund). Refund menyusutkan service sebanding bersih, seperti PB1.
+- `GET /laporan` + `service_terkumpul`; `GET /laporan/tutup-toko`
+  `penjualan.service`. Bon tagihan (open bill) ikut mencetak baris Service.
+
+---
+
 ## 🟡 Pembayaran campuran (`pembayaran_lain` di `POST /penjualan` & `/sync`)
 
 🟡 **PERLU DICEK** — klien yang menghitung kembalian sendiri.

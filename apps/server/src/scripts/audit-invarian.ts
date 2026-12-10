@@ -69,9 +69,9 @@ const INVARIAN: Invarian[] = [
      * — dengan satu kalimat: totalnya harus tetap sama dengan bagian-bagiannya.
      * Toleransi 0,01 untuk pembulatan rupiah.
      */
-    nama: "IDENTITAS: total = subtotal − diskon + pb1_amount",
+    nama: "IDENTITAS: total = subtotal − diskon + service_amount + pb1_amount",
     langgar:
-      "SELECT count(*) n FROM sales WHERE abs(total - (subtotal - diskon + pb1_amount)) > 0.01",
+      "SELECT count(*) n FROM sales WHERE abs(total - (subtotal - diskon + service_amount + pb1_amount)) > 0.01",
   },
 
   // ── Mutasi perlengkapan: TANDA membawa arah ────────────────────────────

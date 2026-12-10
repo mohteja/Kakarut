@@ -75,6 +75,8 @@ export async function refundSajian(
       subtotalAsal: sales.subtotalAsal,
       diskonAsal: sales.diskonAsal,
       pb1Asal: sales.pb1Asal,
+      serviceAmount: sales.serviceAmount,
+      serviceAsal: sales.serviceAsal,
       refundTotal: sales.refundTotal,
       uangDiterima: sales.uangDiterima,
       metodeBayar: sales.metodeBayar,
@@ -140,6 +142,7 @@ export async function refundSajian(
     subtotal: sale.subtotalAsal ?? sale.subtotal,
     diskon: sale.diskonAsal ?? sale.diskon,
     pb1: sale.pb1Asal ?? sale.pb1Amount,
+    service: sale.serviceAsal ?? sale.serviceAmount,
   };
 
   const barisBaru = baris.map((b) => ({
@@ -208,6 +211,8 @@ export async function refundSajian(
       subtotalAsal: asal.subtotal,
       diskonAsal: asal.diskon,
       pb1Asal: asal.pb1,
+      serviceAmount: sesudah.service ?? 0,
+      serviceAsal: asal.service,
       refundTotal: sale.refundTotal + nominal,
       // Uang tunai yang benar-benar tinggal di laci = yang diterima dikurangi
       // yang dikembalikan. Tanpa ini, "kembalian" di struk (uang_diterima −

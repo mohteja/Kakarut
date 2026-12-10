@@ -25,6 +25,8 @@ export function companyDto(co: CompanyRow): CompanyDto {
     logo_url: co.logoUrl,
     pb1_enabled: co.pb1Enabled,
     pb1_rate: co.pb1Rate,
+    service_enabled: co.serviceEnabled,
+    service_rate: co.serviceRate,
     diskon_maks_persen: co.diskonMaksPersen,
     // Kasir perlu tahu setelan ini untuk MEMPERINGATKAN sebelum tombol
     // Bayar ditekan; penegakannya tetap di server.

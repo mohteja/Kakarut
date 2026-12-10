@@ -15626,7 +15626,7 @@ done
 # dipaku DUA ARAH terhadap kontraknya, bukan terhadap daftar yang diketik di
 # skrip ini.
 K273C=$(medan296 CompanyRow)
-cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (23 medan)" "V == 23" \
+cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (25 medan, +2 service 2026-12-11)" "V == 25" \
   "$(echo "$K273C" | grep -c .)"
 cek "§273 kunci GET /company == CompanyRow (DUA ARAH — arah yang dulu luput)" "V == 0" \
   "$(selisih296 "$(jq -r 'keys[]' <<<"$CO273")" "$K273C")"
@@ -17689,7 +17689,7 @@ R296L=$(curl -s -X POST "$BASE/api/auth/login" -H 'Content-Type: application/jso
 R296M=$(api "$OWNER" GET "/auth/me")
 R296C=$(api "$OWNER" GET "/cabang")
 R296CK=$(api "$REISS105" GET "/cabang")
-cek "§296 premis: kontrak terbaca dari types.ts (AuthUser 8 + CompanyDto 9 + SesiDto 3 + SesiLogin 1 + CabangDto 14)" "V == 35" \
+cek "§296 premis: kontrak terbaca dari types.ts (AuthUser 8 + CompanyDto 11 + SesiDto 3 + SesiLogin 1 + CabangDto 14)" "V == 37" \
   "$(printf '%s\n%s\n%s\n%s\n%s\n' "$K296_USER" "$K296_CO" "$K296_SESI" "$(medan296 SesiLogin)" "$K296_CAB" | grep -c .)"
 cek "§296 premis: owner punya company (bukan null) dan /cabang ≥ 2 baris" "V == 1" \
   "$([ "$(jq -r '.company|type' <<<"$R296M")" = object ] && [ "$(jq 'length' <<<"$R296C")" -ge 2 ] && echo 1 || echo 0)"
@@ -17766,7 +17766,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 43 + SaleItemRow 17 + SaleResult 4)" "V == 64" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 45 + SaleItemRow 17 + SaleResult 4)" "V == 66" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19769,6 +19769,35 @@ cek "§344 tutup toko: total per metode = total kotor (porsi, bukan metode utama
 SID344=$(echo "$S344" | jq -r '.sale.id')
 cek "§344 struk ulang (GET /penjualan/:id) membawa porsinya" "V == 1000" \
   "$(api "$REISS105" GET "/penjualan/$SID344" | jq '.sale.bayarQris')"
+
+echo "── §345 service charge: % atas bersih, PB1 atas bersih + service ──"
+# Permintaan pemilik (2026-12-11, poin 7). Setelan lama disimpan lalu dipulihkan.
+CO345=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled,pb1_rate:.pb1Rate,service_enabled:.serviceEnabled,service_rate:.serviceRate}')
+cek "§345 bawaan: service charge MATI" "V == 0" \
+  "$(echo "$CO345" | jq '.service_enabled|if . then 1 else 0 end')"
+cek "§345 tarif service > 100 → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PATCH /company '{"service_rate":101}')"
+api "$OWNER" PATCH /company '{"service_enabled":true,"service_rate":5,"pb1_enabled":true,"pb1_rate":10}' > /dev/null
+cek "§345 sesi (GET /auth/me) membawa setelannya ke kasir" "V == 1" \
+  "$(api "$OWNER" GET /auth/me | jq '((.company.service_enabled == true) and (.company.service_rate == 5))|if . then 1 else 0 end')"
+# 2 × Rp10.000 → service 1.000; PB1 = 10% × 21.000 = 2.100; total 23.100.
+S345=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"tunai\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}]}")
+cek "§345 service 1.000, PB1 2.100 (atas bersih + service), total 23.100" "V == 1" \
+  "$(echo "$S345" | jq '.sale | ((.subtotal == 20000) and (.serviceAmount == 1000) and (.pb1Amount == 2100) and (.total == 23100))|if . then 1 else 0 end')"
+SID345=$(echo "$S345" | jq -r '.sale.id'); IT345=$(echo "$S345" | jq -r '.items[0].id')
+R345=$(api "$REISS105" POST "/penjualan/$SID345/refund" "{\"pin_owner\":\"$PIN_OWNER\",\"alasan\":\"Uji service\",\"items\":[{\"sale_item_id\":\"$IT345\",\"qty\":1}]}")
+cek "§345 refund separuh: service & PB1 porsinya ikut kembali (11.550)" "abs(V - 11550) < 0.001" \
+  "$(echo "$R345" | jq -r '.nominal')"
+cek "§345 sesudah refund: service 500, jangkar serviceAsal 1.000" "V == 1" \
+  "$(api "$REISS105" GET "/penjualan/$SID345" | jq '.sale | ((.serviceAmount == 500) and (.serviceAsal == 1000) and (.total == 11550))|if . then 1 else 0 end')"
+cek "§345 laporan harian: service_terkumpul ≥ 500" "V >= 500" \
+  "$(api "$OWNER" GET "/laporan?branch_id=all&dari=$HARI7&sampai=$HARI7" | jq '.service_terkumpul')"
+cek "§345 tutup toko: penjualan.service ≥ 1.000 (angka asal, refund dicatat terpisah)" "V >= 1000" \
+  "$(api "$OWNER" GET "/laporan/tutup-toko?branch_id=all" | jq '.penjualan.service')"
+api "$OWNER" PATCH /company "$CO345" > /dev/null
+S345B=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"tunai\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")
+cek "§345 dimatikan lagi → penjualan baru tanpa service" "V == 0" \
+  "$(echo "$S345B" | jq '.sale.serviceAmount')"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

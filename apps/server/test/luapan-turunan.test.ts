@@ -96,6 +96,8 @@ const PUTUSAN: Record<string, string> = {
   "sales.subtotal_asal": "salinan sales.subtotal saat refund pertama",
   "sales.diskon_asal": "salinan sales.diskon",
   "sales.pb1_asal": "salinan sales.pb1_amount",
+  "sales.service_amount": "hitungService atas subtotal net yang sudah dijaga (tarif ≤ 100%, jadi ≤ net); `total` diperiksa sesudahnya",
+  "sales.service_asal": "salinan sales.service_amount",
   "sales.refund_total": "jumlah refund, tak pernah melebihi sales.total",
   "sales.bayar_tunai": "porsi pembayaran: bagian dari sales.total yang sudah dijaga (porsi tetap ≤ BATAS_UANG lewat Zod, sisa ≤ total)",
   "sales.bayar_transfer": "porsi pembayaran: bagian dari sales.total yang sudah dijaga",

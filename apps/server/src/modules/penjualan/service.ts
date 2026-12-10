@@ -8,6 +8,7 @@ import {
   type PorsiBayar,
   hargaAddon,
   hitungPb1,
+  hitungService,
   penandaSajian,
   qtyEfektif,
   type SaleItemInput,
@@ -705,9 +706,12 @@ export async function createSale(params: CreateSaleParams) {
       }
     }
     const subtotalNet = keSkalaKolom(subtotal - diskon, SKALA_UANG_KOLOM);
-    const pb1Amount = company.pb1Enabled ? hitungPb1(subtotalNet, company.pb1Rate) : 0;
+    // SERVICE CHARGE (2026-12-11) atas net; PB1 atas net + service.
+    const serviceAmount = company.serviceEnabled ? hitungService(subtotalNet, company.serviceRate) : 0;
+    const dasarPb1 = keSkalaKolom(subtotalNet + serviceAmount, SKALA_UANG_KOLOM);
+    const pb1Amount = company.pb1Enabled ? hitungPb1(dasarPb1, company.pb1Rate) : 0;
     // Total yang DIADILI harus sama dengan total yang ditulis & dicetak.
-    const total = keSkalaKolom(subtotalNet + pb1Amount, SKALA_UANG_KOLOM);
+    const total = keSkalaKolom(dasarPb1 + pb1Amount, SKALA_UANG_KOLOM);
     // PB1 ditambahkan DI ATAS subtotal yang sudah lolos batasnya, jadi total
     // bisa melewatinya justru karena pajaknya.
     pastikanMuat(total, BATAS_UANG, "Total");
@@ -800,6 +804,7 @@ export async function createSale(params: CreateSaleParams) {
         diskonCatatan: diskon > 0 ? params.diskonCatatan?.trim() || null : null,
         diskonDisetujuiOleh: diskon > 0 ? (params.diskonDisetujuiOleh ?? null) : null,
         pb1Amount,
+        serviceAmount,
         total,
         totalHpp,
         catatan: params.catatan ?? null,

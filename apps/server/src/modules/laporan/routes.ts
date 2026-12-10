@@ -151,6 +151,7 @@ export const laporanRoutes = new Hono<AppEnv>()
         omzetSebelumRefund: sql<number>`COALESCE(SUM(COALESCE(${sales.subtotalAsal}, ${sales.subtotal})), 0)::float8`,
         diskon: sum(sales.diskon),
         pb1: sum(sales.pb1Amount),
+        service: sum(sales.serviceAmount),
         totalHpp: sum(sales.totalHpp),
         jumlah: sql<number>`count(*)::int`,
       })
@@ -338,6 +339,7 @@ export const laporanRoutes = new Hono<AppEnv>()
       jumlah_refund: aggRefund?.jumlah ?? 0,
       omzet_sebelum_refund: Number(agg?.omzetSebelumRefund ?? 0),
       pb1_terkumpul: Number(agg?.pb1 ?? 0),
+      service_terkumpul: Number(agg?.service ?? 0),
       total_hpp: totalHpp,
       // laba mundur oleh diskon yang diberikan: omzet(kotor) − diskon − HPP
       estimasi_profit: omzet - totalDiskon - totalHpp,
@@ -856,7 +858,8 @@ export const laporanRoutes = new Hono<AppEnv>()
                COALESCE(SUM(s.bayar_transfer), 0)::float8 AS transfer,
                count(*)::int AS jumlah,
                COALESCE(SUM(COALESCE(s.diskon_asal, s.diskon)), 0)::float8 AS diskon,
-               COALESCE(SUM(COALESCE(s.pb1_asal, s.pb1_amount)), 0)::float8 AS pb1
+               COALESCE(SUM(COALESCE(s.pb1_asal, s.pb1_amount)), 0)::float8 AS pb1,
+               COALESCE(SUM(COALESCE(s.service_asal, s.service_amount)), 0)::float8 AS service
         FROM sales s
         WHERE s.company_id = ${auth.company_id!} AND s.deleted_at IS NULL
           AND s.sale_date = ${tanggal}::date ${condSale}
@@ -866,6 +869,7 @@ export const laporanRoutes = new Hono<AppEnv>()
     let jumlahTransaksi = 0;
     let diskon = 0;
     let pb1 = 0;
+    let service = 0;
     // Porsi per metode yang ditagih (pembayaran campuran, 2026-12-11).
     for (const r of jual) {
       kotor.tunai += Number(r.tunai);
@@ -874,6 +878,7 @@ export const laporanRoutes = new Hono<AppEnv>()
       jumlahTransaksi += Number(r.jumlah);
       diskon += Number(r.diskon);
       pb1 += Number(r.pb1);
+      service += Number(r.service);
     }
 
     // Uang kembali HARI ITU (waktu kejadian), menurut jalur uangnya.
@@ -991,6 +996,7 @@ export const laporanRoutes = new Hono<AppEnv>()
         jumlah_transaksi: jumlahTransaksi,
         diskon,
         pb1,
+        service,
       },
       pengembalian: { ...peng, per_metode: perMetodeKembali },
       batal_pesanan: { jumlah: Number(batal?.jumlah ?? 0), nilai: Number(batal?.nilai ?? 0) },

@@ -108,7 +108,7 @@ describe("aritmetika uang penjualan punya satu rumah", () => {
   it("kasir web memanggil pembantunya, bukan mengeja rumusnya", () => {
     const s = readFileSync(join(WEB, "pages/kasir/KasirPage.tsx"), "utf8");
     expect(s, "KasirPage harus mengimpor hitungPb1").toMatch(/import[^;]*hitungPb1[^;]*from "@kakarut\/shared"/);
-    expect(s).toContain("hitungPb1(subtotalNet,");
+    expect(s).toContain("hitungPb1(dasarPb1,");
   });
 
   it("skrip pembuat fikstur cermin mobile masih ada & terdaftar", () => {
@@ -185,7 +185,10 @@ describe("uang yang disusun di JS dikembalikan ke skala kolomnya", () => {
       "totalHpp = keSkalaKolom(totalHpp + hppSatuan * item.qty, SKALA_HPP_KOLOM)",
     );
     expect(SVC, "total yang DIADILI kembali mentah").toMatch(
-      /const total = keSkalaKolom\(subtotalNet \+ pb1Amount, SKALA_UANG_KOLOM\)/,
+      /const total = keSkalaKolom\(dasarPb1 \+ pb1Amount, SKALA_UANG_KOLOM\)/,
+    );
+    expect(SVC, "dasar PB1 (bersih + service) kembali mentah").toMatch(
+      /const dasarPb1 = keSkalaKolom\(subtotalNet \+ serviceAmount, SKALA_UANG_KOLOM\)/,
     );
     expect(SVC, "baris penjualan kembali mentah").toMatch(
       /const lineTotal = keSkalaKolom\(hargaSatuan \* item\.qty, SKALA_UANG_KOLOM\)/,

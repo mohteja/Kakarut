@@ -163,6 +163,15 @@ export function hitungPb1(subtotal: number, ratePersen: number): number {
 }
 
 /**
+ * SERVICE CHARGE (2026-12-11) — persen atas nilai NET (subtotal − diskon).
+ * Aturan pembulatannya SAMA dengan PB1, jadi memanggil `hitungPb1` dan bukan
+ * menulis rumusnya lagi. PB1 kemudian dihitung atas `net + service`.
+ */
+export function hitungService(net: number, ratePersen: number): number {
+  return hitungPb1(net, ratePersen);
+}
+
+/**
  * Tarif PB1 yang BENAR-BENAR menghasilkan nominal pada sebuah struk — atau
  * `null` bila tak bisa dibuktikan.
  *
@@ -186,8 +195,14 @@ export function hitungPb1(subtotal: number, ratePersen: number): number {
  * tahu lebih baik daripada menebak: yang ditebak ini dicetak di atas kertas dan
  * dibawa pulang tamu.
  */
-export function tarifPb1Struk(subtotal: number, diskon: number, pb1: number): number | null {
-  const net = subtotal - diskon;
+export function tarifPb1Struk(
+  subtotal: number,
+  diskon: number,
+  pb1: number,
+  /** service charge transaksi — dasar PB1 = net + service (2026-12-11) */
+  service = 0,
+): number | null {
+  const net = subtotal - diskon + service;
   if (!(net > 0) || !(pb1 > 0)) return null;
   const kasar = (pb1 / net) * 100;
   // Yang PALING SEDERHANA dulu: bulat, lalu 1 desimal, lalu 2 (batas

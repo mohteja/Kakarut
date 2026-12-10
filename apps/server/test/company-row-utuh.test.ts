@@ -77,9 +77,9 @@ describe("CompanyRow == bentuk yang dibangun companyRow", () => {
   const dibangun = kunciCompanyRow(rute);
   const kontrak = medanInterface(tipe, "CompanyRow");
 
-  it("PREMIS: sebesar yang diukur lewat HTTP (23 kunci) — 22 kolom + mode", () => {
-    expect(dibangun.length).toBe(23);
-    expect(kontrak.length).toBe(23);
+  it("PREMIS: sebesar yang diukur lewat HTTP (25 kunci) — 24 kolom (+2 service charge 2026-12-11) + mode", () => {
+    expect(dibangun.length).toBe(25);
+    expect(kontrak.length).toBe(25);
     // Keempat kunci yang MASUK tanpa terlihat §273 — kalau salah satu lenyap
     // dari kontrak lagi, uji ini menyebut namanya.
     for (const k of ["alamat", "telepon", "logoUrl", "planExpiresAt"]) {

@@ -155,6 +155,9 @@ export function LaporanPage() {
               warna={lap.estimasi_profit >= 0 ? "text-green-600" : "text-red-600"}
             />
             <StatCard label="PB1 Terkumpul" value={formatRupiah(lap.pb1_terkumpul)} />
+            {lap.service_terkumpul > 0 && (
+              <StatCard label="Service Terkumpul" value={formatRupiah(lap.service_terkumpul)} />
+            )}
           </div>
           {/* Dari mana angka HPP ini datang — supaya tak dikira mengikuti setelan
               Metode HPP (yang hanya berlaku untuk kartu persediaan per bahan). */}

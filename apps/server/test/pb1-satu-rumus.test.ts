@@ -89,7 +89,7 @@ describe("tarif PB1 jadi rupiah hanya di satu baris di seluruh repo", () => {
   });
 
   it("layar kasir MEMANGGIL rumusnya, bukan menyalinnya", () => {
-    expect(KASIR).toContain("hitungPb1(subtotalNet, pb1Conf.pb1_rate)");
+    expect(KASIR).toContain("hitungPb1(dasarPb1, pb1Conf.pb1_rate)");
     // Yang dijaga: `hitungPb1` datang dari @kakarut/shared. Dulu barisnya
     // dipaku APA ADANYA, jadi menambah satu nama lain ke daftar impor yang sama
     // memerahkan gerbang ini tanpa satu pun rumus berpindah. Yang dipaku kini
@@ -102,7 +102,7 @@ describe("tarif PB1 jadi rupiah hanya di satu baris di seluruh repo", () => {
 
   it("server tetap memakai fungsi yang sama — bukan cuma webnya yang dirapikan", () => {
     // Kalau hanya satu sisi memanggil, "satu rumus" jadi klaim kosong.
-    expect(LAYANAN).toContain("hitungPb1(subtotalNet, company.pb1Rate)");
+    expect(LAYANAN).toContain("hitungPb1(dasarPb1, company.pb1Rate)");
   });
 });
 
