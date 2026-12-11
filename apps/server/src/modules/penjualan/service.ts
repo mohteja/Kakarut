@@ -821,7 +821,13 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         diskon,
         diskonPersen,
         pos,
-        diskonKategori: manualTerpakai ? (params.diskonKategori ?? null) : diskon > 0 ? "promo" : null,
+        diskonKategori: manualTerpakai
+          ? (params.diskonKategori ?? null)
+          : diskon > 0
+            ? !pos?.promo_id && pos?.tebus
+              ? "poin"
+              : "promo"
+            : null,
         diskonCatatan: [
           manualTerpakai ? params.diskonCatatan?.trim() : pos?.promo_nama,
           pos?.tebus ? `Penukaran ${pos.poin_ditukar} poin` : null,

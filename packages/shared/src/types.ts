@@ -4866,6 +4866,19 @@ export interface LaporanDiskon {
   total_diskon: number;
   jumlah_dengan_pin: number;
   jumlah_tanpa_alasan: number;
+  /** promo otomatis per promo, atas seluruh periode, tanpa nota dibatalkan */
+  per_promo: DiskonPerPromo[];
+  /** penukaran poin member (Rp), atas seluruh periode, tanpa nota dibatalkan */
+  poin_ditukar: { jumlah: number; total: number };
+}
+
+export interface DiskonPerPromo {
+  promo_id: string;
+  nama: string;
+  /** jumlah nota yang memakai promo ini */
+  jumlah: number;
+  /** total potongan promo ini (Rp) */
+  total: number;
 }
 
 export interface TutupTokoMetode {

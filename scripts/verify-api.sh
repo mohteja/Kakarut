@@ -19772,6 +19772,129 @@ cek "aturan kasir dikembalikan sesudah uji" "V == 200" "$(status_code_body "$OWN
 
 cek "§343 pulihkan PB1 setelah uji" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1342")"
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §344 PROMO OTOMATIS (poin 8) — kriteria penerimaan dari kasir sungguhan:
+# batas jam happy hour, dua promo berlaku bersamaan, beli-gratis, manual vs
+# promo, refund atas nota berpromo, voucher kuota 1 dari dua perangkat
+# bersamaan, bon tagihan menyebut promonya, laporan diskon per promo, dan
+# penukaran poin tak lagi tercatat "Promo".
+echo "── §344 Promo otomatis ──"
+PB1_344=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+TZ344=$(api "$OWNER" GET /company | jq -r '.timezone // "Asia/Jakarta"')
+MX344=$(api "$OWNER" POST /menu "{\"nama\":\"Promo344 X\",\"category_id\":\"$CAT336\",\"harga_jual\":10000,\"mult\":1}" | jq -r '.id // ""')
+MY344=$(api "$OWNER" POST /menu "{\"nama\":\"Promo344 Y\",\"category_id\":\"$CAT336\",\"harga_jual\":20000,\"mult\":1}" | jq -r '.id // ""')
+ATUR344_ASLI=$(api "$OWNER" GET /aturan-kasir)
+ATUR344=$ATUR344_ASLI
+pasang344() { # pasang344 <json array promo> [jq tambahan pada .aturan]
+  local body r
+  body=$(jq -c --argjson p "$1" '.aturan.promo=$p | .aturan.service_persen=0 | .aturan.rupiah_per_poin=0 | .aturan.nilai_poin=0 | .aturan.komisi={} | .aturan.harga={} | {versi, aturan}' <<<"$ATUR344" | jq -c "${2:-.}")
+  r=$(api "$OWNER" PUT /aturan-kasir "$body")
+  if [ "$(jq -r '.versi // "null"' <<<"$r")" != null ]; then ATUR344=$r; fi
+}
+promo344() { # promo344 <nama> <jenis> <persen> <mulai> <selesai> <menu|null> [beli gratis kode kuota]
+  jq -nc --arg id "$(uuid99)" --arg n "$1" --arg j "$2" --argjson p "$3" --arg m "$4" --arg s "$5" --arg menu "$6" \
+    --argjson b "${7:-2}" --argjson g "${8:-1}" --arg k "${9:-}" --argjson q "${10:-1}" \
+    '{id:$id,nama:$n,aktif:true,jenis:$j,persen:$p,mulai:$m,selesai:$s,menu_id:(if $menu=="null" then null else $menu end),branch_id:null,beli:$b,gratis:$g,kode:$k,kuota:$q}'
+}
+jual344() { # jual344 <items json> <total_dilihat> [jq tambahan]
+  api "$REISS105" POST /penjualan "$(jq -nc --argjson it "$1" --argjson t "$2" --arg r "$(uuid99)" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r}' | jq -c "${3:-.}")"
+}
+I1_344="[{\"menu_id\":\"$MX344\",\"qty\":1}]"
+I3_344="[{\"menu_id\":\"$MX344\",\"qty\":3},{\"menu_id\":\"$MY344\",\"qty\":1}]"
+
+# A. Batas jam happy hour. Jendela satu menit ditaruh 1–2 menit KE DEPAN
+# supaya bisa diuji lewat /sync berwaktu: transaksi susulan wajib membawa
+# versi aturan yang sudah berlaku pada waktunya (versinya dibuat SEKARANG, jadi
+# semua titik uji harus sesudahnya), dan waktu di masa depan dibatasi 5 menit.
+M344=$(( ( $(date -u +%s) + 59 ) / 60 * 60 + 60 ))
+hm344()  { TZ="$TZ344" date -d "@$1" +%H:%M; }
+iso344() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.000Z; }
+pasang344 "[$(promo344 "HH dekat" happy_hour 50 "$(hm344 $M344)" "$(hm344 $((M344+60)))" "$MX344")]"
+VER344=$(jq -r .versi <<<"$ATUR344")
+sync344() { # sync344 <epoch> <total_dilihat> → diskon nota (atau "gagal")
+  local p
+  p=$(jq -nc --argjson it "$I1_344" --argjson t "$2" --arg v "$VER344" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,versi_aturan:$v}')
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$(iso344 "$1")" --argjson p "$p" \
+    '{device_id:"uji344",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')" \
+    | jq -r '.hasil[0] | if .status=="gagal" then "gagal" else (.data.sale.diskon|tostring) end'
+}
+cek "happy hour: sedetik sebelum mulai tanpa promo" "V == 1" "$([ "$(sync344 $((M344-1)) 10000)" = 0 ] && echo 1 || echo 0)"
+cek "happy hour: tepat jam mulai dapat promo" "V == 1" "$([ "$(sync344 "$M344" 5000)" = 5000 ] && echo 1 || echo 0)"
+cek "happy hour: detik terakhir masih dapat promo" "V == 1" "$([ "$(sync344 $((M344+59)) 5000)" = 5000 ] && echo 1 || echo 0)"
+cek "happy hour: tepat jam selesai tanpa promo" "V == 1" "$([ "$(sync344 $((M344+60)) 10000)" = 0 ] && echo 1 || echo 0)"
+cek "happy hour: total HP yang masih memakai promo ditolak setelah jam selesai" "V == 1" \
+  "$([ "$(sync344 $((M344+60)) 5000)" = gagal ] && echo 1 || echo 0)"
+
+# B. Dua promo sama-sama berlaku: yang terbesar menang; seri → urutan pertama.
+pasang344 "[$(promo344 "Dua puluh" happy_hour 20 00:00 00:00 null),$(promo344 "Tiga puluh" happy_hour 30 00:00 00:00 null),$(promo344 "Tiga puluh kembar" happy_hour 30 00:00 00:00 null)]"
+cek "dua promo berlaku: terbesar menang, seri memakai urutan pertama, tak ditumpuk" "V == 1" \
+  "$(jual344 "$I1_344" 7000 | jq 'if .sale.diskon==3000 and .sale.pos.promo_nama=="Tiga puluh" and .sale.diskonKategori=="promo" then 1 else 0 end')"
+
+# C. Beli 2 gratis 1 untuk menu X saja.
+pasang344 "[$(promo344 "B2G1 X" beli_gratis 0 00:00 00:00 "$MX344" 2 1)]"
+S344=$(jual344 "$I3_344" 40000)
+cek "beli 2 gratis 1: satu porsi X gratis, Y tak tersentuh" "V == 1" \
+  "$(jq --arg x "$MX344" --arg y "$MY344" 'if .sale.diskon==10000 and ([.items[]|select(.menuId==$x)|.pos.promo]|add)==10000 and ([.items[]|select(.menuId==$y)|.pos.promo]|add)==0 then 1 else 0 end' <<<"$S344")"
+
+# D. Diskon manual lebih besar dari promo: manual menang, tidak ditumpuk.
+cek "diskon manual lebih besar mengalahkan promo (tak ditumpuk)" "V == 1" \
+  "$(jual344 "$I3_344" 35000 '.diskon_tipe="nominal"|.diskon_nilai=15000|.diskon_kategori="member"' \
+    | jq 'if .sale.diskon==15000 and .sale.diskonKategori=="member" and .sale.pos.promo_id==null then 1 else 0 end')"
+
+# E. Refund menu Y dari nota C: potongan promo tetap utuh di baris X.
+ITY344=$(jq -r --arg y "$MY344" '.items[]|select(.menuId==$y)|.id' <<<"$S344")
+SID344=$(jq -r .sale.id <<<"$S344")
+R344=$(api "$OWNER" POST "/penjualan/$SID344/refund" "$(jq -nc --arg i "$ITY344" --arg r "$(uuid99)" --arg p "$PIN_OWNER" '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],pin_owner:$p}')")
+cek "refund baris tanpa promo mengembalikan harga penuhnya (potongan tetap di X)" "abs(V - 20000) < 0.001" "$(jq -r '.nominal // 0' <<<"$R344")"
+cek "refund tak mengubah catatan promo nota" "V == 1" \
+  "$(api "$OWNER" GET "/penjualan/$SID344" | jq 'if .sale.pos.promo==10000 and .sale.pos.promo_nama=="B2G1 X" then 1 else 0 end')"
+
+# F. Voucher kuota 1 dipakai bersamaan dari dua perangkat: tepat satu berhasil.
+pasang344 "[$(promo344 "Voucher satu" voucher 50 00:00 00:00 null 2 1 SATU344 1)]"
+VC344=$(mktemp -d)
+for n in 1 2; do (jual344 "$I1_344" 5000 '.voucher="SATU344"' > "$VC344/$n.json") & done; wait
+cek "voucher kuota 1 dari dua perangkat bersamaan: tepat satu yang terpakai" "V == 1" \
+  "$(jq -s '[.[]|select(.sale.diskon==5000)]|length' "$VC344"/1.json "$VC344"/2.json)"
+cek "perangkat yang kalah mendapat pesan kuota habis" "V == 1" \
+  "$(jq -s '[.[]|select((.error // .message // "")|test("Kuota voucher"))]|length' "$VC344"/1.json "$VC344"/2.json)"
+rm -rf "$VC344"
+
+# G. Bon tagihan menyebut nama promo di bawah baris Diskon.
+pasang344 "[$(promo344 "Promo Bon 344" happy_hour 20 00:00 00:00 null)]"
+OB344=$(api "$REISS105" POST /open-bill "{\"customer_nama\":\"Uji344\",\"items\":[{\"menu_id\":\"$MX344\",\"qty\":1}]}" | jq -r '.id // ""')
+BON344=$(api "$REISS105" GET "/open-bill/$OB344/bon" | jq -r '.teks // ""')
+cek "bon tagihan menyebut promo yang memotong tagihan" "V == 1" \
+  "$(grep -q "Promo Bon 344" <<<"$BON344" && grep -q -- "-Rp2.000" <<<"$BON344" && echo 1 || echo 0)"
+api "$REISS105" DELETE "/open-bill/$OB344" "{$IZIN_BATAL}" > /dev/null
+
+# H. Penukaran poin tanpa promo tercatat "Poin member", bukan "Promo".
+pasang344 "[]" '.aturan.rupiah_per_poin=1000 | .aturan.nilai_poin=100'
+WA344="0812344344$((RANDOM % 90 + 10))"
+jual344 "$I1_344" 10000 ".customer_nama=\"Member344\"|.customer_wa=\"$WA344\"" > /dev/null
+POIN344=$(jual344 "$I1_344" 9700 ".customer_nama=\"Member344\"|.customer_wa=\"$WA344\"|.tukar_poin=3")
+cek "penukaran poin tanpa promo berkategori poin, bukan promo" "V == 1" \
+  "$(jq 'if .sale.diskon==300 and .sale.diskonKategori=="poin" and .sale.diskonCatatan=="Penukaran 3 poin" then 1 else 0 end' <<<"$POIN344")"
+cek "kasir tak bisa memilih kategori poin secara manual" "V == 400" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I1_344" '{items:$it,diskon_tipe:"nominal",diskon_nilai:500,diskon_kategori:"poin"}')")"
+
+# I. Laporan diskon: ringkasan per promo & poin, alasan poin berlabel benar.
+LAP344=$(api "$OWNER" GET "/laporan/diskon?branch_id=all")
+cek "laporan diskon: ringkasan per promo memuat promo terpakai" "V == 1" \
+  "$(jq '[.per_promo[]|select(.nama=="B2G1 X" and .jumlah>=1 and .total>=10000)]|length|if .==1 then 1 else 0 end' <<<"$LAP344")"
+cek "laporan diskon: promo kembar yang kalah tak muncul" "V == 0" \
+  "$(jq '[.per_promo[]|select(.nama=="Tiga puluh kembar")]|length' <<<"$LAP344")"
+cek "laporan diskon: penukaran poin dijumlah terpisah" "V == 1" \
+  "$(jq 'if .poin_ditukar.jumlah>=1 and .poin_ditukar.total>=300 then 1 else 0 end' <<<"$LAP344")"
+cek "laporan diskon: alasan penukaran poin bukan Promo" "V == 1" \
+  "$(jq --arg n "$(jq -r .sale.nomor <<<"$POIN344")" '[.rows[]|select(.nomor==$n and .alasan=="Poin member — Penukaran 3 poin")]|length' <<<"$LAP344")"
+
+cek "§344 aturan kasir dikembalikan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
+cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
+
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
 else

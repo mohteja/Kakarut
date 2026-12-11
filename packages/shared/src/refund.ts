@@ -151,10 +151,18 @@ export const KODE_KATEGORI_DISKON = KATEGORI_DISKON.map((k) => k.kode) as [
   ...KategoriDiskon[],
 ];
 
+/**
+ * Kategori yang hanya diisi SERVER (bukan pilihan kasir, tak masuk zod
+ * `diskon_kategori`): diskon murni dari penukaran poin member. Sebelumnya
+ * dicatat "promo" sehingga Laporan Diskon menulis "Promo — Penukaran 2 poin".
+ */
+export const KATEGORI_DISKON_SISTEM = [{ kode: "poin", label: "Poin member" }] as const;
+
 /** "Member — catatan" / "Member" / null. */
 export function teksAlasanDiskon(kode: string | null, catatan: string | null): string | null {
   if (!kode) return null;
-  const label = KATEGORI_DISKON.find((k) => k.kode === kode)?.label ?? kode;
+  const label =
+    [...KATEGORI_DISKON, ...KATEGORI_DISKON_SISTEM].find((k) => k.kode === kode)?.label ?? kode;
   const c = catatan?.trim();
   return c ? `${label} — ${c}` : label;
 }
