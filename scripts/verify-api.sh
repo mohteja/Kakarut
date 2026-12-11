@@ -20016,6 +20016,13 @@ cek "§346 kirim ulang client_ref yang sama memulangkan reservasi yang sama (200
   "$(api "$REISS105" POST /reservasi "$(rsv346 "Tamu A 346" "$(nanti346 '+3 hours')" "" "$REF346")" | jq --arg i "$AID346" 'if .id==$i then 1 else 0 end')"
 cek "§346 waktu yang sudah lewat > 1 jam ditolak (400)" "V == 400" \
   "$(status_code_body "$REISS105" POST /reservasi "$(rsv346 "Lewat 346" "$(nanti346 '-3 hours')")")"
+# Daftar per tanggal memakai rentang stempel di zona usaha (indeks cabang+waktu).
+TZ346=$(api "$OWNER" GET /company | jq -r '.timezone // "Asia/Jakarta"')
+TGL346=$(TZ="$TZ346" date -d "$(jq -r .waktu <<<"$A346")" +%Y-%m-%d)
+cek "§346 daftar per tanggal (zona usaha) memuat reservasi hari itu" "V == 1" \
+  "$(api "$REISS105" GET "/reservasi?tanggal=$TGL346" | jq --arg i "$AID346" '[.items[]|select(.id==$i)]|length')"
+cek "§346 daftar sehari sesudahnya tak memuatnya" "V == 0" \
+  "$(api "$REISS105" GET "/reservasi?tanggal=$(date -d "$TGL346 +1 day" +%Y-%m-%d)" | jq --arg i "$AID346" '[.items[]|select(.id==$i)]|length')"
 cek "§346 staf mengubah jumlah orang & catatan reservasi" "V == 1" \
   "$(api "$REISS105" PUT "/reservasi/$AID346" '{"jumlah_orang":6,"catatan":"ulang tahun"}' | jq 'if .jumlah_orang==6 and .catatan=="ulang tahun" and .status=="dikonfirmasi" then 1 else 0 end')"
 cek "§346 kasir tak boleh mengatur tautan online (403)" "V == 403" \

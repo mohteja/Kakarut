@@ -17,7 +17,8 @@ import { zStempelRencana } from "../../lib/waktu-kejadian";
 import type { AppEnv } from "../../middleware/auth";
 import { ipKlien, rateLimit } from "../../middleware/rateLimit";
 import { normalizeWa } from "../customer/service";
-import { kunciCabangReservasi, nomorReservasi } from "./service";
+import { kunciAntrean } from "../../lib/kunci";
+import { nomorReservasi } from "./service";
 
 /** Reservasi online paling jauh 60 hari ke depan. */
 const HARI_DEPAN_ONLINE = 60;
@@ -51,6 +52,12 @@ async function cabangPublik(token: string | undefined) {
 
 /** Batas antrean per nomor WA — form publik tak boleh jadi pembanjir daftar staf. */
 const MAKS_MENUNGGU_PER_WA = 3;
+/**
+ * Langit-langit permintaan online yang menunggu per cabang. Batas per IP bisa
+ * dilewati dengan banyak IP; tanpa batas ini daftar staf bisa dibanjiri nama &
+ * nomor WA orang lain. Jauh di atas pemakaian wajar satu cabang.
+ */
+const MAKS_MENUNGGU_ONLINE_CABANG = 100;
 
 export const reservasiPublik = new Hono<AppEnv>()
   .use("*", async (c, next) => {
@@ -94,8 +101,11 @@ export const reservasiPublik = new Hono<AppEnv>()
       }
       const nomor = nomorReservasi(body.client_ref);
       await db.transaction(async (tx) => {
-        // Kunci cabang: hitungan "menunggu per WA" dan sisipan sesudahnya satu langkah.
-        await kunciCabangReservasi(tx, b.companyId, b.id);
+        // Hitungan "menunggu per WA" dan sisipan sesudahnya satu langkah.
+        // Kunci nasihat per NOMOR, bukan `branches FOR UPDATE`: baris cabang
+        // itu dikunci tiap transaksi POS, dan formulir publik tak boleh
+        // membuat kasir antre di belakangnya.
+        await kunciAntrean(tx, "reservasi-publik", b.companyId, b.id, wa);
         const [ada] = await tx
           .select({ id: reservasi.id, branchId: reservasi.branchId })
           .from(reservasi)
@@ -108,6 +118,15 @@ export const reservasiPublik = new Hono<AppEnv>()
           .select({ n: sql<number>`count(*)::int` })
           .from(reservasi)
           .where(and(eq(reservasi.branchId, b.id), eq(reservasi.wa, wa), eq(reservasi.status, "menunggu")));
+        const [nCabang] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(reservasi)
+          .where(and(eq(reservasi.branchId, b.id), eq(reservasi.status, "menunggu"), eq(reservasi.sumber, "online")));
+        if ((nCabang?.n ?? 0) >= MAKS_MENUNGGU_ONLINE_CABANG) {
+          throw new HTTPException(429, {
+            message: "Permintaan reservasi online cabang ini sedang penuh. Silakan hubungi cabang langsung.",
+          });
+        }
         if ((n?.n ?? 0) >= MAKS_MENUNGGU_PER_WA) {
           throw new HTTPException(429, { message: "Nomor ini sudah punya beberapa permintaan yang menunggu. Tunggu dihubungi staf." });
         }

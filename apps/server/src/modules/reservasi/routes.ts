@@ -9,7 +9,7 @@
  *   · tautan reservasi online cabang: owner & admin.
  */
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type {
@@ -29,6 +29,7 @@ import { tanggalDi } from "../../lib/time";
 import { tanggalQuery } from "../../lib/tanggal-query";
 import {
   branchUntukTulis,
+  cabangTerikat,
   requireRole,
   resolveBranchId,
   syaratCabang,
@@ -47,6 +48,16 @@ const JAM_MS = 3_600_000;
 
 const saldo = sql<number>`coalesce((select sum(${mutasiDpReservasi.perubahan}) from ${mutasiDpReservasi}
   where ${mutasiDpReservasi.reservasiId} = ${reservasi.id}), 0)::float8`;
+
+/**
+ * Reservasi yang masih punya sisa DP — dihitung dari buku DP (kecil: hanya
+ * reservasi ber-DP), bukan subkueri saldo per baris atas SELURUH riwayat
+ * reservasi cabang di tiap permintaan daftar.
+ */
+const punyaSisaDp = (companyId: string) => sql`${reservasi.id} in (
+  select ${mutasiDpReservasi.reservasiId} from ${mutasiDpReservasi}
+  where ${mutasiDpReservasi.companyId} = ${companyId}
+  group by ${mutasiDpReservasi.reservasiId} having sum(${mutasiDpReservasi.perubahan}) > 0)`;
 
 const kolomBaris = {
   id: reservasi.id,
@@ -110,12 +121,39 @@ async function baris(companyId: string, id: string, syarat?: ReturnType<typeof s
   return keBaris(r);
 }
 
-/** Pastikan peran terikat cabang hanya menulis reservasi cabangnya. */
-function pastikanCabangSendiri(c: { get: (k: "auth") => { role: string | null; branch_id?: string | null } }, branchId: string) {
-  const auth = c.get("auth");
-  if ((auth.role === "cashier") && auth.branch_id && auth.branch_id !== branchId) {
+/**
+ * Pastikan peran terikat cabang hanya menulis reservasi cabangnya. Lewat
+ * `cabangTerikat`: kasir TANPA cabang ditolak (403), tidak jatuh terbuka ke
+ * semua cabang.
+ */
+function pastikanCabangSendiri(c: Context<AppEnv>, branchId: string) {
+  const terikat = cabangTerikat(c);
+  if (terikat && terikat !== branchId) {
     throw new HTTPException(404, { message: "Reservasi tidak ditemukan" });
   }
+}
+
+/**
+ * Kunci shift terbuka cabang LEBIH DULU, baru reservasinya — urutan yang
+ * sama dengan POST penjualan (shift FOR SHARE → reservasi FOR UPDATE).
+ * Urutan terbalik membuat DP diterima bersamaan nota yang memakai DP itu
+ * saling menunggu (deadlock → 500). Cabang reservasi dibaca tanpa kunci
+ * dulu, lalu dicocokkan lagi sesudah reservasinya terkunci.
+ */
+async function kunciShiftLaluReservasi(tx: Tx, companyId: string, id: string) {
+  const [awal] = await tx
+    .select({ branchId: reservasi.branchId })
+    .from(reservasi)
+    .where(and(eq(reservasi.companyId, companyId), eq(reservasi.id, id)));
+  if (!awal) throw new HTTPException(404, { message: "Reservasi tidak ditemukan" });
+  const [shift] = await tx
+    .select({ id: shifts.id, uangFisik: shifts.uangFisik })
+    .from(shifts)
+    .where(and(eq(shifts.companyId, companyId), eq(shifts.branchId, awal.branchId), sql`${shifts.closedAt} is null`))
+    .for("update");
+  const r = await kunciReservasi(tx, companyId, id);
+  if (r.branchId !== awal.branchId) throw new HTTPException(409, { message: "Reservasi baru saja berubah — coba lagi" });
+  return { r, shift: shift as { id: string; uangFisik: number | null } | undefined };
 }
 
 export const reservasiRoutes = new Hono<AppEnv>()
@@ -127,13 +165,17 @@ export const reservasiRoutes = new Hono<AppEnv>()
     const [company] = await db.select({ tz: companies.timezone }).from(companies).where(eq(companies.id, companyId));
     const tz = company?.tz ?? "Asia/Jakarta";
     const tanggal = tanggalQuery(c, "tanggal") ?? tanggalDi(tz);
+    // Rentang stempel, bukan `(waktu at time zone tz)::date = …`: bentuk
+    // itu tak bisa memakai indeks (branch_id, waktu) dan memindai seluruh
+    // riwayat cabang.
     const filter = dpAktif
-      ? and(inArray(reservasi.status, ["dikonfirmasi", "datang"]), sql`${saldo} > 0`)
+      ? and(inArray(reservasi.status, ["dikonfirmasi", "datang"]), punyaSisaDp(companyId))
       : status === "menunggu"
         ? eq(reservasi.status, "menunggu")
         : status === "perlu_keputusan"
-          ? and(inArray(reservasi.status, SELESAI), sql`${saldo} > 0`)
-          : sql`(${reservasi.waktu} at time zone ${tz})::date = ${tanggal}::date`;
+          ? and(inArray(reservasi.status, SELESAI), punyaSisaDp(companyId))
+          : sql`${reservasi.waktu} >= (${tanggal}::date::timestamp at time zone ${tz})
+              and ${reservasi.waktu} < ((${tanggal}::date + 1)::timestamp at time zone ${tz})`;
     const rows = await db
       .select(kolomBaris)
       .from(reservasi)
@@ -141,13 +183,21 @@ export const reservasiRoutes = new Hono<AppEnv>()
       .where(and(eq(reservasi.companyId, companyId), eq(reservasi.branchId, branchId), filter))
       .orderBy(asc(reservasi.waktu), asc(reservasi.id))
       .limit(BATAS_DAFTAR + 1);
-    const [hitung] = await db
-      .select({
-        menunggu: sql<number>`count(*) filter (where ${eq(reservasi.status, "menunggu")})::int`,
-        perlu: sql<number>`count(*) filter (where ${inArray(reservasi.status, SELESAI)} and ${saldo} > 0)::int`,
-      })
-      .from(reservasi)
-      .where(and(eq(reservasi.companyId, companyId), eq(reservasi.branchId, branchId)));
+    // Dua hitungan bersaring, masing-masing memakai indeksnya sendiri —
+    // bukan satu count(*) FILTER atas seluruh riwayat cabang.
+    const hitungHasil = await db.execute<{ menunggu: number; perlu: number }>(sql`select
+      (select count(*)::int from ${reservasi} where ${and(
+        eq(reservasi.companyId, companyId),
+        eq(reservasi.branchId, branchId),
+        eq(reservasi.status, "menunggu"),
+      )}) as menunggu,
+      (select count(*)::int from ${reservasi} where ${and(
+        eq(reservasi.companyId, companyId),
+        eq(reservasi.branchId, branchId),
+        inArray(reservasi.status, SELESAI),
+        punyaSisaDp(companyId),
+      )}) as perlu`);
+    const hitung = hitungHasil.rows[0];
     return c.json({
       items: rows.slice(0, BATAS_DAFTAR).map(keBaris),
       rows_terpotong: rows.length > BATAS_DAFTAR,
@@ -353,7 +403,7 @@ export const reservasiRoutes = new Hono<AppEnv>()
       const id = c.req.param("id");
       const body = c.req.valid("json");
       const hasil = await db.transaction(async (tx): Promise<HasilDpReservasi> => {
-        const r = await kunciReservasi(tx, companyId, id);
+        const { r, shift } = await kunciShiftLaluReservasi(tx, companyId, id);
         pastikanCabangSendiri(c, r.branchId);
         const [lama] = await tx
           .select()
@@ -368,13 +418,15 @@ export const reservasiRoutes = new Hono<AppEnv>()
         if (r.status !== "menunggu" && r.status !== "dikonfirmasi" && r.status !== "datang") {
           throw new HTTPException(409, { message: "Reservasi ini sudah selesai atau dibatalkan" });
         }
-        const [shift] = await tx
-          .select({ id: shifts.id, uangFisik: shifts.uangFisik })
-          .from(shifts)
-          .where(and(eq(shifts.companyId, companyId), eq(shifts.branchId, r.branchId), sql`${shifts.closedAt} is null`))
-          .for("update");
         if (!shift && auth.role === "cashier") {
           throw new HTTPException(409, { message: "Kasir belum dibuka — buka kasir dulu sebelum menerima DP" });
+        }
+        // DP tunai WAJIB masuk laci: pengembaliannya kelak keluar dari laci,
+        // jadi DP tunai yang tak pernah masuk membuat laci tercatat kurang.
+        if (body.metode === "tunai" && !shift) {
+          throw new HTTPException(409, {
+            message: "DP tunai masuk laci — buka kasir cabangnya dulu, atau catat sebagai QRIS/transfer",
+          });
         }
         let kasShiftId: string | null = null;
         if (body.metode === "tunai" && shift) {
@@ -441,7 +493,7 @@ export const reservasiRoutes = new Hono<AppEnv>()
         throw new HTTPException(400, { message: "Pilih cara mengembalikan DP" });
       }
       const hasil = await db.transaction(async (tx): Promise<HasilDpReservasi> => {
-        const r = await kunciReservasi(tx, companyId, id);
+        const { r, shift } = await kunciShiftLaluReservasi(tx, companyId, id);
         const [lama] = await tx
           .select()
           .from(mutasiDpReservasi)
@@ -462,11 +514,6 @@ export const reservasiRoutes = new Hono<AppEnv>()
         }
         let kasShiftId: string | null = null;
         if (body.keputusan === "kembalikan" && body.metode === "tunai") {
-          const [shift] = await tx
-            .select({ id: shifts.id, uangFisik: shifts.uangFisik })
-            .from(shifts)
-            .where(and(eq(shifts.companyId, companyId), eq(shifts.branchId, r.branchId), sql`${shifts.closedAt} is null`))
-            .for("update");
           if (!shift || shift.uangFisik != null) {
             throw new HTTPException(409, { message: "Pengembalian tunai keluar dari laci — buka kasir cabangnya dulu" });
           }

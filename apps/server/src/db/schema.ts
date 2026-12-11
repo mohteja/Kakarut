@@ -3404,6 +3404,8 @@ export const reservasi = pgTable("reservasi", {
   diubahPada: timestamp("diubah_pada", { withTimezone: true }).notNull().defaultNow(),
 }, t => [
   index("reservasi_cabang_waktu_idx").on(t.branchId, t.waktu),
+  // Hitungan "menunggu" di daftar staf & batas formulir publik per cabang.
+  index("reservasi_menunggu_idx").on(t.branchId).where(sql`${t.status} = 'menunggu'`),
   uniqueIndex("reservasi_client_ref_uq").on(t.companyId, t.clientRef),
   check("reservasi_status_sah", sql`${t.status} in ('menunggu','dikonfirmasi','datang','batal','tidak_datang')`),
   check("reservasi_orang_sah", sql`${t.jumlahOrang} between 1 and 1000`),

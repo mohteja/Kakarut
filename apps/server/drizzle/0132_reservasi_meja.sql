@@ -52,5 +52,6 @@ CREATE INDEX "mutasi_dp_reservasi_idx" ON "mutasi_dp_reservasi" USING btree ("re
 CREATE INDEX "mutasi_dp_sale_idx" ON "mutasi_dp_reservasi" USING btree ("sale_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "mutasi_dp_client_ref_uq" ON "mutasi_dp_reservasi" USING btree ("company_id","client_ref");--> statement-breakpoint
 CREATE INDEX "reservasi_cabang_waktu_idx" ON "reservasi" USING btree ("branch_id","waktu");--> statement-breakpoint
+CREATE INDEX "reservasi_menunggu_idx" ON "reservasi" USING btree ("branch_id") WHERE "reservasi"."status" = 'menunggu';--> statement-breakpoint
 CREATE UNIQUE INDEX "reservasi_client_ref_uq" ON "reservasi" USING btree ("company_id","client_ref");--> statement-breakpoint
 ALTER TABLE "branches" ADD CONSTRAINT "branches_reservasi_token_unique" UNIQUE("reservasi_token");

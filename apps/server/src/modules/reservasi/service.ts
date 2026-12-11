@@ -70,12 +70,3 @@ export async function pastikanDpBoleh(
     throw new HTTPException(409, { message: `DP reservasi ${r.nama} tinggal ${rp(saldo)}` });
   }
 }
-
-/**
- * Kunci baris cabang tujuan formulir publik: hitungan "menunggu per WA" dan
- * sisipan sesudahnya jadi satu langkah — dua kiriman serentak dari nomor yang
- * sama tak bisa sama-sama lolos batas.
- */
-export async function kunciCabangReservasi(tx: Tx, companyId: string, branchId: string) {
-  await tx.execute(sql`SELECT id FROM branches WHERE id = ${branchId} AND company_id = ${companyId} FOR UPDATE`);
-}
