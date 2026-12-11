@@ -18483,6 +18483,12 @@ cek "§308 tiap tanggal item berbentuk YYYY-MM-DD" "V == 1" \
 # disidik dari HIMPUNAN KUNCI-nya, dan yang cocok satu interface `types.ts`
 # diadu medan demi medan. Yang tak tersidik DILEWATI — itu batas yang disebut,
 # dan populasinya persis vena "amplop tanpa kontrak".
+# ── prasyarat §309 untuk `/reservasi/:id`: rute daftarnya (`/reservasi`, hari
+# ini, cabang kasir) harus berisi saat sapuan lewat. Waktunya "menit ini"
+# (≤ sekarang, ≥ sejam lalu) supaya jatuh di tanggal hari ini di zona usaha.
+RSV309=$(api "$REISS105" POST /reservasi "$(jq -nc --arg r "$(cat /proc/sys/kernel/random/uuid)" --arg w "$(date -u +%Y-%m-%dT%H:%M:00.000Z)" \
+  '{client_ref:$r,nama:"Sapu 309",wa:"0812345678309",jumlah_orang:2,waktu:$w}')" | jq -r '.id // ""')
+cek "§309 prasyarat: reservasi hari ini tercatat (sumber id /reservasi/:id)" "V == 1" "$([ -n "$RSV309" ] && echo 1 || echo 0)"
 ADU309="apps/server/test/util/adu-tipe-kawat.ts"
 # PASANGAN lebih dulu: contoh benar → 0, contoh yang tipenya SENGAJA salah → 1.
 # Tanpa ini "0 selisih" tak membedakan penjaga yang bekerja dari yang mati.
@@ -19977,6 +19983,138 @@ cek "§345 piutang member tenant lain tak terjangkau (404)" "V == 404" "$(status
 cek "§345 pelunasan member tenant lain ditolak (404)" "V == 404" \
   "$(status_code_body "$UJI260" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"qris",nominal:1000}')")"
 cek "§345 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_345")"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# §346 RESERVASI MEJA + DP — keputusan pemilik 2026-12-11: staf & pelanggan
+# online (tautan cabang) boleh memesan; online masuk MENUNGGU sampai staf
+# konfirmasi; DP diterima staf (tunai → kas shift) lalu dipotong dari tagihan
+# sebagai metode "dp"; sisa DP reservasi yang berakhir diputuskan owner/admin.
+echo "── §346 Reservasi meja + DP ──"
+PB1_346=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+nanti346() { date -u -d "$1" +%Y-%m-%dT%H:%M:00.000Z; }
+rsv346() { # rsv346 <nama> <waktu> [meja] [ref]
+  jq -nc --arg n "$1" --arg w "$2" --arg m "${3:-}" --arg r "${4:-$(uuid99)}" \
+    '{client_ref:$r,nama:$n,wa:"0812345678346",jumlah_orang:4,waktu:$w} + (if $m=="" then {} else {meja_id:$m} end)'; }
+publik346() { # publik346 <token> [json-body] → badan + baris terakhir kode status
+  if [ -n "${2:-}" ]; then
+    curl -s -w '\n%{http_code}' -X POST "$BASE/api/reservasi-publik" -H "X-Reservasi: $1" -H 'Content-Type: application/json' -d "$2"
+  else
+    curl -s -w '\n%{http_code}' "$BASE/api/reservasi-publik" -H "X-Reservasi: $1"
+  fi; }
+MEJA346=$(api "$REISS105" GET /meja | jq -r '[.[]|select(.tipe=="dine_in" and .is_active)][0].id // ""')
+cek "§346 premis: cabang kasir punya meja dine-in" "V == 1" "$([ -n "$MEJA346" ] && echo 1 || echo 0)"
+REF346=$(uuid99)
+A346=$(api "$REISS105" POST /reservasi "$(rsv346 "Tamu A 346" "$(nanti346 '+3 hours')" "" "$REF346")")
+AID346=$(jq -r '.id // ""' <<<"$A346"); CAB346=$(jq -r '.branch_id // ""' <<<"$A346")
+cek "§346 kasir mencatat reservasi → langsung terkonfirmasi, sumber staf" "V == 1" \
+  "$(jq 'if .status=="dikonfirmasi" and .sumber=="staf" and .saldo_dp==0 and (.nomor|startswith("RSV-")) then 1 else 0 end' <<<"$A346")"
+cek "§346 kirim ulang client_ref yang sama memulangkan reservasi yang sama (200)" "V == 1" \
+  "$(api "$REISS105" POST /reservasi "$(rsv346 "Tamu A 346" "$(nanti346 '+3 hours')" "" "$REF346")" | jq --arg i "$AID346" 'if .id==$i then 1 else 0 end')"
+cek "§346 waktu yang sudah lewat > 1 jam ditolak (400)" "V == 400" \
+  "$(status_code_body "$REISS105" POST /reservasi "$(rsv346 "Lewat 346" "$(nanti346 '-3 hours')")")"
+cek "§346 kasir tak boleh mengatur tautan online (403)" "V == 403" \
+  "$(status_code_body "$REISS105" PUT /reservasi/tautan "$(jq -nc --arg b "$CAB346" '{branch_id:$b,aktif:true}')")"
+TOK346=$(api "$OWNER" PUT /reservasi/tautan "$(jq -nc --arg b "$CAB346" '{branch_id:$b,aktif:true}')" | jq -r '.token // ""')
+cek "§346 owner mengaktifkan tautan reservasi cabang" "V == 1" "$([ -n "$TOK346" ] && echo 1 || echo 0)"
+INFO346=$(publik346 "$TOK346")
+cek "§346 info publik: nama usaha & zona dari token" "V == 1" \
+  "$(head -n -1 <<<"$INFO346" | jq 'if (.usaha|length)>0 and (.zona|length)>0 then 1 else 0 end')"
+cek "§346 token salah → 404" "V == 404" "$(publik346 "$(uuid99)" | tail -1)"
+cek "§346 tanpa token → 404" "V == 404" "$(publik346 "" | tail -1)"
+ON346=$(jq -nc --arg r "$(uuid99)" --arg w "$(nanti346 '+1 day')" '{client_ref:$r,nama:"Online 346",wa:"0812345678347",jumlah_orang:3,waktu:$w,catatan:"dekat jendela"}')
+POST346=$(publik346 "$TOK346" "$ON346")
+cek "§346 formulir publik → 201 menunggu" "V == 1" \
+  "$([ "$(tail -1 <<<"$POST346")" = 201 ] && head -n -1 <<<"$POST346" | jq 'if .status=="menunggu" and (.nomor|startswith("RSV-")) then 1 else 0 end' || echo 0)"
+cek "§346 kirim ulang formulir yang sama tak menggandakan" "V == 1" \
+  "$(publik346 "$TOK346" "$ON346" | head -n -1 | jq --arg n "$(head -n -1 <<<"$POST346" | jq -r .nomor)" 'if .nomor==$n then 1 else 0 end')"
+cek "§346 formulir publik < 30 menit dari sekarang ditolak (400)" "V == 400" \
+  "$(publik346 "$TOK346" "$(jq -nc --arg r "$(uuid99)" --arg w "$(nanti346 '+10 minutes')" '{client_ref:$r,nama:"Kilat",wa:"0812345678348",jumlah_orang:2,waktu:$w}')" | tail -1)"
+MENUNGGU346=$(api "$REISS105" GET "/reservasi?status=menunggu")
+OID346=$(jq -r '[.items[]|select(.nama=="Online 346")][0].id // ""' <<<"$MENUNGGU346")
+cek "§346 permintaan online muncul di daftar menunggu staf (dengan hitungannya)" "V == 1" \
+  "$(jq --arg i "$OID346" 'if $i!="" and .menunggu>=1 and ([.items[]|select(.id==$i and .sumber=="online")]|length)==1 then 1 else 0 end' <<<"$MENUNGGU346")"
+cek "§346 staf mengonfirmasi & memilih meja" "V == 1" \
+  "$(api "$REISS105" POST "/reservasi/$OID346/konfirmasi" "$(jq -nc --arg m "$MEJA346" '{meja_id:$m}')" | jq --arg m "$MEJA346" 'if .status=="dikonfirmasi" and .meja_id==$m then 1 else 0 end')"
+cek "§346 konfirmasi kedua ditolak (409)" "V == 409" "$(status_code_body "$REISS105" POST "/reservasi/$OID346/konfirmasi" '{}')"
+cek "§346 tautan dinonaktifkan → token lama 404" "V == 404" \
+  "$(api "$OWNER" PUT /reservasi/tautan "$(jq -nc --arg b "$CAB346" '{branch_id:$b,aktif:false}')" >/dev/null; publik346 "$TOK346" | tail -1)"
+
+AWAL346=$(api "$REISS105" GET /shift/aktif); SHIFT346=$(jq -r .id <<<"$AWAL346")
+DPREF346=$(uuid99)
+DPA346=$(jq -nc --arg r "$DPREF346" '{client_ref:$r,metode:"tunai",nominal:30000}')
+TERIMA346=$(api "$REISS105" POST "/reservasi/$AID346/dp" "$DPA346")
+cek "§346 kasir menerima DP tunai Rp30.000 → masuk kas shift" "V == 1" \
+  "$(jq 'if .saldo_dp==30000 and .masuk_kas_shift==true then 1 else 0 end' <<<"$TERIMA346")"
+cek "§346 DP diulang memulangkan baris yang sama" "V == 1" \
+  "$(api "$REISS105" POST "/reservasi/$AID346/dp" "$DPA346" | jq --arg i "$(jq -r .id <<<"$TERIMA346")" 'if .id==$i and .saldo_dp==30000 then 1 else 0 end')"
+cek "§346 kas shift mencatat DP sekali" "V == 1" \
+  "$(api "$OWNER" GET "/shift/$SHIFT346/mutasi-kas" | jq '[.[]|select(.jenis=="masuk" and .nominal==30000 and (.alasan|test("DP reservasi Tamu A 346")))]|length')"
+cek "§346 daftar DP aktif memuat reservasi (saldo Rp30.000)" "V == 1" \
+  "$(api "$REISS105" GET "/reservasi?dp_aktif=1" | jq --arg i "$AID346" '[.items[]|select(.id==$i and .saldo_dp==30000)]|length')"
+jual346() { # jual346 <metode> <qty> [pembayaran-json] [reservasi-id]
+  jq -nc --arg m "$M336" --arg me "$1" --argjson q "$2" --argjson p "${3:-null}" --arg rv "${4-$AID346}" --arg r "$(uuid99)" \
+    '{client_ref:$r,items:[{menu_id:$m,qty:$q}],is_dine_in:true,metode_bayar:$me}
+     + (if $rv=="" then {} else {reservasi_id:$rv} end)
+     + (if $p==null then {} else {pembayaran:$p} end)
+     + (if ($p|type)=="array" then {uang_diterima:([$p[]|select(.metode=="tunai")|.nominal]|add // 0)} else {} end)'; }
+cek "§346 metode dp tanpa reservasi ditolak (400)" "V == 400" "$(status_code_body "$REISS105" POST /penjualan "$(jual346 dp 1 null "")")"
+cek "§346 DP melebihi saldo ditolak (409)" "V == 409" "$(status_code_body "$REISS105" POST /penjualan "$(jual346 dp 4)")"
+N1_346=$(api "$REISS105" POST /penjualan "$(jual346 dp 1)")
+cek "§346 bayar penuh dengan DP: metode dp, total Rp10.000" "V == 1" \
+  "$(jq 'if .sale.metodeBayar=="dp" and .sale.total==10000 then 1 else 0 end' <<<"$N1_346")"
+DETA346=$(api "$REISS105" GET "/reservasi/$AID346")
+cek "§346 saldo DP Rp20.000 & tamu otomatis 'datang'" "V == 1" \
+  "$(jq 'if .saldo_dp==20000 and .status=="datang" and ([.riwayat_dp[]|select(.jenis=="pakai" and .perubahan==-10000)]|length)==1 then 1 else 0 end' <<<"$DETA346")"
+N2_346=$(api "$REISS105" POST /penjualan "$(jual346 campuran 3 '[{"metode":"dp","nominal":20000},{"metode":"tunai","nominal":10000}]')")
+cek "§346 campuran DP Rp20.000 + tunai Rp10.000" "V == 1" \
+  "$(jq 'if .sale.metodeBayar=="campuran" and ([.sale.pembayaran[]|select(.metode=="dp")|.nominal]==[20000]) then 1 else 0 end' <<<"$N2_346")"
+cek "§346 saldo DP habis (0) & keluar dari daftar DP aktif" "V == 0" \
+  "$(api "$REISS105" GET "/reservasi?dp_aktif=1" | jq --arg i "$AID346" '[.items[]|select(.id==$i)]|length')"
+AKHIR346=$(api "$REISS105" GET /shift/aktif)
+cek "§346 rekap shift: dibayar DP +Rp30.000 terpisah, non-tunai tak bertambah" "V == 1" \
+  "$(jq -n --argjson a "$AWAL346" --argjson b "$AKHIR346" 'if (($b.penjualan_dp // 0) - ($a.penjualan_dp // 0))==30000 and ($b.penjualan_nontunai - $a.penjualan_nontunai)==0 then 1 else 0 end')"
+N2ID346=$(jq -r .sale.id <<<"$N2_346")
+cek "§346 hapus nota ber-DP ditolak — pakai Batalkan (409)" "V == 409" "$(status_code "$OWNER" DELETE "/penjualan/$N2ID346")"
+REFR346() { jq -nc --arg i "$(jq -r '.items[0].id' <<<"$N2_346")" --arg r "$1" --argjson a "$2" '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],alokasi_kembali:$a}'; }
+cek "§346 refund bagian DP melebihi DP yang dipakai nota ditolak (400)" "V == 400" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$N2ID346/refund" "$(jq -nc --arg i "$(jq -r '.items[0].id' <<<"$N2_346")" --arg r "$(uuid99)" '{client_ref:$r,items:[{sale_item_id:$i,qty:3}],alokasi_kembali:[{metode:"dp",nominal:30000}]}')")"
+cek "§346 refund 1 porsi → Rp10.000 kembali ke saldo DP" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$N2ID346/refund" "$(REFR346 "$(uuid99)" '[{"metode":"dp","nominal":10000}]')")"
+cek "§346 void nota DP penuh → DP-nya kembali (saldo Rp20.000)" "V == 20000" \
+  "$(api "$OWNER" POST "/penjualan/$(jq -r .sale.id <<<"$N1_346")/batal" '{"kategori":"pelanggan_batal"}' >/dev/null; api "$REISS105" GET "/reservasi/$AID346" | jq .saldo_dp)"
+cek "§346 kasir tak boleh memutuskan sisa DP (403)" "V == 403" \
+  "$(status_code_body "$REISS105" POST "/reservasi/$AID346/tutup-dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"hangus"}')")"
+cek "§346 kembalikan DP tanpa cara ditolak (400)" "V == 400" \
+  "$(status_code_body "$OWNER" POST "/reservasi/$AID346/tutup-dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"kembalikan"}')")"
+TUTUP346=$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"kembalikan",metode:"tunai"}')
+cek "§346 owner mengembalikan sisa DP tunai dari laci → saldo 0" "V == 0" \
+  "$(api "$OWNER" POST "/reservasi/$AID346/tutup-dp" "$TUTUP346" | jq .saldo_dp)"
+cek "§346 keputusan diulang tak mengeluarkan uang dua kali" "V == 1" \
+  "$(api "$OWNER" POST "/reservasi/$AID346/tutup-dp" "$TUTUP346" >/dev/null; api "$OWNER" GET "/shift/$SHIFT346/mutasi-kas" | jq '[.[]|select(.jenis=="keluar" and .nominal==20000 and (.alasan|test("Pengembalian DP reservasi Tamu A 346")))]|length')"
+# reservasi online yang batal dengan DP tertahan → owner memutuskan hangus
+api "$REISS105" POST "/reservasi/$OID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"transfer",nominal:50000}')" > /dev/null
+cek "§346 batal tetap boleh walau ada DP (tertahan untuk keputusan owner)" "V == 1" \
+  "$(api "$REISS105" POST "/reservasi/$OID346/batal" '{"status":"tidak_datang"}' | jq 'if .status=="tidak_datang" and .saldo_dp==50000 then 1 else 0 end')"
+cek "§346 reservasi yang berakhir tak bisa menerima DP lagi (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST "/reservasi/$OID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"qris",nominal:1000}')")"
+cek "§346 DP reservasi yang berakhir tak bisa dipakai bayar (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jual346 dp 1 null "$OID346")")"
+cek "§346 daftar 'perlu keputusan' memuatnya" "V == 1" \
+  "$(api "$OWNER" GET "/reservasi?status=perlu_keputusan&branch_id=$CAB346" | jq --arg i "$OID346" 'if .perlu_keputusan>=1 and ([.items[]|select(.id==$i)]|length)==1 then 1 else 0 end')"
+cek "§346 owner menghanguskan DP → saldo 0, riwayat menjumlah ke 0" "V == 1" \
+  "$(api "$OWNER" POST "/reservasi/$OID346/tutup-dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"hangus"}')" >/dev/null; api "$OWNER" GET "/reservasi/$OID346" | jq 'if .saldo_dp==0 and ([.riwayat_dp[].perubahan]|add)==0 and ([.riwayat_dp[]|select(.jenis=="terima" and .oleh==null)]|length)==0 then 1 else 0 end')"
+# papan meja: reservasi terkonfirmasi ≤ 60 menit lagi menandai mejanya
+C346=$(api "$REISS105" POST /reservasi "$(rsv346 "Tamu C 346" "$(nanti346 '+40 minutes')" "$MEJA346")" | jq -r '.id // ""')
+cek "§346 papan meja menandai 'dipesan' (peringatan, bukan halangan)" "V == 1" \
+  "$(api "$REISS105" GET /meja/status | jq --arg m "$MEJA346" --arg i "$C346" '[.[]|select(.meja_id==$m and .reservasi_berikut.id==$i and .reservasi_berikut.nama=="Tamu C 346")]|length')"
+api "$REISS105" POST "/reservasi/$C346/batal" '{"status":"batal"}' > /dev/null
+cek "§346 reservasi dibatalkan → tanda di meja hilang" "V == 0" \
+  "$(api "$REISS105" GET /meja/status | jq --arg i "$C346" '[.[]|select(.reservasi_berikut.id==$i)]|length')"
+cek "§346 reservasi tenant lain tak terjangkau (404)" "V == 404" "$(status_code "$UJI260" GET "/reservasi/$AID346")"
+cek "§346 DP ke reservasi tenant lain ditolak (404)" "V == 404" \
+  "$(status_code_body "$UJI260" POST "/reservasi/$AID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"qris",nominal:1000}')")"
+cek "§346 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_346")"
 
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1

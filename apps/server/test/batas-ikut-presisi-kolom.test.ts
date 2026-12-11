@@ -98,6 +98,7 @@ const KOLOM: Record<string, string[]> = {
     "companies.target_penjualan",
     "customers.batas_piutang",
     "mutasi_piutang.perubahan",
+    "mutasi_dp_reservasi.perubahan",
   ],
   BATAS_HARGA: [
     "menus.harga_jual",
@@ -184,6 +185,7 @@ const BUKAN_KOLOM: Record<string, string> = {
   beli: "jumlah unit syarat promo dalam JSON aturan kasir",
   gratis: "jumlah unit hadiah promo dalam JSON aturan kasir",
   kuota: "batas banyak penukaran voucher",
+  jumlah_orang: "kolom integer (reservasi.jumlah_orang, CHECK 1..1000)",
   tukar_poin: "poin yang diminta, diverifikasi terhadap ledger",
   harga_dilihat: "Harga satuan yang dilihat tamu, diverifikasi terhadap harga menu dan add-on.",
   total_dilihat: "nominal konfirmasi checkout, dibandingkan dengan sales.total",

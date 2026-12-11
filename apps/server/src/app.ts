@@ -33,6 +33,8 @@ import { aturanKasirRoutes } from "./modules/aturan-kasir/routes";
 import { companyRoutes } from "./modules/company/routes";
 import { customerRoutes, memberCariRoutes } from "./modules/customer/routes";
 import { piutangRoutes } from "./modules/piutang/routes";
+import { reservasiRoutes } from "./modules/reservasi/routes";
+import { reservasiPublik } from "./modules/reservasi/publik";
 import { kategoriRoutes } from "./modules/kategori/routes";
 import { kategoriBahanRoutes } from "./modules/kategori-bahan/routes";
 import { perlengkapanRoutes } from "./modules/perlengkapan/routes";
@@ -148,6 +150,7 @@ export function createApp() {
       });
     })
     .route("/pesan-meja", pesanMejaPublik)
+    .route("/reservasi-publik", reservasiPublik)
     .route("/auth", authRoutes)
     // Onboarding + lifecycle akun (butuh login, TIDAK butuh perusahaan):
     // status, buat perusahaan sendiri, terima/tolak undangan, hapus akun.
@@ -208,6 +211,7 @@ export function createApp() {
   tenant.use("/customer/*", requireRole("owner", "admin"));
   // Piutang member: kasir ikut (lihat & terima pelunasan); batas hanya owner/admin (per rute).
   tenant.use("/piutang/*", requireRole("owner", "admin", "cashier"));
+  tenant.use("/reservasi/*", requireRole("owner", "admin", "cashier"));
   // Penggajian: owner & HRD saja — admin tidak.
   tenant.use("/gaji/*", requireRole("owner", "hrd"));
   // Transaksi POS (jual, open bill) HANYA peran kasir.
@@ -262,6 +266,7 @@ export function createApp() {
     .route("/aturan-kasir", aturanKasirRoutes)
     .route("/customer", customerRoutes)
     .route("/piutang", piutangRoutes)
+    .route("/reservasi", reservasiRoutes)
     .route("/cabang", cabangRoutes)
     .route("/bahan", bahanRoutes)
     .route("/kategori", kategoriRoutes)

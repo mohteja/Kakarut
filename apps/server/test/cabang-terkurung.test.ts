@@ -50,6 +50,7 @@ const MILIK_PERUSAHAAN = new Map<string, string>([
   ["POST /pesan-meja/midtrans", "Webhook sandbox memakai tagihan persisten untuk memilih cabang dan merchant. Nominal dan identitas diverifikasi ulang di gateway."],
   ["POST /pesan-meja", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
   ["GET /pesan-meja", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
+  ["POST /reservasi-publik", "Cabang diturunkan dari token reservasi unik milik cabang aktif (header X-Reservasi), bukan parameter pengguna; token salah/nonaktif → 404 yang sama. Diuji di verify-api."],
   ["GET /pesan-meja/status/:ref", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
   [
     "GET /bahan/:id/detail",

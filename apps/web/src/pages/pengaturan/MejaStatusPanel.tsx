@@ -38,9 +38,24 @@ export function lamaDuduk(sejak: string | null): string {
 
 /** Ringkasan satu baris untuk badge/kartu. */
 export function labelStatus(s: MejaStatusDto): string {
-  if (s.status === "kosong") return "Kosong";
-  if (s.lunas_masih_duduk) return `✓ Sudah bayar · ${lamaDuduk(s.sejak)}`;
-  return `Belum bayar · ${s.bill_terbuka + (s.qr_menunggu_bayar ?? 0)} pesanan`;
+  const dasar =
+    s.status === "kosong"
+      ? "Kosong"
+      : s.lunas_masih_duduk
+        ? `✓ Sudah bayar · ${lamaDuduk(s.sejak)}`
+        : `Belum bayar · ${s.bill_terbuka + (s.qr_menunggu_bayar ?? 0)} pesanan`;
+  const pesan = labelReservasiMeja(s);
+  return pesan ? `${dasar} · ${pesan}` : dasar;
+}
+
+/**
+ * "📅 Dipesan 19.00 – Budi" bila meja ini punya reservasi terkonfirmasi dalam
+ * 60 menit ke depan. Hanya PERINGATAN — kasir tetap boleh memakai mejanya.
+ */
+export function labelReservasiMeja(s: MejaStatusDto): string | null {
+  const r = s.reservasi_berikut;
+  if (!r) return null;
+  return `📅 Dipesan ${formatWaktu(r.waktu)} – ${r.nama}`;
 }
 
 /**

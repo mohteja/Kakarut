@@ -1,6 +1,6 @@
 import type { ItemPesanMeja } from "@kakarut/shared";
 import type { JenisMutasiPoin } from "../modules/aturan-kasir/poin";
-import type { AturanKasir, KanalJual, PosBaris, PosNota } from "@kakarut/shared";
+import type { AturanKasir, JenisMutasiDp, KanalJual, PosBaris, PosNota, StatusReservasi } from "@kakarut/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -110,7 +110,7 @@ export const penyesuaianStatusEnum = pgEnum("penyesuaian_status", [
 export const pesananStatusEnum = pgEnum("pesanan_status", ["dikerjakan", "selesai", "batal"]);
 /** jenis meja: meja makan biasa (dine-in) vs meja "Ruang Tunggu" untuk take away */
 export const mejaTipeEnum = pgEnum("meja_tipe", ["dine_in", "takeaway"]);
-export const metodeBayarEnum = pgEnum("metode_bayar", ["tunai", "qris", "transfer", "campuran", "piutang"]);
+export const metodeBayarEnum = pgEnum("metode_bayar", ["tunai", "qris", "transfer", "campuran", "piutang", "dp"]);
 /** jenis cap absensi karyawan: masuk (datang) vs keluar (pulang) */
 export const attendanceTipeEnum = pgEnum("attendance_tipe", ["masuk", "keluar"]);
 
@@ -270,6 +270,11 @@ export const branches = pgTable(
      */
     jamBuka: text("jam_buka"),
     jamTutup: text("jam_tutup"),
+    /**
+     * Token tautan reservasi online cabang ini (`/pesan-tempat#<token>`).
+     * null = reservasi online nonaktif. Diganti → tautan lama mati.
+     */
+    reservasiToken: uuid("reservasi_token").unique(),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -3358,6 +3363,70 @@ export const mutasiPiutang = pgTable("mutasi_piutang", {
   index("mutasi_piutang_member_idx").on(t.companyId, t.memberId, t.waktu),
   uniqueIndex("mutasi_piutang_client_ref_uq").on(t.companyId, t.clientRef),
   check("mutasi_piutang_tanda", sql`(${t.jenis} = 'penjualan' AND ${t.perubahan} > 0) OR (${t.jenis} <> 'penjualan' AND ${t.perubahan} < 0)`),
+]);
+
+/**
+ * RESERVASI MEJA — keputusan pemilik 2026-12-11:
+ *   · dibuat staf (langsung `dikonfirmasi`) atau pelanggan lewat tautan publik
+ *     cabang (`menunggu`, staf mengonfirmasi setelah menerima DP);
+ *   · DP dicatat di `mutasi_dp_reservasi`, dipakai memotong tagihan (metode
+ *     bayar `dp`);
+ *   · batal/tidak datang dengan sisa DP → owner/admin memutuskan dikembalikan
+ *     atau hangus;
+ *   · meja yang dipesan ditandai & diperingatkan, tidak dikunci.
+ */
+export const reservasi = pgTable("reservasi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").notNull().references(() => branches.id, { onDelete: "cascade" }),
+  mejaId: uuid("meja_id").references(() => meja.id, { onDelete: "set null" }),
+  /** RSV-XXXXXXXX — dari client_ref, untuk disebut di WA/kuitansi DP */
+  nomor: text("nomor").notNull(),
+  nama: text("nama").notNull(),
+  wa: text("wa").notNull(),
+  jumlahOrang: integer("jumlah_orang").notNull(),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull(),
+  catatan: text("catatan"),
+  status: text("status").$type<StatusReservasi>().notNull(),
+  sumber: text("sumber").$type<"staf" | "online">().notNull(),
+  clientRef: uuid("client_ref").notNull(),
+  dibuatOleh: uuid("dibuat_oleh").references(() => users.id, { onDelete: "set null" }),
+  dibuatPada: timestamp("dibuat_pada", { withTimezone: true }).notNull().defaultNow(),
+  diubahPada: timestamp("diubah_pada", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index("reservasi_cabang_waktu_idx").on(t.branchId, t.waktu),
+  uniqueIndex("reservasi_client_ref_uq").on(t.companyId, t.clientRef),
+  check("reservasi_status_sah", sql`${t.status} in ('menunggu','dikonfirmasi','datang','batal','tidak_datang')`),
+  check("reservasi_orang_sah", sql`${t.jumlahOrang} between 1 and 1000`),
+]);
+
+/**
+ * Buku DP reservasi — saldo DP = jumlah `perubahan`.
+ *   terima   +uang DP diterima; `metode` & `kas_shift_id` (tunai ke laci)
+ *   pakai    −bagian DP yang memotong tagihan nota (`sale_id`)
+ *   refund   +bagian DP nota yang direfund/void (kembali ke saldo DP)
+ *   kembali  −DP dikembalikan ke tamu; tunai keluar dari laci
+ *   hangus   −DP tak kembali (tamu tak datang) → pendapatan lain
+ */
+export const mutasiDpReservasi = pgTable("mutasi_dp_reservasi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  reservasiId: uuid("reservasi_id").notNull().references(() => reservasi.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+  saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+  nomor: text("nomor").notNull(),
+  perubahan: numeric("perubahan", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  jenis: text("jenis").$type<JenisMutasiDp>().notNull(),
+  metode: metodeBayarEnum("metode"),
+  kasShiftId: uuid("kas_shift_id").references(() => kasShift.id, { onDelete: "set null" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  clientRef: uuid("client_ref"),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index("mutasi_dp_reservasi_idx").on(t.reservasiId, t.waktu),
+  index("mutasi_dp_sale_idx").on(t.saleId),
+  uniqueIndex("mutasi_dp_client_ref_uq").on(t.companyId, t.clientRef),
+  check("mutasi_dp_tanda", sql`(${t.jenis} in ('terima','refund') AND ${t.perubahan} > 0) OR (${t.jenis} in ('pakai','kembali','hangus') AND ${t.perubahan} < 0)`),
 ]);
 
 export const pemakaianVoucher = pgTable("pemakaian_voucher", {

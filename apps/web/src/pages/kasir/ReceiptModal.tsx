@@ -18,6 +18,7 @@ const METODE_LABEL: Record<MetodeBayar, string> = {
   qris: "QRIS",
   transfer: "Transfer",
   piutang: "Piutang",
+  dp: "DP reservasi",
 };
 import { ErrorText, btnPrimary, btnSecondary } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";

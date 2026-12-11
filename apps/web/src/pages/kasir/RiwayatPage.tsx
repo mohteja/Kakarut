@@ -14,6 +14,7 @@ const METODE_LABEL: Record<string, string> = {
   qris: "📱 QRIS",
   transfer: "🏦 Transfer",
   piutang: "📒 Piutang",
+  dp: "📅 DP reservasi",
 };
 
 /**

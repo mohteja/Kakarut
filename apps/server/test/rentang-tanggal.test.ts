@@ -46,6 +46,8 @@ function semuaTsx(dir: string): string[] {
 const TANGGAL_TUNGGAL: { berkas: string; value: string; catatan: string }[] = [
   { berkas: "pages/laporan/TutupTokoPage.tsx", value: "tanggal", catatan: "laporan SATU hari" },
   { berkas: "pages/kasir/RiwayatPage.tsx", value: "tanggal", catatan: "riwayat SATU hari" },
+  { berkas: "pages/member/ReservasiPage.tsx", value: "tanggal", catatan: "daftar reservasi SATU hari, dan tanggal SATU reservasi baru" },
+  { berkas: "pages/publik/PesanTempatPage.tsx", value: "tanggal", catatan: "tanggal SATU reservasi (bukan rentang)" },
   { berkas: "pages/pesanan/PesananPage.tsx", value: "tanggal", catatan: "papan SATU hari" },
   {
     berkas: "pages/perlengkapan/PerlengkapanPage.tsx",

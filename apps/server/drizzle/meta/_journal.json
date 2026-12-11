@@ -925,6 +925,13 @@
       "when": 1796982330326,
       "tag": "0131_piutang_member",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1796987132538,
+      "tag": "0132_reservasi_meja",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { BatalSajianModal, type IzinBatalIsian } from "../pesanan/BatalSajianModal";
-import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type SaldoPoinMember, type PiutangMemberDetail, type KanalJual, type VersiAturanKasir } from "@kakarut/shared";
+import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type SaldoPoinMember, type PiutangMemberDetail, type DaftarReservasiDto, type ReservasiRow, type KanalJual, type VersiAturanKasir } from "@kakarut/shared";
 import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -285,6 +285,13 @@ export function KasirPage() {
   const [diskonPin, setDiskonPin] = useState("");
   const [alokasi,setAlokasi] = useState<IsianAlokasi>({});
   const [metodeBayar, setMetodeBayar] = useState<MetodeBayar>("tunai");
+  /**
+   * DP RESERVASI yang dipotong dari tagihan ini. Bagian DP = min(saldo, total):
+   * saldo cukup → metode "dp" penuh; kurang → campuran dengan baris DP tetap
+   * dan sisanya dibayar metode lain. Server memeriksa ulang saldonya.
+   */
+  const [dpRsv, setDpRsv] = useState<ReservasiRow | null>(null);
+  const [pilihDpOpen, setPilihDpOpen] = useState(false);
   // No. referensi QRIS/transfer — opsional, jejak untuk dicocokkan ke mutasi.
   const [refBayar, setRefBayar] = useState("");
   const [uangDiterima, setUangDiterima] = useState("");
@@ -768,6 +775,27 @@ export function KasirPage() {
   const pb1 = versi?.versi ? hitung.pb1 : pb1Biasa;
   // pembayaran tunai: uang diterima → kembalian; kurang = uang < total
   const uangNum = Number(uangDiterima) || 0;
+  const sambungCabang = branchQuery ? "&" + branchQuery.slice(1) : "";
+  const { data: daftarDp, error: galatDp, isLoading: memuatDp } = useQuery({
+    queryKey: ["reservasi-dp", branchQuery],
+    queryFn: () => api<DaftarReservasiDto>(`/reservasi?dp_aktif=1${sambungCabang}`),
+    enabled: pilihDpOpen,
+  });
+  useEffect(() => {
+    if (!dpRsv) return;
+    if (dpRsv.saldo_dp >= total) {
+      setMetodeBayar("dp");
+      setAlokasi({});
+    } else {
+      setMetodeBayar("campuran");
+      setAlokasi((a) => (a.dp === String(dpRsv.saldo_dp) ? a : { ...a, dp: String(dpRsv.saldo_dp) }));
+    }
+  }, [dpRsv, total]);
+  function lepasDp() {
+    setDpRsv(null);
+    setMetodeBayar("tunai");
+    setAlokasi({});
+  }
   const campuran = metodeBayar === "campuran";
   const tunai = campuran ? Number(alokasi.tunai || 0) : metodeBayar === "tunai" ? total : 0;
   const uangKurang = uangNum > 0 && uangNum < tunai;
@@ -815,9 +843,10 @@ export function KasirPage() {
           ...(konsumenNama.trim() ? { customer_nama: konsumenNama.trim() } : {}),
           ...(konsumenWa.trim() ? { customer_wa: konsumenWa.trim() } : {}),
           metode_bayar: metodeBayar,
+          ...(dpRsv ? { reservasi_id: dpRsv.id } : {}),
           ...(campuran ? {pembayaran:rincian(alokasi)} : {}),
           ...(tunai > 0 && uangNum > 0 ? { uang_diterima: uangNum } : {}),
-          ...(!campuran && metodeBayar !== "tunai" && metodeBayar !== "piutang" && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
+          ...(!campuran && metodeBayar !== "tunai" && metodeBayar !== "piutang" && metodeBayar !== "dp" && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
           ...(diskon > 0
             ? {
                 diskon_tipe: diskonTipe,
@@ -890,6 +919,7 @@ export function KasirPage() {
     setDiskonCatatan("");
     setDiskonPin("");
     setMetodeBayar("tunai");
+    setDpRsv(null);
     setAlokasi({});
     setRefBayar("");
     setUangDiterima("");
@@ -2039,8 +2069,9 @@ export function KasirPage() {
                   <button
                     key={m}
                     type="button"
+                    disabled={!!dpRsv}
                     onClick={() => setMetodeBayar(m)}
-                    className={`rounded-lg border px-2 py-1.5 text-sm font-medium ${
+                    className={`rounded-lg border px-2 py-1.5 text-sm font-medium disabled:opacity-50 ${
                       metodeBayar === m
                         ? "border-orange-600 bg-orange-600 text-white"
                         : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50"
@@ -2051,7 +2082,23 @@ export function KasirPage() {
                 ))}
               </div>
               )}
-              {langkahBayar === "bayar" && campuran && <AlokasiBayar total={total} nilai={alokasi} ubah={setAlokasi} piutang={bolehPiutang ? "isian" : undefined}/> }
+              {langkahBayar === "bayar" && (
+                dpRsv ? (
+                  <div data-testid="info-dp-reservasi" className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">
+                    <span>
+                      📅 DP reservasi {dpRsv.nama} · saldo {formatRupiah(dpRsv.saldo_dp)}
+                      {dpRsv.saldo_dp > total ? <> · dipakai sebesar tagihan, sisanya tetap tersimpan</> : <> · seluruhnya dipakai</>}
+                    </span>
+                    <button type="button" className="font-semibold underline" onClick={lepasDp}>Lepas</button>
+                  </div>
+                ) : (
+                  <button type="button" data-testid="pakai-dp-reservasi" onClick={() => setPilihDpOpen(true)}
+                    className="w-full rounded-lg border border-dashed border-emerald-400 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
+                    📅 Pakai DP reservasi
+                  </button>
+                )
+              )}
+              {langkahBayar === "bayar" && campuran && <AlokasiBayar total={total} nilai={alokasi} ubah={setAlokasi} piutang={bolehPiutang ? "isian" : undefined} dpTetap={dpRsv && dpRsv.saldo_dp < total ? dpRsv.saldo_dp : undefined}/> }
               {langkahBayar === "bayar" && (metodeBayar === "piutang" || (campuran && Number(alokasi.piutang || 0) > 0)) && (
                 <div data-testid="info-piutang" className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
                   Dicatat sebagai utang {konsumenNama.trim() || "member"}.
@@ -2065,7 +2112,7 @@ export function KasirPage() {
                   )}
                 </div>
               )}
-              {langkahBayar === "bayar" && !campuran && metodeBayar !== "tunai" && metodeBayar !== "piutang" && (
+              {langkahBayar === "bayar" && !campuran && metodeBayar !== "tunai" && metodeBayar !== "piutang" && metodeBayar !== "dp" && (
                 <input
                   value={refBayar}
                   onChange={(e) => setRefBayar(e.target.value.slice(0, 64))}
@@ -2429,6 +2476,39 @@ export function KasirPage() {
       {/* Bereskan meja langsung dari modal Pilih Meja — layar tempat kasir
           sudah berdiri puluhan kali sehari, jadi tak perlu bolak-balik ke
           halaman Meja hanya untuk satu ketukan. */}
+      {pilihDpOpen && (
+        <Modal open title="Pakai DP reservasi" onClose={() => setPilihDpOpen(false)}>
+          <ErrorText error={galatDp} />
+          {memuatDp ? (
+            <Spinner />
+          ) : galatDp ? null : !daftarDp || daftarDp.items.length === 0 ? (
+            <div className="py-4 text-center text-sm text-stone-500">Tak ada reservasi dengan DP aktif.</div>
+          ) : (
+            <ul className="divide-y divide-stone-100">
+              {daftarDp.items.map((r) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    data-testid={`pilih-dp-${r.nomor}`}
+                    className="flex w-full items-center justify-between gap-2 py-2 text-left text-sm hover:bg-stone-50"
+                    onClick={() => {
+                      setDpRsv(r);
+                      if (!konsumenNama.trim()) setKonsumenNama(r.nama);
+                      setPilihDpOpen(false);
+                    }}
+                  >
+                    <span>
+                      <b>{r.nama}</b> · {r.meja_nama ?? "tanpa meja"}
+                      <span className="block text-xs text-stone-500">{r.nomor} · {r.wa}</span>
+                    </span>
+                    <span className="font-semibold text-emerald-700">{formatRupiah(r.saldo_dp)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
+      )}
       {kosongkanId && statusMeja.get(kosongkanId) && (
         <KosongkanMejaModal
           meja={statusMeja.get(kosongkanId)!}

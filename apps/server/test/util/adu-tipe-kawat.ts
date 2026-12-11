@@ -243,7 +243,8 @@ export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
   ...["/admin/error-log", "/admin/sistem", "/admin/sistem/backup", "/admin/sistem/smtp", "/admin/tenants"].map(
     (jalur) => ({ peran: "sa" as const, jalur }),
   ),
-  ...["/open-bill", "/shift/aktif", "/pesan-meja-staf"].map((jalur) => ({ peran: "kasir" as const, jalur })),
+  ...["/open-bill", "/shift/aktif", "/pesan-meja-staf", "/reservasi"].map((jalur) => ({ peran: "kasir" as const, jalur })),
+  { peran: "owner" as const, jalur: "/reservasi/tautan" },
 ];
 
 /**
@@ -276,6 +277,7 @@ export interface RuteDetail {
 export const KECUALI: Record<string, string> = {
   "/pesan-meja": "Memerlukan token QR meja aktif di header. Diuji melalui browser tamu dan verify-api.",
   "/pesan-meja/status/:ref": "Memerlukan QR meja dan referensi pesanan privat. Diperiksa dengan pesanan nyata di verify-api.",
+  "/reservasi-publik": "Memerlukan token reservasi cabang di header X-Reservasi (bukan Bearer). Bentuk InfoReservasiPublik diadu verify-api §346.",
   "/gaji/slip/:id":
     "id slip tak ada di rute DAFTAR mana pun (hanya di dalam detail periode) — bentuk GajiSlipDetailDto diadu verify-api §326",
   "/profil/slip-gaji/:id":
@@ -297,6 +299,7 @@ export const DETAIL: RuteDetail[] = [
   { jalur: "/aturan-kasir/member/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
   { jalur: "/customer/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
   { jalur: "/piutang/member/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
+  { jalur: "/reservasi/:id", peran: "kasir", dari: "/reservasi", sel: "items[].id" },
   { jalur: "/kebersihan/:id", peran: "owner", dari: "/kebersihan", sel: "[].id" },
   { jalur: "/karyawan/:userId/aktivitas", peran: "owner", dari: "/karyawan", sel: "[].user_id" },
   { jalur: "/karyawan/:userId/tempat", peran: "owner", dari: "/karyawan", sel: "[].user_id" },

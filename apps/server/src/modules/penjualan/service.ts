@@ -2,7 +2,7 @@ import { aturanUntukCabang, ATURAN_AWAL, batasDiskonRupiah, diskonPerluPin, harg
 import { izinRefundKasir } from "../../lib/pin-refund";
 import { rincianMutasiPoin } from "../aturan-kasir/poin";
 import { bacaAturan, saldoPoin } from "../aturan-kasir/service";
-import { aturanKasir, mutasiPiutang, mutasiPoin, pemakaianVoucher } from "../../db/schema";
+import { aturanKasir, mutasiDpReservasi, mutasiPiutang, mutasiPoin, pemakaianVoucher, reservasi } from "../../db/schema";
 import { waktuDi } from "../../lib/time";
 import { ambilNomorAntrean } from "../meja/antrean";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -44,6 +44,7 @@ import {
 import { kodeCabang, tanggalDi } from "../../lib/time";
 import { upsertCustomer } from "../customer/service";
 import { bagianPiutang, pastikanPiutangBoleh } from "../piutang/service";
+import { bagianDp, kunciReservasi, pastikanDpBoleh, RESERVASI_AKTIF } from "../reservasi/service";
 import {
   hppBaris,
   komponenEfektif,
@@ -138,6 +139,8 @@ export interface CreateSaleParams {
    * ditagih memakai harga yang dikunci di bill saat dipesan.
    */
   openBillId?: string | null;
+  /** reservasi yang DP-nya dipakai / tamunya datang (jalur online saja) */
+  reservasiId?: string | null;
   /**
    * Transaksi SUSULAN — sudah terjadi di lapangan, baru sampai ke server
    * sekarang (sinkron offline). Gerbang "tolak melebihi stok" TIDAK berlaku
@@ -798,6 +801,24 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       piutang: bagianPiutang(metodeBayar, total, bagian),
       transaksiSusulan: params.transaksiSusulan,
     });
+    // DP RESERVASI: saldo diperiksa di bawah kunci baris reservasinya.
+    const dp = bagianDp(metodeBayar, total, bagian);
+    await pastikanDpBoleh(tx, {
+      companyId: params.companyId,
+      branchId: branch.id,
+      reservasiId: params.reservasiId,
+      dp,
+      transaksiSusulan: params.transaksiSusulan,
+    });
+    let reservasiId: string | null = null;
+    if (params.reservasiId && !params.transaksiSusulan) {
+      const r = await kunciReservasi(tx, params.companyId, params.reservasiId);
+      if (r.branchId !== branch.id) throw new HTTPException(409, { message: "Reservasi ini untuk cabang lain" });
+      if (!RESERVASI_AKTIF.includes(r.status)) {
+        throw new HTTPException(409, { message: `Reservasi ${r.nomor} sudah selesai atau dibatalkan` });
+      }
+      reservasiId = r.id;
+    }
     const tunai = metodeBayar === "tunai" ? total : bagian.find(b => b.metode === "tunai")?.nominal;
     let uangDiterima: number | null = null;
     if (tunai != null && params.uangDiterima != null) {
@@ -857,7 +878,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         nomorAntrean,
         ...(params.waktu ? { waktu: params.waktu } : {}),
     } satisfies Omit<typeof sales.$inferInsert, "nomor">;
-    return { nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan };
+    return { nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan, reservasiId };
 }
 
 export type PersiapanNota = Awaited<ReturnType<typeof siapkanPenjualan>>;
@@ -904,6 +925,21 @@ export async function simpanPenjualan(
       })));
     }
     if (bagian.length) await tx.insert(salePayments).values(bagian.map(b => ({ saleId: sale.id, ...b })));
+    if (siap.reservasiId) {
+      const dpNota = bagianDp(nota.metodeBayar, nota.total, bagian);
+      const [r] = await tx.select({ nomor: reservasi.nomor, status: reservasi.status }).from(reservasi)
+        .where(and(eq(reservasi.id, siap.reservasiId), eq(reservasi.companyId, params.companyId))).for("update");
+      if (dpNota > 0) {
+        await tx.insert(mutasiDpReservasi).values({
+          companyId: params.companyId, reservasiId: siap.reservasiId, branchId: branch.id, saleId: sale.id,
+          nomor: sale.nomor, perubahan: -dpNota, jenis: "pakai", waktu: sale.waktu,
+        });
+      }
+      if (r && (r.status === "menunggu" || r.status === "dikonfirmasi")) {
+        await tx.update(reservasi).set({ status: "datang", diubahPada: new Date() })
+          .where(and(eq(reservasi.id, siap.reservasiId), eq(reservasi.companyId, params.companyId)));
+      }
+    }
     const piutang = bagianPiutang(nota.metodeBayar, nota.total, bagian);
     if (piutang > 0 && nota.customerId) {
       await tx.insert(mutasiPiutang).values({

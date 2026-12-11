@@ -83,6 +83,34 @@ export function hariIniWIB(timeZone = zonaPerusahaan()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
 }
 
+/**
+ * Tanggal "YYYY-MM-DD" + jam "HH:MM" yang dibaca DI ZONA `tz` → ISO UTC.
+ * Peramban pelanggan/staf bisa saja berzona lain dari usahanya; jam reservasi
+ * selalu jam dinding usaha. Offset dihitung dua kali supaya benar di sekitar
+ * pergantian DST (zona Indonesia tak ber-DST, tapi usaha di luar negeri bisa).
+ */
+export function isoDariJamZona(tanggal: string, jam: string, tz = zonaPerusahaan()): string | null {
+  const t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tanggal);
+  const j = /^(\d{2}):(\d{2})$/.exec(jam);
+  if (!t || !j) return null;
+  const tebak = Date.UTC(+t[1], +t[2] - 1, +t[3], +j[1], +j[2]);
+  const selisih = (ms: number) => {
+    const bagian = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    }).formatToParts(new Date(ms));
+    const v = (k: string) => Number(bagian.find((p) => p.type === k)?.value);
+    return Date.UTC(v("year"), v("month") - 1, v("day"), v("hour"), v("minute")) - ms;
+  };
+  let ms = tebak - selisih(tebak);
+  ms = tebak - selisih(ms);
+  return new Date(ms).toISOString();
+}
+
+/** "HH:MM" sebuah titik waktu di zona `tz`. */
+export function jamDiZona(iso: string, tz = zonaPerusahaan()): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+}
+
 /** "YYYY-MM-DD" sebuah titik waktu di zona perusahaan. */
 export function tanggalDiZona(d: Date | string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: zonaPerusahaan() }).format(new Date(d));

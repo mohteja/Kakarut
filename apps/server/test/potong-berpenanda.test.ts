@@ -55,6 +55,7 @@ const MAKS_UTANG = 0;
 
 /** kunci: `berkas` → teks argumen `.limit(…)` → alasan. */
 const daftar: Record<string, Record<string, Alasan>> = {
+  "modules/reservasi/routes.ts": {"BATAS_RIWAYAT":{kelas:"sah",jumlah:1,teks:"Riwayat DP di detail reservasi: 100 mutasi terakhir untuk dibaca orang. Saldo DP TIDAK dijumlah dari daftar ini — dihitung server dari seluruh buku mutasi_dp_reservasi — jadi potongannya tak mengubah angka apa pun."}},
   "modules/qris-statis/pengaturan.ts": {"10":{kelas:"sah",jumlah:1,teks:"Pengaturan menampilkan 10 perubahan terakhir, sesuai label di web dan mobile."}},
   "modules/qris/service.ts": {"12": { kelas:"sah", jumlah:1, teks:"Worker mengklaim maksimal 12 tagihan per putaran. Sisanya tetap di database untuk putaran berikutnya, berurutan menurut jadwal lalu id." }},
   "modules/stok/routes.ts": {
@@ -147,6 +148,7 @@ const daftar: Record<string, Record<string, Alasan>> = {
     },
   },
   "modules/meja/routes.ts": {
+    "500": {kelas:"sah",jumlah:1,teks:"Penanda reservasi di papan meja: hanya reservasi terkonfirmasi dalam jendela 90 menit satu cabang, dipetakan SATU per meja (yang paling awal). Bukan daftar yang mengklaim lengkap; 500 baris jauh di atas jumlah meja."},
     "50": {
       kelas: "sah",
       jumlah: 1,

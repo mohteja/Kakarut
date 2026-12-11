@@ -258,6 +258,7 @@ export function ShiftPage() {
               <Stat label="Penjualan tunai" value={rp(aktif.penjualan_tunai)} />
               <Stat label="Non-tunai" value={formatRupiah(aktif.penjualan_nontunai)} />
               {(aktif.penjualan_piutang ?? 0) > 0 && <Stat label="Piutang member" value={formatRupiah(aktif.penjualan_piutang ?? 0)} />}
+              {(aktif.penjualan_dp ?? 0) > 0 && <Stat label="Dibayar DP reservasi" value={formatRupiah(aktif.penjualan_dp ?? 0)} />}
               <Stat label="Transaksi" value={`${aktif.jumlah_transaksi}×`} />
               <Stat label="Kas seharusnya" value={rp(aktif.kas_sistem)} warna="text-orange-600" />
             </div>

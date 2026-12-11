@@ -23,7 +23,7 @@
  */
 import { rincianMutasiPoin } from "../aturan-kasir/poin";
 import { sen, sisaPos } from "@kakarut/shared";
-import { customers, mutasiPiutang, mutasiPoin } from "../../db/schema";
+import { customers, mutasiDpReservasi, mutasiPiutang, mutasiPoin } from "../../db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { SKALA_QTY_BARIS_KOLOM, toleransiBanding } from "../../lib/batas-angka";
@@ -233,6 +233,30 @@ export async function refundSajian(
   } else if (alokasi.length) throw new HTTPException(400, {message: "Alokasi hanya untuk nota campuran"});
   let refundId: string | undefined;
   const metodeKembali = params.metodeKembali ?? sale.metodeBayar;
+  /**
+   * DP RESERVASI KEMBALI KE SALDONYA. Bagian nota yang dibayar DP bukan uang
+   * baru di laci, jadi refund-nya tak keluar dari laci: ia kembali ke saldo DP
+   * reservasinya, lalu owner/admin memutuskan dikembalikan atau hangus.
+   * Batasnya DP yang benar-benar dipakai nota ini dikurangi yang sudah kembali.
+   */
+  const dpKembali = metodeKembali === "dp"
+    ? nominal
+    : sale.metodeBayar === "campuran" ? (alokasi.find((b) => b.metode === "dp")?.nominal ?? 0) : 0;
+  let reservasiDp: string | null = null;
+  if (dpKembali > 0) {
+    const [pakai] = await tx
+      .select({
+        reservasiId: sql<string | null>`max(${mutasiDpReservasi.reservasiId}::text)`,
+        terpakai: sql<number>`coalesce(-sum(${mutasiDpReservasi.perubahan}), 0)::float8`,
+      })
+      .from(mutasiDpReservasi)
+      .where(and(eq(mutasiDpReservasi.saleId, sale.id), eq(mutasiDpReservasi.companyId, params.companyId),
+        sql`${mutasiDpReservasi.jenis} in ('pakai','refund')`));
+    if (!pakai?.reservasiId || Math.round(dpKembali * 100) > Math.round((pakai.terpakai ?? 0) * 100)) {
+      throw new HTTPException(400, { message: "Bagian DP refund melebihi DP yang dipakai nota ini" });
+    }
+    reservasiDp = pakai.reservasiId;
+  }
   for (const [saleItemId, qty] of tambahan) {
     await tx
       .update(saleItems)
@@ -260,6 +284,12 @@ export async function refundSajian(
   if (refundId && alokasi.length) {
     const id = refundId;
     await tx.insert(refundPayments).values(alokasi.map(b => ({ refundId: id, ...b })));
+  }
+  if (reservasiDp && dpKembali > 0) {
+    await tx.insert(mutasiDpReservasi).values({
+      companyId: params.companyId, reservasiId: reservasiDp, branchId: sale.branchId, saleId: sale.id,
+      nomor: sale.nomor, perubahan: dpKembali, jenis: "refund", userId: params.userId,
+    });
   }
   if (potongPiutang > 0 && sale.memberId) {
     await tx.insert(mutasiPiutang).values({

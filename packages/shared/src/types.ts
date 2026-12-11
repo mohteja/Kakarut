@@ -2164,6 +2164,20 @@ export interface MejaStatusDto {
    */
   konsumen_nama: string | null;
   konsumen_wa: string | null;
+  /**
+   * Reservasi terkonfirmasi untuk meja ini yang jatuh tempo dalam 60 menit
+   * ke depan (atau sudah lewat ≤ 30 menit tapi tamunya belum datang). Kasir
+   * hanya DIPERINGATKAN, tidak dihalangi — keputusan tetap di lapangan.
+   */
+  reservasi_berikut?: ReservasiMejaRingkas | null;
+}
+
+/** Ringkasan reservasi yang menandai satu meja di papan status. */
+export interface ReservasiMejaRingkas {
+  id: string;
+  nama: string;
+  waktu: string;
+  jumlah_orang: number;
 }
 
 /** Satu baris riwayat "meja dibereskan" — dari `GET /api/meja/:id/log`. */
@@ -2866,7 +2880,7 @@ export interface SampahRow {
 
 /** Metode pembayaran transaksi. */
 /** `piutang` = bagian yang BELUM dibayar (dicatat ke buku piutang member). */
-export type MetodeTunggal = "tunai" | "qris" | "transfer" | "piutang";
+export type MetodeTunggal = "tunai" | "qris" | "transfer" | "piutang" | "dp";
 export type MetodeBayar = MetodeTunggal | "campuran";
 export interface BagianBayar {
   metode: MetodeTunggal;
@@ -3399,6 +3413,8 @@ export interface Shift {
   penjualan_nontunai: number;
   /** bagian nota yang dicatat sebagai PIUTANG member (belum dibayar); tak masuk laci maupun non-tunai */
   penjualan_piutang?: number;
+  /** bagian nota yang dibayar dengan DP reservasi (uangnya masuk saat DP diterima) */
+  penjualan_dp?: number;
   jumlah_transaksi: number;
   /** kas seharusnya di laci = modal_awal + penjualan_tunai; null bila `hitung_buta` */
   kas_sistem: number | null;
@@ -5122,4 +5138,83 @@ export interface PemeriksaanQrStatisDto {
   nominal: number;
   png: string;
   tiket: string;
+}
+
+// ── Reservasi meja (poin 8) ─────────────────────────────────────────────────
+
+export type StatusReservasi = "menunggu" | "dikonfirmasi" | "datang" | "batal" | "tidak_datang";
+export type SumberReservasi = "staf" | "online";
+export type JenisMutasiDp = "terima" | "pakai" | "refund" | "kembali" | "hangus";
+export type KeputusanDp = "kembalikan" | "hangus";
+
+export interface ReservasiRow {
+  id: string;
+  nomor: string;
+  branch_id: string;
+  meja_id: string | null;
+  meja_nama: string | null;
+  nama: string;
+  wa: string;
+  jumlah_orang: number;
+  /** ISO */
+  waktu: string;
+  catatan: string | null;
+  status: StatusReservasi;
+  sumber: SumberReservasi;
+  /** sisa DP yang belum dipakai/dikembalikan/hangus */
+  saldo_dp: number;
+}
+
+export interface DaftarReservasiDto {
+  items: ReservasiRow[];
+  rows_terpotong: boolean;
+  /** reservasi online yang belum dikonfirmasi (semua tanggal) */
+  menunggu: number;
+  /**
+   * Reservasi batal / tidak datang / sudah datang yang masih menyisakan DP —
+   * menunggu owner/admin memutuskan dikembalikan atau hangus.
+   */
+  perlu_keputusan: number;
+}
+
+export interface RiwayatDpReservasi {
+  jenis: JenisMutasiDp;
+  nomor: string;
+  perubahan: number;
+  metode: MetodeTunggal | null;
+  waktu: string;
+  oleh: string | null;
+}
+
+export interface ReservasiDetail extends ReservasiRow {
+  riwayat_dp: RiwayatDpReservasi[];
+}
+
+export interface HasilDpReservasi {
+  id: string;
+  saldo_dp: number;
+  masuk_kas_shift: boolean;
+}
+
+/** Halaman publik /pesan-tempat — identitas cabang yang dipesan. */
+export interface InfoReservasiPublik {
+  usaha: string;
+  cabang: string;
+  alamat: string | null;
+  jam_buka: string | null;
+  jam_tutup: string | null;
+  /** Zona waktu usaha (IANA) — jam yang dipilih pelanggan dibaca di zona ini. */
+  zona: string;
+}
+
+/** Balasan `POST /reservasi-publik` — permintaan tercatat, menunggu staf. */
+export interface HasilReservasiPublik {
+  nomor: string;
+  status: "menunggu";
+}
+
+export interface TautanReservasiCabang {
+  branch_id: string;
+  nama: string;
+  token: string | null;
 }
