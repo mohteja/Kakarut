@@ -35,6 +35,9 @@ import { zValidator } from "../../lib/validator";
 import { cabangDariQuery, requireRole, type AppEnv } from "../../middleware/auth";
 import { jumlahHari } from "../pengajuan/routes";
 
+/** Baris per INSERT salin jadwal — jauh di bawah batas 65.535 parameter Postgres. */
+const SALIN_PER_INSERT = 1000;
+
 const PENYUSUN = ["owner", "admin", "hrd"] as const;
 
 const zJam = z.string().regex(POLA_JAM, "Jam harus HH:MM");
@@ -449,36 +452,40 @@ export const jadwalKerjaRoutes = new Hono<AppEnv>()
       const salinan = body.timpa ? semua : semua.filter((x) => !terisi(x));
       hasil.dilewati = body.timpa ? 0 : semua.filter(terisi).length;
       hasil.disalin = salinan.length;
-      if (salinan.length === 0) return;
-      await tx
-        .insert(jadwalKerja)
-        .values(
-          salinan.map(({ r, tanggal }) => ({
-            companyId,
-            userId: r.userId,
-            tanggal,
-            libur: r.libur,
-            shiftId: r.shiftId,
-            namaShift: r.namaShift,
-            jamMulai: r.jamMulai,
-            jamSelesai: r.jamSelesai,
-            toleransiTelatMenit: r.toleransiTelatMenit,
-            diubahOleh: auth.sub,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [jadwalKerja.companyId, jadwalKerja.userId, jadwalKerja.tanggal],
-          set: {
-            libur: sql`excluded.libur`,
-            shiftId: sql`excluded.shift_id`,
-            namaShift: sql`excluded.nama_shift`,
-            jamMulai: sql`excluded.jam_mulai`,
-            jamSelesai: sql`excluded.jam_selesai`,
-            toleransiTelatMenit: sql`excluded.toleransi_telat_menit`,
-            diubahOleh: sql`excluded.diubah_oleh`,
-            updatedAt: sql`now()`,
-          },
-        });
+      // Dipecah per 1.000 baris: satu INSERT multi-VALUES membawa ±10
+      // parameter per baris, dan Postgres menolak > 65.535 parameter — salin
+      // 6 minggu untuk ±160 karyawan sudah melewatinya (500 tanpa pesan).
+      for (let i = 0; i < salinan.length; i += SALIN_PER_INSERT) {
+        await tx
+          .insert(jadwalKerja)
+          .values(
+            salinan.slice(i, i + SALIN_PER_INSERT).map(({ r, tanggal }) => ({
+              companyId,
+              userId: r.userId,
+              tanggal,
+              libur: r.libur,
+              shiftId: r.shiftId,
+              namaShift: r.namaShift,
+              jamMulai: r.jamMulai,
+              jamSelesai: r.jamSelesai,
+              toleransiTelatMenit: r.toleransiTelatMenit,
+              diubahOleh: auth.sub,
+            })),
+          )
+          .onConflictDoUpdate({
+            target: [jadwalKerja.companyId, jadwalKerja.userId, jadwalKerja.tanggal],
+            set: {
+              libur: sql`excluded.libur`,
+              shiftId: sql`excluded.shift_id`,
+              namaShift: sql`excluded.nama_shift`,
+              jamMulai: sql`excluded.jam_mulai`,
+              jamSelesai: sql`excluded.jam_selesai`,
+              toleransiTelatMenit: sql`excluded.toleransi_telat_menit`,
+              diubahOleh: sql`excluded.diubah_oleh`,
+              updatedAt: sql`now()`,
+            },
+          });
+      }
     });
     return c.json(hasil);
   });
