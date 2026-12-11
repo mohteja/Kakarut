@@ -19895,6 +19895,104 @@ cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §349 JADWAL KERJA (2026-12-11) — template shift, grid per tanggal, salin
+# minggu, jadwal sendiri, dan penandanya di rekap absen (terlambat / di luar
+# jadwal). Gaji sengaja tidak membaca jadwal.
+echo "── §349 Jadwal kerja ──"
+hari349() { python3 -c "import datetime as d;print((d.date.fromisoformat('$1')+d.timedelta(days=$2)).isoformat())"; }
+SENIN349=$(python3 -c "import datetime as d;t=d.date.fromisoformat('$TODAY');print((t+d.timedelta(days=7-t.weekday())).isoformat())")
+KASIR349=$(api "$REISS105" GET /auth/me | jq -r '.user.sub')
+OWNERID349=$(api "$OWNER" GET /auth/me | jq -r '.user.sub')
+cek "§349 kasir tak boleh membuat shift (403)" "V == 403" \
+  "$(status_code_body "$REISS105" POST /jadwal-kerja/shift '{"nama":"X","jam_mulai":"07:00","jam_selesai":"15:00"}')"
+cek "§349 jam tak sah → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /jadwal-kerja/shift '{"nama":"X","jam_mulai":"24:00","jam_selesai":"08:00"}')"
+cek "§349 jam mulai = selesai → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /jadwal-kerja/shift '{"nama":"X","jam_mulai":"07:00","jam_selesai":"07:00"}')"
+cek "§349 kunci asing pada shift → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /jadwal-kerja/shift '{"nama":"X","jam_mulai":"07:00","jam_selesai":"15:00","warna":"merah"}')"
+# Mulai 00:00 bertoleransi 0: cap masuk kasir hari ini pasti sesudahnya.
+SH349=$(api "$THRD" POST /jadwal-kerja/shift '{"nama":"Dini 349","jam_mulai":"00:00","jam_selesai":"08:00","toleransi_telat_menit":0}')
+SHID349=$(jq -r .id <<<"$SH349")
+cek "§349 HRD membuat shift (aktif)" "V == 1" \
+  "$(jq 'if .nama=="Dini 349" and .jam_mulai=="00:00" and .aktif==true and .toleransi_telat_menit==0 then 1 else 0 end' <<<"$SH349")"
+SH349B=$(api "$OWNER" POST /jadwal-kerja/shift '{"nama":"Malam 349","jam_mulai":"22:00","jam_selesai":"06:00","toleransi_telat_menit":10}' | jq -r .id)
+cek "§349 shift lintas tengah malam diterima, daftar shift memuatnya" "V == 2" \
+  "$(api "$OWNER" GET /jadwal-kerja/shift | jq --arg a "$SHID349" --arg b "$SH349B" '[.[]|select(.id==$a or .id==$b)]|length')"
+cek "§349 shift tenant lain tak bisa diubah (404)" "V == 404" \
+  "$(status_code_body "$UJI260" PUT "/jadwal-kerja/shift/$SHID349" '{"nama":"x","jam_mulai":"01:00","jam_selesai":"02:00","toleransi_telat_menit":0,"aktif":true}')"
+
+sel349() { jq -nc --arg u "$1" --arg t "$2" --arg i "$3" --arg s "${4:-}" '{sel:[{user_id:$u,tanggal:$t,isi:$i} + (if $s=="" then {} else {shift_id:$s} end)]}'; }
+cek "§349 kasir tak boleh menyusun jadwal (403)" "V == 403" \
+  "$(status_code_body "$REISS105" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" libur)")"
+cek "§349 isi shift tanpa shift_id → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" shift)")"
+cek "§349 owner tak bisa dijadwalkan (404)" "V == 404" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(sel349 "$OWNERID349" "$TODAY" libur)")"
+cek "§349 karyawan tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" libur)")"
+cek "§349 sel ganda dalam satu kiriman → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(jq -nc --arg u "$KASIR349" --arg t "$TODAY" '{sel:[{user_id:$u,tanggal:$t,isi:"libur"},{user_id:$u,tanggal:$t,isi:"kosong"}]}')")"
+cek "§349 tanggal dua tahun ke depan → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$(hari349 "$TODAY" 800)" libur)")"
+
+# Hari ini LIBUR padahal kasir sudah absen masuk → hadir, di luar jadwal.
+cek "§349 jadwalkan kasir LIBUR hari ini" "V == 1" \
+  "$(api "$OWNER" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" libur)" | jq 'if .disimpan==1 and .dihapus==0 then 1 else 0 end')"
+BULAN349="${TODAY:0:7}"
+REKAP349() { api "$OWNER" GET "/absensi/rekap?bulan=$BULAN349&branch_id=all" | jq --arg u "$KASIR349" --arg t "$TODAY" '[.rows[]|select(.user_id==$u)][0] as $r | {r:$r, h:([$r.harian[]|select(.tanggal==$t)][0])}'; }
+R349=$(REKAP349)
+cek "§349 premis: kasir punya cap masuk hari ini" "V == 1" "$(jq 'if .h.status=="hadir" and .h.masuk!=null then 1 else 0 end' <<<"$R349")"
+cek "§349 rekap: hadir pada hari libur → di luar jadwal" "V == 1" \
+  "$(jq 'if .h.di_luar_jadwal==true and .h.jadwal.libur==true and .h.terlambat_menit==null and .r.di_luar_jadwal>=1 then 1 else 0 end' <<<"$R349")"
+# Hari ini shift 00:00 bertoleransi 0 → terlambat.
+cek "§349 ganti jadwal hari ini ke shift Dini" "V == 1" \
+  "$(api "$THRD" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" shift "$SHID349")" | jq '.disimpan')"
+R349=$(REKAP349)
+cek "§349 rekap: masuk sesudah jam mulai → terlambat, bukan di luar jadwal" "V == 1" \
+  "$(jq 'if .h.terlambat_menit>0 and .h.di_luar_jadwal==false and .h.jadwal.nama_shift=="Dini 349" and .r.terlambat>=1 then 1 else 0 end' <<<"$R349")"
+cek "§349 jadwal saya (kasir) memuat shift hari ini" "V == 1" \
+  "$(api "$REISS105" GET /jadwal-kerja/saya | jq --arg t "$TODAY" '[.hari[]|select(.tanggal==$t and .jadwal.nama_shift=="Dini 349" and .jadwal.jam_mulai=="00:00")]|length')"
+cek "§349 jadwal saya: rentang > 42 hari → 400" "V == 400" \
+  "$(status_code "$REISS105" GET "/jadwal-kerja/saya?dari=$TODAY&sampai=$(hari349 "$TODAY" 50)")"
+# Template diubah → jadwal yang sudah tersusun TIDAK ikut berubah.
+cek "§349 ubah jam template shift" "V == 200" \
+  "$(status_code_body "$OWNER" PUT "/jadwal-kerja/shift/$SHID349" '{"nama":"Dini 349","jam_mulai":"01:00","jam_selesai":"08:00","toleransi_telat_menit":0,"aktif":true}')"
+cek "§349 grid: sel lama tetap jam salinannya (00:00)" "V == 1" \
+  "$(api "$OWNER" GET "/jadwal-kerja?dari=$TODAY&sampai=$TODAY&branch_id=all" | jq --arg u "$KASIR349" '[.sel[]|select(.user_id==$u and .jam_mulai=="00:00" and .shift_id!=null)]|length')"
+cek "§349 grid memuat kasir sebagai karyawan, bukan owner" "V == 1" \
+  "$(api "$OWNER" GET "/jadwal-kerja?dari=$TODAY&sampai=$TODAY&branch_id=all" | jq --arg u "$KASIR349" --arg o "$OWNERID349" 'if ([.karyawan[]|select(.user_id==$u)]|length)==1 and ([.karyawan[]|select(.user_id==$o)]|length)==0 then 1 else 0 end')"
+cek "§349 tenant lain tak melihat karyawan kita di grid" "V == 0" \
+  "$(api "$UJI260" GET "/jadwal-kerja?branch_id=all" | jq --arg u "$KASIR349" '[.karyawan[]|select(.user_id==$u)]|length')"
+cek "§349 kasir tak boleh membaca grid (403)" "V == 403" "$(status_code "$REISS105" GET /jadwal-kerja)"
+
+# Salin minggu: Senin depan → Senin sesudahnya.
+SENIN349B=$(hari349 "$SENIN349" 7)
+api "$OWNER" PUT /jadwal-kerja "$(jq -nc --arg u "$KASIR349" --arg a "$SENIN349" --arg b "$(hari349 "$SENIN349" 1)" --arg s "$SHID349" '{sel:[{user_id:$u,tanggal:$a,isi:"shift",shift_id:$s},{user_id:$u,tanggal:$b,isi:"libur"}]}')" > /dev/null
+SALIN349=$(jq -nc --arg a "$SENIN349" --arg b "$SENIN349B" '{dari:$a, ke:$b, jumlah_hari:7, branch_id:null, timpa:false}')
+cek "§349 salin minggu: dua sel tersalin" "V == 1" \
+  "$(api "$OWNER" POST /jadwal-kerja/salin "$SALIN349" | jq 'if .disalin>=2 and .dilewati==0 then 1 else 0 end')"
+cek "§349 salin ulang tanpa timpa: tak ada yang ditimpa" "V == 1" \
+  "$(api "$OWNER" POST /jadwal-kerja/salin "$SALIN349" | jq 'if .disalin==0 and .dilewati>=2 then 1 else 0 end')"
+cek "§349 salinan membawa isi sel asal" "V == 1" \
+  "$(api "$OWNER" GET "/jadwal-kerja?dari=$SENIN349B&sampai=$(hari349 "$SENIN349B" 6)&branch_id=all" | jq --arg u "$KASIR349" --arg t "$SENIN349B" --arg t2 "$(hari349 "$SENIN349B" 1)" 'if ([.sel[]|select(.user_id==$u and .tanggal==$t and .nama_shift=="Dini 349")]|length)==1 and ([.sel[]|select(.user_id==$u and .tanggal==$t2 and .libur)]|length)==1 then 1 else 0 end')"
+cek "§349 rentang asal & tujuan bertumpuk → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /jadwal-kerja/salin "$(jq -c --arg b "$(hari349 "$SENIN349" 3)" '.ke=$b' <<<"$SALIN349")")"
+cek "§349 salin ke cabang tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" POST /jadwal-kerja/salin "$(jq -c --arg b "$(api "$REISS105" GET /auth/me | jq -r .user.branch_id)" '.branch_id=$b' <<<"$SALIN349")")"
+cek "§349 shift dinonaktifkan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT "/jadwal-kerja/shift/$SH349B" '{"nama":"Malam 349","jam_mulai":"22:00","jam_selesai":"06:00","toleransi_telat_menit":10,"aktif":false}')"
+cek "§349 shift nonaktif tak bisa dijadwalkan (400)" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$SENIN349" shift "$SH349B")")"
+
+# Bersih-bersih: rekap kasir kembali ke aturan lama untuk uji sesudahnya.
+BERSIH349=$(jq -nc --arg u "$KASIR349" --arg t0 "$TODAY" --arg a "$SENIN349" --arg b "$(hari349 "$SENIN349" 1)" --arg c "$SENIN349B" --arg d "$(hari349 "$SENIN349B" 1)" \
+  '{sel:[$t0,$a,$b,$c,$d]|map({user_id:$u,tanggal:.,isi:"kosong"})}')
+cek "§349 kosongkan sel uji" "V == 5" "$(api "$OWNER" PUT /jadwal-kerja "$BERSIH349" | jq '.dihapus')"
+cek "§349 sesudah dikosongkan, rekap hari ini tanpa jadwal" "V == 1" \
+  "$(REKAP349 | jq 'if .h.jadwal==null and .h.terlambat_menit==null and .h.di_luar_jadwal==false then 1 else 0 end')"
+
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
 else

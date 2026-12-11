@@ -549,6 +549,9 @@ export function Layout() {
                 <span>🗓 Rekap Absen &amp; Cuti</span>
                 {badgeOranye(pengajuanMenunggu, pengajuanGagal, "nav-lencana-pengajuan")}
               </NavLink>
+              <NavLink to="/jadwal-kerja" className={linkClass}>
+                📅 Jadwal Kerja
+              </NavLink>
               <NavLink to="/pengaturan/karyawan" className={linkClass}>
                 👥 Karyawan
               </NavLink>
@@ -604,6 +607,11 @@ export function Layout() {
                 <NavLink to="/rekap-absen" className={navFlex}>
                   <span>🗓 Rekap Absen</span>
                   {badgeOranye(pengajuanMenunggu, pengajuanGagal, "nav-lencana-pengajuan")}
+                </NavLink>
+              )}
+              {isManajemen && penuh && (
+                <NavLink to="/jadwal-kerja" className={linkClass}>
+                  📅 Jadwal Kerja
                 </NavLink>
               )}
               {/* Rekap kebersihan harian — Kantor saja (sama seperti rekap absen).

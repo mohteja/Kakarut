@@ -28,6 +28,7 @@ import { VerifikasiEmailPage } from "./pages/VerifikasiEmailPage";
 const PrinterPage = lazy(() => import("./pages/pengaturan/PrinterPage").then((m) => ({ default: m.PrinterPage })));
 const AbsenPage = lazy(() => import("./pages/absen/AbsenPage").then((m) => ({ default: m.AbsenPage })));
 const RekapAbsenPage = lazy(() => import("./pages/absen/RekapAbsenPage").then((m) => ({ default: m.RekapAbsenPage })));
+const JadwalKerjaPage = lazy(() => import("./pages/jadwal/JadwalKerjaPage").then((m) => ({ default: m.JadwalKerjaPage })));
 const LaporanKebersihanPage = lazy(() => import("./pages/kebersihan/LaporanKebersihanPage").then((m) => ({ default: m.LaporanKebersihanPage })));
 const RekapKebersihanPage = lazy(() => import("./pages/kebersihan/RekapKebersihanPage").then((m) => ({ default: m.RekapKebersihanPage })));
 const ProfilPage = lazy(() => import("./pages/profil/ProfilPage").then((m) => ({ default: m.ProfilPage })));
@@ -181,6 +182,7 @@ export default function App() {
               <Route path="/login" element={<Navigate to="/rekap-absen" replace />} />
               <Route element={<Layout />}>
                 <Route path="/rekap-absen" element={<RekapAbsenPage />} />
+                <Route path="/jadwal-kerja" element={<JadwalKerjaPage />} />
                 <Route path="/pengaturan/karyawan" element={<KaryawanPage />} />
                 <Route path="/rekap-kebersihan" element={<RekapKebersihanPage />} />
                 <Route path="/absen" element={<AbsenPage />} />
@@ -370,6 +372,7 @@ export default function App() {
                   <Route path="/stok/awal" element={<StokAwalPage />} />
                   <Route path="/permintaan-stok" element={<PermintaanStokPage />} />
                   <Route path="/rekap-absen" element={<RekapAbsenPage />} />
+                  <Route path="/jadwal-kerja" element={<JadwalKerjaPage />} />
                   <Route path="/rekap-kebersihan" element={<RekapKebersihanPage />} />
                   <Route path="/laporan" element={<LaporanPage />} />
                   <Route path="/laporan/pembelian" element={<LaporanPembelianPage />} />

@@ -3919,6 +3919,80 @@ export interface RekapAbsenHari {
   masuk: string | null;
   /** jam keluar terakhir (ISO); null bila belum/tak ada cap keluar */
   keluar: string | null;
+  /**
+   * Jadwal kerja tanggal itu; null = belum dijadwalkan (aturan lama: dianggap
+   * hari kerja). Jadwal libur tanpa cap → status `libur` dengan kategori null.
+   */
+  jadwal: JadwalHari | null;
+  /** menit terlambat dari jam mulai shift, bila melewati toleransinya */
+  terlambat_menit: number | null;
+  /** ada cap absen padahal jadwalnya libur */
+  di_luar_jadwal: boolean;
+}
+
+/** Isi jadwal satu tanggal — salinan jam saat dijadwalkan. */
+export interface JadwalHari {
+  libur: boolean;
+  /** template asalnya; null bila libur atau templatenya sudah dihapus */
+  shift_id: string | null;
+  nama_shift: string | null;
+  /** "HH:MM"; selesai < mulai = melewati tengah malam */
+  jam_mulai: string | null;
+  jam_selesai: string | null;
+  toleransi_telat_menit: number | null;
+}
+
+/** Template shift kerja (`/jadwal-kerja/shift`). */
+export interface ShiftKerjaRow {
+  id: string;
+  nama: string;
+  jam_mulai: string;
+  jam_selesai: string;
+  toleransi_telat_menit: number;
+  aktif: boolean;
+}
+
+/** Satu sel grid jadwal. */
+export interface JadwalSel extends JadwalHari {
+  user_id: string;
+  tanggal: string;
+}
+
+/** Karyawan pada grid jadwal. */
+export interface JadwalKaryawan {
+  user_id: string;
+  nama: string;
+  employee_code: string | null;
+  role: UserRole | null;
+  cabang: string | null;
+}
+
+/** `GET /jadwal-kerja` — grid karyawan × tanggal. */
+export interface JadwalGridDto {
+  dari: string;
+  sampai: string;
+  karyawan: JadwalKaryawan[];
+  /** hanya sel yang terisi; tanggal tanpa sel = belum dijadwalkan */
+  sel: JadwalSel[];
+}
+
+/** `GET /jadwal-kerja/saya` — jadwal pemanggil sendiri. */
+export interface JadwalSayaDto {
+  dari: string;
+  sampai: string;
+  hari: { tanggal: string; jadwal: JadwalHari | null }[];
+}
+
+/** `PUT /jadwal-kerja` — jumlah sel yang diisi & dikosongkan. */
+export interface SimpanJadwalDto {
+  disimpan: number;
+  dihapus: number;
+}
+
+/** `POST /jadwal-kerja/salin`. */
+export interface SalinJadwalDto {
+  disalin: number;
+  dilewati: number;
 }
 
 /** Satu baris (satu karyawan) pada rekap absen bulanan. */
@@ -3938,6 +4012,10 @@ export interface RekapAbsenRow {
   tidak_hadir: number;
   cuti: number;
   libur: number;
+  /** hari hadir yang masuknya melewati toleransi jadwal */
+  terlambat: number;
+  /** hari hadir yang jadwalnya libur */
+  di_luar_jadwal: number;
   /** satu entri per tanggal dalam bulan itu, urut tanggal 1..akhir */
   harian: RekapAbsenHari[];
 }

@@ -223,7 +223,7 @@ export function adu(
  */
 export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
   ...[
-    "/absensi/status", "/absensi", "/absensi/rekap", "/auth/me", "/aturan-kasir", "/bahan",
+    "/absensi/status", "/absensi", "/absensi/rekap", "/jadwal-kerja", "/jadwal-kerja/shift", "/jadwal-kerja/saya", "/auth/me", "/aturan-kasir", "/bahan",
     "/bahan/resep-ringkas", "/cabang", "/company", "/member-cari", "/customer",
     "/kategori", "/kategori-bahan", "/kebersihan/area", "/kebersihan/rekap",
     "/kebersihan/ringkas", "/kebersihan", "/laporan", "/laporan/pembelian",

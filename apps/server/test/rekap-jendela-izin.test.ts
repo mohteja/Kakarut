@@ -97,3 +97,59 @@ describe("baris utuh: penghitungnya harus sama dengan hariannya", () => {
     expect(hitung("cuti") + hitung("alpa") + hitung("kosong")).toBe(20);
   });
 });
+
+/**
+ * JADWAL KERJA (2026-12-11). verify-api §349 hanya bisa menguji HARI INI
+ * (kasirnya bergabung hari ini di DB segar), jadi tanggal lampau yang
+ * dijadwalkan libur dijalankan di sini.
+ */
+describe("nilaiHariRekap — dengan jadwal kerja", () => {
+  const LIBUR_JADWAL = {
+    libur: true,
+    shift_id: null,
+    nama_shift: null,
+    jam_mulai: null,
+    jam_selesai: null,
+    toleransi_telat_menit: null,
+  };
+  const PAGI = {
+    libur: false,
+    shift_id: null,
+    nama_shift: "Pagi",
+    jam_mulai: "07:00",
+    jam_selesai: "15:00",
+    toleransi_telat_menit: 10,
+  };
+
+  it("tanpa jadwal → aturan lama persis (alpa, tanpa penanda)", () => {
+    const h = nilaiHariRekap("2026-08-12", undefined, undefined, JENDELA);
+    expect(h).toMatchObject({ status: "alpa", jadwal: null, terlambat_menit: null, di_luar_jadwal: false });
+  });
+
+  it("jadwal libur tanpa cap → libur berkategori null, BUKAN alpa", () => {
+    const h = nilaiHariRekap("2026-08-12", undefined, undefined, JENDELA, LIBUR_JADWAL);
+    expect(h).toMatchObject({ status: "libur", kategori: null, di_luar_jadwal: false });
+  });
+
+  it("pengajuan yang disetujui tetap menang atas jadwal libur", () => {
+    expect(nilaiHariRekap("2026-08-12", undefined, CUTI, JENDELA, LIBUR_JADWAL).status).toBe("cuti");
+  });
+
+  it("jadwal libur di luar masa kerja → tetap kosong", () => {
+    expect(nilaiHariRekap("2026-08-20", undefined, undefined, JENDELA, LIBUR_JADWAL).status).toBe("kosong");
+  });
+
+  it("cap pada hari libur → hadir, di luar jadwal", () => {
+    const h = nilaiHariRekap("2026-08-12", { ...CAP, masuk_menit: 480 }, undefined, JENDELA, LIBUR_JADWAL);
+    expect(h).toMatchObject({ status: "hadir", di_luar_jadwal: true, terlambat_menit: null });
+  });
+
+  it("masuk dalam toleransi → tidak terlambat; lewat toleransi → dihitung dari jam mulai", () => {
+    expect(nilaiHariRekap("2026-08-12", { ...CAP, masuk_menit: 430 }, undefined, JENDELA, PAGI).terlambat_menit).toBeNull();
+    expect(nilaiHariRekap("2026-08-12", { ...CAP, masuk_menit: 431 }, undefined, JENDELA, PAGI).terlambat_menit).toBe(11);
+  });
+
+  it("jadwal shift tanpa cap → alpa", () => {
+    expect(nilaiHariRekap("2026-08-12", undefined, undefined, JENDELA, PAGI).status).toBe("alpa");
+  });
+});

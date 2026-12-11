@@ -15,6 +15,7 @@ import type { AppEnv } from "../middleware/auth";
 const BOLEH_SEMUA = new Set([
   "karyawan",
   "absensi",
+  "jadwal-kerja",
   "pengajuan",
   "kebersihan",
   "profil",

@@ -86,6 +86,7 @@ const TERBUKA_SENGAJA_BACA = new Map<string, string>([
   ["/profil/slip-gaji/:id", "satu slip milik sendiri — 404 bila bukan milik pemegang token"],
   ["/onboarding/status", "status undangan pemegang token"],
   ["/absensi", "daftar absen; penjaga prefiksnya memang keenam peran"],
+  ["/jadwal-kerja/saya", "jadwal kerja MILIK SENDIRI (auth.sub) — setiap peran yang absen perlu tahu kapan ia bekerja"],
   ["/absensi/status", "hadir/tidaknya diri sendiri — gerbang `/shift/buka`"],
   ["/pengajuan", "pengajuan cuti/izin milik sendiri"],
   // — master data BERNAMA, tanpa angka biaya —

@@ -1403,6 +1403,74 @@ export const leaveRequests = pgTable(
 );
 
 /**
+ * JADWAL KERJA (2026-12-11). `shift_kerja` = template shift perusahaan (Pagi
+ * 07:00–15:00, …); `jadwal_kerja` = isi satu sel grid: satu karyawan, satu
+ * tanggal, bekerja pada shift tertentu ATAU libur.
+ *
+ * Jam & nama shift DISALIN ke baris jadwal, bukan dibaca lewat `shift_id`:
+ * mengubah template "Pagi" bulan depan tak boleh menulis ulang sejarah
+ * terlambat bulan lalu. `shift_id` hanya penunjuk asal untuk tampilan.
+ *
+ * Tanggal TANPA baris = aturan lama (outlet buka tiap hari) — rekap absen
+ * tidak berubah untuk karyawan yang belum dijadwalkan. Gaji sengaja TIDAK
+ * membaca tabel ini.
+ */
+export const shiftKerja = pgTable(
+  "shift_kerja",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    nama: text("nama").notNull(),
+    /** "HH:MM"; selesai < mulai = melewati tengah malam */
+    jamMulai: text("jam_mulai").notNull(),
+    jamSelesai: text("jam_selesai").notNull(),
+    toleransiTelatMenit: integer("toleransi_telat_menit").notNull().default(0),
+    aktif: boolean("aktif").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("shift_kerja_company_idx").on(t.companyId),
+    check("shift_kerja_jam", sql`${t.jamMulai} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' and ${t.jamSelesai} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
+    check("shift_kerja_toleransi", sql`${t.toleransiTelatMenit} between 0 and 240`),
+  ],
+);
+
+export const jadwalKerja = pgTable(
+  "jadwal_kerja",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tanggal: date("tanggal").notNull(),
+    libur: boolean("libur").notNull().default(false),
+    /** asal template — penunjuk tampilan saja; jam di bawah adalah faktanya */
+    shiftId: uuid("shift_id").references(() => shiftKerja.id, { onDelete: "set null" }),
+    namaShift: text("nama_shift"),
+    jamMulai: text("jam_mulai"),
+    jamSelesai: text("jam_selesai"),
+    toleransiTelatMenit: integer("toleransi_telat_menit"),
+    diubahOleh: uuid("diubah_oleh").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("jadwal_kerja_company_user_tanggal_uq").on(t.companyId, t.userId, t.tanggal),
+    index("jadwal_kerja_company_tanggal_idx").on(t.companyId, t.tanggal),
+    // Libur ⇔ tanpa jam; bekerja ⇔ jam & nama lengkap.
+    check(
+      "jadwal_kerja_isi",
+      sql`(${t.libur} and ${t.jamMulai} is null and ${t.jamSelesai} is null and ${t.namaShift} is null and ${t.toleransiTelatMenit} is null)
+        or (not ${t.libur} and ${t.jamMulai} is not null and ${t.jamSelesai} is not null and ${t.namaShift} is not null and ${t.toleransiTelatMenit} is not null)`,
+    ),
+  ],
+);
+
+/**
  * PENGGAJIAN (HRD, 2026-11-08). Rumusnya murni di `packages/shared/src/gaji.ts`;
  * tabel ini menyimpan setelan, pinjaman, dan SLIP yang sudah dihitung.
  *

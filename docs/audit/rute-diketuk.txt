@@ -59,6 +59,9 @@ GET /api/gaji/periode/:id
 GET /api/gaji/setelan
 GET /api/gaji/slip/:id
 GET /api/health
+GET /api/jadwal-kerja
+GET /api/jadwal-kerja/saya
+GET /api/jadwal-kerja/shift
 GET /api/karyawan
 GET /api/karyawan/:userId/aktivitas
 GET /api/karyawan/:userId/tempat
@@ -214,6 +217,8 @@ POST /api/gaji/periode/:id/buka
 POST /api/gaji/periode/:id/dibayar
 POST /api/gaji/periode/:id/final
 POST /api/gaji/periode/:id/hitung-ulang
+POST /api/jadwal-kerja/salin
+POST /api/jadwal-kerja/shift
 POST /api/karyawan
 POST /api/karyawan/undang
 POST /api/kategori
@@ -326,6 +331,8 @@ PUT /api/cabang/struk
 PUT /api/customer/:id
 PUT /api/gaji/karyawan/:userId
 PUT /api/gaji/setelan
+PUT /api/jadwal-kerja
+PUT /api/jadwal-kerja/shift/:id
 PUT /api/karyawan/:userId/tempat
 PUT /api/meja/tata-letak
 PUT /api/menu/:id
