@@ -4,12 +4,13 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { HTTPException } from "hono/http-exception";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { aturanUntukCabang, type SaldoPoinMember } from "@kakarut/shared";
+import { aturanUntukCabang, type SaldoPoinMember, type StatusMemberDto } from "@kakarut/shared";
 import { cabangDariQuery, requireRole, resolveBranchId, type AppEnv } from "../../middleware/auth";
 import { zValidator } from "../../lib/validator";
 import { db } from "../../db/client";
 import { aturanKasir, branches, companies, customers, menus, mutasiPoin } from "../../db/schema";
-import { bacaAturan, saldoPoin } from "./service";
+import { bacaAturan, saldoPoin, statusMemberDariId } from "./service";
+import { cariCustomerSetara, normalizeWa } from "../customer/service";
 
 const persen = z.number().min(0).max(100);
 const rupiah = z.number().int().nonnegative().max(9999999999);
@@ -30,6 +31,16 @@ const promo = z
     gratis: z.number().int().positive().max(1000),
     kode: z.string().trim().max(50),
     kuota: z.number().int().positive().max(10000000),
+    sasaran: z.enum(["semua", "member", "level"]).default("semua"),
+    level_id: z.uuid().nullable().default(null),
+    ulang_tahun: z.boolean().default(false),
+  })
+  .strict();
+const levelMember = z
+  .object({
+    id: z.uuid(),
+    nama: z.string().trim().min(1).max(40),
+    min_belanja: rupiah,
   })
   .strict();
 const aturan = z
@@ -42,6 +53,7 @@ const aturan = z
     rupiah_per_poin: rupiah,
     nilai_poin: rupiah,
     promo: z.array(promo).max(100),
+    level_member: z.array(levelMember).max(10).default([]),
   })
   .strict();
 
@@ -68,7 +80,19 @@ export const aturanKasirRoutes = new Hono<AppEnv>()
       const lokasi = new Set<string>(a.cabang_aktif ?? []),
         unik = new Set<string>(),
         kode = new Set<string>();
+      const idLevel = new Set<string>(),
+        namaLevel = new Set<string>();
+      for (const l of a.level_member) {
+        const n = l.nama.toLowerCase();
+        if (idLevel.has(l.id) || namaLevel.has(n)) throw new HTTPException(400, { message: "Nama level member ganda" });
+        idLevel.add(l.id);
+        namaLevel.add(n);
+      }
       for (const p of a.promo) {
+        if (p.sasaran === "level" && (!p.level_id || !idLevel.has(p.level_id))) {
+          throw new HTTPException(400, { message: `Pilih level member yang ada untuk promo "${p.nama}"` });
+        }
+        if (p.sasaran !== "level") p.level_id = null;
         if (p.menu_id) ids.add(p.menu_id);
         if (p.branch_id) lokasi.add(p.branch_id);
         if (unik.has(p.id)) throw new HTTPException(400, { message: "ID promo ganda" });
@@ -120,6 +144,48 @@ export const aturanKasirRoutes = new Hono<AppEnv>()
       return c.json(hasil);
     },
   )
+  /**
+   * Status member untuk promo bersasaran (level, ulang tahun) — dicari dari
+   * nomor WA yang diketik kasir, karena kasir tak selalu memilih dari daftar.
+   * Nomor yang belum terdaftar → `terdaftar: false` (bukan 404): tamu baru
+   * memang member tanpa level.
+   */
+  .get("/status-member", requireRole("owner", "admin", "cashier"), async (c) => {
+    const auth = c.get("auth");
+    const companyId = auth.company_id!;
+    const wa = normalizeWa(c.req.query("wa") ?? "");
+    const kosong: StatusMemberDto = {
+      terdaftar: false,
+      member_id: null,
+      level_id: null,
+      level_nama: null,
+      level_dikunci: false,
+      belanja_12_bulan: 0,
+      ulang_tahun: false,
+    };
+    const member = wa ? await cariCustomerSetara(db, companyId, wa) : null;
+    if (!member) return c.json(kosong);
+    const branchId = auth.role === "cashier" || c.req.query("mode") === "kasir"
+      ? await resolveBranchId(c)
+      : await cabangDariQuery(c);
+    const { aturan: tersimpan } = await bacaAturan(db, companyId);
+    const aturan = branchId ? aturanUntukCabang(tersimpan, branchId) : tersimpan;
+    const [company] = await db
+      .select({ timezone: companies.timezone })
+      .from(companies)
+      .where(eq(companies.id, companyId));
+    const s = await statusMemberDariId(db, companyId, member.id, aturan.level_member ?? [], company?.timezone ?? "Asia/Jakarta");
+    if (!s) return c.json(kosong);
+    return c.json({
+      terdaftar: true,
+      member_id: member.id,
+      level_id: s.level?.id ?? null,
+      level_nama: s.level?.nama ?? null,
+      level_dikunci: s.levelDikunci,
+      belanja_12_bulan: s.belanja,
+      ulang_tahun: s.ulangTahun,
+    } satisfies StatusMemberDto);
+  })
   .get("/member/:id", requireRole("owner", "admin", "cashier"), async (c) => {
     const companyId = c.get("auth").company_id!,
       id = c.req.param("id");

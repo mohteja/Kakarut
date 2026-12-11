@@ -4616,6 +4616,11 @@ export interface CustomerDetail extends CustomerDto {
    * melewati baris ke-300.
    */
   transaksi_terpotong: boolean;
+  /** "YYYY-MM-DD" atau null bila belum diisi. */
+  tanggal_lahir: string | null;
+  /** Level yang dikunci owner (id dari `level_member`), null = otomatis. */
+  level_kunci: string | null;
+  status: StatusMemberDto;
 }
 
 /**
@@ -6721,11 +6726,29 @@ export interface LaporanTutupToko {
 export type KanalJual = "toko" | "gofood" | "grabfood" | "shopeefood";
 export type KanalOjol = Exclude<KanalJual, "toko">;
 
+/**
+ * Siapa yang boleh menikmati promo. "level" = member pada level `level_id`
+ * ATAU yang lebih tinggi (diurutkan dari `min_belanja`).
+ */
+export type SasaranPromo = "semua" | "member" | "level";
+
+/** Level member; ambangnya total belanja bersih 12 bulan terakhir. */
+export interface LevelMember {
+  id: string;
+  nama: string;
+  min_belanja: number;
+}
+
 export interface PromoKasir {
   id: string;
   nama: string;
   aktif: boolean;
   jenis: "happy_hour" | "beli_gratis" | "voucher";
+  /** Tidak ada = "semua" (promo lama sebelum level member). */
+  sasaran?: SasaranPromo;
+  level_id?: string | null;
+  /** Hanya untuk member di bulan lahirnya, satu nota per tahun. */
+  ulang_tahun?: boolean;
   menu_id: string | null;
   branch_id: string | null;
   persen: number;
@@ -6747,6 +6770,19 @@ export interface AturanKasir {
   rupiah_per_poin: number;
   nilai_poin: number;
   promo: PromoKasir[];
+  /** Tidak ada = belum memakai level member. */
+  level_member?: LevelMember[];
+}
+
+/** Status member untuk promo, dihitung server pada saat ini. */
+export interface StatusMemberDto {
+  terdaftar: boolean;
+  member_id: string | null;
+  level_id: string | null;
+  level_nama: string | null;
+  level_dikunci: boolean;
+  belanja_12_bulan: number;
+  ulang_tahun: boolean;
 }
 
 export interface VersiAturanKasir {

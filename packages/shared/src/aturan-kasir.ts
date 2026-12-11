@@ -1,6 +1,6 @@
 import { qtyDitagih } from "./refund";
 import { hitungPb1 } from "./hpp";
-import type { AturanKasir, KanalJual, PosBaris, PromoKasir } from "./types";
+import type { AturanKasir, KanalJual, LevelMember, PosBaris, PromoKasir } from "./types";
 
 export const KANAL_JUAL = ["toko", "gofood", "grabfood", "shopeefood"] as const;
 export const ATURAN_AWAL: AturanKasir = {
@@ -49,9 +49,56 @@ function bagi(total: number, bobot: number[]) {
   });
 }
 
-function nilaiPromo(p: PromoKasir, items: Item[], branch: string, jam: string, voucher: string) {
+/** Peringkat level: urut `min_belanja` naik, seri diputus urutan simpan. -1 = tak dikenal. */
+function peringkat(levels: LevelMember[], id: string | null | undefined) {
+  if (!id) return -1;
+  const urut = levels.map((l, i) => ({ l, i })).sort((a, b) => a.l.min_belanja - b.l.min_belanja || a.i - b.i);
+  return urut.findIndex((x) => x.l.id === id);
+}
+
+/** Level otomatis dari belanja 12 bulan: level tertinggi yang ambangnya terlampaui. */
+export function levelDariBelanja(levels: LevelMember[], belanja: number): LevelMember | null {
+  let hasil: LevelMember | null = null;
+  for (const l of levels) {
+    if (belanja >= l.min_belanja && (!hasil || peringkat(levels, l.id) > peringkat(levels, hasil.id))) hasil = l;
+  }
+  return hasil;
+}
+
+/** Promo yang hasilnya bergantung pada status member (wajib online). */
+export function promoUntukMember(p: PromoKasir) {
+  return (p.sasaran ?? "semua") !== "semua" || p.ulang_tahun === true;
+}
+
+export interface PelakuPromo {
+  member: boolean;
+  level: string | null;
+  ulangTahun: boolean;
+}
+
+function sasaranCocok(p: PromoKasir, levels: LevelMember[], siapa: PelakuPromo) {
+  const sasaran = p.sasaran ?? "semua";
+  if (sasaran !== "semua" && !siapa.member) return false;
+  if (sasaran === "level") {
+    const minimal = peringkat(levels, p.level_id);
+    const punya = peringkat(levels, siapa.level);
+    if (minimal < 0 || punya < minimal) return false;
+  }
+  return !p.ulang_tahun || (siapa.member && siapa.ulangTahun);
+}
+
+function nilaiPromo(
+  p: PromoKasir,
+  items: Item[],
+  branch: string,
+  jam: string,
+  voucher: string,
+  levels: LevelMember[],
+  siapa: PelakuPromo,
+) {
   const kosong = items.map(() => 0);
   if (!p.aktif || (p.branch_id && p.branch_id !== branch)) return kosong;
+  if (!sasaranCocok(p, levels, siapa)) return kosong;
   if (p.jenis === "voucher" && p.kode.toUpperCase() !== voucher.trim().toUpperCase()) return kosong;
   if (p.jenis === "happy_hour") {
     const aktif = p.mulai < p.selesai ? jam >= p.mulai && jam < p.selesai : jam >= p.mulai || jam < p.selesai;
@@ -92,6 +139,10 @@ export function hitungAturanKasir(opts: {
   poin: number;
   pb1Persen: number;
   member: boolean;
+  /** Level member saat ini (id `level_member`); tak ada = tanpa level. */
+  level?: string | null;
+  /** Member sedang di bulan lahirnya dan belum memakai promo ulang tahun tahun ini. */
+  ulangTahun?: boolean;
 }) {
   const { aturan, items } = opts;
   const kotor = items.map((it) => sen(it.harga * it.qty));
@@ -99,7 +150,11 @@ export function hitungAturanKasir(opts: {
   let terbaik: PromoKasir | undefined;
   let potongan = kotor.map(() => 0);
   for (const aturanPromo of aturan.promo) {
-    const nominal = nilaiPromo(aturanPromo, items, opts.branch, opts.jam, opts.voucher);
+    const nominal = nilaiPromo(aturanPromo, items, opts.branch, opts.jam, opts.voucher, aturan.level_member ?? [], {
+      member: opts.member,
+      level: opts.level ?? null,
+      ulangTahun: opts.ulangTahun ?? false,
+    });
     if (jumlah(nominal) > jumlah(potongan)) {
       terbaik = aturanPromo;
       potongan = nominal;

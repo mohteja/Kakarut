@@ -243,7 +243,9 @@ export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
   ...["/admin/error-log", "/admin/sistem", "/admin/sistem/backup", "/admin/sistem/smtp", "/admin/tenants"].map(
     (jalur) => ({ peran: "sa" as const, jalur }),
   ),
-  ...["/open-bill", "/shift/aktif", "/pesan-meja-staf"].map((jalur) => ({ peran: "kasir" as const, jalur })),
+  ...["/open-bill", "/shift/aktif", "/pesan-meja-staf", "/aturan-kasir/status-member?wa=081234567890"].map(
+    (jalur) => ({ peran: "kasir" as const, jalur }),
+  ),
 ];
 
 /**

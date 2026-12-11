@@ -19895,6 +19895,111 @@ cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
 
+# §345 LEVEL MEMBER & PROMO KHUSUS MEMBER (poin 7) — level otomatis dari
+# belanja 12 bulan, promo bersasaran level/member, kunci level oleh owner,
+# promo ulang tahun sekali setahun (termasuk dua kasir serempak), dan nota
+# susulan offline yang tak boleh memakai status member.
+echo "── §345 Level member ──"
+PB1_345=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+TZ345=$(api "$OWNER" GET /company | jq -r '.timezone // "Asia/Jakarta"')
+BLN345=$(TZ="$TZ345" date +%m)
+LAIN345=$(printf %02d $(( 10#$BLN345 % 12 + 1 )))
+ATUR345_ASLI=$(api "$OWNER" GET /aturan-kasir)
+SILVER345=$(uuid99); GOLD345=$(uuid99)
+LV345=$(jq -nc --arg s "$SILVER345" --arg g "$GOLD345" '[{id:$s,nama:"Silver",min_belanja:15000},{id:$g,nama:"Gold",min_belanja:30000}]')
+pr345() { # pr345 <nama> <persen> <sasaran> <level_id|null> <ulang_tahun>
+  jq -nc --arg id "$(uuid99)" --arg n "$1" --argjson p "$2" --arg s "$3" --arg l "$4" --argjson u "$5" \
+    '{id:$id,nama:$n,aktif:true,jenis:"happy_hour",persen:$p,mulai:"00:00",selesai:"00:00",menu_id:null,branch_id:null,beli:2,gratis:1,kode:"",kuota:1,sasaran:$s,level_id:(if $l=="null" then null else $l end),ulang_tahun:$u}'
+}
+PROMO345="[$(pr345 "Gold 20" 20 level "$GOLD345" false),$(pr345 "Member 5" 5 member null false),$(pr345 "Ultah 50" 50 member null true)]"
+BADAN345=$(jq -c --argjson p "$PROMO345" --argjson l "$LV345" '.aturan.promo=$p | .aturan.level_member=$l | .aturan.service_persen=0 | .aturan.rupiah_per_poin=0 | .aturan.nilai_poin=0 | .aturan.komisi={} | .aturan.harga={} | {versi, aturan}' <<<"$ATUR345_ASLI")
+cek "promo bersasaran level yang tak ada ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg x "$(uuid99)" '.aturan.promo[0].level_id=$x' <<<"$BADAN345")")"
+cek "nama level ganda ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c '.aturan.level_member[1].nama="silver"' <<<"$BADAN345")")"
+ATUR345=$(api "$OWNER" PUT /aturan-kasir "$BADAN345")
+cek "aturan dengan level member tersimpan" "V == 2" "$(jq '.aturan.level_member|length' <<<"$ATUR345")"
+VER345=$(jq -r .versi <<<"$ATUR345")
+
+WA345="0813345$((RANDOM % 9000 + 1000))$((RANDOM % 9 + 1))"
+MEM345=$(api "$OWNER" POST /customer "{\"nama\":\"Member345\",\"wa\":\"$WA345\",\"tanggal_lahir\":\"1990-$LAIN345-15\"}" | jq -r '.id // ""')
+cek "member baru dengan tanggal lahir tersimpan" "V == 1" "$([ -n "$MEM345" ] && echo 1 || echo 0)"
+cek "tanggal lahir di masa depan ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PUT "/customer/$MEM345" '{"tanggal_lahir":"2999-01-01"}')"
+st345() { api "$REISS105" GET "/aturan-kasir/status-member?wa=$1"; }
+cek "status member baru: terdaftar, belum berlevel, bukan bulan lahir" "V == 1" \
+  "$(st345 "$WA345" | jq 'if .terdaftar and .level_id==null and .ulang_tahun==false and .belanja_12_bulan==0 then 1 else 0 end')"
+cek "nomor yang belum terdaftar: terdaftar false" "V == 1" \
+  "$(st345 0899000345000 | jq 'if .terdaftar==false and .level_id==null then 1 else 0 end')"
+
+I345="[{\"menu_id\":\"$MX344\",\"qty\":1}]"
+I4_345="[{\"menu_id\":\"$MX344\",\"qty\":4}]"
+jm345() { jual344 "$1" "$2" ".customer_nama=\"Member345\"|.customer_wa=\"$WA345\"${3:-}"; }
+cek "tanpa member: promo member tak berlaku" "V == 1" \
+  "$(jual344 "$I345" 10000 | jq 'if .sale.diskon==0 and .sale.pos.promo_id==null then 1 else 0 end')"
+cek "member tanpa level: promo semua member (5%)" "V == 1" \
+  "$(jm345 "$I345" 9500 | jq 'if .sale.diskon==500 and .sale.pos.promo_nama=="Member 5" then 1 else 0 end')"
+cek "total HP yang mengaku Gold ditolak sebelum levelnya tercapai" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --arg r "$(uuid99)" --arg w "$WA345" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:8000,client_ref:$r,customer_nama:"Member345",customer_wa:$w}')")"
+jm345 "$I4_345" 38000 > /dev/null
+cek "belanja 12 bulan 47.500 → level Gold otomatis" "V == 1" \
+  "$(st345 "$WA345" | jq 'if .level_nama=="Gold" and .level_dikunci==false and .belanja_12_bulan==47500 then 1 else 0 end')"
+cek "member Gold mendapat promo Gold 20%" "V == 1" \
+  "$(jm345 "$I345" 8000 | jq 'if .sale.diskon==2000 and .sale.pos.promo_nama=="Gold 20" then 1 else 0 end')"
+
+# Nota susulan offline: status member tak dihitung — Gold tak berlaku, promo
+# semua-member tetap (cukup tahu ada member).
+sync345() { # sync345 <total_dilihat> → diskon nota atau "gagal"
+  local p
+  p=$(jq -nc --argjson it "$I345" --argjson t "$1" --arg v "$VER345" --arg w "$WA345" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,versi_aturan:$v,customer_nama:"Member345",customer_wa:$w}')
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$p" \
+    '{device_id:"uji345",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')" \
+    | jq -r '.hasil[0] | if .status=="gagal" then "gagal" else (.data.sale.diskon|tostring) end'
+}
+cek "nota susulan offline: level Gold tak berlaku" "V == 1" "$([ "$(sync345 8000)" = gagal ] && echo 1 || echo 0)"
+cek "nota susulan offline: promo semua member tetap" "V == 1" "$([ "$(sync345 9500)" = 500 ] && echo 1 || echo 0)"
+
+# Kunci level oleh owner menang atas belanja.
+cek "kunci level dengan id liar ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PUT "/customer/$MEM345" "{\"level_kunci\":\"$(uuid99)\"}")"
+cek "kasir tak bisa mengunci level member" "V == 403" \
+  "$(status_code_body "$REISS105" PUT "/customer/$MEM345" "{\"level_kunci\":\"$SILVER345\"}")"
+api "$OWNER" PUT "/customer/$MEM345" "{\"level_kunci\":\"$SILVER345\"}" > /dev/null
+cek "level dikunci Silver menang atas belanja Gold" "V == 1" \
+  "$(st345 "$WA345" | jq 'if .level_nama=="Silver" and .level_dikunci then 1 else 0 end')"
+cek "member terkunci Silver tak lagi mendapat promo Gold" "V == 1" \
+  "$(jm345 "$I345" 9500 | jq 'if .sale.diskon==500 then 1 else 0 end')"
+cek "detail member menyebut level, kunci, dan tanggal lahir" "V == 1" \
+  "$(api "$OWNER" GET "/customer/$MEM345" | jq --arg s "$SILVER345" --arg t "1990-$LAIN345-15" 'if .status.level_nama=="Silver" and .level_kunci==$s and .tanggal_lahir==$t then 1 else 0 end')"
+
+# Ulang tahun: bulan lahir → sekali setahun.
+api "$OWNER" PUT "/customer/$MEM345" "{\"tanggal_lahir\":\"1990-$BLN345-01\",\"level_kunci\":null}" > /dev/null
+cek "bulan lahir: status ulang tahun aktif" "V == 1" "$(st345 "$WA345" | jq 'if .ulang_tahun then 1 else 0 end')"
+cek "promo ulang tahun 50% terpakai" "V == 1" \
+  "$(jm345 "$I345" 5000 | jq 'if .sale.diskon==5000 and .sale.pos.promo_nama=="Ultah 50" then 1 else 0 end')"
+cek "sesudah dipakai, status ulang tahun mati untuk tahun ini" "V == 1" "$(st345 "$WA345" | jq 'if .ulang_tahun==false then 1 else 0 end')"
+cek "promo ulang tahun kedua di tahun yang sama ditolak (total berubah)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --arg r "$(uuid99)" --arg w "$WA345" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:5000,client_ref:$r,customer_nama:"Member345",customer_wa:$w}')")"
+
+# Dua kasir serempak untuk member yang sama: tepat satu mendapat jatahnya.
+WB345="0813346$((RANDOM % 9000 + 1000))$((RANDOM % 9 + 1))"
+api "$OWNER" POST /customer "{\"nama\":\"Kembar345\",\"wa\":\"$WB345\",\"tanggal_lahir\":\"1995-$BLN345-20\"}" > /dev/null
+UL345=$(mktemp -d)
+for n in 1 2; do (jual344 "$I345" 5000 ".customer_nama=\"Kembar345\"|.customer_wa=\"$WB345\"" > "$UL345/$n.json") & done; wait
+cek "ulang tahun dari dua kasir serempak: tepat satu nota berpromo" "V == 1" \
+  "$(jq -s '[.[]|select(.sale.diskon==5000)]|length' "$UL345"/1.json "$UL345"/2.json)"
+cek "kasir yang kalah mendapat penolakan, bukan potongan ganda" "V == 1" \
+  "$(jq -s '[.[]|select(.sale == null)]|length' "$UL345"/1.json "$UL345"/2.json)"
+rm -rf "$UL345"
+
+cek "§345 aturan kasir dikembalikan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$VER345" '.versi=$v | {versi, aturan}' <<<"$ATUR345_ASLI")")"
+cek "§345 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_345")"
+
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
 else

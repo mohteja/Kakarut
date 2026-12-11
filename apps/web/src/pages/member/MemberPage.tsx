@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { CustomerDetail, CustomerListDto, SaldoPoinMember } from "@kakarut/shared";
+import type { CustomerDetail, CustomerListDto, SaldoPoinMember, VersiAturanKasir } from "@kakarut/shared";
 import {
   Card,
   ErrorText,
@@ -12,6 +12,8 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
+
+type IsianMember = { id: string; nama: string; wa: string; catatan: string | null; tanggal_lahir?: string | null; level_kunci?: string | null };
 
 export function MemberPage() {
   const qc = useQueryClient();
@@ -41,19 +43,31 @@ export function MemberPage() {
   const [nama, setNama] = useState("");
   const [wa, setWa] = useState("");
   const [catatan, setCatatan] = useState("");
+  const [tanggalLahir, setTanggalLahir] = useState("");
+  const [levelKunci, setLevelKunci] = useState("");
+  const aturan = useQuery({
+    queryKey: ["aturan-kasir"],
+    queryFn: () => api<VersiAturanKasir>("/aturan-kasir"),
+    enabled: formOpen,
+  });
+  const levels = aturan.data?.aturan.level_member ?? [];
 
   function bukaTambah() {
     setEditId(null);
     setNama("");
     setWa("");
     setCatatan("");
+    setTanggalLahir("");
+    setLevelKunci("");
     setFormOpen(true);
   }
-  function bukaEdit(m: { id: string; nama: string; wa: string; catatan: string | null }) {
+  function bukaEdit(m: IsianMember) {
     setEditId(m.id);
     setNama(m.nama);
     setWa(m.wa);
     setCatatan(m.catatan ?? "");
+    setTanggalLahir(m.tanggal_lahir ?? "");
+    setLevelKunci(m.level_kunci ?? "");
     setDetailId(null);
     setFormOpen(true);
   }
@@ -62,7 +76,13 @@ export function MemberPage() {
     mutationFn: () =>
       api(editId ? `/customer/${editId}` : "/customer", {
         method: editId ? "PUT" : "POST",
-        body: { nama, wa, catatan: catatan || null },
+        body: {
+          nama,
+          wa,
+          catatan: catatan || null,
+          tanggal_lahir: tanggalLahir || null,
+          level_kunci: levelKunci || null,
+        },
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["customer"] });
@@ -207,6 +227,39 @@ export function MemberPage() {
                 </label>
                 <input value={catatan} onChange={(e) => setCatatan(e.target.value)} className={inputClass} />
               </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium" htmlFor="tanggal-lahir">
+                  Tanggal lahir <span className="font-normal text-stone-400">(untuk promo ulang tahun)</span>
+                </label>
+                <input
+                  id="tanggal-lahir"
+                  type="date"
+                  value={tanggalLahir}
+                  onChange={(e) => setTanggalLahir(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              {levels.length > 0 && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium" htmlFor="level-kunci">
+                    Level member
+                  </label>
+                  <select
+                    id="level-kunci"
+                    value={levelKunci}
+                    onChange={(e) => setLevelKunci(e.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="">Otomatis dari belanja 12 bulan</option>
+                    {levels.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        Kunci di {l.nama}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <ErrorText error={aturan.error} />
               <ErrorText error={simpan.error} />
               <div className="flex gap-2 pt-1">
                 <button type="button" onClick={() => setFormOpen(false)} className={`${btnSecondary} flex-1`}>
@@ -234,7 +287,7 @@ function MemberDetailModal({
 }: {
   id: string;
   onClose: () => void;
-  onEdit: (m: { id: string; nama: string; wa: string; catatan: string | null }) => void;
+  onEdit: (m: IsianMember) => void;
   onHapus: (id: string) => void;
   hapusPending: boolean;
   hapusError: unknown;
@@ -292,6 +345,18 @@ function MemberDetailModal({
               </div>
             </div>
 
+            <div className="mb-3 rounded-lg bg-stone-50 p-3 text-sm" data-testid="level-member-detail">
+              <div>
+                Level:{" "}
+                <b>{data.status.level_nama ?? "Belum ada"}</b>
+                {data.status.level_dikunci && " (dikunci)"}
+                {data.status.ulang_tahun && " · 🎂 bulan ulang tahun"}
+              </div>
+              <div className="text-xs text-stone-500">
+                Belanja 12 bulan terakhir {formatRupiah(data.status.belanja_12_bulan)}
+                {data.tanggal_lahir && ` · lahir ${formatTanggalRingkas(data.tanggal_lahir)}`}
+              </div>
+            </div>
             <ErrorText error={poin.error}/>
             {poin.data && <details className="mb-3 rounded-lg bg-stone-50 p-3">
               <summary className="cursor-pointer font-semibold">Saldo member · {poin.data.saldo} poin</summary>
@@ -353,7 +418,16 @@ function MemberDetailModal({
                 🗑 Hapus
               </button>
               <button
-                onClick={() => onEdit({ id: data.id, nama: data.nama, wa: data.wa, catatan: data.catatan })}
+                onClick={() =>
+                  onEdit({
+                    id: data.id,
+                    nama: data.nama,
+                    wa: data.wa,
+                    catatan: data.catatan,
+                    tanggal_lahir: data.tanggal_lahir,
+                    level_kunci: data.level_kunci,
+                  })
+                }
                 className={`${btnSecondary} flex-1`}
               >
                 ✏ Ubah

@@ -1,8 +1,8 @@
-import { aturanUntukCabang, ATURAN_AWAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type KanalJual, type PosNota } from "@kakarut/shared";
+import { aturanUntukCabang, ATURAN_AWAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, promoUntukMember, type KanalJual, type PosNota } from "@kakarut/shared";
 import { izinRefundKasir } from "../../lib/pin-refund";
 import { rincianMutasiPoin } from "../aturan-kasir/poin";
-import { bacaAturan, saldoPoin } from "../aturan-kasir/service";
-import { aturanKasir, mutasiPoin, pemakaianVoucher } from "../../db/schema";
+import { bacaAturan, saldoPoin, statusMemberDariId } from "../aturan-kasir/service";
+import { aturanKasir, mutasiPoin, pemakaianPromoUltah, pemakaianVoucher } from "../../db/schema";
 import { waktuDi } from "../../lib/time";
 import { ambilNomorAntrean } from "../meja/antrean";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -721,12 +721,24 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
     let pb1Amount = company.pb1Enabled ? hitungPb1(subtotalNet, company.pb1Rate) : 0;
     let total = keSkalaKolom(subtotalNet + pb1Amount, SKALA_UANG_KOLOM);
     let pos: PosNota | null = null;
+    let jatahUltah: { memberId: string; tahun: number } | null = null;
     if (kanal !== "toko" || aturan.service_persen || aturan.promo.some(p => p.aktif) ||
         (member && aturan.rupiah_per_poin) || poin || voucher) {
+      /*
+       * PROMO BERSASARAN MEMBER (level, ulang tahun) butuh status member yang
+       * hanya server tahu saat ini — sama seperti voucher dan poin, ia tak
+       * berlaku untuk nota susulan offline. HP menolak menyimpan offline nota
+       * yang memakainya, jadi kedua sisi menghitung tanpa status itu.
+       */
+      const status = member && !params.transaksiSusulan && aturan.promo.some(p => p.aktif && promoUntukMember(p))
+        ? await statusMemberDariId(tx, params.companyId, member.id, aturan.level_member ?? [], company.timezone, params.waktu)
+        : null;
       const hasil = hitungAturanKasir({aturan, kanal, items: itemRows.map(it=>({
         menu:it.menuId, harga:it.hargaSatuan, qty:it.qty, dineIn:it.isDineIn ?? isDineIn})),
         branch:branch.id, jam:waktuDi(company.timezone, params.waktu), voucher, diskonManual:diskon,
-        poin, pb1Persen:company.pb1Enabled ? company.pb1Rate : 0, member:!!member});
+        poin, pb1Persen:company.pb1Enabled ? company.pb1Rate : 0, member:!!member,
+        level:status?.level?.id ?? null, ulangTahun:status?.ulangTahun ?? false});
+      if (hasil.promo?.ulang_tahun && member && status) jatahUltah = {memberId: member.id, tahun: status.tahun};
       if (poin > 0 && (!member || !aturan.nilai_poin || poin * aturan.nilai_poin > hasil.tebus ||
           poin > await saldoPoin(tx,params.companyId,member.id))) {
         throw new HTTPException(409,{message:"Poin melebihi saldo atau nilai belanja"});
@@ -849,7 +861,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         nomorAntrean,
         ...(params.waktu ? { waktu: params.waktu } : {}),
     } satisfies Omit<typeof sales.$inferInsert, "nomor">;
-    return { nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan };
+    return { nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan, jatahUltah };
 }
 
 export type PersiapanNota = Awaited<ReturnType<typeof siapkanPenjualan>>;
@@ -859,7 +871,7 @@ export async function simpanPenjualan(
   params: Pick<CreateSaleParams, "companyId" | "openBillId" | "pembayaran">,
   siap: PersiapanNota,
 ) {
-    const { nota, itemRows, addonRows, konsumsi, branch, shiftSusulan } = siap;
+    const { nota, itemRows, addonRows, konsumsi, branch, shiftSusulan, jatahUltah } = siap;
     const { saleDate, pos } = nota;
     const bagian = params.pembayaran ?? [];
     /*
@@ -889,6 +901,15 @@ export async function simpanPenjualan(
     const nomor = `${kodeCabang(branch.nama)}-${saleDate.replaceAll("-", "")}-${String(seq).padStart(4, "0")}`;
     const [sale] = await tx.insert(sales).values({ ...nota, companyId: params.companyId, nomor }).returning();
 
+    // Jatah promo ulang tahun: kunci primer (usaha, member, tahun) yang
+    // memutuskan bila dua kasir memakainya serempak — yang kalah ditolak utuh.
+    if (jatahUltah) {
+      const [pakai] = await tx.insert(pemakaianPromoUltah)
+        .values({ companyId: params.companyId, ...jatahUltah, saleId: sale.id })
+        .onConflictDoNothing()
+        .returning({ saleId: pemakaianPromoUltah.saleId });
+      if (!pakai) throw new HTTPException(409, { message: "Promo ulang tahun member ini sudah dipakai tahun ini" });
+    }
     if (nota.customerId && pos && (pos.poin_diperoleh || pos.poin_ditukar)) {
       const mutasi = rincianMutasiPoin("penjualan", pos.poin_diperoleh, pos.poin_ditukar);
       await tx.insert(mutasiPoin).values(mutasi.map(m => ({

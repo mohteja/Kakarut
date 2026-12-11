@@ -68,6 +68,8 @@ function ruteMemilihCabang(): { metode: string; jalur: string }[] {
  */
 const DIKECUALIKAN: Record<string, string> = {
   "pages/pengaturan/AturanKasirPanel.tsx|GET|/aturan-kasir": "owner mengedit konfigurasi seluruh usaha, termasuk daftar cabang aktif",
+  "pages/member/MemberPage.tsx|GET|/aturan-kasir":
+    "daftar level member untuk mengunci level — milik seluruh usaha; tanpa cabang = aturan utuh",
   // Beranda peran TERIKAT CABANG (rute /beranda hanya untuk tim/kitchen/bar di
   // App.tsx). Bagi mereka resolveBranchId mengembalikan cabang di token —
   // mengirim branch_id tak menambah apa pun.

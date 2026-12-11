@@ -12,9 +12,14 @@ import type {
 import { db } from "../../db/client";
 import { KOLOM_CUSTOMER } from "../../db/kolom-publik";
 import { tanpaBentrok } from "../../lib/pg-galat";
-import { branches, customers, sales } from "../../db/schema";
+import { branches, companies, customers, sales } from "../../db/schema";
+import { bacaAturan, statusMember } from "../aturan-kasir/service";
 import type { AppEnv } from "../../middleware/auth";
 import { cariCustomerSetara, normalizeWa } from "./service";
+import { zTanggalKejadian } from "../../lib/waktu-kejadian";
+
+/** 120 tahun dalam hari — batas belakang tanggal lahir. */
+const UMUR_MAKS_HARI = 120 * 366;
 
 /**
  * Pencarian member ringan untuk autocomplete di keranjang kasir — SEMUA peran
@@ -69,7 +74,19 @@ const CustomerBody = z.object({
   nama: z.string().trim().min(1),
   wa: z.string().trim().min(1),
   catatan: z.string().nullish(),
+  // Tanggal lahir: tak boleh di masa depan, dan tak lebih dari 120 tahun lalu.
+  tanggal_lahir: zTanggalKejadian(UMUR_MAKS_HARI).nullish(),
+  level_kunci: z.uuid().nullish(),
 }).strict();
+
+/** Level yang dikunci wajib ada di aturan saat ini — id liar tak boleh tersimpan. */
+async function pastikanLevelAda(companyId: string, id: string | null | undefined) {
+  if (!id) return;
+  const { aturan } = await bacaAturan(db, companyId);
+  if (!(aturan.level_member ?? []).some((l) => l.id === id)) {
+    throw new HTTPException(400, { message: "Level member tidak ditemukan di aturan penjualan" });
+  }
+}
 
 export const customerRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
@@ -153,6 +170,12 @@ export const customerRoutes = new Hono<AppEnv>()
         .orderBy(desc(sales.waktu), desc(sales.id))
         .limit(BATAS_TRANSAKSI_MEMBER + 1),
     ]);
+    const { aturan } = await bacaAturan(db, auth.company_id!);
+    const [company] = await db
+      .select({ timezone: companies.timezone })
+      .from(companies)
+      .where(eq(companies.id, auth.company_id!));
+    const s = await statusMember(db, auth.company_id!, cust, aturan.level_member ?? [], company?.timezone ?? "Asia/Jakarta");
     const iso = (d: Date | string) => (d instanceof Date ? d.toISOString() : String(d));
     const terpotong = transaksi.length > BATAS_TRANSAKSI_MEMBER;
     const tampil = terpotong ? transaksi.slice(0, BATAS_TRANSAKSI_MEMBER) : transaksi;
@@ -172,6 +195,17 @@ export const customerRoutes = new Hono<AppEnv>()
         cabang: t.cabang ?? "",
       })),
       transaksi_terpotong: terpotong,
+      tanggal_lahir: cust.tanggalLahir,
+      level_kunci: cust.levelKunci,
+      status: {
+        terdaftar: true,
+        member_id: cust.id,
+        level_id: s.level?.id ?? null,
+        level_nama: s.level?.nama ?? null,
+        level_dikunci: s.levelDikunci,
+        belanja_12_bulan: s.belanja,
+        ulang_tahun: s.ulangTahun,
+      },
     };
     return c.json(detail);
   })
@@ -180,6 +214,7 @@ export const customerRoutes = new Hono<AppEnv>()
     const body = c.req.valid("json");
     const wa = normalizeWa(body.wa);
     if (!wa) throw new HTTPException(400, { message: "Nomor WhatsApp tidak valid" });
+    await pastikanLevelAda(auth.company_id!, body.level_kunci);
     // Bentrok diperiksa lintas VARIAN, bukan cuma teks persis. Tanpa ini,
     // member yang tersimpan `0812…` tak terlihat saat orang mengetik
     // `+62812…`, dan halaman ini dengan tenang membuat orang kedua.
@@ -196,6 +231,8 @@ export const customerRoutes = new Hono<AppEnv>()
         nama: body.nama,
         wa,
         catatan: body.catatan ?? null,
+        tanggalLahir: body.tanggal_lahir ?? null,
+        levelKunci: body.level_kunci ?? null,
       })
       .onConflictDoNothing()
       .returning(KOLOM_CUSTOMER);
@@ -207,6 +244,7 @@ export const customerRoutes = new Hono<AppEnv>()
     const body = c.req.valid("json");
     const id = c.req.param("id");
     let waBaru: string | undefined;
+    await pastikanLevelAda(auth.company_id!, body.level_kunci);
     if (body.wa !== undefined) {
       const wa = normalizeWa(body.wa);
       if (!wa) throw new HTTPException(400, { message: "Nomor WhatsApp tidak valid" });
@@ -230,6 +268,8 @@ export const customerRoutes = new Hono<AppEnv>()
           ...(body.nama !== undefined && { nama: body.nama }),
           ...(waBaru !== undefined && { wa: waBaru }),
           ...(body.catatan !== undefined && { catatan: body.catatan ?? null }),
+          ...(body.tanggal_lahir !== undefined && { tanggalLahir: body.tanggal_lahir ?? null }),
+          ...(body.level_kunci !== undefined && { levelKunci: body.level_kunci ?? null }),
           updatedAt: new Date(),
         })
         .where(and(eq(customers.id, id), eq(customers.companyId, auth.company_id!)))

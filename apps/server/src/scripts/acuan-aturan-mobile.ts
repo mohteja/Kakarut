@@ -111,6 +111,37 @@ for (const voucher of ["", "reg20", " REG20 ", "REG2"]) kasus.push(dasar(aturan(
 kasus.push(dasar(aturan([promo({ jenis: "happy_hour", branch_id: "lain", persen: 40 })])));
 kasus.push(dasar(aturan([promo({ jenis: "happy_hour", aktif: false, persen: 40 })])));
 
+// ── Sasaran member: level ke atas, semua member, ulang tahun ────────────────
+// Urutan simpan sengaja TIDAK urut ambang, dan dua level berambang sama
+// (seri diputus urutan simpan) — keduanya harus dibaca sama oleh HP.
+const LEVEL = [
+  { id: "00000000-0000-4000-9000-000000000003", nama: "Gold", min_belanja: 2000000 },
+  { id: "00000000-0000-4000-9000-000000000001", nama: "Silver", min_belanja: 500000 },
+  { id: "00000000-0000-4000-9000-000000000002", nama: "Perak", min_belanja: 500000 },
+  { id: "00000000-0000-4000-9000-000000000004", nama: "Platinum", min_belanja: 10000000 },
+];
+const ID_LEVEL = [...LEVEL.map((l) => l.id), "00000000-0000-4000-9000-0000000000ff"];
+{
+  const gold = promo({ jenis: "happy_hour", nama: "Gold 20", persen: 20, sasaran: "level", level_id: LEVEL[0].id });
+  const member = promo({ jenis: "happy_hour", nama: "Member 5", persen: 5, sasaran: "member" });
+  const ultah = promo({ jenis: "happy_hour", nama: "Ultah 30", persen: 30, ulang_tahun: true });
+  const a = aturan([gold, member, ultah], { level_member: LEVEL });
+  for (const level of [null, ...ID_LEVEL]) {
+    for (const ulangTahun of [false, true]) {
+      kasus.push(dasar(a, { member: true, level, ulangTahun }));
+    }
+  }
+  kasus.push(dasar(a, { member: false, level: LEVEL[3].id, ulangTahun: true }));
+  // Promo menunjuk level yang sudah tak ada di aturan → tak pernah berlaku.
+  kasus.push(dasar(aturan([promo({ jenis: "happy_hour", persen: 50, sasaran: "level", level_id: ID_LEVEL[4] })],
+    { level_member: LEVEL }), { member: true, level: LEVEL[3].id }));
+  // Perak (disimpan sesudah Silver, ambang sama) berperingkat di atas Silver.
+  const perak = promo({ jenis: "happy_hour", nama: "Perak", persen: 15, sasaran: "level", level_id: LEVEL[2].id });
+  for (const level of [LEVEL[1].id, LEVEL[2].id]) {
+    kasus.push(dasar(aturan([perak], { level_member: LEVEL }), { member: true, level }));
+  }
+}
+
 // ── Kombinasi acak ber-benih tetap ──────────────────────────────────────────
 for (let n = 0; n < 400; n++) {
   const daftar: PromoKasir[] = [];
@@ -129,6 +160,9 @@ for (let n = 0; n < 400; n++) {
         beli: pilih([1, 2, 3]),
         gratis: pilih([1, 1, 2]),
         kode: jenis === "voucher" ? pilih(["HEMAT", "Reg20"]) : "",
+        sasaran: pilih(["semua", "semua", "member", "level"] as const),
+        level_id: pilih(ID_LEVEL),
+        ulang_tahun: acak() > 0.8,
       }),
     );
   }
@@ -144,6 +178,7 @@ for (let n = 0; n < 400; n++) {
       service_kena_pb1: acak() > 0.5,
       rupiah_per_poin: pilih([0, 10000, 3333]),
       nilai_poin: pilih([0, 1000, 500]),
+      level_member: LEVEL,
     }),
     kanal: pilih(["toko", "toko", "gofood"] as const),
     items,
@@ -154,6 +189,8 @@ for (let n = 0; n < 400; n++) {
     poin: pilih([0, 0, 1, 3, 100]),
     pb1Persen: pilih([0, 10, 11, 12.34]),
     member: acak() > 0.5,
+    level: pilih([null, ...ID_LEVEL]),
+    ulangTahun: acak() > 0.5,
   });
 }
 

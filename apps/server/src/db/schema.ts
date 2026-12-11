@@ -1244,6 +1244,13 @@ export const customers = pgTable(
     /** nomor WhatsApp (digit ternormalisasi) — identitas member per perusahaan */
     wa: text("wa").notNull(),
     catatan: text("catatan"),
+    /** Untuk promo ulang tahun (bulan lahir). null = belum diisi. */
+    tanggalLahir: date("tanggal_lahir", { mode: "string" }),
+    /**
+     * Level member yang DIKUNCI owner (id di `aturan_kasir.level_member`).
+     * null = otomatis dari belanja 12 bulan terakhir.
+     */
+    levelKunci: uuid("level_kunci"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -3320,6 +3327,17 @@ export const mutasiPoin = pgTable("mutasi_poin", {
   jenis: text("jenis").$type<JenisMutasiPoin>().notNull(),
   waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
 }, t => [index("mutasi_poin_member_idx").on(t.companyId, t.memberId, t.waktu)]);
+
+/**
+ * Satu promo ulang tahun per member per tahun. Kunci uniknya yang menjaga
+ * dua kasir serempak; nota yang dihapus melepas jatahnya (cascade).
+ */
+export const pemakaianPromoUltah = pgTable("pemakaian_promo_ultah", {
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  memberId: uuid("member_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  tahun: integer("tahun").notNull(),
+  saleId: uuid("sale_id").notNull().references(() => sales.id, { onDelete: "cascade" }),
+}, t => [primaryKey({ columns: [t.companyId, t.memberId, t.tahun] })]);
 
 export const pemakaianVoucher = pgTable("pemakaian_voucher", {
   companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
