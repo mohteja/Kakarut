@@ -42,6 +42,7 @@ import {
   SKALA_UANG_KOLOM,
 } from "../../lib/batas-angka";
 import { kodeCabang, tanggalDi } from "../../lib/time";
+import { SKEW_MENIT } from "../../lib/waktu-kejadian";
 import { upsertCustomer } from "../customer/service";
 import {
   hppBaris,
@@ -331,7 +332,16 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
     if (params.transaksiSusulan && params.versiAturan && versi.versi !== params.versiAturan) {
       const [lama] = await tx.select().from(aturanKasir).where(and(eq(aturanKasir.id,params.versiAturan),
         eq(aturanKasir.companyId,params.companyId)));
-      if (!lama || (params.waktu && lama.waktu > params.waktu)) throw new HTTPException(409,{message:"Versi aturan transaksi tidak sah"});
+      // Versi yang lahir SESUDAH waktu nota mustahil dibawa perangkat — kecuali
+      // jam perangkatnya tertinggal. Kasir HP baru mengoreksi jamnya bila
+      // selisihnya ≥ 30 detik (header `Date` cuma sedetik presisinya), jadi
+      // nota offline yang dibuat sesaat setelah owner menyimpan aturan bisa
+      // bercap beberapa detik SEBELUM versinya. Toleransinya sama dengan
+      // toleransi jam perangkat di pintu `/sync` (`SKEW_MENIT`); di luar itu
+      // tetap ditolak.
+      if (!lama || (params.waktu && lama.waktu.getTime() > params.waktu.getTime() + SKEW_MENIT * 60_000)) {
+        throw new HTTPException(409,{message:"Versi aturan transaksi tidak sah"});
+      }
       versi = {versi:lama.id, aturan:lama.aturan};
     }
     const aturan = aturanUntukCabang(versi.aturan, branch.id);
