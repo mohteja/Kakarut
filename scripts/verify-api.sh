@@ -20013,6 +20013,8 @@ cek "§346 kirim ulang client_ref yang sama memulangkan reservasi yang sama (200
   "$(api "$REISS105" POST /reservasi "$(rsv346 "Tamu A 346" "$(nanti346 '+3 hours')" "" "$REF346")" | jq --arg i "$AID346" 'if .id==$i then 1 else 0 end')"
 cek "§346 waktu yang sudah lewat > 1 jam ditolak (400)" "V == 400" \
   "$(status_code_body "$REISS105" POST /reservasi "$(rsv346 "Lewat 346" "$(nanti346 '-3 hours')")")"
+cek "§346 staf mengubah jumlah orang & catatan reservasi" "V == 1" \
+  "$(api "$REISS105" PUT "/reservasi/$AID346" '{"jumlah_orang":6,"catatan":"ulang tahun"}' | jq 'if .jumlah_orang==6 and .catatan=="ulang tahun" and .status=="dikonfirmasi" then 1 else 0 end')"
 cek "§346 kasir tak boleh mengatur tautan online (403)" "V == 403" \
   "$(status_code_body "$REISS105" PUT /reservasi/tautan "$(jq -nc --arg b "$CAB346" '{branch_id:$b,aktif:true}')")"
 TOK346=$(api "$OWNER" PUT /reservasi/tautan "$(jq -nc --arg b "$CAB346" '{branch_id:$b,aktif:true}')" | jq -r '.token // ""')
@@ -20096,6 +20098,8 @@ cek "§346 keputusan diulang tak mengeluarkan uang dua kali" "V == 1" \
 api "$REISS105" POST "/reservasi/$OID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"transfer",nominal:50000}')" > /dev/null
 cek "§346 batal tetap boleh walau ada DP (tertahan untuk keputusan owner)" "V == 1" \
   "$(api "$REISS105" POST "/reservasi/$OID346/batal" '{"status":"tidak_datang"}' | jq 'if .status=="tidak_datang" and .saldo_dp==50000 then 1 else 0 end')"
+cek "§346 reservasi yang sudah berakhir tak bisa diubah (409)" "V == 409" \
+  "$(status_code_body "$REISS105" PUT "/reservasi/$OID346" '{"jumlah_orang":2}')"
 cek "§346 reservasi yang berakhir tak bisa menerima DP lagi (409)" "V == 409" \
   "$(status_code_body "$REISS105" POST "/reservasi/$OID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"qris",nominal:1000}')")"
 cek "§346 DP reservasi yang berakhir tak bisa dipakai bayar (409)" "V == 409" \

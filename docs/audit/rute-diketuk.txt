@@ -137,6 +137,10 @@ GET /api/profil/slip-gaji
 GET /api/profil/slip-gaji/:id
 GET /api/rekomendasi/beli
 GET /api/rekomendasi/permintaan
+GET /api/reservasi
+GET /api/reservasi-publik
+GET /api/reservasi/:id
+GET /api/reservasi/tautan
 GET /api/sampah
 GET /api/satuan
 GET /api/shift
@@ -296,6 +300,13 @@ POST /api/produksi/tahap/:fakturId
 POST /api/profil/password
 POST /api/rekomendasi/menu
 POST /api/rekomendasi/menu/faktur
+POST /api/reservasi
+POST /api/reservasi-publik
+POST /api/reservasi/:id/batal
+POST /api/reservasi/:id/datang
+POST /api/reservasi/:id/dp
+POST /api/reservasi/:id/konfirmasi
+POST /api/reservasi/:id/tutup-dp
 POST /api/sampah/kosongkan
 POST /api/sampah/pulihkan
 POST /api/satuan
@@ -341,3 +352,5 @@ PUT /api/perlengkapan/:id/supplier
 PUT /api/pesan-meja-staf/pengaturan/qris
 PUT /api/piutang/member/:id/batas
 PUT /api/profil/pin
+PUT /api/reservasi/:id
+PUT /api/reservasi/tautan
