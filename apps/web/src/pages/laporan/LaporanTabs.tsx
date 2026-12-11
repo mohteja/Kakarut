@@ -42,6 +42,12 @@ export function LaporanTabs() {
       <NavLink to={{ pathname: "/laporan/diskon", search }} className={tab}>
         🏷 Diskon
       </NavLink>
+      <NavLink to={{ pathname: "/laporan/laba-rugi" }} className={tab}>
+        💰 Laba Rugi
+      </NavLink>
+      <NavLink to={{ pathname: "/laporan/biaya" }} className={tab}>
+        🧾 Biaya
+      </NavLink>
     </div>
   );
 }

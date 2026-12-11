@@ -1,6 +1,7 @@
 import type { ItemPesanMeja } from "@kakarut/shared";
 import type { JenisMutasiPoin } from "../modules/aturan-kasir/poin";
 import type { AturanKasir, KanalJual, PosBaris, PosNota } from "@kakarut/shared";
+import { KATEGORI_BIAYA, type JenisKasKeluar, type KategoriBiaya } from "@kakarut/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -3301,7 +3302,60 @@ export const kasShift = pgTable("kas_shift", {
   alasan: text("alasan").notNull(),
   userId: uuid("user_id").notNull().references(() => users.id),
   waktu: timestamp("waktu", { withTimezone: true }).defaultNow().notNull(),
-}, t => [uniqueIndex("kas_shift_ref_uq").on(t.shiftId,t.clientRef), check("kas_shift_valid", sql`${t.nominal} > 0 and ${t.jenis} in ('masuk','keluar')`)]);
+  /**
+   * KAS KELUAR: `biaya` (beli es, gas — masuk laba rugi dengan kategorinya)
+   * atau `setoran` (uang diambil owner/disetor — BUKAN biaya). NULL = belum
+   * dipilah (catatan lama / aplikasi versi lama): tak dihitung laba rugi
+   * sampai owner/admin/finance memilahnya. Selalu NULL untuk kas masuk.
+   */
+  jenisKeluar: text("jenis_keluar").$type<JenisKasKeluar>(),
+  kategoriBiaya: text("kategori_biaya").$type<KategoriBiaya>(),
+}, t => [uniqueIndex("kas_shift_ref_uq").on(t.shiftId,t.clientRef), check("kas_shift_valid", sql`${t.nominal} > 0 and ${t.jenis} in ('masuk','keluar')`),
+  check("kas_shift_jenis_keluar", sql`${t.jenisKeluar} is null or (${t.jenis} = 'keluar' and ${t.jenisKeluar} in ('biaya','setoran'))`),
+  check("kas_shift_kategori_biaya", sql`(${t.kategoriBiaya} is null) = (${t.jenisKeluar} is distinct from 'biaya')`)]);
+
+/**
+ * BIAYA OPERASIONAL — sewa, listrik, internet, dsb. untuk laporan laba rugi.
+ *
+ * `branch_id` NULL = biaya BERSAMA (kantor pusat, langganan aplikasi): di laba
+ * rugi per cabang ia dibagi menurut porsi pendapatan cabang pada bulan itu.
+ * `bulan` = tanggal 1 bulan pertama yang ditanggung; `jumlah_bulan` > 1
+ * membagi rata nominalnya (mis. sewa tahunan = 12) — sisa pembulatan sen
+ * jatuh ke bulan terakhir, jadi jumlah seluruh porsinya PERSIS nominalnya.
+ * `rutin_id` menautkan catatan ke daftar biaya rutin: satu rutin, satu catatan
+ * per bulan.
+ */
+export const biayaRutin = pgTable("biaya_rutin", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "cascade" }),
+  kategori: text("kategori").$type<KategoriBiaya>().notNull(),
+  nama: text("nama").notNull(),
+  nominalPerkiraan: numeric("nominal_perkiraan", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  aktif: boolean("aktif").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [index("biaya_rutin_company_idx").on(t.companyId),
+  check("biaya_rutin_valid", sql`${t.nominalPerkiraan} >= 0 and ${t.kategori} in (${sql.raw(KATEGORI_BIAYA.map((k) => `'${k}'`).join(","))})`)]);
+
+export const biaya = pgTable("biaya", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "cascade" }),
+  clientRef: uuid("client_ref").notNull(),
+  kategori: text("kategori").$type<KategoriBiaya>().notNull(),
+  nama: text("nama").notNull(),
+  nominal: numeric("nominal", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  bulan: date("bulan").notNull(),
+  jumlahBulan: integer("jumlah_bulan").notNull().default(1),
+  tanggal: date("tanggal"),
+  catatan: text("catatan"),
+  rutinId: uuid("rutin_id").references(() => biayaRutin.id, { onDelete: "set null" }),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [uniqueIndex("biaya_ref_uq").on(t.companyId, t.clientRef),
+  uniqueIndex("biaya_rutin_bulan_uq").on(t.rutinId, t.bulan),
+  index("biaya_company_bulan_idx").on(t.companyId, t.bulan),
+  check("biaya_valid", sql`${t.nominal} > 0 and extract(day from ${t.bulan}) = 1 and ${t.jumlahBulan} between 1 and 36 and ${t.kategori} in (${sql.raw(KATEGORI_BIAYA.map((k) => `'${k}'`).join(","))})`)]);
 
 export const aturanKasir = pgTable("aturan_kasir", {
   id: uuid("id").primaryKey().defaultRandom(),

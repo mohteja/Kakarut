@@ -50,6 +50,8 @@ export const JUDUL_RUTE: Record<string, string> = {
   "/laporan/selisih-pemakaian": "Selisih Pemakaian",
   "/laporan/void-refund": "Void & Refund",
   "/laporan/tutup-toko": "Laporan tutup toko",
+  "/laporan/laba-rugi": "Laba Rugi",
+  "/laporan/biaya": "Biaya Operasional",
   "/laporan/diskon": "Diskon",
 
   // Absen & kebersihan

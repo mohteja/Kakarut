@@ -131,12 +131,16 @@ const AGREGAT = /\b(count|sum|avg)\s*\(/i;
  * UPDATE) — sebesar keranjangnya, tak tumbuh bersama umur warung. Bentuknya
  * sama dengan `refund.ts:97`.
  *
+ * 69 → 70 pada 2026-12-11, SADAR: laba rugi (`biaya/laba-rugi.ts`) membaca
+ * DAFTAR CABANG satu perusahaan — sebanyak cabangnya, tak tumbuh bersama umur
+ * warung. Agregat penjualan/biaya/gaji di berkas yang sama sudah per cabang.
+ *
  * 67 → 69 pada 2026-12-03, SADAR: pembatalan sebelum bayar membaca baris
  * `open_bill_items` SATU bill (DELETE /open-bill/:id, status `batal` per
  * sajian & per kartu di Papan Pesanan) untuk nilai & ringkasannya — sebesar
  * pesanan satu meja, tak tumbuh bersama umur warung.
  */
-const DASAR = 69;
+const DASAR = 70;
 /*
  * 63 → 64 pada 2026-09-03, dan naiknya sadar.
  *

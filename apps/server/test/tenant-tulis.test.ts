@@ -50,6 +50,8 @@ const BELUM_TERBUKTI = new Map<string, string>();
 
 /** Situs yang mewarisi tenant dari baris INDUK yang sudah dibaca terkurung. */
 const WARISAN = new Map<string, { situs: number; alasan: string }>([
+  ["modules/biaya/routes.ts", { situs: 1, alasan:
+    "PATCH /biaya/kas-laci/:id hanya MEMILAH baris kas_shift yang sudah ada; barisnya disaring `exists` shift ber-companyId token — tak ada baris baru yang lahir" }],
   ["modules/produksi/routes.ts", { situs: 1, alasan:
     "`companyId: b.companyId` — `b` adalah baris `productions` yang baru saja dibaca & di-CAS lewat `kunci` ber-companyId di pernyataan tepat di atasnya; barisnya maju tahap, jadi tenant-nya memang tenant induknya" }],
 ]);

@@ -1789,6 +1789,7 @@ Seluruh isi file tipe bersama disalin utuh di bawah sebagai acuan bentuk data
 respons/DTO. Ini definisi TypeScript; terjemahkan ke model Dart sesuai kebutuhan.
 
 ```typescript
+import type { JenisKasKeluar, KategoriBiaya } from "./biaya-operasional";
 import type {
   BahanKategori,
   DivisiProduksi,
@@ -4670,6 +4671,114 @@ export interface MutasiKasRow {
   alasan: string;
   kasir: string;
   waktu: string;
+  /** Kas keluar: `biaya` / `setoran`; null = kas masuk atau belum dipilah. */
+  jenis_keluar: JenisKasKeluar | null;
+  /** Kategori biaya bila `jenis_keluar = biaya`. */
+  kategori_biaya: KategoriBiaya | null;
+}
+
+/** Satu catatan biaya operasional (`/biaya`). */
+export interface BiayaRow {
+  id: string;
+  /** null = biaya bersama (dibagi ke cabang menurut pendapatan) */
+  branch_id: string | null;
+  cabang_nama: string | null;
+  kategori: KategoriBiaya;
+  nama: string;
+  /** nominal SELURUH catatan (mis. sewa setahun) */
+  nominal: number;
+  /** bulan pertama yang ditanggung, `YYYY-MM` */
+  bulan: string;
+  jumlah_bulan: number;
+  /** porsi yang ditanggung bulan yang sedang dilihat */
+  porsi_bulan: number;
+  tanggal: string | null;
+  catatan: string | null;
+  rutin_id: string | null;
+  dicatat_oleh: string;
+  dibuat_pada: string;
+}
+
+/** Biaya rutin — muncul "belum dicatat" tiap bulan sampai diisi. */
+export interface BiayaRutinRow {
+  id: string;
+  branch_id: string | null;
+  cabang_nama: string | null;
+  kategori: KategoriBiaya;
+  nama: string;
+  nominal_perkiraan: number;
+  aktif: boolean;
+}
+
+/** Kas keluar laci pada sebuah bulan — untuk dipilah owner/admin/finance. */
+export interface KasLaciBiayaRow {
+  id: string;
+  branch_id: string;
+  cabang_nama: string;
+  nominal: number;
+  alasan: string;
+  kasir: string;
+  waktu: string;
+  jenis_keluar: JenisKasKeluar | null;
+  kategori_biaya: KategoriBiaya | null;
+}
+
+export interface DaftarBiayaDto {
+  bulan: string;
+  items: BiayaRow[];
+  /** biaya rutin aktif yang BELUM dicatat untuk bulan ini */
+  rutin_belum: BiayaRutinRow[];
+  kas_laci: KasLaciBiayaRow[];
+  /** daftar kas laci dipotong di batas server */
+  kas_laci_terpotong: boolean;
+}
+
+export interface NilaiKategoriBiaya {
+  kategori: KategoriBiaya;
+  nominal: number;
+}
+
+/** Laba rugi satu cabang (atau gabungan) pada satu bulan. */
+export interface LabaRugiBaris {
+  branch_id: string | null;
+  cabang_nama: string;
+  /** Σ subtotal nota (sesudah refund) */
+  omzet: number;
+  diskon: number;
+  /** service charge */
+  service: number;
+  /** omzet − diskon + service (PB1 titipan pajak, tak termasuk) */
+  pendapatan: number;
+  hpp: number;
+  laba_kotor: number;
+  /** komisi platform ojol */
+  komisi_ojol: number;
+  /** gaji (bruto slip final/dibayar) karyawan cabang ini */
+  gaji: number;
+  /** biaya yang dicatat + kas laci ber-jenis biaya, per kategori */
+  biaya: NilaiKategoriBiaya[];
+  /** bagian biaya & gaji bersama yang ditanggung cabang ini */
+  biaya_bersama: number;
+  total_biaya: number;
+  laba_bersih: number;
+}
+
+export interface LabaRugiDto {
+  bulan: string;
+  dari: string;
+  sampai: string;
+  /** cabang yang dilihat (satu bila `branch_id` cabang; semua bila `all`) */
+  cabang: LabaRugiBaris[];
+  /** gabungan `cabang` — biaya bersama masuk utuh */
+  total: LabaRugiBaris;
+  /** rincian biaya bersama SEBELUM dibagi ke cabang */
+  bersama: { gaji: number; biaya: NilaiKategoriBiaya[]; total: number };
+  /** kas keluar laci bulan ini yang belum dipilah — TIDAK dihitung */
+  kas_laci_belum_dipilah: { jumlah: number; nominal: number };
+  /** biaya rutin aktif yang belum dicatat bulan ini */
+  rutin_belum: number;
+  /** periode gaji yang menyentuh bulan ini tapi masih draft — TIDAK dihitung */
+  gaji_draft: number;
 }
 
 /** Dasar perhitungan BEP: riwayat penjualan pada rentang, atau rata-rata katalog bila rentangnya tanpa penjualan. */

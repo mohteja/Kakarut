@@ -14,6 +14,7 @@ import {
   type Shift,
   type ShiftDetail,
   type MutasiKasRow,
+  KATEGORI_BIAYA,
   type ShiftPantauRow,
   type ShiftTransaksiRow,
 } from "@kakarut/shared";
@@ -595,18 +596,35 @@ export const shiftRoutes = new Hono<AppEnv>()
       jenis: z.enum(["masuk", "keluar"]),
       nominal: z.number().int().positive().max(BATAS_UANG),
       alasan: z.string().trim().min(1).max(300),
-    }).strict()),
+      /**
+       * Kas keluar: `biaya` (wajib `kategori_biaya`, masuk laba rugi) atau
+       * `setoran`. OPSIONAL demi aplikasi HP versi lama — yang tak mengirimnya
+       * tercatat "belum dipilah" dan dipilah owner/admin/finance di halaman
+       * Biaya.
+       */
+      jenis_keluar: z.enum(["biaya", "setoran"]).nullish(),
+      kategori_biaya: z.enum(KATEGORI_BIAYA).nullish(),
+    }).strict().refine(
+      (b) => b.jenis === "keluar" || b.jenis_keluar == null,
+      { message: "Jenis kas keluar hanya untuk kas keluar", path: ["jenis_keluar"] },
+    ).refine(
+      (b) => (b.jenis_keluar === "biaya") === (b.kategori_biaya != null),
+      { message: "Pilih kategori biaya untuk kas keluar ber-jenis biaya", path: ["kategori_biaya"] },
+    )),
     async (c) => {
       const auth = c.get("auth");
       const branchId = await resolveBranchId(c);
       const body = c.req.valid("json");
+      const jenisKeluar = body.jenis_keluar ?? null;
+      const kategoriBiaya = body.kategori_biaya ?? null;
       const hasil = await db.transaction(async (tx) => {
         const shift = await kunciShift(tx, auth.company_id!, branchId, body.shift_id);
         const [lama] = await tx.select().from(kasShift)
           .where(and(eq(kasShift.shiftId, shift.id), eq(kasShift.clientRef, body.client_ref)));
         if (lama) {
           if (lama.jenis !== body.jenis || lama.nominal !== body.nominal ||
-              lama.alasan !== body.alasan || lama.userId !== auth.sub) {
+              lama.alasan !== body.alasan || lama.userId !== auth.sub ||
+              lama.jenisKeluar !== jenisKeluar || lama.kategoriBiaya !== kategoriBiaya) {
             throw new HTTPException(409, { message: "Referensi mutasi sudah dipakai untuk pencatatan lain" });
           }
           return lama;
@@ -617,6 +635,7 @@ export const shiftRoutes = new Hono<AppEnv>()
         const [baru] = await tx.insert(kasShift).values({
           shiftId: shift.id, clientRef: body.client_ref, jenis: body.jenis,
           nominal: body.nominal, alasan: body.alasan, userId: auth.sub,
+          jenisKeluar, kategoriBiaya,
         }).returning({ id: kasShift.id });
         return baru;
       });
@@ -633,6 +652,7 @@ export const shiftRoutes = new Hono<AppEnv>()
     const rows = await db.select({
       id: kasShift.id, jenis: kasShift.jenis, nominal: kasShift.nominal,
       alasan: kasShift.alasan, kasir: users.nama, waktu: kasShift.waktu,
+      jenis_keluar: kasShift.jenisKeluar, kategori_biaya: kasShift.kategoriBiaya,
     }).from(kasShift).innerJoin(users, eq(users.id, kasShift.userId))
       .where(eq(kasShift.shiftId, shift.id)).orderBy(desc(kasShift.waktu));
     return c.json(rows.map((r): MutasiKasRow => ({ ...r, waktu: r.waktu.toISOString() })));

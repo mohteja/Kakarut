@@ -17,7 +17,9 @@ import { segmenApi } from "./penjaga-hrd";
  * tambah supplier cepat. Sisanya hanya DIBACA. Pintu tulis di modul-modul itu
  * tetap memakai `requireRole(...)`-nya sendiri; daftar ini hanya pagar luar.
  */
-const BOLEH_SEMUA = new Set(["profil", "upload", "pembelian", "bahan", "laporan"]);
+// `biaya` (2026-12-11): biaya operasional & pemilahan kas laci — bahan laba
+// rugi, pekerjaan keuangan.
+const BOLEH_SEMUA = new Set(["profil", "upload", "pembelian", "bahan", "laporan", "biaya"]);
 /** Dibaca saja — stok, transaksi, penerimaan, dan data acuan halaman-halaman di atas. */
 const BOLEH_BACA = new Set([
   "stok",

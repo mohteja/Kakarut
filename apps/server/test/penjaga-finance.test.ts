@@ -14,7 +14,7 @@ const MODUL = fileURLToPath(new URL("../src/modules/", import.meta.url));
 
 describe("penjaga Finance", () => {
   it("modul kerjanya terbuka penuh: pembelian, bahan, laporan, profil, upload", () => {
-    for (const p of ["/api/pembelian", "/api/pembelian/faktur", "/api/bahan", "/api/bahan/x/harga", "/api/laporan", "/api/profil", "/api/upload"]) {
+    for (const p of ["/api/pembelian", "/api/pembelian/faktur", "/api/bahan", "/api/bahan/x/harga", "/api/laporan", "/api/profil", "/api/upload", "/api/biaya", "/api/biaya/rutin"]) {
       expect(financeBoleh("GET", p), p).toBe(true);
       expect(financeBoleh("POST", p), p).toBe(true);
     }
@@ -78,7 +78,7 @@ describe("penjaga Finance", () => {
   });
 
   it('requireRole(…"finance") hanya di modul yang dibuka untuknya', () => {
-    const terbuka = new Set(["bahan", "perlengkapan", "supplier", "shift", "users", "produksi", "laporan"]);
+    const terbuka = new Set(["bahan", "perlengkapan", "supplier", "shift", "users", "produksi", "laporan", "biaya"]);
     const nyasar: string[] = [];
     for (const dir of readdirSync(MODUL)) {
       if (terbuka.has(dir)) continue;

@@ -28,9 +28,11 @@ import type {
   MenuLarisRow,
   AddonLarisRow,
 } from "@kakarut/shared";
-import type { DiskonRow, LaporanDiskon, LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
+import type { DiskonRow, LabaRugiDto, LaporanDiskon, LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
 import { db } from "../../db/client";
 import { tutupToko } from "./tutup-toko";
+import { hitungLabaRugi } from "../biaya/laba-rugi";
+import { bulanLaporan } from "../biaya/routes";
 import { rapatkanJam } from "./per-jam";
 import {
   companies,
@@ -101,6 +103,16 @@ async function branchCondPembelian(c: Context<AppEnv>) {
 }
 
 export const laporanRoutes = new Hono<AppEnv>()
+  /**
+   * LABA RUGI BULANAN (permintaan pemilik 2026-12-11) — `?bulan=YYYY-MM`,
+   * `branch_id=<cabang>|all`. Rumus & batasnya: `modules/biaya/laba-rugi.ts`.
+   */
+  .get("/laba-rugi", async (c) => {
+    const auth = c.get("auth");
+    const { bulan, tz } = await bulanLaporan(c);
+    const branchId = c.req.query("branch_id") === "all" ? null : await resolveBranchId(c);
+    return c.json(await hitungLabaRugi({ companyId: auth.company_id!, bulan, tz, branchId }) satisfies LabaRugiDto);
+  })
   .get("/tutup-toko", async (c) => {
     const auth = c.get("auth");
     const branchId = c.req.query("branch_id") === "all" ? null : await resolveBranchId(c);

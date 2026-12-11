@@ -19895,6 +19895,112 @@ cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §348 BIAYA OPERASIONAL & LABA RUGI (2026-12-11) — kas keluar laci berjenis,
+# biaya sekali/terbagi bulan, biaya rutin, biaya bersama dibagi menurut omzet.
+echo "── §348 Biaya operasional & laba rugi ──"
+B348="${TODAY:0:7}"
+BR348=$(api "$REISS105" GET /auth/me | jq -r '.user.branch_id')
+SHIFT348=$(api "$REISS105" GET /shift/aktif | jq -r .id)
+mutasi348() { jq -nc --arg s "$SHIFT348" --arg r "$(uuid99)" "{shift_id:\$s, client_ref:\$r, nominal:7000, alasan:\"Token listrik\"} + $1"; }
+cek "§348 kas keluar ber-jenis biaya TANPA kategori → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /shift/mutasi-kas "$(mutasi348 '{jenis:"keluar",jenis_keluar:"biaya"}')")"
+cek "§348 jenis kas keluar pada kas MASUK → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /shift/mutasi-kas "$(mutasi348 '{jenis:"masuk",jenis_keluar:"setoran"}')")"
+cek "§348 kategori biaya tanpa jenis biaya → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /shift/mutasi-kas "$(mutasi348 '{jenis:"keluar",jenis_keluar:"setoran",kategori_biaya:"listrik_air"}')")"
+MUT348=$(mutasi348 '{jenis:"keluar",jenis_keluar:"biaya",kategori_biaya:"listrik_air"}')
+KAS348=$(api "$REISS105" POST /shift/mutasi-kas "$MUT348" | jq -r .id)
+cek "§348 kas keluar biaya listrik dicatat kasir" "V == 1" "$([ -n "$KAS348" ] && [ "$KAS348" != null ] && echo 1 || echo 0)"
+cek "§348 pengulangan dengan jenis lain ditolak (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /shift/mutasi-kas "$(jq -c '.jenis_keluar="setoran" | del(.kategori_biaya)' <<<"$MUT348")")"
+cek "§348 riwayat laci memuat jenis & kategori" "V == 1" \
+  "$(api "$OWNER" GET "/shift/$SHIFT348/mutasi-kas" | jq --arg i "$KAS348" '[.[]|select(.id==$i and .jenis_keluar=="biaya" and .kategori_biaya=="listrik_air")]|length')"
+
+DAFTAR348=$(api "$TFIN" GET "/biaya?bulan=$B348&branch_id=all")
+cek "§348 finance membaca daftar biaya; kas laci biaya ikut" "V == 1" \
+  "$(jq --arg i "$KAS348" '[.kas_laci[]|select(.id==$i and .jenis_keluar=="biaya" and .kategori_biaya=="listrik_air" and .nominal==7000)]|length' <<<"$DAFTAR348")"
+cek "§348 kas keluar lama (§342) tampil belum dipilah" "V == 1" \
+  "$(jq --arg i "$ID342" '[.kas_laci[]|select(.id==$i and .jenis_keluar==null)]|length' <<<"$DAFTAR348")"
+cek "§348 pilah kas: biaya tanpa kategori → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PATCH "/biaya/kas-laci/$ID342" '{"jenis_keluar":"biaya"}')"
+cek "§348 pilah kas tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" PATCH "/biaya/kas-laci/$ID342" '{"jenis_keluar":"setoran","kategori_biaya":null}')"
+cek "§348 kasir tak boleh memilah kas (403)" "V == 403" \
+  "$(status_code_body "$REISS105" PATCH "/biaya/kas-laci/$ID342" '{"jenis_keluar":"setoran","kategori_biaya":null}')"
+cek "§348 owner memilah kas §342 sebagai setoran" "V == 1" \
+  "$(api "$OWNER" PATCH "/biaya/kas-laci/$ID342" '{"jenis_keluar":"setoran","kategori_biaya":null}' | jq --arg i "$ID342" 'if .id==$i and .jenis_keluar=="setoran" and .kategori_biaya==null then 1 else 0 end')"
+
+REF348=$(uuid99)
+SEWA348=$(jq -nc --arg r "$REF348" --arg b "$BR348" --arg m "$B348" '{client_ref:$r, branch_id:$b, kategori:"sewa", nama:"Sewa ruko 1 tahun", nominal:1000000, bulan:$m, jumlah_bulan:12}')
+cek "§348 kasir tak boleh mencatat biaya (403)" "V == 403" "$(status_code_body "$REISS105" POST /biaya "$SEWA348")"
+cek "§348 bulan tak sah → 400" "V == 400" "$(status_code_body "$OWNER" POST /biaya "$(jq -c '.bulan="2026-13"' <<<"$SEWA348")")"
+cek "§348 jumlah bulan > 36 → 400" "V == 400" "$(status_code_body "$OWNER" POST /biaya "$(jq -c '.jumlah_bulan=37' <<<"$SEWA348")")"
+cek "§348 nominal pecahan sen ditolak (400)" "V == 400" "$(status_code_body "$OWNER" POST /biaya "$(jq -c '.nominal=10.005' <<<"$SEWA348")")"
+cek "§348 cabang tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" POST /biaya "$(jq -c --arg r "$(uuid99)" '.client_ref=$r' <<<"$SEWA348")")"
+SEWA348R=$(api "$TFIN" POST /biaya "$SEWA348")
+SEWAID348=$(jq -r .id <<<"$SEWA348R")
+cek "§348 sewa setahun: porsi bulan pertama = 1/12 dibulatkan ke bawah per sen" "V == 1" \
+  "$(jq 'if .porsi_bulan==83333.33 and .jumlah_bulan==12 and .nominal==1000000 and .kategori=="sewa" and (.dicatat_oleh|length)>0 then 1 else 0 end' <<<"$SEWA348R")"
+cek "§348 kiriman ulang yang sama → catatan yang sama" "V == 1" \
+  "$(api "$TFIN" POST /biaya "$SEWA348" | jq --arg i "$SEWAID348" 'if .id==$i then 1 else 0 end')"
+cek "§348 client_ref sama, isi beda → 409" "V == 409" \
+  "$(status_code_body "$TFIN" POST /biaya "$(jq -c '.nominal=999999' <<<"$SEWA348")")"
+BULAN_AKHIR348=$(python3 -c "y,m=map(int,'$B348'.split('-'));i=y*12+m-1+11;print(f'{i//12:04d}-{i%12+1:02d}')")
+cek "§348 sisa pembulatan jatuh di bulan terakhir (83.333,37)" "V == 1" \
+  "$(api "$OWNER" GET "/biaya?bulan=$BULAN_AKHIR348&branch_id=$BR348" | jq --arg i "$SEWAID348" '[.items[]|select(.id==$i and .porsi_bulan==83333.37)]|length')"
+cek "§348 sewa tak muncul sesudah 12 bulan" "V == 0" \
+  "$(api "$OWNER" GET "/biaya?bulan=$(python3 -c "y,m=map(int,'$B348'.split('-'));i=y*12+m-1+12;print(f'{i//12:04d}-{i%12+1:02d}')")&branch_id=all" | jq --arg i "$SEWAID348" '[.items[]|select(.id==$i)]|length')"
+
+BERSAMA348=$(jq -nc --arg r "$(uuid99)" --arg m "$B348" '{client_ref:$r, branch_id:null, kategori:"internet_telepon", nama:"Internet kantor pusat", nominal:300000, bulan:$m}')
+BSID348=$(api "$OWNER" POST /biaya "$BERSAMA348" | jq -r .id)
+cek "§348 biaya bersama (tanpa cabang) tercatat" "V == 1" \
+  "$(api "$OWNER" GET "/biaya?bulan=$B348&branch_id=$BR348" | jq --arg i "$BSID348" '[.items[]|select(.id==$i and .branch_id==null and .nominal==300000)]|length')"
+
+RUTIN348=$(api "$OWNER" POST /biaya/rutin "$(jq -nc --arg b "$BR348" '{branch_id:$b, kategori:"listrik_air", nama:"PLN bulanan", nominal_perkiraan:500000}')")
+RID348=$(jq -r .id <<<"$RUTIN348")
+cek "§348 biaya rutin dibuat (aktif)" "V == 1" "$(jq 'if .aktif==true and .nominal_perkiraan==500000 then 1 else 0 end' <<<"$RUTIN348")"
+cek "§348 rutin bulan ini tampil belum dicatat" "V == 1" \
+  "$(api "$OWNER" GET "/biaya?bulan=$B348&branch_id=all" | jq --arg i "$RID348" '[.rutin_belum[]|select(.id==$i)]|length')"
+CATAT348=$(jq -nc --arg r "$(uuid99)" --arg b "$BR348" --arg m "$B348" --arg ru "$RID348" '{client_ref:$r, branch_id:$b, kategori:"listrik_air", nama:"PLN bulanan", nominal:512345.5, bulan:$m, rutin_id:$ru}')
+cek "§348 rutin dicatat dengan nominal sebenarnya → 201" "V == 201" "$(status_code_body "$OWNER" POST /biaya "$CATAT348")"
+cek "§348 rutin yang sama dicatat dua kali sebulan → 409" "V == 409" \
+  "$(status_code_body "$OWNER" POST /biaya "$(jq -c --arg r "$(uuid99)" '.client_ref=$r' <<<"$CATAT348")")"
+cek "§348 rutin cabang berbeda → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /biaya "$(jq -c --arg r "$(uuid99)" '.client_ref=$r | .branch_id=null' <<<"$CATAT348")")"
+cek "§348 rutin tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" POST /biaya "$(jq -c --arg r "$(uuid99)" '.client_ref=$r | .branch_id=null' <<<"$CATAT348")")"
+cek "§348 sesudah dicatat, rutin tak lagi 'belum'" "V == 0" \
+  "$(api "$OWNER" GET "/biaya?bulan=$B348&branch_id=all" | jq --arg i "$RID348" '[.rutin_belum[]|select(.id==$i)]|length')"
+cek "§348 rutin dinonaktifkan (PUT)" "V == 1" \
+  "$(api "$OWNER" PUT "/biaya/rutin/$RID348" "$(jq -nc --arg b "$BR348" '{branch_id:$b, kategori:"listrik_air", nama:"PLN bulanan", nominal_perkiraan:500000, aktif:false}')" | jq 'if .aktif==false then 1 else 0 end')"
+cek "§348 daftar rutin memuat yang nonaktif" "V == 1" \
+  "$(api "$TFIN" GET /biaya/rutin | jq --arg i "$RID348" '[.[]|select(.id==$i and .aktif==false)]|length')"
+cek "§348 rutin tenant lain tak bisa diubah (404)" "V == 404" \
+  "$(status_code_body "$UJI260" PUT "/biaya/rutin/$RID348" '{"branch_id":null,"kategori":"sewa","nama":"x","nominal_perkiraan":1,"aktif":true}')"
+
+LR348=$(api "$TFIN" GET "/laporan/laba-rugi?bulan=$B348&branch_id=all")
+cek "§348 laba rugi: laba bersih = laba kotor − total biaya di tiap baris" "V == 1" \
+  "$(jq '[.cabang[], .total] | map(((.laba_bersih - (.laba_kotor - .total_biaya))|fabs) < 0.01 and ((.laba_kotor - (.pendapatan - .hpp))|fabs) < 0.01) | if all then 1 else 0 end' <<<"$LR348")"
+cek "§348 laba rugi: biaya bersama terbagi habis ke cabang" "V == 1" \
+  "$(jq 'if ((([.cabang[].biaya_bersama]|add // 0) - .bersama.total)|fabs) < 0.05 and .bersama.total >= 300000 then 1 else 0 end' <<<"$LR348")"
+cek "§348 laba rugi cabang: listrik = kas laci + rutin, sewa = porsi bulan ini" "V == 1" \
+  "$(jq --arg b "$BR348" '[.cabang[]|select(.branch_id==$b)][0] | ([.biaya[]|select(.kategori=="listrik_air")|.nominal][0] // 0) as $l | ([.biaya[]|select(.kategori=="sewa")|.nominal][0] // 0) as $s | if $l >= 519345.5 and $s >= 83333.33 then 1 else 0 end' <<<"$LR348")"
+cek "§348 laba rugi: total semua cabang = jumlah baris" "V == 1" \
+  "$(jq 'if ((([.cabang[].laba_bersih]|add // 0) - .total.laba_bersih)|fabs) < 0.05 then 1 else 0 end' <<<"$LR348")"
+cek "§348 laba rugi satu cabang = baris cabang itu di laporan semua" "V == 1" \
+  "$(api "$OWNER" GET "/laporan/laba-rugi?bulan=$B348&branch_id=$BR348" | jq --argjson semua "$LR348" --arg b "$BR348" '([$semua.cabang[]|select(.branch_id==$b)][0].laba_bersih) as $x | if ((.total.laba_bersih - $x)|fabs) < 0.01 then 1 else 0 end')"
+cek "§348 laba rugi: bulan tak sah → 400" "V == 400" "$(status_code "$OWNER" GET "/laporan/laba-rugi?bulan=2026-1")"
+cek "§348 kasir tak boleh membaca laba rugi (403)" "V == 403" "$(status_code "$REISS105" GET "/laporan/laba-rugi")"
+cek "§348 kasir tak boleh membaca biaya (403)" "V == 403" "$(status_code "$REISS105" GET "/biaya")"
+cek "§348 tenant lain tak melihat biaya kita" "V == 0" \
+  "$(api "$UJI260" GET "/biaya?bulan=$B348&branch_id=all" | jq --arg i "$SEWAID348" '[.items[]|select(.id==$i)]|length')"
+
+cek "§348 hapus biaya tenant lain → 404" "V == 404" "$(status_code "$UJI260" DELETE "/biaya/$BSID348")"
+cek "§348 hapus biaya bersama → 200" "V == 200" "$(status_code "$OWNER" DELETE "/biaya/$BSID348")"
+cek "§348 hapus ulang → 404" "V == 404" "$(status_code "$OWNER" DELETE "/biaya/$BSID348")"
+
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
 else

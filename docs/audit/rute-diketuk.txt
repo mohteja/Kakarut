@@ -1,6 +1,7 @@
 DELETE /api/admin/error-log
 DELETE /api/admin/sistem/backup/:id
 DELETE /api/bahan/:id
+DELETE /api/biaya/:id
 DELETE /api/customer/:id
 DELETE /api/gaji/kasbon/:id
 DELETE /api/gaji/periode/:id
@@ -48,6 +49,8 @@ GET /api/bahan/:id/resep
 GET /api/bahan/:id/riwayat-resep
 GET /api/bahan/:id/supplier
 GET /api/bahan/resep-ringkas
+GET /api/biaya
+GET /api/biaya/rutin
 GET /api/cabang
 GET /api/company
 GET /api/customer
@@ -74,6 +77,7 @@ GET /api/laporan
 GET /api/laporan/bep
 GET /api/laporan/diskon
 GET /api/laporan/durasi-pesanan
+GET /api/laporan/laba-rugi
 GET /api/laporan/menu-laris
 GET /api/laporan/pembelian
 GET /api/laporan/selisih-pemakaian
@@ -160,6 +164,7 @@ GET /api/supplier/:id/kartu
 GET /api/transfer-stok
 GET /api/transfer-stok/saldo
 PATCH /api/admin/tenants/:id
+PATCH /api/biaya/kas-laci/:id
 PATCH /api/cabang/:id
 PATCH /api/company
 PATCH /api/gaji/kasbon/:id
@@ -205,6 +210,8 @@ POST /api/bahan/:id/harga
 POST /api/bahan/:id/pulihkan
 POST /api/bahan/bulk
 POST /api/bahan/import
+POST /api/biaya
+POST /api/biaya/rutin
 POST /api/cabang
 POST /api/company/mode
 POST /api/customer
@@ -322,6 +329,7 @@ PUT /api/bahan/:id
 PUT /api/bahan/:id/langkah
 PUT /api/bahan/:id/resep
 PUT /api/bahan/:id/supplier
+PUT /api/biaya/rutin/:id
 PUT /api/cabang/struk
 PUT /api/customer/:id
 PUT /api/gaji/karyawan/:userId
