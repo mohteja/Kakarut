@@ -3345,7 +3345,14 @@ export const mutasiPoin = pgTable("mutasi_poin", {
 export const mutasiPiutang = pgTable("mutasi_piutang", {
   id: uuid("id").primaryKey().defaultRandom(),
   companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
-  memberId: uuid("member_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  /**
+   * NO ACTION, bukan cascade: menghapus member tak boleh ikut menghapus buku
+   * piutangnya — utang hilang tanpa jejak dan refund nota piutangnya lalu
+   * menghitung sisa utang 0. `DELETE /customer/:id` menolak 409 lebih dulu;
+   * hapus perusahaan tetap bersih karena baris ini ikut ter-cascade lewat
+   * `company_id` dalam pernyataan yang sama.
+   */
+  memberId: uuid("member_id").notNull().references(() => customers.id),
   branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
   saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
   /** nomor nota (penjualan/refund) atau nomor kuitansi pelunasan */
@@ -3361,6 +3368,8 @@ export const mutasiPiutang = pgTable("mutasi_piutang", {
   waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
 }, t => [
   index("mutasi_piutang_member_idx").on(t.companyId, t.memberId, t.waktu),
+  // Refund/void nota APA PUN mencari utang notanya lewat sale_id.
+  index("mutasi_piutang_sale_idx").on(t.saleId).where(sql`${t.saleId} IS NOT NULL`),
   uniqueIndex("mutasi_piutang_client_ref_uq").on(t.companyId, t.clientRef),
   check("mutasi_piutang_tanda", sql`(${t.jenis} = 'penjualan' AND ${t.perubahan} > 0) OR (${t.jenis} <> 'penjualan' AND ${t.perubahan} < 0)`),
 ]);

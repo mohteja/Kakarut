@@ -19982,6 +19982,9 @@ cek "§345 riwayat menjumlah ke saldo, pelaku terisi" "V == 1" \
 cek "§345 piutang member tenant lain tak terjangkau (404)" "V == 404" "$(status_code "$UJI260" GET "/piutang/member/$MEM345")"
 cek "§345 pelunasan member tenant lain ditolak (404)" "V == 404" \
   "$(status_code_body "$UJI260" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"qris",nominal:1000}')")"
+# Buku piutang tak boleh hilang bersama membernya (dulu FK cascade).
+cek "§345 member berriwayat piutang tak bisa dihapus (409)" "V == 409" "$(status_code "$OWNER" DELETE "/customer/$MEM345")"
+cek "§345 buku piutangnya tetap ada sesudah hapus ditolak" "V == 200" "$(status_code "$OWNER" GET "/piutang/member/$MEM345")"
 cek "§345 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_345")"
 
 # ═══════════════════════════════════════════════════════════════════════════
