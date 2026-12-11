@@ -50,7 +50,7 @@ import {
   users,
 } from "../../db/schema";
 import type { Context } from "hono";
-import { resolveBranchId, type AppEnv } from "../../middleware/auth";
+import { requireRole, resolveBranchId, type AppEnv } from "../../middleware/auth";
 import { tanggalQuery } from "../../lib/tanggal-query";
 import { iso, tanggalDi } from "../../lib/time";
 
@@ -106,8 +106,13 @@ export const laporanRoutes = new Hono<AppEnv>()
   /**
    * LABA RUGI BULANAN (permintaan pemilik 2026-12-11) — `?bulan=YYYY-MM`,
    * `branch_id=<cabang>|all`. Rumus & batasnya: `modules/biaya/laba-rugi.ts`.
+   *
+   * Owner & finance saja: barisnya memuat GAJI per cabang dan gaji staf
+   * tanpa cabang. Admin dilarang melihat gaji (`/gaji/*` owner & HRD), dan
+   * menyembunyikan medan `gaji` saja tak cukup — selisih total biaya dengan
+   * kategori lain membukanya kembali.
    */
-  .get("/laba-rugi", async (c) => {
+  .get("/laba-rugi", requireRole("owner", "finance"), async (c) => {
     const auth = c.get("auth");
     const { bulan, tz } = await bulanLaporan(c);
     const branchId = c.req.query("branch_id") === "all" ? null : await resolveBranchId(c);

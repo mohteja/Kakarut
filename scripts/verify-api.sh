@@ -19996,6 +19996,8 @@ cek "§348 laba rugi satu cabang = baris cabang itu di laporan semua" "V == 1" \
   "$(api "$OWNER" GET "/laporan/laba-rugi?bulan=$B348&branch_id=$BR348" | jq --argjson semua "$LR348" --arg b "$BR348" '([$semua.cabang[]|select(.branch_id==$b)][0].laba_bersih) as $x | if ((.total.laba_bersih - $x)|fabs) < 0.01 then 1 else 0 end')"
 cek "§348 laba rugi: bulan tak sah → 400" "V == 400" "$(status_code "$OWNER" GET "/laporan/laba-rugi?bulan=2026-1")"
 cek "§348 kasir tak boleh membaca laba rugi (403)" "V == 403" "$(status_code "$REISS105" GET "/laporan/laba-rugi")"
+# Laba rugi memuat gaji per cabang; admin tak boleh melihat gaji (/gaji/* owner & HRD).
+cek "§348 admin tak boleh membaca laba rugi — memuat gaji (403)" "V == 403" "$(status_code "$TADM250" GET "/laporan/laba-rugi")"
 cek "§348 kasir tak boleh membaca biaya (403)" "V == 403" "$(status_code "$REISS105" GET "/biaya")"
 cek "§348 tenant lain tak melihat biaya kita" "V == 0" \
   "$(api "$UJI260" GET "/biaya?bulan=$B348&branch_id=all" | jq --arg i "$SEWAID348" '[.items[]|select(.id==$i)]|length')"
