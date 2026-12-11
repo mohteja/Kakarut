@@ -193,12 +193,24 @@ export async function periksaEmailStok(sekarang = new Date()): Promise<number> {
   return terkirim;
 }
 
-/** Penjaga berkala: cek pertama 3 menit sesudah boot, lalu tiap 10 menit. */
+/**
+ * Penjaga berkala: cek pertama 3 menit sesudah boot, lalu tiap 10 menit.
+ * Putaran tak boleh menumpuk: pagi pertama banyak tenant bisa memakan lebih
+ * dari 10 menit (saldo dihitung per cabang); tick yang jatuh saat putaran
+ * sebelumnya masih jalan dilewati — klaim harian sudah mencegah email dobel,
+ * ini mencegah beban dobel.
+ */
 export function jadwalkanEmailStok(): void {
-  const jalan = () =>
-    void periksaEmailStok().catch((e) =>
-      console.warn("Penjaga email stok:", e instanceof Error ? e.message : String(e)),
-    );
+  let sedangJalan = false;
+  const jalan = () => {
+    if (sedangJalan) return;
+    sedangJalan = true;
+    void periksaEmailStok()
+      .catch((e) => console.warn("Penjaga email stok:", e instanceof Error ? e.message : String(e)))
+      .finally(() => {
+        sedangJalan = false;
+      });
+  };
   setTimeout(jalan, 3 * 60_000).unref();
   setInterval(jalan, 10 * 60_000).unref();
 }

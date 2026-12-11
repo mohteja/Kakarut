@@ -19913,6 +19913,12 @@ CABID351=$(api "$OWNER" GET /cabang | jq -r --arg n "$CAB351" '[.[]|select(.nama
 cek "§351 saring satu cabang: semua baris cabang itu" "V == 0" \
   "$(api "$OWNER" GET "/laporan/nota?branch_id=$CABID351" | jq --arg n "$CAB351" '[.rows[]|select(.cabang!=$n)]|length')"
 cek "§351 tanggal mustahil ditolak" "V == 400" "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-02-30")"
+cek "§351 rentang 93 hari ditolak (langit-langit pindaian)" "V == 400" \
+  "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-01-01&sampai=2026-04-03&branch_id=all")"
+cek "§351 rentang 92 hari diterima" "V == 200" \
+  "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-01-01&sampai=2026-04-02&branch_id=all")"
+cek "§351 tanggal awal sesudah tanggal akhir ditolak" "V == 400" \
+  "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-03-02&sampai=2026-03-01")"
 cek "§351 finance boleh mengunduh per nota" "V == 200" "$(status_code "$TFIN" GET "/laporan/nota?branch_id=all")"
 cek "§351 kasir tak boleh mengunduh per nota" "V == 403" "$(status_code "$REISS105" GET "/laporan/nota")"
 cek "§351 tenant lain tak melihat nota tenant ini" "V == 0" \

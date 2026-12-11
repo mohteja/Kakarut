@@ -11,7 +11,13 @@ import { formatAngka, formatTanggalJam } from "../../lib/format";
  */
 export function EmailStokPanel({ bolehUbah }: { bolehUbah: boolean }) {
   const client = useQueryClient();
-  const q = useQuery({ queryKey: ["email-stok"], queryFn: () => api<EmailStokDto>("/company/email-stok") });
+  // Pratinjau menghitung saldo SEMUA cabang — jangan diulang tiap fokus jendela.
+  const q = useQuery({
+    queryKey: ["email-stok"],
+    queryFn: () => api<EmailStokDto>("/company/email-stok"),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
   const simpan = useMutation({
     mutationFn: (aktif: boolean) =>
       api<CompanyRow>("/company", { method: "PATCH", body: { email_stok_aktif: aktif } }),

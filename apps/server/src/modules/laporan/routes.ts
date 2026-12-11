@@ -30,7 +30,7 @@ import type {
 } from "@kakarut/shared";
 import type { DiskonRow, LaporanDiskon, LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
 import type { KanalJual, LaporanNotaDto, NotaLaporanRow } from "@kakarut/shared";
-import { BATAS_NOTA_LAPORAN } from "@kakarut/shared";
+import { BATAS_NOTA_LAPORAN, MAKS_HARI_NOTA_LAPORAN } from "@kakarut/shared";
 import { db } from "../../db/client";
 import { tutupToko } from "./tutup-toko";
 import { rapatkanJam } from "./per-jam";
@@ -784,6 +784,16 @@ export const laporanRoutes = new Hono<AppEnv>()
     const today = tanggalDi(company?.timezone ?? "Asia/Jakarta");
     const sampai = tglValid(c, "sampai") ?? today;
     const dari = tglValid(c, "dari") ?? sampai;
+    // Tanpa langit-langit rentang, `dari=2020-01-01&branch_id=all` memindai &
+    // mengurutkan seluruh riwayat penjualan tenant tiap unduhan.
+    const hari = (Date.parse(sampai) - Date.parse(dari)) / 86_400_000 + 1;
+    if (!(hari >= 1 && hari <= MAKS_HARI_NOTA_LAPORAN))
+      return c.json(
+        {
+          error: `Periode unduhan per nota maksimal ${MAKS_HARI_NOTA_LAPORAN} hari, dan tanggal awal tak boleh sesudah tanggal akhir.`,
+        },
+        400,
+      );
     const condCabang = branchId ? sql`AND s.branch_id = ${branchId}` : sql``;
     const hasil = await db.execute(sql`
       SELECT s.id, to_char(s.sale_date, 'YYYY-MM-DD') AS tanggal, s.waktu, s.nomor,
