@@ -1,5 +1,5 @@
 {
-  "id": "93668734-d1e1-4b95-93a2-54639e4c4c23",
+  "id": "5b2aa52a-98e5-4ff8-b28b-9338f545f6f6",
   "prevId": "bc273242-19cf-49d4-9bf8-dea37489ecfd",
   "version": "7",
   "dialect": "postgresql",
@@ -10368,6 +10368,34 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sales_member_waktu_idx": {
+          "name": "sales_member_waktu_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "waktu",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"sales\".\"customer_id\" IS NOT NULL AND \"sales\".\"deleted_at\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

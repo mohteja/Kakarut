@@ -395,16 +395,25 @@ export function KasirPage() {
    */
   const adaPromoMember = aturan.promo.some((p) => p.aktif && promoUntukMember(p));
   const waDigit = konsumenWa.replace(/\D/g, "");
+  // Jeda ketik: tiap digit (≥ 9) membuat server menjumlah belanja 12 bulan.
+  const [waTenang, setWaTenang] = useState(waDigit);
+  useEffect(() => {
+    const t = setTimeout(() => setWaTenang(waDigit), 400);
+    return () => clearTimeout(t);
+  }, [waDigit]);
   const statusMember = useQuery({
-    queryKey: ["status-member", waDigit, aturanQuery],
+    queryKey: ["status-member", waTenang, aturanQuery],
     queryFn: () =>
       api<StatusMemberDto>(
-        `/aturan-kasir/status-member${aturanQuery || "?"}${aturanQuery ? "&" : ""}wa=${encodeURIComponent(waDigit)}`,
+        `/aturan-kasir/status-member${aturanQuery || "?"}${aturanQuery ? "&" : ""}wa=${encodeURIComponent(waTenang)}`,
       ),
-    enabled: adaPromoMember && waDigit.length >= 9,
+    enabled: adaPromoMember && waTenang.length >= 9,
     staleTime: 30_000,
   });
-  const levelMember = statusMember.data?.terdaftar ? statusMember.data : null;
+  // Status milik nomor yang masih diketik ulang tak dipakai — level orang lain.
+  // Bayar ditahan selama jeda ketik juga, bukan hanya selama fetch.
+  const statusMenunggu = adaPromoMember && waDigit.length >= 9 && waTenang !== waDigit;
+  const levelMember = waTenang === waDigit && statusMember.data?.terdaftar ? statusMember.data : null;
   // Pilih member dari dropdown → isi nama & WA sekaligus, tutup dropdown.
   function pilihMember(m: MemberCariRow) {
     setMemberPoin(m); setPoin("");
@@ -2157,7 +2166,7 @@ export function KasirPage() {
                         }
                         bayar.mutate();
                       }}
-                      disabled={alokasiKurang || uangKurang || bayar.isPending || statusMember.isFetching}
+                      disabled={alokasiKurang || uangKurang || bayar.isPending || statusMember.isFetching || statusMenunggu}
                       className={`${btnPrimary} py-3`}
                     >
                       {bayar.isPending ? "Menyimpan…" : "💾 Simpan & Cetak"}

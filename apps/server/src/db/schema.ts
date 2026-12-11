@@ -1801,6 +1801,12 @@ export const sales = pgTable(
     index("sales_company_branch_date_idx").on(t.companyId, t.branchId, t.saleDate),
     // rekap shift menyaring per shift_id — indeks parsial cukup, mayoritas NULL
     index("sales_shift_idx").on(t.shiftId),
+    // Belanja member 12 bulan (level member & promo bersasaran member) dihitung
+    // tiap nota bermember dan tiap ketik WA di kasir — tanpa indeks ini
+    // memindai seluruh nota perusahaan.
+    index("sales_member_waktu_idx")
+      .on(t.companyId, t.customerId, t.waktu)
+      .where(sql`${t.customerId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
     // papan meja: "transaksi apa saja di meja X sejak jam sekian"
     index("sales_meja_idx").on(t.branchId, t.mejaId, t.waktu),
   ],
