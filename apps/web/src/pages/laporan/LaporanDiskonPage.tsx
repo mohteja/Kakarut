@@ -179,6 +179,45 @@ export function LaporanDiskonPage() {
               </div>
             </Card>
           </div>
+          {(lap.per_promo.length > 0 || lap.poin_ditukar.jumlah > 0) && (
+            <Card className="mb-4 overflow-x-auto" data-testid="ringkasan-promo">
+              <div className="border-b border-stone-200 px-4 py-2 text-sm font-semibold text-stone-700">
+                Promo otomatis & poin member
+                <span className="ml-2 text-[11px] font-normal text-stone-400">
+                  tanpa nota dibatalkan
+                </span>
+              </div>
+              <table className="w-full">
+                <thead className="border-b border-stone-200 bg-stone-50">
+                  <tr>
+                    <th className={thClass}>Promo</th>
+                    <th className={`${thClass} text-right`}>Nota</th>
+                    <th className={`${thClass} text-right`}>Potongan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {lap.per_promo.map((p) => (
+                    <tr key={p.promo_id} data-testid="baris-promo">
+                      <td className={`${tdClass} text-sm`}>{p.nama}</td>
+                      <td className={`${tdClass} text-right text-sm`}>{p.jumlah}</td>
+                      <td className={`${tdClass} text-right text-sm font-semibold text-orange-700`}>
+                        −{formatRupiah(p.total)}
+                      </td>
+                    </tr>
+                  ))}
+                  {lap.poin_ditukar.jumlah > 0 && (
+                    <tr data-testid="baris-poin">
+                      <td className={`${tdClass} text-sm`}>Penukaran poin member</td>
+                      <td className={`${tdClass} text-right text-sm`}>{lap.poin_ditukar.jumlah}</td>
+                      <td className={`${tdClass} text-right text-sm font-semibold text-orange-700`}>
+                        −{formatRupiah(lap.poin_ditukar.total)}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </Card>
+          )}
           {lap.rows_terpotong && (
             <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Hanya 2000 transaksi terbaru yang ditampilkan — ringkasan di atas

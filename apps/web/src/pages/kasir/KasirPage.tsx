@@ -24,7 +24,7 @@ import type {
 } from "@kakarut/shared";
 import { angkaDari, dibatalkanDapur, hargaAddon, hitungPb1, ringkasAddon, tandaAddon } from "@kakarut/shared";
 import { labelAntrean, labelMejaPesanan } from "@kakarut/shared";
-import { KATEGORI_DISKON, type KategoriDiskon } from "@kakarut/shared";
+import { KATEGORI_DISKON, keteranganDiskonBon, type KategoriDiskon } from "@kakarut/shared";
 import {
   Card,
   ErrorText,
@@ -1002,6 +1002,7 @@ export function KasirPage() {
         })),
         subtotal,
         diskon: hitung.diskon, service:hitung.service,
+        diskonKeterangan: keteranganDiskonBon(hitung),
         diskonPersen: !hitung.promo && !hitung.tebus && diskonTipe === "persen" && diskon > 0 ? diskonNilaiNum : null,
         pb1Amount: pb1,
         pb1Rate: pb1Conf?.pb1_enabled ? pb1Conf.pb1_rate : null,

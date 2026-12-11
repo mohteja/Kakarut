@@ -77,6 +77,12 @@ export interface BonData {
    * sama — dan tamu yang melihat keduanya tak punya cara tahu mana yang benar.
    */
   diskon?: number;
+  /**
+   * Asal potongan otomatis — nama promo dan/atau poin yang ditukar — dicetak
+   * di bawah baris Diskon. Tanpa ini tamu hanya melihat "Diskon -Rp2.000"
+   * dan tak tahu itu happy hour atau salah ketik kasir.
+   */
+  diskonKeterangan?: string | null;
   service?: number;
   /** persen diskon bila mode persen (utk label "Diskon 10%"); null = nominal */
   diskonPersen?: number | null;
@@ -149,6 +155,7 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
       `Diskon${data.diskonPersen ? ` ${data.diskonPersen}%` : ""}`,
       formatRupiahAscii(-data.diskon),
     );
+    if (data.diskonKeterangan?.trim()) b.text(`  ${data.diskonKeterangan.trim()}`);
   }
   if (data.service) b.line("Service dine-in", formatRupiahAscii(data.service));
   if (data.pb1Amount > 0) {
@@ -187,4 +194,21 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
   b.feed(opts.feedLines);
   if (opts.cut) b.cut();
   return b.build();
+}
+
+/**
+ * Keterangan potongan otomatis untuk bon: "Happy Hour" / "Penukaran 3 poin" /
+ * keduanya. Diskon manual kasir tak diberi keterangan — alasannya catatan
+ * internal, bukan untuk tamu.
+ */
+export function keteranganDiskonBon(h: {
+  promo?: { nama: string } | null;
+  tebus: number;
+  poinDitukar?: number;
+}): string | null {
+  const bagian = [
+    h.promo?.nama ?? null,
+    h.tebus > 0 ? (h.poinDitukar ? `Penukaran ${h.poinDitukar} poin` : "Penukaran poin") : null,
+  ].filter(Boolean);
+  return bagian.length ? bagian.join(" · ") : null;
 }

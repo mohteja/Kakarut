@@ -1,5 +1,5 @@
 import { waktuDi } from "../../lib/time";
-import { aturanUntukCabang, hitungAturanKasir, hargaKanal } from "@kakarut/shared";
+import { aturanUntukCabang, hitungAturanKasir, hargaKanal, keteranganDiskonBon } from "@kakarut/shared";
 import { bacaAturan } from "../aturan-kasir/service";
 import { zValidator } from "../../lib/validator";
 import { BATAS_HARGA, BATAS_QTY_BARIS, keSkalaKolom, pastikanMuat, SKALA_UANG_KOLOM } from "../../lib/batas-angka";
@@ -582,6 +582,7 @@ export const openBillRoutes = new Hono<AppEnv>()
           items,
           subtotal,
           diskon:kutipan?.diskon, service:kutipan?.service,
+          diskonKeterangan: kutipan ? keteranganDiskonBon(kutipan) : null,
           pb1Amount:kutipan?.pb1 ?? pb1Amount,
           pb1Rate: comp?.pb1Enabled ? comp.pb1Rate : null,
           total: kutipan?.total ?? subtotal + pb1Amount,

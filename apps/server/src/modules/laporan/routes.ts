@@ -773,6 +773,34 @@ export const laporanRoutes = new Hono<AppEnv>()
         ${dasar}
       `)
     ).rows as Record<string, unknown>[];
+    /*
+     * PROMO OTOMATIS per promo (poin 8): berapa kali terpakai & berapa rupiah
+     * yang "dibayar" toko untuknya. Nominalnya `pos.promo` saat nota dibuat —
+     * bukan `diskon`, karena satu nota bisa berisi promo + penukaran poin.
+     * Nota DIBATALKAN tidak dihitung: promonya tak pernah benar-benar diberikan.
+     * Namanya nama TERAKHIR yang tercatat, supaya promo yang diganti namanya
+     * tetap satu baris (dikelompokkan per id).
+     */
+    const promoRes = await db.execute(sql`
+      SELECT s.pos->>'promo_id' AS promo_id,
+             (array_agg(s.pos->>'promo_nama' ORDER BY s.waktu DESC))[1] AS nama,
+             count(*)::int AS jumlah,
+             COALESCE(SUM((s.pos->>'promo')::numeric), 0)::float8 AS total
+      ${dasar}
+        AND s.dibatalkan_at IS NULL
+        AND s.pos->>'promo_id' IS NOT NULL
+      GROUP BY s.pos->>'promo_id'
+      ORDER BY total DESC, nama
+    `);
+    const [poinAgg] = (
+      await db.execute(sql`
+        SELECT count(*)::int AS jumlah,
+               COALESCE(SUM((s.pos->>'tebus')::numeric), 0)::float8 AS total
+        ${dasar}
+          AND s.dibatalkan_at IS NULL
+          AND COALESCE((s.pos->>'tebus')::numeric, 0) > 0
+      `)
+    ).rows as Record<string, unknown>[];
     const res = await db.execute(sql`
       SELECT s.id, s.nomor, b.nama AS cabang, s.waktu, ks.nama AS kasir,
              COALESCE(s.subtotal_asal, s.subtotal)::float8 AS subtotal,
@@ -822,6 +850,13 @@ export const laporanRoutes = new Hono<AppEnv>()
       total_diskon: Number(agg?.total ?? 0),
       jumlah_dengan_pin: Number(agg?.dengan_pin ?? 0),
       jumlah_tanpa_alasan: Number(agg?.tanpa_alasan ?? 0),
+      per_promo: (promoRes.rows as Record<string, unknown>[]).map((r) => ({
+        promo_id: String(r.promo_id),
+        nama: r.nama == null ? "(tanpa nama)" : String(r.nama),
+        jumlah: Number(r.jumlah),
+        total: Number(r.total),
+      })),
+      poin_ditukar: { jumlah: Number(poinAgg?.jumlah ?? 0), total: Number(poinAgg?.total ?? 0) },
     };
     return c.json(hasil);
   })

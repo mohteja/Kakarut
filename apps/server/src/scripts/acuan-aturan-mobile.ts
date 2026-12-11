@@ -1,0 +1,181 @@
+/**
+ * Hasilkan fikstur acuan PROMO / POIN / SERVICE untuk uji cermin di
+ * `kakarut-mobile`.
+ *
+ * `hitungPosHP` (lib/features/kasir/aturan_kasir.dart) adalah salinan tangan
+ * `hitungAturanKasir`. Server MENOLAK pembayaran bila `total_dilihat` HP
+ * berbeda satu rupiah pun ("Tagihan berubah…"), jadi salinan yang meleset
+ * bukan sekadar angka layar yang salah — kasirnya tak bisa menagih. Fikstur
+ * ini DIHASILKAN dari implementasi asli; uji Dart mengadu jawabannya.
+ *
+ *     npm run --silent acuan:aturan-mobile -w @kakarut/server > \
+ *       ../kakarut-mobile/test/fikstur/aturan-acuan-server.jsonl
+ *
+ * Satu baris = satu kasus JSON {masuk, keluar}. Kasusnya campuran batas yang
+ * dipilih tangan (jam tepat di ujung happy hour, promo kembar, manual seri)
+ * dan kombinasi acak ber-benih tetap supaya keluarannya stabil.
+ */
+import { hitungAturanKasir, type AturanKasir, type PromoKasir } from "@kakarut/shared";
+
+type Masuk = Parameters<typeof hitungAturanKasir>[0];
+
+let benih = 20261211;
+const acak = () => {
+  benih = (benih * 1103515245 + 12345) % 2147483648;
+  return benih / 2147483648;
+};
+const pilih = <T,>(xs: readonly T[]): T => xs[Math.floor(acak() * xs.length)];
+
+const MENU = ["a", "b", "c"] as const;
+const JAM = ["00:00", "01:59", "02:00", "09:10", "09:11", "09:12", "09:13", "11:59", "12:00", "21:59", "22:00", "23:59"];
+
+let nomor = 0;
+function promo(p: Partial<PromoKasir> & Pick<PromoKasir, "jenis">): PromoKasir {
+  nomor += 1;
+  return {
+    id: `00000000-0000-4000-8000-${String(nomor).padStart(12, "0")}`,
+    nama: `Promo ${nomor}`,
+    aktif: true,
+    menu_id: null,
+    branch_id: null,
+    persen: 10,
+    mulai: "00:00",
+    selesai: "00:00",
+    beli: 2,
+    gratis: 1,
+    kode: "",
+    kuota: null,
+    ...p,
+  } as PromoKasir;
+}
+
+function aturan(p: PromoKasir[], extra: Partial<AturanKasir> = {}): AturanKasir {
+  return {
+    harga: {},
+    komisi: {},
+    service_persen: 0,
+    service_kena_pb1: false,
+    rupiah_per_poin: 0,
+    nilai_poin: 0,
+    promo: p,
+    ...extra,
+  };
+}
+
+const kasus: Masuk[] = [];
+const dasar = (a: AturanKasir, over: Partial<Masuk> = {}): Masuk => ({
+  aturan: a,
+  kanal: "toko",
+  items: [{ menu: "a", qty: 1, harga: 10000, dineIn: true }],
+  branch: "pusat",
+  jam: "12:00",
+  voucher: "",
+  diskonManual: 0,
+  poin: 0,
+  pb1Persen: 0,
+  member: false,
+  ...over,
+});
+
+// ── Batas yang dipilih tangan ───────────────────────────────────────────────
+const hh = promo({ jenis: "happy_hour", nama: "Happy Hour", persen: 50, mulai: "09:11", selesai: "09:13" });
+for (const jam of ["09:10", "09:11", "09:12", "09:13"]) kasus.push(dasar(aturan([hh]), { jam }));
+const malam = promo({ jenis: "happy_hour", nama: "Malam", persen: 10, mulai: "22:00", selesai: "02:00" });
+for (const jam of ["21:59", "22:00", "00:00", "01:59", "02:00"]) kasus.push(dasar(aturan([malam]), { jam }));
+const sehari = promo({ jenis: "happy_hour", nama: "Sehari", persen: 5, mulai: "08:00", selesai: "08:00" });
+kasus.push(dasar(aturan([sehari]), { jam: "03:00" }));
+// promo kembar: yang pertama menang
+const k1 = promo({ jenis: "happy_hour", nama: "Kembar 1", persen: 30 });
+const k2 = promo({ jenis: "happy_hour", nama: "Kembar 2", persen: 30 });
+kasus.push(dasar(aturan([promo({ jenis: "happy_hour", nama: "Dua puluh", persen: 20 }), k1, k2])));
+// beli 2 gratis 1 hanya untuk menu a, dicampur menu b
+const bg = promo({ jenis: "beli_gratis", nama: "B2G1", menu_id: "a" });
+kasus.push(
+  dasar(aturan([bg]), {
+    items: [
+      { menu: "a", qty: 3, harga: 10000, dineIn: true },
+      { menu: "b", qty: 1, harga: 8000, dineIn: true },
+    ],
+  }),
+);
+// manual seri & manual menang
+kasus.push(dasar(aturan([k1]), { diskonManual: 3000 }));
+kasus.push(dasar(aturan([k1]), { diskonManual: 2999 }));
+kasus.push(dasar(aturan([k1]), { diskonManual: 15000 }));
+// voucher: huruf besar-kecil & spasi
+// Bukan literal `kode: "…"` — `acuan-status-mobile` memindai pola itu sebagai kode galat server.
+const KODE_VOUCHER = "REG20";
+const v = promo({ jenis: "voucher", nama: "Voucher", kode: KODE_VOUCHER, persen: 20 });
+for (const voucher of ["", "reg20", " REG20 ", "REG2"]) kasus.push(dasar(aturan([v]), { voucher }));
+// cabang lain & nonaktif
+kasus.push(dasar(aturan([promo({ jenis: "happy_hour", branch_id: "lain", persen: 40 })])));
+kasus.push(dasar(aturan([promo({ jenis: "happy_hour", aktif: false, persen: 40 })])));
+
+// ── Kombinasi acak ber-benih tetap ──────────────────────────────────────────
+for (let n = 0; n < 400; n++) {
+  const daftar: PromoKasir[] = [];
+  const banyak = pilih([0, 1, 1, 2, 3]);
+  for (let i = 0; i < banyak; i++) {
+    const jenis = pilih(["happy_hour", "beli_gratis", "voucher"] as const);
+    daftar.push(
+      promo({
+        jenis,
+        aktif: acak() > 0.1,
+        menu_id: pilih([null, null, "a", "b"]),
+        branch_id: pilih([null, null, "pusat", "lain"]),
+        persen: pilih([5, 10, 12.5, 20, 33, 50, 100]),
+        mulai: pilih(JAM),
+        selesai: pilih(JAM),
+        beli: pilih([1, 2, 3]),
+        gratis: pilih([1, 1, 2]),
+        kode: jenis === "voucher" ? pilih(["HEMAT", "Reg20"]) : "",
+      }),
+    );
+  }
+  const items = Array.from({ length: pilih([1, 2, 3, 4]) }, () => ({
+    menu: pilih(MENU),
+    qty: pilih([1, 1, 2, 3, 4, 6, 1.5]),
+    harga: pilih([1000, 8000, 9999, 10000, 12345, 25000, 33333]),
+    dineIn: acak() > 0.4,
+  }));
+  kasus.push({
+    aturan: aturan(daftar, {
+      service_persen: pilih([0, 0, 5, 10, 7.5]),
+      service_kena_pb1: acak() > 0.5,
+      rupiah_per_poin: pilih([0, 10000, 3333]),
+      nilai_poin: pilih([0, 1000, 500]),
+    }),
+    kanal: pilih(["toko", "toko", "gofood"] as const),
+    items,
+    branch: "pusat",
+    jam: pilih(JAM),
+    voucher: pilih(["", "", "hemat", "REG20", "x"]),
+    diskonManual: pilih([0, 0, 0, 1000, 5000, 12345, 50000]),
+    poin: pilih([0, 0, 1, 3, 100]),
+    pb1Persen: pilih([0, 10, 11, 12.34]),
+    member: acak() > 0.5,
+  });
+}
+
+const keluar = kasus.map((m) => {
+  // Diskon manual selalu dipotong ke [0, subtotal] sebelum sampai ke sini
+  // (`createSale`, layar bayar web & HP) — kasus di luarnya tak pernah terjadi.
+  const subtotal = m.items.reduce((a, it) => a + Math.round(it.harga * it.qty * 100) / 100, 0);
+  const masuk = { ...m, diskonManual: Math.min(m.diskonManual, Math.round(subtotal)) };
+  const h = hitungAturanKasir(masuk);
+  return JSON.stringify({
+    masuk,
+    keluar: {
+      diskon: h.diskon,
+      promo: h.promoNominal,
+      promo_nama: h.promo?.nama ?? null,
+      tebus: h.tebus,
+      service: h.service,
+      dasar_service: h.dasarService,
+      pb1: h.pb1,
+      total: h.total,
+      poin_diperoleh: h.diperoleh,
+    },
+  });
+});
+process.stdout.write(keluar.join("\n") + "\n");

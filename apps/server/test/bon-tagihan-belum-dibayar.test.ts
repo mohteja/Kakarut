@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildBonBytes,
   buildReceiptBytes,
+  keteranganDiskonBon,
   totalPorsiBon,
   type BonData,
   type ReceiptOptions,
@@ -187,6 +188,22 @@ describe("bon memuat angka yang dibutuhkan tamu", () => {
     // …dan peringatan utamanya TETAP ada — yang gugur cuma kalimat diskonnya.
     expect(t.split("BELUM DIBAYAR")).toHaveLength(3);
     expect(t).toContain("Bukan bukti pembayaran");
+  });
+
+  it("potongan otomatis menyebut asalnya — nama promo / poin", () => {
+    const t = teks(
+      buildBonBytes(
+        { ...DASAR, diskon: 5000, diskonKeterangan: "Happy Hour", total: 33500 },
+        OPTS,
+      ),
+    );
+    expect(t).toContain("-Rp5.000");
+    expect(t).toContain("Happy Hour");
+    expect(teks(buildBonBytes(DASAR, OPTS))).not.toContain("Happy Hour");
+    expect(keteranganDiskonBon({ promo: { nama: "HH" }, tebus: 2000, poinDitukar: 2 })).toBe(
+      "HH · Penukaran 2 poin",
+    );
+    expect(keteranganDiskonBon({ promo: undefined, tebus: 0 })).toBeNull();
   });
 
   it("diskon persen mencetak persennya di label", () => {
