@@ -274,7 +274,7 @@ export function LaporanPage() {
               </div>
               <p className="mt-2 text-xs text-stone-500">
                 Komisi aplikasi dihitung dari nilai bersih (setelah diskon) × persen komisi saat transaksi,
-                dan sudah dikurangkan dari <b>Estimasi Profit</b>.
+                dan sudah dikurangkan dari kartu profit di atas.
               </p>
             </div>
           )}

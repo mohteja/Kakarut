@@ -47,6 +47,7 @@ GET /api/bahan/:id/supplier
 GET /api/bahan/resep-ringkas
 GET /api/cabang
 GET /api/company
+GET /api/company/kanal
 GET /api/customer
 GET /api/customer/:id
 GET /api/gaji/karyawan
@@ -304,12 +305,14 @@ PUT /api/bahan/:id/langkah
 PUT /api/bahan/:id/resep
 PUT /api/bahan/:id/supplier
 PUT /api/cabang/struk
+PUT /api/company/kanal/:kanal
 PUT /api/customer/:id
 PUT /api/gaji/karyawan/:userId
 PUT /api/gaji/setelan
 PUT /api/karyawan/:userId/tempat
 PUT /api/meja/tata-letak
 PUT /api/menu/:id
+PUT /api/menu/:id/harga-kanal
 PUT /api/menu/urutan
 PUT /api/open-bill/:id
 PUT /api/penyimpanan/:id/bahan
