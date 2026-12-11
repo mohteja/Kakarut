@@ -39,6 +39,7 @@ GET /api/admin/tenants
 GET /api/admin/tenants/:id
 GET /api/aturan-kasir
 GET /api/aturan-kasir/member/:id
+GET /api/aturan-kasir/status-member
 GET /api/auth/me
 GET /api/bahan
 GET /api/bahan/:id/detail

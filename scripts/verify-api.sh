@@ -19955,12 +19955,14 @@ sync345() { # sync345 <total_dilihat> → diskon nota atau "gagal"
   local p
   p=$(jq -nc --argjson it "$I345" --argjson t "$1" --arg v "$VER345" --arg w "$WA345" \
     '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,versi_aturan:$v,customer_nama:"Member345",customer_wa:$w}')
-  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$p" \
+  # Beberapa detik KE DEPAN (dalam skew 5 menit): stempel yang dibulatkan ke
+  # detik bisa jatuh sebelum versi aturan yang baru dibuat → "versi tak sah".
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$(date -u -d '+5 seconds' +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$p" \
     '{device_id:"uji345",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')" \
     | jq -r '.hasil[0] | if .status=="gagal" then "gagal" else (.data.sale.diskon|tostring) end'
 }
-cek "nota susulan offline: level Gold tak berlaku" "V == 1" "$([ "$(sync345 8000)" = gagal ] && echo 1 || echo 0)"
 cek "nota susulan offline: promo semua member tetap" "V == 1" "$([ "$(sync345 9500)" = 500 ] && echo 1 || echo 0)"
+cek "nota susulan offline: level Gold tak berlaku (total Gold ditolak)" "V == 1" "$([ "$(sync345 8000)" = gagal ] && echo 1 || echo 0)"
 
 # Kunci level oleh owner menang atas belanja.
 cek "kunci level dengan id liar ditolak" "V == 400" \
