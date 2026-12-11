@@ -61,6 +61,7 @@ const KONTEKS_WAJIB = new Map<string, string[]>([
   ["modules/auth/routes.ts", ["verifikasi-email", "reset-password"]],
   ["modules/users/routes.ts", ["undangan-karyawan"]],
   ["lib/backup-peringatan.ts", ["peringatan-cadangan"]],
+  ["lib/email-stok.ts", ["email-stok"]],
 ]);
 
 /**
@@ -170,7 +171,7 @@ describe("kegagalan kirim email tak boleh diam", () => {
     expect(salah, salah.join("\n")).toEqual([]);
     // `kirimEmailDiam` sendiri tak memanggil dirinya, jadi angka ini adalah
     // jumlah PINTU yang memakainya.
-    expect(jumlah, "jumlah pintu yang memakai kirimEmailDiam").toBe(4);
+    expect(jumlah, "jumlah pintu yang memakai kirimEmailDiam").toBe(5);
   });
 
   it("tiap pintu memakai konteks yang menamai dirinya", () => {

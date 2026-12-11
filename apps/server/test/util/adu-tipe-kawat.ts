@@ -224,10 +224,10 @@ export function adu(
 export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
   ...[
     "/absensi/status", "/absensi", "/absensi/rekap", "/auth/me", "/aturan-kasir", "/bahan",
-    "/bahan/resep-ringkas", "/cabang", "/company", "/member-cari", "/customer",
+    "/bahan/resep-ringkas", "/cabang", "/company", "/company/email-stok", "/member-cari", "/customer",
     "/kategori", "/kategori-bahan", "/kebersihan/area", "/kebersihan/rekap",
     "/kebersihan/ringkas", "/kebersihan", "/laporan", "/laporan/pembelian",
-    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/tutup-toko", "/laporan/bep?biaya_tetap=10000000",
+    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/nota", "/laporan/tutup-toko", "/laporan/bep?biaya_tetap=10000000",
     "/meja", "/meja/status", "/meja/ruangan", "/menu/panduan-markup", "/menu", "/menu/ketersediaan",
     "/menu/analisis-harga", "/onboarding/status", "/penerimaan", "/penerimaan/riwayat",
     "/penerimaan/anomali", "/pengajuan", "/penjualan", "/penyimpanan", "/perlengkapan",

@@ -1,5 +1,7 @@
 import { tolakTamu } from "../../lib/tamu";
-import type { CompanyRow, ModeCompany, UserRole } from "@kakarut/shared";
+import type { CompanyRow, EmailStokDto, ModeCompany, UserRole } from "@kakarut/shared";
+import { JAM_EMAIL_STOK } from "@kakarut/shared";
+import { emailStokTerakhir, isiEmailStok, penerimaEmailStok } from "../../lib/email-stok";
 import { KODE_JENIS_USAHA, bolehLihatBiaya, tanpaAngkaManajemenCompany } from "@kakarut/shared";
 import { zValidator } from "../../lib/validator";
 import { BATAS_UANG } from "../../lib/batas-angka";
@@ -57,6 +59,7 @@ export function companyRow(row: BarisCompany): CompanyRow {
     receiptShowAlamat: row.receiptShowAlamat,
     diskonMaksPersen: row.diskonMaksPersen,
     bayarDuluQrMeja: row.bayarDuluQrMeja,
+    emailStokAktif: row.emailStokAktif,
     blokirJualMinus: row.blokirJualMinus,
     targetPenjualan: row.targetPenjualan,
     foodCostMaks: row.foodCostMaks,
@@ -74,38 +77,60 @@ export function modeDariPlan(plan: string): ModeCompany {
   return plan === "pro" ? "pro" : "lite";
 }
 
-const PatchBody = z.object({
-  nama: z.string().trim().min(1).optional(),
-  alamat: z.string().nullish(),
-  telepon: z.string().nullish(),
-  /** kode `JENIS_USAHA`; null = kosongkan */
-  jenis_usaha: z.enum(KODE_JENIS_USAHA).nullish(),
-  logo_url: z.string().nullish(),
-  pb1_enabled: z.boolean().optional(),
-  pb1_rate: z.number().min(0).max(100).optional(),
-  receipt_footer: z.string().trim().max(200).nullish(),
-  receipt_show_alamat: z.boolean().optional(),
-  target_penjualan: z.number().min(0).max(BATAS_UANG).nullish(),
-  /** batas maks diskon kasir (%) — 0..100 */
-  diskon_maks_persen: z.number().min(0).max(100).optional(),
-  /** tolak pesanan yang melebihi stok (bawaan mati) */
-  blokir_jual_minus: z.boolean().optional(),
-  bayar_dulu_qr_meja: z.boolean().optional(),
-  /** metode HPP untuk laba-rugi */
-  metode_hpp: z.enum(["average", "fifo"]).optional(),
-  /** ambang food cost sehat (%) — menu di atasnya ditandai di daftar menu */
-  food_cost_maks: z.number().min(0).max(100).optional(),
-}).strict();
+const PatchBody = z
+  .object({
+    nama: z.string().trim().min(1).optional(),
+    alamat: z.string().nullish(),
+    telepon: z.string().nullish(),
+    /** kode `JENIS_USAHA`; null = kosongkan */
+    jenis_usaha: z.enum(KODE_JENIS_USAHA).nullish(),
+    logo_url: z.string().nullish(),
+    pb1_enabled: z.boolean().optional(),
+    pb1_rate: z.number().min(0).max(100).optional(),
+    receipt_footer: z.string().trim().max(200).nullish(),
+    receipt_show_alamat: z.boolean().optional(),
+    target_penjualan: z.number().min(0).max(BATAS_UANG).nullish(),
+    /** batas maks diskon kasir (%) — 0..100 */
+    diskon_maks_persen: z.number().min(0).max(100).optional(),
+    /** tolak pesanan yang melebihi stok (bawaan mati) */
+    blokir_jual_minus: z.boolean().optional(),
+    bayar_dulu_qr_meja: z.boolean().optional(),
+    /** email harian stok menipis/habis ke owner & admin (bawaan mati) — hanya pemilik */
+    email_stok_aktif: z.boolean().optional(),
+    /** metode HPP untuk laba-rugi */
+    metode_hpp: z.enum(["average", "fifo"]).optional(),
+    /** ambang food cost sehat (%) — menu di atasnya ditandai di daftar menu */
+    food_cost_maks: z.number().min(0).max(100).optional(),
+  })
+  .strict();
 
 const ModeBody = z.object({ mode: z.enum(["lite", "pro"]) }).strict();
 
 export const companyRoutes = new Hono<AppEnv>()
-  .get("/", async (c) => {
+  /**
+   * EMAIL STOK HARIAN — setelan + pratinjau isi email bila dikirim SEKARANG,
+   * supaya pemilik tahu persis apa (dan ke siapa) yang akan datang tiap pagi.
+   */
+  .get("/email-stok", requireRole("owner", "admin"), async (c) => {
     const auth = c.get("auth");
     const [row] = await db
-      .select(KOLOM_COMPANY)
+      .select({ aktif: companies.emailStokAktif })
       .from(companies)
       .where(eq(companies.id, auth.company_id!));
+    if (!row) throw new HTTPException(404, { message: "Perusahaan tidak ditemukan" });
+    const terakhir = await emailStokTerakhir(auth.company_id!);
+    const dto: EmailStokDto = {
+      aktif: row.aktif,
+      jam: JAM_EMAIL_STOK,
+      penerima: (await penerimaEmailStok(auth.company_id!)).map((p) => p.email),
+      cabang: await isiEmailStok(auth.company_id!),
+      terakhir_kirim: terakhir === null ? null : iso(terakhir),
+    };
+    return c.json(dto);
+  })
+  .get("/", async (c) => {
+    const auth = c.get("auth");
+    const [row] = await db.select(KOLOM_COMPANY).from(companies).where(eq(companies.id, auth.company_id!));
     if (!row) throw new HTTPException(404, { message: "Perusahaan tidak ditemukan" });
     /*
      * ANGKA PERENCANAAN USAHA hanya untuk manajemen — disaring DI SINI, di
@@ -153,12 +178,7 @@ export const companyRoutes = new Hono<AppEnv>()
       const adaCk = await tx
         .select({ id: branches.id })
         .from(branches)
-        .where(
-          and(
-            eq(branches.companyId, auth.company_id!),
-            eq(branches.tipe, "central_kitchen"),
-          ),
-        );
+        .where(and(eq(branches.companyId, auth.company_id!), eq(branches.tipe, "central_kitchen")));
       if (adaCk.length > 0) return [] as string[];
       // Tata lokasi baku Pro: cabang lama tetap jadi store pertama. CK dibuat
       // lebih dulu supaya setiap store terhubung ke SATU CK pemasoknya.
@@ -180,7 +200,7 @@ export const companyRoutes = new Hono<AppEnv>()
             companyId: auth.company_id!,
             nama: l.nama,
             tipe: l.tipe,
-            centralKitchenId: l.tipe === "store" ? ck?.id ?? null : null,
+            centralKitchenId: l.tipe === "store" ? (ck?.id ?? null) : null,
           })
           .onConflictDoNothing()
           .returning();
@@ -210,6 +230,8 @@ export const companyRoutes = new Hono<AppEnv>()
     const body = c.req.valid("json");
     if (body.bayar_dulu_qr_meja !== undefined && auth.role !== "owner")
       throw new HTTPException(403, { message: "Hanya pemilik yang dapat mengatur pembayaran QR meja." });
+    if (body.email_stok_aktif !== undefined && auth.role !== "owner")
+      throw new HTTPException(403, { message: "Hanya pemilik yang dapat mengatur email stok harian." });
     const [row] = await db
       .update(companies)
       .set({
@@ -229,6 +251,7 @@ export const companyRoutes = new Hono<AppEnv>()
           targetPenjualan: body.target_penjualan,
         }),
         ...(body.bayar_dulu_qr_meja !== undefined && { bayarDuluQrMeja: body.bayar_dulu_qr_meja }),
+        ...(body.email_stok_aktif !== undefined && { emailStokAktif: body.email_stok_aktif }),
         ...(body.blokir_jual_minus !== undefined && {
           blokirJualMinus: body.blokir_jual_minus,
         }),

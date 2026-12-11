@@ -20,6 +20,7 @@ import { catatGalat, jadwalkanPangkasErrorLog } from "./lib/error-log";
 import { jadwalkanSapuUnggahan } from "./lib/sapu-unggahan";
 import { jadwalkanPangkasToken } from "./lib/pangkas-token";
 import { jadwalkanResetDemo } from "./lib/reset-demo";
+import { jadwalkanEmailStok } from "./lib/email-stok";
 import { runMigrations } from "./db/migrate";
 import { backfillKodeMenu } from "./modules/menu/service";
 import { backfillKodeBahan } from "./modules/bahan/kode";
@@ -304,6 +305,9 @@ jadwalkanQris();
 // Log galat platform (panel super admin): buang yang kedaluwarsa + kelebihan
 // kuota. Tanpa ini satu klien yang ngambek bisa menulis ratusan ribu baris.
 jadwalkanPangkasErrorLog();
+
+// Email stok harian (owner & admin, bila dinyalakan): bahan menipis/habis per cabang.
+jadwalkanEmailStok();
 
 serve({ fetch: app.fetch, port: env.PORT, hostname: process.env.LISTEN_HOST }, (info) => {
   console.log(`Terakasir berjalan di http://localhost:${info.port}`);

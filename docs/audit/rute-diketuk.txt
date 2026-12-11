@@ -50,6 +50,7 @@ GET /api/bahan/:id/supplier
 GET /api/bahan/resep-ringkas
 GET /api/cabang
 GET /api/company
+GET /api/company/email-stok
 GET /api/customer
 GET /api/customer/:id
 GET /api/gaji/karyawan
@@ -75,6 +76,7 @@ GET /api/laporan/bep
 GET /api/laporan/diskon
 GET /api/laporan/durasi-pesanan
 GET /api/laporan/menu-laris
+GET /api/laporan/nota
 GET /api/laporan/pembelian
 GET /api/laporan/selisih-pemakaian
 GET /api/laporan/tutup-toko

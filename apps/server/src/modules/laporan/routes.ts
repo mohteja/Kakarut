@@ -29,6 +29,8 @@ import type {
   AddonLarisRow,
 } from "@kakarut/shared";
 import type { DiskonRow, LaporanDiskon, LaporanVoidRefund, VoidRefundRow } from "@kakarut/shared";
+import type { KanalJual, LaporanNotaDto, NotaLaporanRow } from "@kakarut/shared";
+import { BATAS_NOTA_LAPORAN } from "@kakarut/shared";
 import { db } from "../../db/client";
 import { tutupToko } from "./tutup-toko";
 import { rapatkanJam } from "./per-jam";
@@ -247,7 +249,8 @@ export const laporanRoutes = new Hono<AppEnv>()
       .orderBy(desc(sum(saleConsumptions.qty)));
 
     // rekap uang masuk per metode bayar (total = nilai yang benar-benar dibayar)
-    const perMetode = (await db.execute<{metode: MetodeBayar; jumlah:number; total:number}>(sql`
+    const perMetode = (
+      await db.execute<{ metode: MetodeBayar; jumlah: number; total: number }>(sql`
       SELECT metode, count(*)::int AS jumlah, sum(nominal)::float8 AS total FROM (
         SELECT ${sales.id}, tender.metode, sum(tender.nominal) AS nominal FROM ${sales}
         CROSS JOIN LATERAL (
@@ -256,7 +259,8 @@ export const laporanRoutes = new Hono<AppEnv>()
           UNION ALL SELECT p.metode,-p.nominal FROM refund_payments p JOIN sale_refunds r ON p.refund_id=r.id WHERE r.sale_id=${sales.id}
         ) tender WHERE ${saleFilter ?? sql`TRUE`} GROUP BY ${sales.id}, tender.metode
       ) distribusi GROUP BY metode ORDER BY total DESC
-    `)).rows;
+    `)
+    ).rows;
 
     /*
      * SEBARAN PER JAM. Ember jamnya dihitung di ZONA PERUSAHAAN, bukan UTC:
@@ -305,16 +309,24 @@ export const laporanRoutes = new Hono<AppEnv>()
     const omzet = Number(agg?.omzet ?? 0);
     const totalDiskon = Number(agg?.diskon ?? 0);
     const totalHpp = Number(agg?.totalHpp ?? 0);
-    const kanal = sql<"toko" | "gofood" | "grabfood" | "shopeefood">`coalesce(${sales.pos}->>'kanal', 'toko')`;
+    const kanal = sql<
+      "toko" | "gofood" | "grabfood" | "shopeefood"
+    >`coalesce(${sales.pos}->>'kanal', 'toko')`;
     const komisi = sql`coalesce((${sales.pos}->>'komisi')::numeric, 0)`;
-    const perKanal = await db.select({
-      kanal, jumlah:sql<number>`count(*)::int`,
-      bruto:sql<number>`sum(coalesce(${sales.subtotalAsal},${sales.subtotal}))::float8`,
-      bersih_menu:sql<number>`sum(${sales.subtotal} - ${sales.diskon})::float8`,
-      service:sql<number>`coalesce(sum((${sales.pos}->>'service')::numeric),0)::float8`,
-      komisi:sql<number>`sum(${komisi})::float8`,
-      penerimaan:sql<number>`sum(${sales.total} - ${komisi})::float8`,
-    }).from(sales).where(saleFilter).groupBy(kanal).orderBy(kanal);
+    const perKanal = await db
+      .select({
+        kanal,
+        jumlah: sql<number>`count(*)::int`,
+        bruto: sql<number>`sum(coalesce(${sales.subtotalAsal},${sales.subtotal}))::float8`,
+        bersih_menu: sql<number>`sum(${sales.subtotal} - ${sales.diskon})::float8`,
+        service: sql<number>`coalesce(sum((${sales.pos}->>'service')::numeric),0)::float8`,
+        komisi: sql<number>`sum(${komisi})::float8`,
+        penerimaan: sql<number>`sum(${sales.total} - ${komisi})::float8`,
+      })
+      .from(sales)
+      .where(saleFilter)
+      .groupBy(kanal)
+      .orderBy(kanal);
     const laporan: LaporanHarian = {
       per_kanal: perKanal,
       dari,
@@ -575,7 +587,12 @@ export const laporanRoutes = new Hono<AppEnv>()
       .groupBy(saleItemAddons.grupNama, saleItemAddons.nama)
       .orderBy(desc(jumlahAddonSql), saleItemAddons.nama);
     const addons: AddonLarisRow[] = addonRows
-      .map((r) => ({ grup: r.grup, nama: r.nama, jumlah: Number(r.jumlah ?? 0), omzet: Number(r.omzet ?? 0) }))
+      .map((r) => ({
+        grup: r.grup,
+        nama: r.nama,
+        jumlah: Number(r.jumlah ?? 0),
+        omzet: Number(r.omzet ?? 0),
+      }))
       .filter((r) => r.jumlah > 0);
 
     const laporan: MenuLaris = {
@@ -715,12 +732,17 @@ export const laporanRoutes = new Hono<AppEnv>()
       disetujui_oleh: r.disetujui_oleh == null ? null : String(r.disetujui_oleh),
       alasan: r.alasan == null ? null : String(r.alasan),
       metode_kembali: String(r.metode_kembali) as NonNullable<VoidRefundRow["metode_kembali"]>,
-      ...(r.alokasi_kembali ? { alokasi_kembali: r.alokasi_kembali as VoidRefundRow["alokasi_kembali"] } : {}),
+      ...(r.alokasi_kembali
+        ? { alokasi_kembali: r.alokasi_kembali as VoidRefundRow["alokasi_kembali"] }
+        : {}),
       nominal: Number(r.nominal),
       item: r.item == null ? "" : String(r.item),
     }));
     const semuaBaris = [...semuaBarisUang, ...barisBatal].sort(
-      (a, b) => b.waktu.localeCompare(a.waktu) || a.sale_id.localeCompare(b.sale_id) || a.jenis.localeCompare(b.jenis),
+      (a, b) =>
+        b.waktu.localeCompare(a.waktu) ||
+        a.sale_id.localeCompare(b.sale_id) ||
+        a.jenis.localeCompare(b.jenis),
     );
     const terpotong = semuaBaris.length > BATAS_VOID_REFUND;
     const rows = terpotong ? semuaBaris.slice(0, BATAS_VOID_REFUND) : semuaBaris;
@@ -744,6 +766,71 @@ export const laporanRoutes = new Hono<AppEnv>()
    * kasir, besar diskon, alasan, dan pemberi PIN bila di atas batas kasir.
    * Ringkasan dihitung atas SELURUH periode; barisnya maks 2000 terbaru.
    */
+  /**
+   * DAFTAR PER NOTA (unduh CSV, 2026-12) — satu baris per transaksi pada
+   * periode & cabang terpilih, bentuk yang biasa diminta akuntan. Angkanya
+   * nilai TERKINI nota (sesudah refund), sama dengan yang dibaca laporan
+   * Penjualan; refund kumulatifnya di kolom sendiri. Nota dibatalkan ikut,
+   * ditandai — menghilangkannya membuat nomor nota bolong tanpa penjelasan.
+   */
+  .get("/nota", async (c) => {
+    const auth = c.get("auth");
+    const semua = c.req.query("branch_id") === "all";
+    const branchId = semua ? null : await resolveBranchId(c);
+    const [company] = await db
+      .select({ timezone: companies.timezone })
+      .from(companies)
+      .where(eq(companies.id, auth.company_id!));
+    const today = tanggalDi(company?.timezone ?? "Asia/Jakarta");
+    const sampai = tglValid(c, "sampai") ?? today;
+    const dari = tglValid(c, "dari") ?? sampai;
+    const condCabang = branchId ? sql`AND s.branch_id = ${branchId}` : sql``;
+    const hasil = await db.execute(sql`
+      SELECT s.id, to_char(s.sale_date, 'YYYY-MM-DD') AS tanggal, s.waktu, s.nomor,
+             b.nama AS cabang, k.nama AS kasir, s.customer_nama AS pelanggan,
+             COALESCE(s.pos->>'kanal', 'toko') AS kanal, s.metode_bayar AS metode,
+             s.subtotal::float8 AS subtotal, s.diskon::float8 AS diskon,
+             COALESCE((s.pos->>'service')::numeric, 0)::float8 AS service,
+             s.pb1_amount::float8 AS pb1, s.total::float8 AS total,
+             s.refund_total::float8 AS refund, (s.dibatalkan_at IS NOT NULL) AS dibatalkan
+      FROM sales s
+      JOIN branches b ON b.id = s.branch_id
+      LEFT JOIN users k ON k.id = s.cashier_user_id
+      WHERE s.company_id = ${auth.company_id!}
+        AND s.deleted_at IS NULL
+        AND s.sale_date BETWEEN ${dari}::date AND ${sampai}::date
+        ${condCabang}
+      ORDER BY s.waktu, s.id
+      LIMIT ${BATAS_NOTA_LAPORAN + 1}
+    `);
+    const rows = hasil.rows as Record<string, unknown>[];
+    const dto: LaporanNotaDto = {
+      dari,
+      sampai,
+      rows: rows.slice(0, BATAS_NOTA_LAPORAN).map(
+        (r): NotaLaporanRow => ({
+          id: String(r.id),
+          tanggal: String(r.tanggal),
+          waktu: iso(r.waktu as Date | string),
+          nomor: String(r.nomor),
+          cabang: String(r.cabang ?? ""),
+          kasir: r.kasir == null ? null : String(r.kasir),
+          pelanggan: r.pelanggan == null ? null : String(r.pelanggan),
+          kanal: String(r.kanal) as KanalJual,
+          metode: String(r.metode) as MetodeBayar,
+          subtotal: Number(r.subtotal),
+          diskon: Number(r.diskon),
+          service: Number(r.service),
+          pb1: Number(r.pb1),
+          total: Number(r.total),
+          refund: Number(r.refund),
+          dibatalkan: r.dibatalkan === true,
+        }),
+      ),
+      terpotong: rows.length > BATAS_NOTA_LAPORAN,
+    };
+    return c.json(dto);
+  })
   .get("/diskon", async (c) => {
     const auth = c.get("auth");
     const semua = auth.role !== "cashier" && c.req.query("branch_id") === "all";
@@ -915,8 +1002,16 @@ export const laporanRoutes = new Hono<AppEnv>()
         AND (r.ingredient_id IS NOT NULL OR so.ingredient_id IS NOT NULL)
     `);
     type Baris = {
-      id: string; nama: string; satuan: string; harga_beli: number; isi: number;
-      pakai_resep: number; waste: number; koreksi: number; selisih: number; kali: number;
+      id: string;
+      nama: string;
+      satuan: string;
+      harga_beli: number;
+      isi: number;
+      pakai_resep: number;
+      waste: number;
+      koreksi: number;
+      selisih: number;
+      kali: number;
     };
     const baris = hasil.rows as unknown as Baris[];
     const rows: SelisihPemakaianRow[] = baris.map((b) => {
@@ -924,7 +1019,12 @@ export const laporanRoutes = new Hono<AppEnv>()
       const kali = Number(b.kali);
       const selisihQty = kali > 0 ? Number(b.selisih) : 0;
       const hpu = hargaPerUnit(Number(b.harga_beli), Number(b.isi));
-      const st = nilaiSelisihPemakaian({ kaliOpname: kali, pakaiResep, selisih: selisihQty, ambangPersen: ambang });
+      const st = nilaiSelisihPemakaian({
+        kaliOpname: kali,
+        pakaiResep,
+        selisih: selisihQty,
+        ambangPersen: ambang,
+      });
       return {
         ingredient_id: b.id,
         nama: b.nama,
@@ -960,7 +1060,10 @@ export const laporanRoutes = new Hono<AppEnv>()
           and(
             eq(menus.companyId, auth.company_id!),
             eq(menus.isActive, true),
-            inArray(menuComponents.ingredientId, lewat.map((r) => r.ingredient_id)),
+            inArray(
+              menuComponents.ingredientId,
+              lewat.map((r) => r.ingredient_id),
+            ),
           ),
         )
         .orderBy(menus.nama);
@@ -977,7 +1080,11 @@ export const laporanRoutes = new Hono<AppEnv>()
     }
 
     const urutStatus: Record<SelisihPemakaianRow["status"], number> = {
-      lebih: 0, kurang: 1, tanpa_resep: 2, wajar: 3, belum_dihitung: 4,
+      lebih: 0,
+      kurang: 1,
+      tanpa_resep: 2,
+      wajar: 3,
+      belum_dihitung: 4,
     };
     rows.sort(
       (a, b) =>
@@ -1091,9 +1198,7 @@ export const laporanRoutes = new Hono<AppEnv>()
       // SATU BARIS LEBIH dari batasnya — itulah cara tahu daftarnya terpotong.
       .limit(BATAS_RIWAYAT_DURASI + 1);
     const riwayatTerpotong = riwayat.length > BATAS_RIWAYAT_DURASI;
-    const riwayatDipakai = riwayatTerpotong
-      ? riwayat.slice(0, BATAS_RIWAYAT_DURASI)
-      : riwayat;
+    const riwayatDipakai = riwayatTerpotong ? riwayat.slice(0, BATAS_RIWAYAT_DURASI) : riwayat;
 
     const per_menu = perMenu.map((r) => {
       const target = r.target == null ? null : Number(r.target);
@@ -1121,7 +1226,8 @@ export const laporanRoutes = new Hono<AppEnv>()
       // Rata-rata SELURUH baris, bukan rata-rata dari rata-rata per menu:
       // menu yang terjual 200 porsi dan menu yang terjual 1 porsi tak boleh
       // sama beratnya.
-      rata_detik: jumlah === 0 ? 0 : Math.round(per_menu.reduce((a, r) => a + r.rata_detik * r.jumlah, 0) / jumlah),
+      rata_detik:
+        jumlah === 0 ? 0 : Math.round(per_menu.reduce((a, r) => a + r.rata_detik * r.jumlah, 0) / jumlah),
       bertarget: per_menu.filter((r) => r.target_detik != null).length,
       lewat_target: per_menu.filter((r) => r.lewat_target).length,
       per_menu,
@@ -1175,9 +1281,7 @@ export const laporanRoutes = new Hono<AppEnv>()
       .where(eq(companies.id, auth.company_id!));
     const tz = company?.timezone ?? "Asia/Jakarta";
     const sampai = tglValid(c, "sampai") ?? tanggalDi(tz);
-    const dari =
-      tglValid(c, "dari") ??
-      tanggalDi(tz, new Date(Date.now() - 30 * 24 * 3600 * 1000));
+    const dari = tglValid(c, "dari") ?? tanggalDi(tz, new Date(Date.now() - 30 * 24 * 3600 * 1000));
 
     const filterBep = and(
       eq(sales.companyId, auth.company_id!),

@@ -1871,6 +1871,8 @@ export interface CompanyRow {
   receiptShowAlamat: boolean;
   diskonMaksPersen: number;
   bayarDuluQrMeja?: boolean;
+  /** email harian bahan menipis/habis ke owner & admin (bawaan mati) */
+  emailStokAktif?: boolean;
   blokirJualMinus: boolean;
   /**
    * target omzet bulanan; `null` = belum diatur ATAU peminta bukan manajemen
@@ -2889,7 +2891,6 @@ export type MenuDtoPenuh = MenuDto & {
 /** Varian `BahanDto` yang harganya PASTI ada — keluaran `toDto` bahan. */
 export type BahanDtoPenuh = BahanDto & { harga_beli: number; harga_per_unit: number };
 
-
 /**
  * Satu bahan penyumbang HPP sebuah menu — dipakai halaman Analisis Harga untuk
  * menjawab "kenapa food cost menu ini naik padahal harga jualnya tak diubah".
@@ -3337,12 +3338,7 @@ export interface PermintaanStokDaftar {
  * dikonfirmasi (masuk stok). 'ditolak' khusus jalur beli (kiriman ditolak
  * penerima; bisa dibatalkan → dikonfirmasi). Stok terhitung saat 'dikonfirmasi'.
  */
-export type KonfirmasiStatus =
-  | "rencana"
-  | "dikerjakan"
-  | "menunggu"
-  | "dikonfirmasi"
-  | "ditolak";
+export type KonfirmasiStatus = "rencana" | "dikerjakan" | "menunggu" | "dikonfirmasi" | "ditolak";
 
 /** Produksi in-house yang sedang berjalan (belum masuk saldo stok). */
 export interface ProduksiBerjalan {
@@ -4708,7 +4704,15 @@ export interface LaporanPerJenisRow {
 }
 
 export interface LaporanHarian {
-  per_kanal: {kanal: KanalJual; jumlah: number; bruto: number; bersih_menu: number; service: number; komisi: number; penerimaan: number}[];
+  per_kanal: {
+    kanal: KanalJual;
+    jumlah: number;
+    bruto: number;
+    bersih_menu: number;
+    service: number;
+    komisi: number;
+    penerimaan: number;
+  }[];
   dari: string;
   sampai: string;
   omzet: number;
@@ -6059,13 +6063,7 @@ export interface LaporanPembelian {
  * Jenis mutasi ledger perlengkapan: masuk (+), pakai/auto (−), koreksi (±),
  * kirim (− transfer keluar) / terima (+ transfer masuk) antar cabang.
  */
-export type PerlengkapanMutasiTipe =
-  | "masuk"
-  | "pakai"
-  | "auto"
-  | "koreksi"
-  | "kirim"
-  | "terima";
+export type PerlengkapanMutasiTipe = "masuk" | "pakai" | "auto" | "koreksi" | "kirim" | "terima";
 
 /** Metode konsumsi perlengkapan: otomatis (jadwal harian) vs manual (stock opname). */
 export type PerlengkapanAturanMetode = "otomatis" | "manual";
@@ -6818,7 +6816,6 @@ export interface StatusMejaQrDto {
     qr_url: string | null;
     berakhir: string;
   };
-
 }
 export interface TagihanKasirMejaDto {
   total: number;
@@ -6860,5 +6857,71 @@ export interface PemeriksaanQrStatisDto {
   nominal: number;
   png: string;
   tiket: string;
+}
+
+// ── EMAIL STOK HARIAN & UNDUH LAPORAN (2026-12) ─────────────────────────────
+
+/** Satu bahan di email stok harian. */
+export interface BahanStokEmail {
+  nama: string;
+  saldo: number;
+  satuan: string;
+  /** ambang yang dipakai layar Stok; 0 = rasio bawaan */
+  stok_minimum: number;
+  status: "habis" | "menipis";
+}
+
+export interface CabangStokEmail {
+  branch_id: string;
+  nama: string;
+  habis: number;
+  menipis: number;
+  /** habis dulu, lalu menipis; dipotong di `BATAS_BAHAN_EMAIL_STOK` */
+  bahan: BahanStokEmail[];
+  terpotong: boolean;
+}
+
+/** `GET /company/email-stok` — setelan + pratinjau isi email pagi ini. */
+export interface EmailStokDto {
+  aktif: boolean;
+  /** jam kirim (zona waktu usaha) */
+  jam: number;
+  /** alamat owner & admin aktif yang akan menerima */
+  penerima: string[];
+  /** cabang yang punya bahan menipis/habis SEKARANG; kosong = email tak dikirim */
+  cabang: CabangStokEmail[];
+  /** ISO — kapan email stok terakhir diproses; null = belum pernah */
+  terakhir_kirim: string | null;
+}
+
+/** Satu nota di `GET /laporan/nota` (unduh CSV per nota). */
+export interface NotaLaporanRow {
+  id: string;
+  tanggal: string;
+  /** ISO */
+  waktu: string;
+  nomor: string;
+  cabang: string;
+  kasir: string | null;
+  pelanggan: string | null;
+  kanal: KanalJual;
+  metode: MetodeBayar;
+  subtotal: number;
+  diskon: number;
+  service: number;
+  pb1: number;
+  total: number;
+  /** uang yang sudah dikembalikan (kumulatif) */
+  refund: number;
+  dibatalkan: boolean;
+}
+
+/** `GET /laporan/nota` */
+export interface LaporanNotaDto {
+  dari: string;
+  sampai: string;
+  rows: NotaLaporanRow[];
+  /** true = dipotong di `BATAS_NOTA_LAPORAN`; persempit periode */
+  terpotong: boolean;
 }
 ```

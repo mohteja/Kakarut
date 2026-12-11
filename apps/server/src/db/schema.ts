@@ -198,6 +198,11 @@ export const companies = pgTable("companies", {
    * harus jadi keputusan sadar pemiliknya, bukan efek samping pembaruan.
    */
   bayarDuluQrMeja: boolean("bayar_dulu_qr_meja").notNull().default(false),
+  /**
+   * EMAIL STOK HARIAN (2026-12) — ringkasan bahan menipis/habis per cabang ke
+   * owner & admin tiap pagi (`JAM_EMAIL_STOK`), hanya bila ada. Bawaan MATI.
+   */
+  emailStokAktif: boolean("email_stok_aktif").notNull().default(false),
   blokirJualMinus: boolean("blokir_jual_minus").notNull().default(false),
   /** target penjualan (Rp) default untuk rekomendasi kebutuhan bahan baku */
   targetPenjualan: numeric("target_penjualan", { precision: 14, scale: 2, mode: "number" }),

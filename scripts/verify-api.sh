@@ -15631,7 +15631,7 @@ done
 # dipaku DUA ARAH terhadap kontraknya, bukan terhadap daftar yang diketik di
 # skrip ini.
 K273C=$(medan296 CompanyRow)
-cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (24 medan)" "V == 24" \
+cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (25 medan)" "V == 25" \
   "$(echo "$K273C" | grep -c .)"
 cek "§273 aturan bayar di kasir QR meja bernilai boolean" "V == 1" \
   "$(jq 'if (.bayarDuluQrMeja | type) == "boolean" then 1 else 0 end' <<<"$CO273")"
@@ -19894,6 +19894,52 @@ cek "laporan diskon: alasan penukaran poin bukan Promo" "V == 1" \
 cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
+
+# §351 — UNDUH LAPORAN PER NOTA & EMAIL STOK HARIAN (2026-12).
+# ═══════════════════════════════════════════════════════════════════════════
+NOTA351=$(api "$OWNER" GET "/laporan/nota?branch_id=all")
+LAP351=$(api "$OWNER" GET "/laporan?branch_id=all")
+cek "§351 daftar per nota hari ini berisi nota" "V == 1" \
+  "$(jq 'if (.rows|length)>=1 and .terpotong==false and (.dari|length)==10 then 1 else 0 end' <<<"$NOTA351")"
+cek "§351 tiap baris lengkap (nomor, cabang, metode, angka)" "V == 0" \
+  "$(jq '[.rows[]|select((.nomor|type)!="string" or (.cabang|length)==0 or (.metode|type)!="string" or (.total|type)!="number" or (.subtotal|type)!="number" or (.dibatalkan|type)!="boolean")]|length' <<<"$NOTA351")"
+# Nota dibatalkan ikut di keduanya (laporan Penjualan pun menghitungnya), ditandai kolomnya sendiri.
+cek "§351 jumlah nota == jumlah transaksi laporan Penjualan" "V == 1" \
+  "$(jq -n --argjson n "$NOTA351" --argjson l "$LAP351" 'if ($n.rows|length)==$l.jumlah_transaksi then 1 else 0 end')"
+cek "§351 urut waktu (nota pertama paling awal)" "V == 1" \
+  "$(jq 'if ([.rows[].waktu] == ([.rows[].waktu]|sort)) then 1 else 0 end' <<<"$NOTA351")"
+CAB351=$(jq -r '.rows[0].cabang // ""' <<<"$NOTA351")
+CABID351=$(api "$OWNER" GET /cabang | jq -r --arg n "$CAB351" '[.[]|select(.nama==$n)][0].id // ""')
+cek "§351 saring satu cabang: semua baris cabang itu" "V == 0" \
+  "$(api "$OWNER" GET "/laporan/nota?branch_id=$CABID351" | jq --arg n "$CAB351" '[.rows[]|select(.cabang!=$n)]|length')"
+cek "§351 tanggal mustahil ditolak" "V == 400" "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-02-30")"
+cek "§351 finance boleh mengunduh per nota" "V == 200" "$(status_code "$TFIN" GET "/laporan/nota?branch_id=all")"
+cek "§351 kasir tak boleh mengunduh per nota" "V == 403" "$(status_code "$REISS105" GET "/laporan/nota")"
+cek "§351 tenant lain tak melihat nota tenant ini" "V == 0" \
+  "$(api "$UJI260" GET "/laporan/nota?branch_id=all" | jq --argjson n "$NOTA351" '[.rows[]?.id] - ([.rows[]?.id] - [$n.rows[].id]) | length')"
+
+ES351=$(api "$OWNER" GET /company/email-stok)
+cek "§351 email stok bawaan mati, jam 7, owner jadi penerima" "V == 1" \
+  "$(jq --arg e "$OWNER_EMAIL" 'if .aktif==false and .jam==7 and (.penerima|index($e))!=null and (.cabang|type)=="array" then 1 else 0 end' <<<"$ES351")"
+cek "§351 pratinjau: hanya bahan menipis/habis, habis lebih dulu" "V == 0" \
+  "$(jq '[.cabang[]|select((.bahan|length)==0 or ([.bahan[].status]|map(if .=="habis" then 0 else 1 end)) != ([.bahan[].status]|map(if .=="habis" then 0 else 1 end)|sort) or (.habis+.menipis)<(.bahan|length))]|length' <<<"$ES351")"
+EBR351=$(jq -r '.cabang[0].branch_id // ""' <<<"$ES351")
+if [ -n "$EBR351" ]; then
+  cek "§351 pratinjau cocok dengan layar Stok cabang itu" "V == 1" \
+    "$(jq -n --argjson e "$ES351" --argjson s "$(api "$OWNER" GET "/stok?branch_id=$EBR351")" \
+      '($e.cabang[0]) as $c | if ($c.habis==([$s[]|select(.status=="habis")]|length) and $c.menipis==([$s[]|select(.status=="menipis")]|length)) then 1 else 0 end')"
+fi
+cek "§351 admin boleh melihat pratinjau" "V == 200" "$(status_code "$TADM250" GET /company/email-stok)"
+cek "§351 kasir tak boleh melihat pratinjau" "V == 403" "$(status_code "$REISS105" GET /company/email-stok)"
+cek "§351 admin tak boleh menyalakan email stok" "V == 403" \
+  "$(status_code_body "$TADM250" PATCH /company '{"email_stok_aktif":true}')"
+cek "§351 pemilik menyalakan email stok" "V == 1" \
+  "$(api "$OWNER" PATCH /company '{"email_stok_aktif":true}' | jq 'if .emailStokAktif==true then 1 else 0 end')"
+cek "§351 pratinjau membaca setelan terbaru" "V == 1" \
+  "$(api "$OWNER" GET /company/email-stok | jq 'if .aktif==true then 1 else 0 end')"
+cek "§351 bukan boolean ditolak" "V == 400" "$(status_code_body "$OWNER" PATCH /company '{"email_stok_aktif":"ya"}')"
+cek "§351 pemilik mematikan lagi" "V == 1" \
+  "$(api "$OWNER" PATCH /company '{"email_stok_aktif":false}' | jq 'if .emailStokAktif==false then 1 else 0 end')"
 
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
