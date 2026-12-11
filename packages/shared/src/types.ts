@@ -5025,11 +5025,13 @@ export interface DaftarPiutangDto {
   /** true bila daftar dipotong di 300 member teratas. */
   rows_terpotong: boolean;
 }
+/** Jenis baris buku piutang: utang lahir (penjualan), dikoreksi (refund/batal), dibayar (pelunasan). */
+export type JenisMutasiPiutang = "penjualan" | "refund" | "pelunasan";
 export interface RiwayatPiutang {
   id: string;
   waktu: string;
   nomor: string;
-  jenis: "penjualan" | "refund" | "pelunasan";
+  jenis: JenisMutasiPiutang;
   perubahan: number;
   metode: MetodeBayar | null;
   catatan: string | null;

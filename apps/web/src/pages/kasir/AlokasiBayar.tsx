@@ -76,7 +76,7 @@ export function AlokasiBayar({ total, nilai, ubah, piutang }: {
         );
       })}
       {typeof piutang === "number" && piutang > 0 && (
-        <div className="text-[11px] text-stone-600">Utang nota ini dipotong lebih dulu.</div>
+        <div className="text-[11px] text-stone-600">Utang nota ini dikurangi lebih dulu.</div>
       )}
       <div aria-live="polite">
         {sisa < 0 ? "Kelebihan" : "Sisa"} Rp{formatAngka(Math.abs(sisa))}
