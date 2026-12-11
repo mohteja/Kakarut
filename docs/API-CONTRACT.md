@@ -6735,6 +6735,17 @@ export interface PromoKasir {
   gratis: number;
   kode: string;
   kuota: number;
+  /**
+   * Hari berlaku, ISO: 1 = Senin … 7 = Minggu. Null/kosong = setiap hari.
+   * Happy hour lintas tengah malam (22:00–02:00) memakai hari MULAINYA:
+   * "Jumat" mencakup Sabtu 01:00.
+   */
+  hari?: number[] | null;
+  /** Rentang tanggal berlaku (YYYY-MM-DD, inklusif, zona perusahaan). Null = tanpa batas. */
+  tanggal_mulai?: string | null;
+  tanggal_selesai?: string | null;
+  /** Kanal penjualan tempat promo berlaku. Null/kosong = semua kanal. */
+  kanal?: KanalJual[] | null;
 }
 
 export interface AturanKasir {

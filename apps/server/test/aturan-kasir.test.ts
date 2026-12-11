@@ -1,6 +1,6 @@
 import { deskripsiMutasiPoin, rincianMutasiPoin } from "../src/modules/aturan-kasir/poin";
 import { describe, expect, it } from "vitest";
-import { aturanUntukCabang, ATURAN_AWAL, hitungAturanKasir, sisaPos, type PromoKasir } from "@kakarut/shared";
+import { aturanUntukCabang, ATURAN_AWAL, hariIso, hitungAturanKasir, sisaPos, type PromoKasir } from "@kakarut/shared";
 
 const malam: PromoKasir = {
   id: "malam",
@@ -32,6 +32,7 @@ const awal = {
   ],
   branch: "pusat",
   jam: "22:00",
+  tanggal: "2026-12-11",
   voucher: "",
   diskonManual: 0,
   poin: 0,
@@ -52,6 +53,39 @@ describe("aturan kasir", () => {
       expect(hitungAturanKasir({ ...awal, jam }).promo?.id).toBe("malam");
     for (const jam of ["02:00", "21:59"]) expect(hitungAturanKasir({ ...awal, jam }).promo).toBeUndefined();
     expect(hitungAturanKasir({ ...awal, branch: "lain" }).promo).toBeUndefined();
+  });
+
+  it("jadwal hari: happy hour lintas malam milik hari mulainya", () => {
+    // 2026-12-11 Jumat, 2026-12-12 Sabtu
+    const jumat = { ...awal.aturan, promo: [{ ...malam, hari: [5] }] };
+    const cek = (tanggal: string, jam: string) => hitungAturanKasir({ ...awal, aturan: jumat, tanggal, jam }).promo?.id;
+    expect(cek("2026-12-11", "22:00")).toBe("malam");
+    expect(cek("2026-12-12", "01:59")).toBe("malam"); // Sabtu dini hari = Jumat malam
+    expect(cek("2026-12-11", "01:00")).toBeUndefined(); // Jumat dini hari = Kamis malam
+    expect(cek("2026-12-12", "22:00")).toBeUndefined();
+    expect(hariIso("2026-12-13")).toBe(7);
+    expect(hariIso("2026-12-14")).toBe(1);
+  });
+
+  it("jadwal tanggal inklusif di kedua ujung; kosong = tanpa batas", () => {
+    const des = { ...awal.aturan, promo: [{ ...malam, tanggal_mulai: "2026-12-01", tanggal_selesai: "2026-12-31" }] };
+    const cek = (tanggal: string) => hitungAturanKasir({ ...awal, aturan: des, tanggal }).promo?.id;
+    expect(cek("2026-11-30")).toBeUndefined();
+    expect(cek("2026-12-01")).toBe("malam");
+    expect(cek("2026-12-31")).toBe("malam");
+    expect(cek("2027-01-01")).toBeUndefined();
+    // Happy hour yang mulai 31 Des pukul 22:00 tetap berlaku 1 Jan pukul 01:00.
+    expect(hitungAturanKasir({ ...awal, aturan: des, tanggal: "2027-01-01", jam: "01:00" }).promo?.id).toBe("malam");
+    const kosong = { ...awal.aturan, promo: [{ ...malam, hari: [], tanggal_mulai: null, tanggal_selesai: null }] };
+    expect(hitungAturanKasir({ ...awal, aturan: kosong }).promo?.id).toBe("malam");
+  });
+
+  it("kanal: promo khusus toko tak berlaku di ojol; kosong/null = semua kanal", () => {
+    const toko = { ...awal.aturan, promo: [{ ...malam, kanal: ["toko" as const] }] };
+    expect(hitungAturanKasir({ ...awal, aturan: toko, kanal: "toko" }).promo?.id).toBe("malam");
+    expect(hitungAturanKasir({ ...awal, aturan: toko, kanal: "gofood" }).promo).toBeUndefined();
+    const semua = { ...awal.aturan, promo: [{ ...malam, kanal: [] }] };
+    expect(hitungAturanKasir({ ...awal, aturan: semua, kanal: "shopeefood" }).promo?.id).toBe("malam");
   });
 
   it("membagi diskon dan pajak pada item, lalu mengembalikan jumlah yang dibayar", () => {

@@ -49,9 +49,44 @@ function bagi(total: number, bobot: number[]) {
   });
 }
 
-function nilaiPromo(p: PromoKasir, items: Item[], branch: string, jam: string, voucher: string) {
+/** Hari ISO (1 = Senin … 7 = Minggu) dari tanggal "YYYY-MM-DD". */
+export function hariIso(tanggal: string): number {
+  const w = new Date(`${tanggal}T00:00:00Z`).getUTCDay();
+  return w === 0 ? 7 : w;
+}
+function geserTanggal(tanggal: string, hari: number): string {
+  const d = new Date(`${tanggal}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + hari);
+  return d.toISOString().slice(0, 10);
+}
+/**
+ * Jadwal hari & tanggal. Bagian sesudah tengah malam dari happy hour lintas
+ * malam (22:00–02:00, jam 01:00) dihitung milik tanggal MULAINYA — promo
+ * "Jumat malam" tetap berlaku Sabtu 01:00, dan tidak berlaku Jumat 01:00.
+ */
+export function jadwalPromoBerlaku(p: PromoKasir, jam: string, tanggal: string): boolean {
+  if (!p.hari?.length && !p.tanggal_mulai && !p.tanggal_selesai) return true;
+  const lintas = p.jenis === "happy_hour" && p.mulai > p.selesai && jam < p.selesai;
+  const t = lintas ? geserTanggal(tanggal, -1) : tanggal;
+  if (p.hari?.length && !p.hari.includes(hariIso(t))) return false;
+  if (p.tanggal_mulai && t < p.tanggal_mulai) return false;
+  if (p.tanggal_selesai && t > p.tanggal_selesai) return false;
+  return true;
+}
+
+function nilaiPromo(
+  p: PromoKasir,
+  items: Item[],
+  branch: string,
+  jam: string,
+  voucher: string,
+  tanggal: string,
+  kanal: KanalJual,
+) {
   const kosong = items.map(() => 0);
   if (!p.aktif || (p.branch_id && p.branch_id !== branch)) return kosong;
+  if (p.kanal?.length && !p.kanal.includes(kanal)) return kosong;
+  if (!jadwalPromoBerlaku(p, jam, tanggal)) return kosong;
   if (p.jenis === "voucher" && p.kode.toUpperCase() !== voucher.trim().toUpperCase()) return kosong;
   if (p.jenis === "happy_hour") {
     const aktif = p.mulai < p.selesai ? jam >= p.mulai && jam < p.selesai : jam >= p.mulai || jam < p.selesai;
@@ -87,6 +122,8 @@ export function hitungAturanKasir(opts: {
   items: Item[];
   branch: string;
   jam: string;
+  /** tanggal transaksi di zona perusahaan, "YYYY-MM-DD" — untuk jadwal hari/tanggal promo */
+  tanggal: string;
   voucher: string;
   diskonManual: number;
   poin: number;
@@ -99,7 +136,7 @@ export function hitungAturanKasir(opts: {
   let terbaik: PromoKasir | undefined;
   let potongan = kotor.map(() => 0);
   for (const aturanPromo of aturan.promo) {
-    const nominal = nilaiPromo(aturanPromo, items, opts.branch, opts.jam, opts.voucher);
+    const nominal = nilaiPromo(aturanPromo, items, opts.branch, opts.jam, opts.voucher, opts.tanggal, opts.kanal);
     if (jumlah(nominal) > jumlah(potongan)) {
       terbaik = aturanPromo;
       potongan = nominal;

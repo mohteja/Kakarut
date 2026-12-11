@@ -4,9 +4,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { HTTPException } from "hono/http-exception";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { aturanUntukCabang, type SaldoPoinMember } from "@kakarut/shared";
+import { aturanUntukCabang, KANAL_JUAL, type SaldoPoinMember } from "@kakarut/shared";
 import { cabangDariQuery, requireRole, resolveBranchId, type AppEnv } from "../../middleware/auth";
 import { zValidator } from "../../lib/validator";
+import { SEPULUH_TAHUN, SETAHUN, zTanggalRencana } from "../../lib/waktu-kejadian";
 import { db } from "../../db/client";
 import { aturanKasir, branches, companies, customers, menus, mutasiPoin } from "../../db/schema";
 import { bacaAturan, saldoPoin } from "./service";
@@ -14,6 +15,7 @@ import { bacaAturan, saldoPoin } from "./service";
 const persen = z.number().min(0).max(100);
 const rupiah = z.number().int().nonnegative().max(9999999999);
 const ojol = z.enum(["gofood", "grabfood", "shopeefood"]);
+const tanggalPromo = zTanggalRencana(SETAHUN, SEPULUH_TAHUN);
 const jam = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const promo = z
   .object({
@@ -30,8 +32,24 @@ const promo = z
     gratis: z.number().int().positive().max(1000),
     kode: z.string().trim().max(50),
     kuota: z.number().int().positive().max(10000000),
+    // Jadwal & kanal (opsional — aturan lama tanpa medan ini tetap sah).
+    hari: z.array(z.number().int().min(1).max(7)).max(7)
+      .refine((h) => new Set(h).size === h.length, "Hari promo tidak boleh berulang")
+      .nullable().optional(),
+    // Kedua ujung dibatasi (tahun 1900/9999 ditolak). Batas lampau longgar
+    // karena aturan disimpan UTUH: promo lama yang ikut tersimpan ulang
+    // bertahun-tahun kemudian tak boleh membuat simpanannya ditolak.
+    tanggal_mulai: tanggalPromo.nullable().optional(),
+    tanggal_selesai: tanggalPromo.nullable().optional(),
+    kanal: z.array(z.enum(KANAL_JUAL)).max(KANAL_JUAL.length)
+      .refine((k) => new Set(k).size === k.length, "Kanal promo tidak boleh berulang")
+      .nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine((p) => !p.tanggal_mulai || !p.tanggal_selesai || p.tanggal_mulai <= p.tanggal_selesai, {
+    message: "Tanggal mulai promo harus sebelum atau sama dengan tanggal selesai",
+    path: ["tanggal_selesai"],
+  });
 const aturan = z
   .object({
     cabang_aktif: z.array(z.uuid()).max(100).nullable().optional(),

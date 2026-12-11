@@ -19895,6 +19895,58 @@ cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §346 JADWAL PROMO (hari & tanggal) DAN KANAL — promo bisa dibatasi ke hari
+# tertentu, rentang tanggal, dan kanal penjualan. Aturan lama tanpa medan ini
+# tetap berlaku setiap hari di semua kanal.
+echo "── §346 Jadwal & kanal promo ──"
+PB1_346=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+HARI_INI346=$(TZ=Asia/Jakarta date +%F); KEMARIN346=$(TZ=Asia/Jakarta date -d yesterday +%F); BESOK346=$(TZ=Asia/Jakarta date -d tomorrow +%F)
+HARI346=$(TZ=Asia/Jakarta date +%u); LAIN346=$(( HARI346 % 7 + 1 ))
+M346=$(api "$OWNER" POST /menu "{\"nama\":\"Jadwal346\",\"category_id\":\"$CAT336\",\"harga_jual\":10000,\"mult\":1}" | jq -r '.id // ""')
+ATUR346_ASLI=$(api "$OWNER" GET /aturan-kasir)
+VER346=$(jq -r .versi <<<"$ATUR346_ASLI")
+pasang346() { # pasang346 <jq atas satu promo> → kode HTTP
+  local p body code
+  p=$(jq -nc --arg id "$(uuid99)" '{id:$id,nama:"Jadwal 346",aktif:true,jenis:"happy_hour",persen:50,mulai:"00:00",selesai:"00:00",menu_id:null,branch_id:null,beli:2,gratis:1,kode:"",kuota:1}' | jq -c "$1")
+  body=$(jq -c --arg v "$VER346" --argjson p "[$p]" '.versi=$v | .aturan.promo=$p | .aturan.service_persen=0 | .aturan.rupiah_per_poin=0 | .aturan.nilai_poin=0 | .aturan.komisi={} | .aturan.harga={} | {versi, aturan}' <<<"$ATUR346_ASLI")
+  code=$(curl -s -o "$TMP346" -w '%{http_code}' -X PUT "$BASE/api/aturan-kasir" -H "Authorization: Bearer $OWNER" -H 'Content-Type: application/json' -d "$body")
+  [ "$code" = 200 ] && VER346=$(jq -r .versi "$TMP346")
+  echo "$code"
+}
+TMP346=$(mktemp)
+diskon346() { # diskon346 <kanal> <total_dilihat> → diskon nota (atau pesan galat)
+  api "$REISS105" POST /penjualan "$(jq -nc --arg m "$M346" --arg k "$1" --argjson t "$2" --arg r "$(uuid99)" \
+    '{items:[{menu_id:$m,qty:1}],kanal:$k,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r}')" \
+    | jq -r '.sale.diskon // .error // "?"'
+}
+cek "promo berjadwal hari ini berlaku" "V == 1" \
+  "$([ "$(pasang346 ".hari=[$HARI346]")" = 200 ] && [ "$(diskon346 toko 5000)" = 5000 ] && echo 1 || echo 0)"
+cek "promo berjadwal hari lain tidak berlaku" "V == 1" \
+  "$([ "$(pasang346 ".hari=[$LAIN346]")" = 200 ] && [ "$(diskon346 toko 10000)" = 0 ] && echo 1 || echo 0)"
+cek "rentang tanggal yang mencakup hari ini berlaku (inklusif)" "V == 1" \
+  "$([ "$(pasang346 ".tanggal_mulai=\"$HARI_INI346\" | .tanggal_selesai=\"$HARI_INI346\"")" = 200 ] && [ "$(diskon346 toko 5000)" = 5000 ] && echo 1 || echo 0)"
+cek "promo yang berakhir kemarin tidak berlaku" "V == 1" \
+  "$([ "$(pasang346 ".tanggal_selesai=\"$KEMARIN346\"")" = 200 ] && [ "$(diskon346 toko 10000)" = 0 ] && echo 1 || echo 0)"
+cek "promo yang baru mulai besok tidak berlaku" "V == 1" \
+  "$([ "$(pasang346 ".tanggal_mulai=\"$BESOK346\"")" = 200 ] && [ "$(diskon346 toko 10000)" = 0 ] && echo 1 || echo 0)"
+cek "promo khusus toko berlaku di toko" "V == 1" \
+  "$([ "$(pasang346 '.kanal=["toko"]')" = 200 ] && [ "$(diskon346 toko 5000)" = 5000 ] && echo 1 || echo 0)"
+cek "promo khusus toko tidak berlaku di GoFood" "V == 0" "$(diskon346 gofood 10000)"
+cek "promo tanpa batas kanal tetap berlaku di GoFood (aturan lama)" "V == 1" \
+  "$([ "$(pasang346 '.')" = 200 ] && [ "$(diskon346 gofood 5000)" = 5000 ] && echo 1 || echo 0)"
+cek "tanggal mulai sesudah tanggal selesai ditolak" "V == 400" "$(pasang346 ".tanggal_mulai=\"$BESOK346\" | .tanggal_selesai=\"$HARI_INI346\"")"
+cek "tanggal yang tak ada di kalender ditolak" "V == 400" "$(pasang346 '.tanggal_mulai="2026-02-30"')"
+cek "hari di luar 1–7 ditolak" "V == 400" "$(pasang346 '.hari=[8]')"
+cek "hari berulang ditolak" "V == 400" "$(pasang346 '.hari=[1,1]')"
+cek "kanal tak dikenal ditolak" "V == 400" "$(pasang346 '.kanal=["tokopedia"]')"
+cek "tanggal promo tahun 9999 ditolak" "V == 400" "$(pasang346 '.tanggal_selesai="9999-12-31"')"
+rm -f "$TMP346"
+cek "§346 aturan kasir dikembalikan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$VER346" '.versi=$v | {versi, aturan}' <<<"$ATUR346_ASLI")")"
+cek "§346 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_346")"
+
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
 else

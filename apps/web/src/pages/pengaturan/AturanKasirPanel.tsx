@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  KANAL_JUAL,
   type AturanKasir,
+  type KanalJual,
   type KanalOjol,
   type MenuDto,
   type PromoKasir,
@@ -275,6 +277,7 @@ function Editor({ awal }: { awal: VersiAturanKasir }) {
                 />
               </>
             )}
+            <JadwalPromo p={p} ubah={(v) => utamakan(p.id, v)} />
             <button
               type="button"
               className={btnSecondary}
@@ -323,5 +326,105 @@ function Editor({ awal }: { awal: VersiAturanKasir }) {
         Simpan aturan penjualan
       </button>
     </fieldset>
+  );
+}
+
+const NAMA_HARI = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"] as const;
+const NAMA_KANAL: Record<KanalJual, string> = {
+  toko: "Toko",
+  gofood: "GoFood",
+  grabfood: "GrabFood",
+  shopeefood: "ShopeeFood",
+};
+
+/**
+ * Jadwal hari, rentang tanggal, dan kanal sebuah promo. Kosong = tanpa batas,
+ * sama dengan promo lama yang belum punya medan ini. Happy hour lintas tengah
+ * malam memakai hari MULAINYA (Jumat 22:00–02:00 tetap berlaku Sabtu 01:00).
+ */
+function JadwalPromo({ p, ubah }: { p: PromoKasir; ubah: (v: Partial<PromoKasir>) => void }) {
+  const setiapHari = !p.hari?.length;
+  const semuaKanal = !p.kanal?.length;
+  return (
+    <div className="grid gap-2 sm:col-span-3 sm:grid-cols-3" data-testid="jadwal-promo">
+      <fieldset className="text-sm">
+        <legend className="font-medium">Hari</legend>
+        <label className="mr-3">
+          <input
+            type="checkbox"
+            checked={setiapHari}
+            onChange={(e) => ubah({ hari: e.target.checked ? null : [1, 2, 3, 4, 5] })}
+          />{" "}
+          Setiap hari
+        </label>
+        {!setiapHari &&
+          NAMA_HARI.map((nama, i) => (
+            <label key={nama} className="mr-2 inline-block">
+              <input
+                type="checkbox"
+                checked={p.hari?.includes(i + 1) ?? false}
+                onChange={(e) => {
+                  const kini = p.hari ?? [];
+                  const baru = e.target.checked
+                    ? [...kini, i + 1].sort((x, y) => x - y)
+                    : kini.filter((h) => h !== i + 1);
+                  ubah({ hari: baru.length ? baru : null });
+                }}
+              />{" "}
+              {nama}
+            </label>
+          ))}
+      </fieldset>
+      <div className="grid grid-cols-2 gap-2 text-sm">
+        <label>
+          Mulai tanggal
+          <input
+            className={inputClass}
+            type="date"
+            max={p.tanggal_selesai ?? undefined}
+            value={p.tanggal_mulai ?? ""}
+            onChange={(e) => ubah({ tanggal_mulai: e.target.value || null })}
+          />
+        </label>
+        <label>
+          Sampai tanggal
+          <input
+            className={inputClass}
+            type="date"
+            min={p.tanggal_mulai ?? undefined}
+            value={p.tanggal_selesai ?? ""}
+            onChange={(e) => ubah({ tanggal_selesai: e.target.value || null })}
+          />
+        </label>
+      </div>
+      <fieldset className="text-sm">
+        <legend className="font-medium">Berlaku di kanal</legend>
+        <label className="mr-3">
+          <input
+            type="checkbox"
+            checked={semuaKanal}
+            onChange={(e) => ubah({ kanal: e.target.checked ? null : ["toko"] })}
+          />{" "}
+          Semua kanal (termasuk ojol)
+        </label>
+        {!semuaKanal &&
+          KANAL_JUAL.map((k) => (
+            <label key={k} className="mr-2 inline-block">
+              <input
+                type="checkbox"
+                checked={p.kanal?.includes(k) ?? false}
+                onChange={(e) => {
+                  const kini = p.kanal ?? [];
+                  const baru = e.target.checked
+                    ? KANAL_JUAL.filter((x) => x === k || kini.includes(x))
+                    : kini.filter((x) => x !== k);
+                  ubah({ kanal: baru.length ? baru : null });
+                }}
+              />{" "}
+              {NAMA_KANAL[k]}
+            </label>
+          ))}
+      </fieldset>
+    </div>
   );
 }

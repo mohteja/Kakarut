@@ -725,7 +725,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         (member && aturan.rupiah_per_poin) || poin || voucher) {
       const hasil = hitungAturanKasir({aturan, kanal, items: itemRows.map(it=>({
         menu:it.menuId, harga:it.hargaSatuan, qty:it.qty, dineIn:it.isDineIn ?? isDineIn})),
-        branch:branch.id, jam:waktuDi(company.timezone, params.waktu), voucher, diskonManual:diskon,
+        branch:branch.id, jam:waktuDi(company.timezone, params.waktu), tanggal:tanggalDi(company.timezone, params.waktu), voucher, diskonManual:diskon,
         poin, pb1Persen:company.pb1Enabled ? company.pb1Rate : 0, member:!!member});
       if (poin > 0 && (!member || !aturan.nilai_poin || poin * aturan.nilai_poin > hasil.tebus ||
           poin > await saldoPoin(tx,params.companyId,member.id))) {
