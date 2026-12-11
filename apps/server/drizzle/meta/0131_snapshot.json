@@ -1,5 +1,5 @@
 {
-  "id": "c99c7d7e-719a-4b0c-a5d0-b3a3238a34d8",
+  "id": "837cc3b8-8d9a-493c-99be-35ae97a9584e",
   "prevId": "bc273242-19cf-49d4-9bf8-dea37489ecfd",
   "version": "7",
   "dialect": "postgresql",
@@ -6499,6 +6499,22 @@
           "method": "btree",
           "with": {}
         },
+        "mutasi_piutang_sale_idx": {
+          "name": "mutasi_piutang_sale_idx",
+          "columns": [
+            {
+              "expression": "sale_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"mutasi_piutang\".\"sale_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "mutasi_piutang_client_ref_uq": {
           "name": "mutasi_piutang_client_ref_uq",
           "columns": [
@@ -6545,7 +6561,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "mutasi_piutang_branch_id_branches_id_fk": {
