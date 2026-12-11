@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client";
 import { customers } from "../../db/schema";
 
@@ -113,17 +113,28 @@ export async function upsertCustomer(
 ): Promise<{ id: string; nama: string; wa: string } | null> {
   const wa = normalizeWa(waRaw);
   if (!wa) return null;
-  const namaBersih = nama?.trim() || "Pelanggan";
+  /*
+   * Nama KOSONG tak boleh menimpa nama member (poin 9 — identitas member yang
+   * konsisten). Kasir yang cukup mengetik WA untuk menambah/menukar poin dulu
+   * mengubah "Budi" menjadi "Pelanggan" di profil, riwayat, dan nota
+   * berikutnya. "Pelanggan" hanya untuk member yang BARU dibuat tanpa nama.
+   */
+  const namaDiketik = nama?.trim() || null;
+  const namaBersih = namaDiketik ?? "Pelanggan";
 
   // Yang sudah ada menang — dalam bentuk tersimpan apa pun. Tanpa langkah ini,
   // tamu yang tadi diketik `0812…` dan kini `+62812…` jadi member kedua.
+  //
+  // UPDATE-nya tetap dijalankan walau nama kosong: kunci baris member inilah
+  // yang membuat dua perangkat yang menukar saldo poin yang sama bergiliran
+  // (yang kedua membaca saldo sesudah yang pertama commit).
   const lama = await cariCustomerSetara(tx, companyId, wa);
   if (lama) {
     await tx
       .update(customers)
-      .set({ nama: namaBersih, updatedAt: new Date() })
+      .set({ nama: namaDiketik ?? lama.nama, updatedAt: new Date() })
       .where(eq(customers.id, lama.id));
-    return { id: lama.id, nama: namaBersih, wa: lama.wa };
+    return { id: lama.id, nama: namaDiketik ?? lama.nama, wa: lama.wa };
   }
 
   // Benar-benar baru. `onConflictDoUpdate` TETAP dipertahankan: pencarian di
@@ -135,7 +146,7 @@ export async function upsertCustomer(
     .values({ companyId, nama: namaBersih, wa })
     .onConflictDoUpdate({
       target: [customers.companyId, customers.wa],
-      set: { nama: namaBersih, updatedAt: new Date() },
+      set: { nama: namaDiketik ?? sql`${customers.nama}`, updatedAt: new Date() },
     })
     .returning({ id: customers.id, nama: customers.nama, wa: customers.wa });
   return row ?? null;

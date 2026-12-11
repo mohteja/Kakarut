@@ -19895,6 +19895,88 @@ cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §345 POIN MEMBER (poin 9) — kriteria penerimaan: transaksi tanpa member,
+# retry pembayaran, dua perangkat menukar saldo yang sama, refund sesudah
+# poinnya dibelanjakan, poin offline muncul sesudah sinkron, penukaran wajib
+# online, identitas member konsisten (WA bentuk lain, nama kosong), dan setiap
+# gerakan saldo merujuk satu nota.
+echo "── §345 Poin member ──"
+PB1_345=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+M345=$(api "$OWNER" POST /menu "{\"nama\":\"Poin345\",\"category_id\":\"$CAT336\",\"harga_jual\":10000,\"mult\":1}" | jq -r '.id // ""')
+ATUR345_ASLI=$(api "$OWNER" GET /aturan-kasir)
+ATUR345=$(api "$OWNER" PUT /aturan-kasir "$(jq -c '.aturan.promo=[] | .aturan.service_persen=0 | .aturan.komisi={} | .aturan.harga={} | .aturan.rupiah_per_poin=1000 | .aturan.nilai_poin=100 | {versi, aturan}' <<<"$ATUR345_ASLI")")
+VER345=$(jq -r .versi <<<"$ATUR345")
+I345="[{\"menu_id\":\"$M345\",\"qty\":1}]"
+WA345="0812345$(printf '%05d' $((RANDOM % 100000)))"
+MEM345=".customer_nama=\"Sari345\"|.customer_wa=\"$WA345\""
+jual345() { # jual345 <total_dilihat> [jq tambahan] [client_ref]
+  api "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --argjson t "$1" --arg r "${3:-$(uuid99)}" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r}' | jq -c "${2:-.}")"
+}
+
+cek "tanpa member: nota tanpa poin & tanpa member" "V == 1" \
+  "$(jual345 10000 | jq 'if .sale.customerId==null and (.sale.pos.poin_diperoleh // 0)==0 then 1 else 0 end')"
+cek "tanpa member: penukaran poin ditolak" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" '{items:$it,tukar_poin:1,total_dilihat:9900}')")"
+
+CR345=$(uuid99)
+N345=$(jual345 10000 "$MEM345" "$CR345")
+ID345=$(jq -r .sale.id <<<"$N345"); MID345=$(jq -r .sale.customerId <<<"$N345")
+cek "member memperoleh 10 poin dari Rp10.000" "V == 10" "$(jq '.sale.pos.poin_diperoleh // 0' <<<"$N345")"
+cek "retry pembayaran mengembalikan nota yang sama" "V == 1" \
+  "$(jual345 10000 "$MEM345" "$CR345" | jq --arg i "$ID345" 'if .sale.id==$i then 1 else 0 end')"
+cek "retry tidak menggandakan perolehan poin" "V == 10" "$(api "$OWNER" GET "/aturan-kasir/member/$MID345" | jq .saldo)"
+
+TK345=$(mktemp -d)
+for n in 1 2; do (jual345 9000 "$MEM345|.tukar_poin=10" > "$TK345/$n.json") & done; wait
+cek "dua perangkat menukar saldo yang sama: tepat satu berhasil" "V == 1" \
+  "$(jq -s '[.[]|select(.sale.diskon==1000 and .sale.diskonKategori=="poin")]|length' "$TK345"/1.json "$TK345"/2.json)"
+cek "perangkat yang kalah ditolak karena saldo" "V == 1" \
+  "$(jq -s '[.[]|select((.error // "")|test("Poin melebihi saldo"))]|length' "$TK345"/1.json "$TK345"/2.json)"
+TUKAR345=$(jq -s -c '[.[]|select(.sale.id)][0]' "$TK345"/1.json "$TK345"/2.json)
+rm -rf "$TK345"
+cek "saldo sesudah penukaran = 10 − 10 + 9 perolehan nota penukaran" "V == 9" "$(api "$OWNER" GET "/aturan-kasir/member/$MID345" | jq .saldo)"
+
+R345=$(api "$OWNER" POST "/penjualan/$ID345/refund" "$(jq -nc --arg i "$(jq -r '.items[0].id' <<<"$N345")" --arg r "$(uuid99)" --arg p "$PIN_OWNER" '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],pin_owner:$p}')")
+cek "refund nota perolehan sesudah poinnya dibelanjakan diterima" "abs(V - 10000) < 0.001" "$(jq -r '.nominal // 0' <<<"$R345")"
+cek "saldo boleh negatif sesudah refund itu (−1)" "V == -1" "$(api "$OWNER" GET "/aturan-kasir/member/$MID345" | jq .saldo)"
+cek "saldo negatif tak bisa ditukar" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --arg wa "$WA345" '{items:$it,customer_wa:$wa,tukar_poin:1,total_dilihat:9900}')")"
+
+WAKTU345=$(date -u -d '+5 sec' +%Y-%m-%dT%H:%M:%S.000Z)
+sync345() { # sync345 <payload>
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$WAKTU345" --argjson p "$1" \
+    '{device_id:"uji345",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')"
+}
+P345=$(jq -nc --argjson it "$I345" --arg wa "$WA345" --arg v "$VER345" \
+  '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:10000,customer_nama:"Sari345",customer_wa:$wa,versi_aturan:$v}')
+cek "penjualan offline memperoleh poin saat sinkron" "V == 10" \
+  "$(sync345 "$P345" | jq '.hasil[0].data.sale.pos.poin_diperoleh // 0')"
+cek "penukaran poin dari antrean offline ditolak (wajib online)" "V == 1" \
+  "$(sync345 "$(jq -c '.tukar_poin=1 | .total_dilihat=9900' <<<"$P345")" | jq 'if .hasil[0].status=="gagal" and (.hasil[0].error|test("memerlukan koneksi")) then 1 else 0 end')"
+cek "saldo sesudah sinkron offline (−1 + 10)" "V == 9" "$(api "$OWNER" GET "/aturan-kasir/member/$MID345" | jq .saldo)"
+
+WA345_62="+62${WA345:1}"
+cek "WA bentuk +62 tercatat ke member yang sama" "V == 1" \
+  "$(jual345 10000 ".customer_wa=\"$WA345_62\"" | jq --arg m "$MID345" 'if .sale.customerId==$m then 1 else 0 end')"
+cek "nama kosong tak menimpa nama member" "V == 1" \
+  "$(api "$OWNER" GET "/customer/$MID345" | jq 'if .nama=="Sari345" then 1 else 0 end')"
+
+VOID345=$(jq -r .sale.id <<<"$TUKAR345")
+cek "void nota penukaran diterima" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$VOID345/batal" "$(jq -nc --arg r "$(uuid99)" '{kategori:"salah_input",client_ref:$r}')")"
+RIW345=$(api "$OWNER" GET "/aturan-kasir/member/$MID345")
+cek "void mengembalikan poin yang ditukar dan membalik perolehannya" "V == 1" \
+  "$(jq --arg n "$(jq -r .sale.nomor <<<"$TUKAR345")" 'if ([.riwayat[]|select(.nomor==$n and .jenis=="refund")|.perubahan]|sort)==[-9,10] then 1 else 0 end' <<<"$RIW345")"
+cek "saldo akhir = jumlah seluruh mutasi" "V == 1" "$(jq 'if (.saldo == ([.riwayat[].perubahan]|add)) and .saldo==20 then 1 else 0 end' <<<"$RIW345")"
+cek "setiap gerakan saldo merujuk satu nota" "V == 0" "$(jq '[.riwayat[]|select(.nomor==null or .nomor=="")]|length' <<<"$RIW345")"
+
+cek "§345 aturan kasir dikembalikan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$VER345" '.versi=$v | {versi, aturan}' <<<"$ATUR345_ASLI")")"
+cek "§345 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_345")"
+
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
 else
