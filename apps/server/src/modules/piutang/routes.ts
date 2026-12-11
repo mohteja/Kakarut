@@ -21,7 +21,6 @@ import type {
 import { db } from "../../db/client";
 import { branches, customers, kasShift, mutasiPiutang, sales, shifts, users } from "../../db/schema";
 import { BATAS_UANG } from "../../lib/batas-angka";
-import { potongLarik } from "../../lib/potong";
 import { zValidator } from "../../lib/validator";
 import { branchUntukTulis, requireRole, type AppEnv } from "../../middleware/auth";
 import { kunciMember, saldoPiutang, sisaBatas } from "./service";
@@ -72,7 +71,7 @@ export const piutangRoutes = new Hono<AppEnv>()
       .select({ t: sql<number>`coalesce(sum(${mutasiPiutang.perubahan}), 0)::float8` })
       .from(mutasiPiutang)
       .where(eq(mutasiPiutang.companyId, companyId));
-    const items: PiutangMemberRow[] = potongLarik(c, rows, BATAS_DAFTAR).map((r) => ({
+    const items: PiutangMemberRow[] = rows.slice(0, BATAS_DAFTAR).map((r) => ({
       id: r.id,
       nama: r.nama,
       wa: r.wa,
@@ -80,7 +79,11 @@ export const piutangRoutes = new Hono<AppEnv>()
       batas: r.batas,
       terakhir: r.terakhir ? new Date(r.terakhir).toISOString() : null,
     }));
-    return c.json({ items, total_piutang: total?.t ?? 0 } satisfies DaftarPiutangDto);
+    return c.json({
+      items,
+      total_piutang: total?.t ?? 0,
+      rows_terpotong: rows.length > BATAS_DAFTAR,
+    } satisfies DaftarPiutangDto);
   })
   .get("/member/:id", requireRole("owner", "admin", "cashier"), async (c) => {
     const companyId = c.get("auth").company_id!;

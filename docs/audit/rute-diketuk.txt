@@ -125,6 +125,8 @@ GET /api/pesan-meja-staf/pengaturan/statis
 GET /api/pesan-meja/status/:ref
 GET /api/pesanan
 GET /api/pesanan/:jenis/:id/log
+GET /api/piutang
+GET /api/piutang/member/:id
 GET /api/produksi
 GET /api/produksi/dana/:fakturId
 GET /api/produksi/faktur/:fakturId
@@ -281,6 +283,7 @@ POST /api/pesanan/:jenis/:id/item/:itemId/sajian
 POST /api/pesanan/:jenis/:id/item/:itemId/status
 POST /api/pesanan/:jenis/:id/sajian
 POST /api/pesanan/:jenis/:id/status
+POST /api/piutang/pelunasan
 POST /api/print/lan
 POST /api/produksi
 POST /api/produksi/faktur
@@ -336,4 +339,5 @@ PUT /api/penyimpanan/:id/petugas
 PUT /api/perlengkapan/:id/aturan
 PUT /api/perlengkapan/:id/supplier
 PUT /api/pesan-meja-staf/pengaturan/qris
+PUT /api/piutang/member/:id/batas
 PUT /api/profil/pin

@@ -5022,6 +5022,8 @@ export interface DaftarPiutangDto {
   items: PiutangMemberRow[];
   /** Jumlah seluruh utang member (tak ikut terpotong). */
   total_piutang: number;
+  /** true bila daftar dipotong di 300 member teratas. */
+  rows_terpotong: boolean;
 }
 export interface RiwayatPiutang {
   id: string;

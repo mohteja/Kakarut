@@ -19895,6 +19895,89 @@ cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §345 PIUTANG MEMBER (bayar nanti) — keputusan pemilik 2026-12-11: kasir boleh
+# mencatat piutang HANYA untuk member ber-WA dan dalam batas dari owner/admin;
+# boleh DP lewat campuran; pelunasan oleh kasir (tunai → kas shift) & owner.
+echo "── §345 Piutang member ──"
+PB1_345=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+MEM345=$(api "$OWNER" POST /customer '{"nama":"Utang 345","wa":"0812345678345"}' | jq -r '.id // ""')
+cek "§345 premis: member uji dibuat" "V == 1" "$([ -n "$MEM345" ] && echo 1 || echo 0)"
+jual345() { # jual345 <metode> <qty> [pembayaran-json] [wa]
+  jq -nc --arg m "$M336" --arg me "$1" --argjson q "$2" --argjson p "${3:-null}" --arg wa "${4-0812345678345}" --arg r "$(uuid99)" \
+    '{client_ref:$r,items:[{menu_id:$m,qty:$q}],is_dine_in:true,metode_bayar:$me}
+     + (if $wa=="" then {} else {customer_nama:"Utang 345",customer_wa:$wa} end)
+     + (if $p==null then {} else {pembayaran:$p} end)
+     + (if ($p|type)=="array" then {uang_diterima:([$p[]|select(.metode=="tunai")|.nominal]|add // 0)} else {} end)'; }
+saldo345() { api "$OWNER" GET "/piutang/member/$MEM345" | jq '.saldo'; }
+cek "§345 piutang tanpa member ditolak (400)" "V == 400" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jual345 piutang 1 null "")")"
+cek "§345 member tanpa batas piutang ditolak (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jual345 piutang 1)")"
+cek "§345 kasir tak boleh mengatur batas piutang (403)" "V == 403" \
+  "$(status_code_body "$REISS105" PUT "/piutang/member/$MEM345/batas" '{"batas_piutang":25000}')"
+cek "§345 owner mengatur batas Rp25.000" "V == 25000" \
+  "$(api "$OWNER" PUT "/piutang/member/$MEM345/batas" '{"batas_piutang":25000}' | jq '.batas')"
+AWAL345=$(api "$REISS105" GET /shift/aktif)
+NOTA345=$(api "$REISS105" POST /penjualan "$(jual345 piutang 1)")
+cek "§345 penjualan piutang penuh tercatat (metode piutang)" "V == 1" \
+  "$(jq 'if .sale.metodeBayar=="piutang" and .sale.total==10000 then 1 else 0 end' <<<"$NOTA345")"
+cek "§345 saldo piutang member Rp10.000" "V == 10000" "$(saldo345)"
+cek "§345 sinkron offline piutang ditolak — batasnya hanya bisa diperiksa daring" "V == 409" \
+  "$(api "$REISS105" POST /sync "$(sync316 "$(jual345 piutang 1 | jq -c 'del(.client_ref)')")" | jq '.hasil[0].kode')"
+DP345=$(api "$REISS105" POST /penjualan "$(jual345 campuran 2 '[{"metode":"tunai","nominal":5000},{"metode":"piutang","nominal":15000}]')")
+cek "§345 DP: campuran tunai Rp5.000 + piutang Rp15.000" "V == 1" \
+  "$(jq 'if .sale.metodeBayar=="campuran" and ([.sale.pembayaran[]|select(.metode=="piutang")|.nominal]==[15000]) then 1 else 0 end' <<<"$DP345")"
+cek "§345 saldo naik jadi Rp25.000 (pas batas)" "V == 25000" "$(saldo345)"
+cek "§345 melewati batas ditolak (409) dengan sisa batas disebut" "V == 1" \
+  "$(api "$REISS105" POST /penjualan "$(jual345 piutang 1)" | jq '(.error // "")|test("Melebihi batas piutang")|if . then 1 else 0 end')"
+AKHIR345=$(api "$REISS105" GET /shift/aktif)
+cek "§345 rekap shift: piutang terpisah (+Rp25.000), tunai hanya +Rp5.000" "V == 1" \
+  "$(jq -n --argjson a "$AWAL345" --argjson b "$AKHIR345" 'if (($b.penjualan_piutang // 0) - ($a.penjualan_piutang // 0))==25000 and ($b.penjualan_nontunai - $a.penjualan_nontunai)==0 then 1 else 0 end')"
+DPID345=$(jq -r .sale.id <<<"$DP345")
+REFDP345() { jq -nc --arg i "$(jq -r '.items[0].id' <<<"$DP345")" --arg r "$1" --argjson a "$2" '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],alokasi_kembali:$a}'; }
+cek "§345 refund nota DP tanpa bagian piutang ditolak (utang dipotong dulu)" "V == 400" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$DPID345/refund" "$(REFDP345 "$(uuid99)" '[{"metode":"tunai","nominal":10000}]')")"
+R345=$(uuid99)
+cek "§345 refund 1 porsi memotong piutang Rp10.000" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$DPID345/refund" "$(REFDP345 "$R345" '[{"metode":"piutang","nominal":10000}]')")"
+cek "§345 refund diulang tidak memotong dua kali" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$DPID345/refund" "$(REFDP345 "$R345" '[{"metode":"piutang","nominal":10000}]')")"
+cek "§345 saldo Rp15.000 sesudah refund" "V == 15000" "$(saldo345)"
+NID345=$(jq -r .sale.id <<<"$NOTA345")
+cek "§345 void nota piutang dengan metode kembali uang ditolak (400)" "V == 400" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$NID345/batal" '{"kategori":"pelanggan_batal","metode_kembali":"tunai"}')"
+cek "§345 void nota piutang menghapus utangnya" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$NID345/batal" '{"kategori":"pelanggan_batal"}')"
+cek "§345 saldo Rp5.000 sesudah void" "V == 5000" "$(saldo345)"
+cek "§345 hapus nota berpiutang ditolak — pakai Batalkan (409)" "V == 409" "$(status_code "$OWNER" DELETE "/penjualan/$DPID345")"
+SHIFT345=$(jq -r .id <<<"$AKHIR345")
+L345=$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"tunai",nominal:3000,catatan:"cicil"}')
+LUNAS345=$(api "$REISS105" POST /piutang/pelunasan "$L345")
+cek "§345 kasir menerima pelunasan tunai Rp3.000 → masuk kas shift" "V == 1" \
+  "$(jq 'if .saldo_sebelum==5000 and .saldo_sesudah==2000 and .masuk_kas_shift==true and (.nomor|startswith("LP-")) then 1 else 0 end' <<<"$LUNAS345")"
+cek "§345 pelunasan diulang memulangkan baris yang sama" "V == 1" \
+  "$(api "$REISS105" POST /piutang/pelunasan "$L345" | jq --arg i "$(jq -r .id <<<"$LUNAS345")" 'if .id==$i and $i!="null" then 1 else 0 end')"
+cek "§345 kas shift mencatat pelunasan sekali" "V == 1" \
+  "$(api "$OWNER" GET "/shift/$SHIFT345/mutasi-kas" | jq '[.[]|select(.jenis=="masuk" and .nominal==3000 and (.alasan|test("Pelunasan piutang Utang 345")))]|length')"
+cek "§345 pelunasan melebihi utang ditolak (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"qris",nominal:5000}')")"
+cek "§345 owner melunasi sisa lewat transfer" "V == 0" \
+  "$(api "$OWNER" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"transfer",nominal:2000}')" | jq '.saldo_sesudah')"
+DAF345=$(api "$REISS105" GET /piutang)
+cek "§345 daftar piutang memuat member (saldo 0, batas tetap)" "V == 1" \
+  "$(jq --arg m "$MEM345" '[.items[]|select(.id==$m and .saldo==0 and .batas==25000)]|length' <<<"$DAF345")"
+cek "§345 pencarian piutang menemukan member lewat WA" "V == 1" \
+  "$(api "$REISS105" GET "/piutang?q=678345" | jq --arg m "$MEM345" '[.items[]|select(.id==$m)]|length')"
+DET345=$(api "$REISS105" GET "/piutang/member/$MEM345")
+cek "§345 riwayat menjumlah ke saldo, pelaku terisi" "V == 1" \
+  "$(jq 'if ([.riwayat[].perubahan]|add)==.saldo and ([.riwayat[]|select(.oleh==null)]|length)==0 and .sisa_batas==25000 then 1 else 0 end' <<<"$DET345")"
+cek "§345 piutang member tenant lain tak terjangkau (404)" "V == 404" "$(status_code "$UJI260" GET "/piutang/member/$MEM345")"
+cek "§345 pelunasan member tenant lain ditolak (404)" "V == 404" \
+  "$(status_code_body "$UJI260" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"qris",nominal:1000}')")"
+cek "§345 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_345")"
+
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
 else

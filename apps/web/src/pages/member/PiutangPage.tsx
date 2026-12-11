@@ -9,7 +9,7 @@ import {
 } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, btnPrimary, btnSecondary, inputClass } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
-import { api, bacaTerpotong } from "../../lib/api";
+import { api } from "../../lib/api";
 import { formatRupiah, formatTanggalJam } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
 
@@ -23,14 +23,11 @@ import { uuidV4 } from "../../lib/idempoten";
 export function PiutangPage() {
   const [cari, setCari] = useState("");
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [terpotong, setTerpotong] = useState<number | null>(null);
   const q = cari.trim();
   const daftar = useQuery({
     queryKey: ["piutang", { q }],
     queryFn: () =>
-      api<DaftarPiutangDto>(q ? `/piutang?q=${encodeURIComponent(q)}` : "/piutang", {
-        bacaHeader: bacaTerpotong(setTerpotong),
-      }),
+      api<DaftarPiutangDto>(q ? `/piutang?q=${encodeURIComponent(q)}` : "/piutang"),
     placeholderData: (sebelumnya) => sebelumnya,
   });
 
@@ -99,9 +96,9 @@ export function PiutangPage() {
               </tbody>
             </table>
           )}
-          {terpotong && (
+          {daftar.data?.rows_terpotong && (
             <p className="mt-2 text-xs text-stone-500">
-              Menampilkan {terpotong} member teratas — cari nama untuk menemukan yang lain.
+              Menampilkan {daftar.data.items.length} member teratas — cari nama untuk menemukan yang lain.
             </p>
           )}
         </Card>
