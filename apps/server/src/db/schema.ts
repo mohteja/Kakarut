@@ -198,6 +198,11 @@ export const companies = pgTable("companies", {
    * harus jadi keputusan sadar pemiliknya, bukan efek samping pembaruan.
    */
   bayarDuluQrMeja: boolean("bayar_dulu_qr_meja").notNull().default(false),
+  /**
+   * ULASAN PELANGGAN (2026-12) — tautan "Beri ulasan" di struk WA + QR di
+   * struk cetak. Bawaan MATI: pemilik yang menyalakannya.
+   */
+  ulasanAktif: boolean("ulasan_aktif").notNull().default(false),
   blokirJualMinus: boolean("blokir_jual_minus").notNull().default(false),
   /** target penjualan (Rp) default untuk rekomendasi kebutuhan bahan baku */
   targetPenjualan: numeric("target_penjualan", { precision: 14, scale: 2, mode: "number" }),
@@ -1788,14 +1793,58 @@ export const sales = pgTable(
     diskonCatatan: text("diskon_catatan"),
     /** owner/admin yang PIN-nya mengizinkan diskon DI ATAS `diskon_maks_persen` */
     diskonDisetujuiOleh: uuid("diskon_disetujui_oleh").references(() => users.id),
+    /**
+     * ULASAN — kunci tautan ulasan publik (`/ulasan#<token>`). Nullable dan
+     * TANPA backfill: nota yang lahir sebelum kolom ini ada memang tak punya
+     * tautan. Default-nya dipasang terpisah di migrasi supaya ADD COLUMN tidak
+     * menulis ulang tabel `sales` yang sedang dipakai.
+     */
+    ulasanKode: uuid("ulasan_kode").defaultRandom(),
   },
   (t) => [
     uniqueIndex("sales_branch_nomor_uq").on(t.branchId, t.nomor),
+    uniqueIndex("sales_ulasan_kode_uq").on(t.ulasanKode),
     index("sales_company_branch_date_idx").on(t.companyId, t.branchId, t.saleDate),
     // rekap shift menyaring per shift_id — indeks parsial cukup, mayoritas NULL
     index("sales_shift_idx").on(t.shiftId),
     // papan meja: "transaksi apa saja di meja X sejak jam sekian"
     index("sales_meja_idx").on(t.branchId, t.mejaId, t.waktu),
+  ],
+);
+
+/**
+ * ULASAN PELANGGAN (2026-12) — satu ulasan per nota, ditulis pembeli lewat
+ * tautan publik `sales.ulasan_kode` tanpa login. Boleh diubah sampai 7 hari
+ * sejak nota (`MASA_UBAH_ULASAN_HARI`), lalu terkunci.
+ *
+ * Cabang, kasir, dan tanggal TIDAK disalin: semuanya fakta nota, dibaca lewat
+ * `sale_id`. Ulasan ikut hilang bila notanya dihapus permanen.
+ */
+export const ulasan = pgTable(
+  "ulasan",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "cascade" }),
+    rating: integer("rating").notNull(),
+    komentar: text("komentar"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** ulasan buruk (1–2 bintang) yang sudah ditangani; null = belum */
+    ditindaklanjutiAt: timestamp("ditindaklanjuti_at", { withTimezone: true }),
+    ditindaklanjutiOleh: uuid("ditindaklanjuti_oleh").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    catatanTindakLanjut: text("catatan_tindak_lanjut"),
+  },
+  (t) => [
+    uniqueIndex("ulasan_sale_uq").on(t.saleId),
+    index("ulasan_company_idx").on(t.companyId, t.createdAt),
+    check("ulasan_rating_ck", sql`${t.rating} BETWEEN 1 AND 5`),
   ],
 );
 

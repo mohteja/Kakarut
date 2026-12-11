@@ -11,6 +11,7 @@
 export const SEGMEN_RUTE_WEB: readonly string[] = [
   // publik
   "pesan-meja",
+  "ulasan",
   "tentang",
   "privasi",
   "syarat",

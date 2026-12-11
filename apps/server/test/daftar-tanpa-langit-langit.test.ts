@@ -136,7 +136,11 @@ const AGREGAT = /\b(count|sum|avg)\s*\(/i;
  * sajian & per kartu di Papan Pesanan) untuk nilai & ringkasannya — sebesar
  * pesanan satu meja, tak tumbuh bersama umur warung.
  */
-const DASAR = 69;
+const DASAR = 70;
+/*
+ * 69 → 70 (2026-12, ulasan pelanggan): `sale_items` SATU nota di halaman
+ * ulasan publik — sebesar satu nota, tak tumbuh bersama umur warung.
+ */
 /*
  * 63 → 64 pada 2026-09-03, dan naiknya sadar.
  *

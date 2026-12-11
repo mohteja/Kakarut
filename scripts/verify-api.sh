@@ -15631,7 +15631,7 @@ done
 # dipaku DUA ARAH terhadap kontraknya, bukan terhadap daftar yang diketik di
 # skrip ini.
 K273C=$(medan296 CompanyRow)
-cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (24 medan)" "V == 24" \
+cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (25 medan)" "V == 25" \
   "$(echo "$K273C" | grep -c .)"
 cek "§273 aturan bayar di kasir QR meja bernilai boolean" "V == 1" \
   "$(jq 'if (.bayarDuluQrMeja | type) == "boolean" then 1 else 0 end' <<<"$CO273")"
@@ -17773,7 +17773,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 42 + SaleItemRow 18 + SaleResult 4)" "V == 64" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 43 + SaleItemRow 18 + SaleResult 4)" "V == 65" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19894,6 +19894,99 @@ cek "laporan diskon: alasan penukaran poin bukan Promo" "V == 1" \
 cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
+
+# §350 — ULASAN PELANGGAN (2026-12): tautan struk WA + QR struk cetak.
+# Pembeli memberi bintang 1–5 + komentar tanpa login lewat token nota
+# (`sales.ulasan_kode`, header X-Ulasan); staf membaca di /laporan/ulasan.
+# ═══════════════════════════════════════════════════════════════════════════
+ulasan350() { # ulasan350 <kode> <method> [body] → "<http>\t<badan>"
+  local out
+  if [ -n "${3:-}" ]; then
+    out=$(curl -s -w '\n%{http_code}' -X "$2" "$BASE/api/ulasan" -H "X-Ulasan: $1" \
+      -H 'Content-Type: application/json' -d "$3")
+  else
+    out=$(curl -s -w '\n%{http_code}' -X "$2" "$BASE/api/ulasan" -H "X-Ulasan: $1")
+  fi
+  printf '%s\t%s' "${out##*$'\n'}" "${out%$'\n'*}"
+}
+kode350() { cut -f1 <<<"$1"; }
+badan350() { cut -f2- <<<"$1"; }
+
+cek "§350 ulasan bawaan MATI" "V == 0" \
+  "$(api "$OWNER" GET /company | jq 'if .ulasanAktif == false then 0 else 1 end')"
+JUAL350=$(api "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I1_344" --arg r "$(uuid99)" \
+  '{items:$it,is_dine_in:false,metode_bayar:"tunai",client_ref:$r}')")
+SALE350=$(jq -r '.sale.id // ""' <<<"$JUAL350")
+NOMOR350=$(jq -r '.sale.nomor // ""' <<<"$JUAL350")
+KODE350=$(jq -r '.sale.ulasanKode // ""' <<<"$JUAL350")
+cek "§350 nota baru membawa ulasanKode (uuid)" "V == 1" \
+  "$(grep -Eq '^[0-9a-f-]{36}$' <<<"$KODE350" && echo 1 || echo 0)"
+cek "§350 GET /penjualan/:id memulangkan kode yang sama" "V == 1" \
+  "$(api "$REISS105" GET "/penjualan/$SALE350" | jq --arg k "$KODE350" 'if .sale.ulasanKode==$k then 1 else 0 end')"
+cek "§350 fitur mati → halaman ulasan 404" "V == 404" "$(kode350 "$(ulasan350 "$KODE350" GET)")"
+cek "§350 hanya pemilik yang menyalakan ulasan (finance 403)" "V == 403" \
+  "$(status_code_body "$TFIN" PATCH /company '{"ulasan_aktif":true}')"
+cek "§350 pemilik menyalakan ulasan" "V == 1" \
+  "$(api "$OWNER" PATCH /company '{"ulasan_aktif":true}' | jq 'if .ulasanAktif==true then 1 else 0 end')"
+
+R350=$(ulasan350 "$KODE350" GET)
+cek "§350 GET /ulasan publik 200" "V == 200" "$(kode350 "$R350")"
+cek "§350 nota terbaca: nomor, item, belum diulas, masih bisa diubah" "V == 1" \
+  "$(badan350 "$R350" | jq --arg n "$NOMOR350" 'if .nomor==$n and (.items|length)>=1 and .ulasan==null and .bisa_ubah==true and (.batas|length)>0 then 1 else 0 end')"
+cek "§350 halaman publik tak membawa harga/total/id" "V == 0" \
+  "$(badan350 "$R350" | jq '[paths|map(tostring)|join(".")|select(test("total|harga|hpp|id$|company|cashier"))]|length')"
+cek "§350 tanpa token → 404" "V == 404" "$(kode350 "$(ulasan350 "" GET)")"
+cek "§350 token asing → 404" "V == 404" "$(kode350 "$(ulasan350 "$(uuid99)" GET)")"
+cek "§350 token staf saja tak membuka ulasan" "V == 404" "$(status_code "$OWNER" GET /ulasan)"
+cek "§350 bintang 6 ditolak" "V == 400" "$(kode350 "$(ulasan350 "$KODE350" PUT '{"rating":6}')")"
+cek "§350 bintang 0 ditolak" "V == 400" "$(kode350 "$(ulasan350 "$KODE350" PUT '{"rating":0}')")"
+cek "§350 kunci asing ditolak" "V == 400" "$(kode350 "$(ulasan350 "$KODE350" PUT '{"rating":3,"sale_id":"x"}')")"
+cek "§350 komentar > 500 huruf ditolak" "V == 400" \
+  "$(kode350 "$(ulasan350 "$KODE350" PUT "$(jq -nc '{rating:3,komentar:("a"*501)}')")")"
+B0_350=$(api "$OWNER" GET /laporan/ulasan/ringkas | jq '.buruk_terbuka')
+R350=$(ulasan350 "$KODE350" PUT '{"rating":1,"komentar":"  Kuahnya dingin  "}')
+cek "§350 ulasan 1 bintang tersimpan (komentar dirapikan)" "V == 1" \
+  "$(badan350 "$R350" | jq 'if .ulasan.rating==1 and .ulasan.komentar=="Kuahnya dingin" then 1 else 0 end')"
+cek "§350 lencana: ulasan buruk terbuka bertambah satu" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b+1 then 1 else 0 end')"
+LAP350=$(api "$OWNER" GET "/laporan/ulasan?branch_id=all")
+ID350=$(jq -r --arg s "$SALE350" '[.items[]|select(.sale_id==$s)][0].id // ""' <<<"$LAP350")
+cek "§350 laporan memuat ulasan nota ini (nomor, kasir, komentar)" "V == 1" \
+  "$(jq --arg s "$SALE350" --arg n "$NOMOR350" '[.items[]|select(.sale_id==$s and .nomor==$n and .rating==1 and .komentar=="Kuahnya dingin" and .kasir!=null and .ditindaklanjuti_at==null)]|length' <<<"$LAP350")"
+cek "§350 ringkasan: jumlah, rata, per bintang, per cabang/kasir/hari" "V == 1" \
+  "$(jq 'if .ringkas.jumlah>=1 and .ringkas.rata!=null and (.ringkas.per_bintang|length)==5 and .ringkas.per_bintang[0]>=1 and (.per_cabang|length)>=1 and (.per_kasir|length)>=1 and (.per_hari|length)>=1 and .terpotong==false then 1 else 0 end' <<<"$LAP350")"
+cek "§350 buruk belum ditangani didahulukan" "V == 1" \
+  "$(jq 'if .items[0].rating<=2 and .items[0].ditindaklanjuti_at==null then 1 else 0 end' <<<"$LAP350")"
+cek "§350 finance boleh membaca laporan ulasan" "V == 200" "$(status_code "$TFIN" GET /laporan/ulasan)"
+cek "§350 kasir tak boleh membaca laporan ulasan" "V == 403" "$(status_code "$REISS105" GET /laporan/ulasan)"
+cek "§350 tenant lain tak melihat ulasan ini" "V == 0" \
+  "$(api "$UJI260" GET "/laporan/ulasan?branch_id=all&dari=2020-01-01" | jq --arg i "$ID350" '[.items[]?|select(.id==$i)]|length')"
+cek "§350 tenant lain tak bisa menindaklanjuti" "V == 404" \
+  "$(status_code_body "$UJI260" PATCH "/laporan/ulasan/$ID350/tindak-lanjut" '{"catatan":"x"}')"
+cek "§350 tindak lanjut tanpa catatan ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PATCH "/laporan/ulasan/$ID350/tindak-lanjut" '{"catatan":"  "}')"
+cek "§350 id bukan uuid → 404" "V == 404" \
+  "$(status_code_body "$OWNER" PATCH "/laporan/ulasan/bukan-id/tindak-lanjut" '{"catatan":"x"}')"
+TL350=$(api "$OWNER" PATCH "/laporan/ulasan/$ID350/tindak-lanjut" '{"catatan":"Sudah ditelepon, diberi voucher"}')
+cek "§350 tindak lanjut tercatat (waktu, nama, catatan)" "V == 1" \
+  "$(jq 'if .ditindaklanjuti_at!=null and .ditindaklanjuti_oleh!=null and .catatan_tindak_lanjut=="Sudah ditelepon, diberi voucher" then 1 else 0 end' <<<"$TL350")"
+cek "§350 lencana turun setelah ditindaklanjuti" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b then 1 else 0 end')"
+ulasan350 "$KODE350" PUT '{"rating":1,"komentar":"Kuahnya dingin"}' > /dev/null
+cek "§350 kirim ulang isi yang sama: tindak lanjut tetap" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b then 1 else 0 end')"
+ulasan350 "$KODE350" PUT '{"rating":2,"komentar":"Kuahnya dingin, pelayan lama"}' > /dev/null
+cek "§350 isi berubah = keluhan baru: tindak lanjut lama gugur" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b+1 then 1 else 0 end')"
+R350=$(ulasan350 "$KODE350" PUT '{"rating":5,"komentar":null}')
+cek "§350 diubah jadi 5 bintang (masih dalam 7 hari)" "V == 1" \
+  "$(badan350 "$R350" | jq 'if .ulasan.rating==5 and .ulasan.komentar==null then 1 else 0 end')"
+cek "§350 ulasan baik tak masuk lencana" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b then 1 else 0 end')"
+cek "§350 satu ulasan per nota (diubah, bukan bertambah)" "V == 1" \
+  "$(api "$OWNER" GET "/laporan/ulasan?branch_id=all" | jq --arg s "$SALE350" '[.items[]|select(.sale_id==$s)]|length')"
+cek "§350 pemilik mematikan ulasan" "V == 200" "$(status_code_body "$OWNER" PATCH /company '{"ulasan_aktif":false}')"
+cek "§350 fitur dimatikan → tautan lama 404" "V == 404" "$(kode350 "$(ulasan350 "$KODE350" GET)")"
 
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1

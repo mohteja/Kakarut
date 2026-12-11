@@ -1,4 +1,5 @@
 import { PesanMejaPage } from "./pages/publik/PesanMejaPage";
+import { UlasanPage } from "./pages/publik/UlasanPage";
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -43,6 +44,7 @@ const LaporanPage = lazy(() => import("./pages/laporan/LaporanPage").then((m) =>
 const LaporanMenuLarisPage = lazy(() => import("./pages/laporan/LaporanMenuLarisPage").then((m) => ({ default: m.LaporanMenuLarisPage })));
 const LaporanDurasiPesananPage = lazy(() => import("./pages/laporan/LaporanDurasiPesananPage").then((m) => ({ default: m.LaporanDurasiPesananPage })));
 const LaporanSelisihPage = lazy(() => import("./pages/laporan/LaporanSelisihPage").then((m) => ({ default: m.LaporanSelisihPage })));
+const LaporanUlasanPage = lazy(() => import("./pages/laporan/LaporanUlasanPage").then((m) => ({ default: m.LaporanUlasanPage })));
 const LaporanDiskonPage = lazy(() => import("./pages/laporan/LaporanDiskonPage").then((m) => ({ default: m.LaporanDiskonPage })));
 const TutupTokoPage = lazy(() => import("./pages/laporan/TutupTokoPage").then((m) => ({ default: m.TutupTokoPage })));
 const LaporanVoidRefundPage = lazy(() => import("./pages/laporan/LaporanVoidRefundPage").then((m) => ({ default: m.LaporanVoidRefundPage })));
@@ -125,6 +127,7 @@ export default function App() {
   // Jalur yang bukan rute mana pun → "tidak ditemukan" (server menjawab 404).
   if (!ruteWebDikenal(pathname)) return <TidakDitemukanPage />;
   if (pathname === "/pesan-meja") return <PesanMejaPage />;
+  if (pathname === "/ulasan") return <UlasanPage />;
   if (pathname === "/tentang") return <LandingPage />;
   if (pathname === "/privasi") return <PrivasiPage />;
   if (pathname === "/syarat") return <SyaratPage />;
@@ -221,6 +224,7 @@ export default function App() {
                 <Route path="/laporan/tutup-toko" element={<TutupTokoPage />} />
                 <Route path="/laporan/void-refund" element={<LaporanVoidRefundPage />} />
                 <Route path="/laporan/diskon" element={<LaporanDiskonPage />} />
+                <Route path="/laporan/ulasan" element={<LaporanUlasanPage />} />
                 <Route path="/profil" element={<ProfilPage />} />
                 <Route path="/kasir/riwayat" element={<RiwayatPage />} />
                 <Route path="/stok" element={<StokPage />} />
@@ -379,6 +383,7 @@ export default function App() {
                 <Route path="/laporan/tutup-toko" element={<TutupTokoPage />} />
                 <Route path="/laporan/void-refund" element={<LaporanVoidRefundPage />} />
                 <Route path="/laporan/diskon" element={<LaporanDiskonPage />} />
+                <Route path="/laporan/ulasan" element={<LaporanUlasanPage />} />
                   <Route path="/sampah" element={<TempatSampahPage />} />
                   <Route path="/member" element={<MemberPage />} />
                   <Route path="/menu" element={<MenuListPage />} />

@@ -19,6 +19,7 @@ export * from "./pesanan";
 export * from "./prorata";
 export * from "./receipt";
 export * from "./struk-wa";
+export * from "./ulasan";
 export * from "./order-slip";
 export * from "./bon-tagihan";
 export * from "./refund";

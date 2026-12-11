@@ -287,6 +287,7 @@ export function situsSatuHop(
  * pengukuran, bukan oleh argumen.
  */
 const DIKECUALIKAN_HOP = new Map<string, string>([
+  ["modules/ulasan/routes.ts:dtoPublik", "ulasan publik: `n` hanya baris nota dari token (id, nomor, waktu) untuk dirakit DTO-nya; tak ada angka yang diadili"],
   ["aturan-kasir.ts:bagi","bobot kotor per baris sudah dibulatkan ke sen sebelum dialokasikan"],
   ["aturan-kasir.ts:hitungPb1","jumlah dasar pajak dibulatkan ke sen sebelum fungsi PB1 bersama"],
   // Saran takaran resep (Laporan Selisih Pemakaian, 2026-12-01): `faktor` =

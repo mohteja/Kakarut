@@ -66,6 +66,8 @@ export interface StrukWa {
   catatan?: string | null;
   kasir?: string | null;
   footer?: string | null;
+  /** tautan "Beri ulasan" (`tautanUlasan`); null = fitur ulasan mati / nota offline */
+  ulasan_url?: string | null;
 }
 
 /** "12" / "12.5" — angka ringkas, paling banyak 2 desimal. */
@@ -112,6 +114,7 @@ export function strukWaDariReceipt(d: ReceiptData): StrukWa {
     catatan: d.catatan ?? null,
     kasir: d.kasir ?? null,
     footer: d.footer ?? null,
+    ulasan_url: d.ulasanUrl ?? null,
   };
 }
 
@@ -172,6 +175,10 @@ export function teksStrukWa(s: StrukWa): string {
   b.push("");
   if (s.kasir?.trim()) b.push(`Kasir: ${s.kasir.trim()}`);
   b.push(s.footer?.trim() ? s.footer.trim() : "Terima kasih!");
+  if (s.ulasan_url?.trim()) {
+    b.push("");
+    b.push(`Beri ulasan: ${s.ulasan_url.trim()}`);
+  }
   return b.join("\n");
 }
 

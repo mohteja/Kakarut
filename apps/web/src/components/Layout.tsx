@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useUlasanBuruk } from "../lib/ulasan-ringkas";
 import type {
   BeliPerlengkapanDaftar,
   PengajuanRow,
@@ -118,6 +119,8 @@ export function Layout() {
     enabled: !!auth && !auth.user.is_super_admin && !hrdGuard,
     refetchInterval: 120_000,
   });
+  // lencana ulasan buruk (merah) di menu Laporan — lihat `badgeMerahUlasan`
+  const ulasanBuruk = useUlasanBuruk();
   const stokKritis = stok?.filter((r) => r.status !== "aman").length ?? 0;
   const adaHabis = stok?.some((r) => r.status === "habis") ?? false;
 
@@ -383,6 +386,17 @@ export function Layout() {
     ) : null;
   };
   const navFlex = (s: { isActive: boolean }) => `${linkClass(s)} flex items-center gap-2`;
+  // Ulasan 1–2 bintang yang belum ditindaklanjuti → lencana MERAH di Laporan
+  // (merah, bukan oranye: keluhan pelanggan, bukan pekerjaan rutin).
+  const badgeMerahUlasan = ulasanBuruk.gagal ? badgeOranye(0, ulasanBuruk.gagal, "nav-lencana-ulasan") : ulasanBuruk.jumlah > 0 ? (
+    <span
+      data-testid="nav-lencana-ulasan"
+      title="Ulasan buruk belum ditindaklanjuti"
+      className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-bold text-white"
+    >
+      {ulasanBuruk.jumlah}
+    </span>
+  ) : null;
 
   // Konten adalah AREA SCROLL TERSENDIRI (terpisah dari sidebar) — tiap
   // pindah halaman, mulai lagi dari paling atas (klik menu bawah sidebar
@@ -514,8 +528,9 @@ export function Layout() {
               <NavLink to="/dashboard" className={linkClass}>
                 🏠 Beranda
               </NavLink>
-              <NavLink to="/laporan" className={linkClass}>
-                📊 Laporan
+              <NavLink to="/laporan" className={navFlex}>
+                <span>📊 Laporan</span>
+                {badgeMerahUlasan}
               </NavLink>
               <NavLink to="/profil" className={linkClass}>
                 👤 Profil Saya
@@ -594,8 +609,9 @@ export function Layout() {
               {/* Laporan tepat di bawah Beranda — gating tetap sama seperti
                   posisi lamanya di blok Operasional (manajemen di Kantor). */}
               {isManajemen && penuh && (
-                <NavLink to="/laporan" className={linkClass}>
-                  📊 Laporan
+                <NavLink to="/laporan" className={navFlex}>
+                  <span>📊 Laporan</span>
+                  {badgeMerahUlasan}
                 </NavLink>
               )}
               {/* Rekap absen bulanan + ACC cuti/libur — Kantor saja, jadi tak

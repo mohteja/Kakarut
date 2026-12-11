@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { labelCabangKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";
 import { KETERANGAN_SALINAN_STRUK, TEKS_SALINAN } from "@kakarut/shared";
 import { labelMejaPesanan } from "@kakarut/shared";
-import { nomorWaInternasional, strukWaDariReceipt, tautanWa, teksStrukWa } from "@kakarut/shared";
+import { nomorWaInternasional, strukWaDariReceipt, tautanUlasan, tautanWa, teksStrukWa } from "@kakarut/shared";
+import QRCode from "qrcode";
 import type {
   CabangDto,
   CompanyRow,
@@ -57,7 +58,7 @@ function catatanBaris(it: { catatan: string | null; qtyRefund: number }): string
  */
 type CompanyStruk = Pick<
   CompanyRow,
-  "nama" | "alamat" | "telepon" | "pb1Rate" | "receiptFooter" | "receiptShowAlamat"
+  "nama" | "alamat" | "telepon" | "pb1Rate" | "receiptFooter" | "receiptShowAlamat" | "ulasanAktif"
 >;
 
 /**
@@ -158,6 +159,27 @@ export function ReceiptModal({
   const alamatStruk = cabangStruk?.alamat ?? company?.alamat ?? null;
   const teleponStruk = cabangStruk?.telepon ?? company?.telepon ?? null;
 
+  /**
+   * ULASAN — tautan "Beri ulasan" (struk WA) + QR (struk cetak & pratinjau).
+   * Hanya bila pemilik menyalakannya dan notanya punya kode (nota lama: null).
+   */
+  const ulasanUrl =
+    company?.ulasanAktif && data.sale.ulasanKode ? tautanUlasan(location.origin, data.sale.ulasanKode) : null;
+  const [qrUlasan, setQrUlasan] = useState<string | null>(null);
+  useEffect(() => {
+    let batal = false;
+    if (!ulasanUrl) {
+      setQrUlasan(null);
+      return;
+    }
+    QRCode.toDataURL(ulasanUrl, { margin: 1, width: 240 })
+      .then((png) => !batal && setQrUlasan(png))
+      .catch(() => !batal && setQrUlasan(null));
+    return () => {
+      batal = true;
+    };
+  }, [ulasanUrl]);
+
   function toReceiptData(): ReceiptData {
     return {
       companyNama: company?.nama ?? auth?.company?.nama ?? "Terakasir",
@@ -204,6 +226,7 @@ export function ReceiptModal({
       catatan: data.sale.catatan,
       kasir: data.kasir ?? null,
       footer: footerRaw,
+      ulasanUrl,
     };
   }
 
@@ -407,6 +430,12 @@ export function ReceiptModal({
             {data.sale.catatan && <div className="mt-2">Catatan: {data.sale.catatan}</div>}
             {data.kasir && <div className="mt-2">Kasir: {data.kasir}</div>}
             <div className="mt-3 text-center">{footer}</div>
+            {ulasanUrl && qrUlasan && (
+              <div className="mt-2 flex flex-col items-center" data-testid="qr-ulasan">
+                <div className="text-xs">Pindai untuk beri ulasan</div>
+                <img src={qrUlasan} alt="QR ulasan" className="size-28" />
+              </div>
+            )}
     </>
   );
 

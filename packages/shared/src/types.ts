@@ -80,6 +80,8 @@ export interface CompanyRow {
   receiptShowAlamat: boolean;
   diskonMaksPersen: number;
   bayarDuluQrMeja?: boolean;
+  /** ulasan pelanggan lewat tautan struk WA + QR struk cetak (bawaan mati) */
+  ulasanAktif?: boolean;
   blokirJualMinus: boolean;
   /**
    * target omzet bulanan; `null` = belum diatur ATAU peminta bukan manajemen
@@ -2661,6 +2663,11 @@ export interface SaleRow {
   diskonCatatan: string | null;
   /** owner/admin yang PIN-nya mengizinkan diskon di atas batas kasir */
   diskonDisetujuiOleh: string | null;
+  /**
+   * kunci tautan ulasan publik (`tautanUlasan`); null = nota lahir sebelum
+   * fitur ulasan ada. Tautan hanya ditampilkan bila `CompanyRow.ulasanAktif`.
+   */
+  ulasanKode?: string | null;
 }
 
 /** Satu baris `sale_items` pada struk. */
@@ -5069,4 +5076,74 @@ export interface PemeriksaanQrStatisDto {
   nominal: number;
   png: string;
   tiket: string;
+}
+
+// ── ULASAN PELANGGAN (2026-12) ─────────────────────────────────────────────
+
+/** `GET/PUT /ulasan` (publik, header `X-Ulasan`) — nota yang diulas. */
+export interface UlasanPublikDto {
+  usaha: string;
+  cabang: string;
+  nomor: string;
+  /** ISO — waktu nota */
+  waktu: string;
+  items: { nama: string; qty: number }[];
+  ulasan: { rating: number; komentar: string | null } | null;
+  /** false = masa ubah sudah lewat; ulasan terkunci */
+  bisa_ubah: boolean;
+  /** ISO — batas terakhir menulis/mengubah ulasan */
+  batas: string;
+}
+
+/** Satu ulasan di laporan staf. */
+export interface UlasanItemDto {
+  id: string;
+  sale_id: string;
+  nomor: string;
+  tanggal: string;
+  cabang: string;
+  kasir: string | null;
+  rating: number;
+  komentar: string | null;
+  /** ISO — kapan ulasan terakhir ditulis */
+  diubah_at: string;
+  /** ISO; null = belum ditindaklanjuti */
+  ditindaklanjuti_at: string | null;
+  ditindaklanjuti_oleh: string | null;
+  catatan_tindak_lanjut: string | null;
+}
+
+export interface UlasanKelompok {
+  /** tanggal (per_hari), branch_id (per_cabang), atau user_id (per_kasir) */
+  kunci: string;
+  nama: string;
+  jumlah: number;
+  rata: number;
+}
+
+/** `GET /laporan/ulasan` */
+export interface LaporanUlasanDto {
+  dari: string;
+  sampai: string;
+  ringkas: {
+    jumlah: number;
+    /** null = belum ada ulasan di periode ini */
+    rata: number | null;
+    /** jumlah ulasan per bintang; indeks 0 = bintang 1 */
+    per_bintang: number[];
+  };
+  per_hari: UlasanKelompok[];
+  per_cabang: UlasanKelompok[];
+  per_kasir: UlasanKelompok[];
+  /** buruk yang belum ditindaklanjuti dulu, lalu terbaru */
+  items: UlasanItemDto[];
+  /** true = daftar `items` dipotong di `BATAS_DAFTAR_ULASAN` */
+  terpotong: boolean;
+  /** ulasan 1–2 bintang yang belum ditindaklanjuti — SELURUH waktu, semua cabang */
+  buruk_terbuka: number;
+}
+
+/** `GET /laporan/ulasan/ringkas` — lencana menu Laporan. */
+export interface UlasanRingkasDto {
+  buruk_terbuka: number;
 }

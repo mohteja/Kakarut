@@ -1,3 +1,4 @@
+import { UlasanAktif } from "./UlasanAktif";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { CabangDataBar } from "../../components/CabangDataBar";
@@ -243,6 +244,7 @@ type KunciAngka = "feedLines" | "chunkSize" | "chunkDelayMs";
 export function PrinterPage() {
   const { settings, updateSettings, status, transport, connect, disconnect, printTest } =
     usePrinter();
+  const { auth } = useAuth();
 
   /**
    * `min`/`max` pada `<input type="number">` hanya mengatur tombol panah dan
@@ -296,6 +298,8 @@ export function PrinterPage() {
 
       {/* Struk per cabang (server) — di atas, karena berlaku untuk semua kasir cabang */}
       <StrukCabangSection />
+
+      {auth?.user.role === "owner" && <UlasanAktif />}
 
       <CetakContohSection />
 

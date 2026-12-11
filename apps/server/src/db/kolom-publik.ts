@@ -35,6 +35,7 @@ export const KOLOM_COMPANY = {
   receiptShowAlamat: companies.receiptShowAlamat,
   diskonMaksPersen: companies.diskonMaksPersen,
   bayarDuluQrMeja: companies.bayarDuluQrMeja,
+  ulasanAktif: companies.ulasanAktif,
   blokirJualMinus: companies.blokirJualMinus,
   targetPenjualan: companies.targetPenjualan,
   foodCostMaks: companies.foodCostMaks,
@@ -102,4 +103,5 @@ export const KOLOM_SALE = {
   diskonKategori: sales.diskonKategori,
   diskonCatatan: sales.diskonCatatan,
   diskonDisetujuiOleh: sales.diskonDisetujuiOleh,
+  ulasanKode: sales.ulasanKode,
 } as const;

@@ -212,6 +212,22 @@ export class EscPosBuilder {
     return this.raw(ESCPOS.DRAWER_KICK);
   }
 
+  /**
+   * QR code native printer (GS ( k, model 2, koreksi galat M). `modul` =
+   * lebar satu modul dalam titik (1–16). Printer yang tak mengenal perintah
+   * ini mengabaikannya — teks di atasnya tetap tercetak.
+   */
+  qr(data: string, modul = 5): this {
+    const isi = Array.from(sanitizeAscii(data), (ch) => ch.charCodeAt(0) & 0x7f);
+    const len = isi.length + 3;
+    return this.raw([0x1d, 0x28, 0x6b, 4, 0, 0x31, 0x41, 0x32, 0x00])
+      .raw([0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x43, Math.max(1, Math.min(16, modul))])
+      .raw([0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x45, 0x31])
+      .raw([0x1d, 0x28, 0x6b, len & 0xff, (len >> 8) & 0xff, 0x31, 0x50, 0x30, ...isi])
+      .raw([0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30])
+      .raw(ESCPOS.LF);
+  }
+
   build(): Uint8Array {
     return Uint8Array.from(this.bytes);
   }

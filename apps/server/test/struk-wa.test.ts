@@ -3,7 +3,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { barisAcuanStrukWa } from "../src/scripts/acuan-struk-wa-mobile";
 import {
+  buildReceiptBytes,
   nomorWaInternasional,
+  tautanUlasan,
   strukWaDariReceipt,
   tautanWa,
   teksStrukWa,
@@ -67,6 +69,25 @@ describe("struk WhatsApp", () => {
     expect(nomorWaInternasional("")).toBeNull();
     expect(nomorWaInternasional(null)).toBeNull();
     expect(nomorWaInternasional("6281234567890123456")).toBeNull();
+  });
+
+  it("ULASAN: tautan 'Beri ulasan' sesudah footer hanya bila ada url", () => {
+    const url = tautanUlasan("https://terakasir.com/", "abc");
+    expect(url).toBe("https://terakasir.com/ulasan#abc");
+    const t = teksStrukWa(strukWaDariReceipt({ ...receipt, ulasanUrl: url }));
+    expect(t.endsWith("Terima kasih!\n\nBeri ulasan: https://terakasir.com/ulasan#abc")).toBe(true);
+    expect(teksStrukWa(strukWaDariReceipt(receipt))).not.toContain("ulasan");
+  });
+
+  it("ULASAN: struk cetak memuat QR (GS ( k) berisi url — dan tidak bila tanpa url", () => {
+    const opts = { charsPerLine: 32, feedLines: 3, cut: true, drawerKick: false };
+    const ada = Buffer.from(buildReceiptBytes({ ...receipt, ulasanUrl: "https://x.id/ulasan#k" }, opts));
+    const tanpa = Buffer.from(buildReceiptBytes(receipt, opts));
+    const simpan = Buffer.from([0x1d, 0x28, 0x6b, 21 + 3, 0, 0x31, 0x50, 0x30]);
+    expect(ada.indexOf(simpan)).toBeGreaterThan(0);
+    expect(ada.indexOf(Buffer.from("https://x.id/ulasan#k"))).toBeGreaterThan(ada.indexOf(simpan));
+    expect(ada.indexOf(Buffer.from("Pindai untuk beri ulasan"))).toBeGreaterThan(0);
+    expect(tanpa.indexOf(Buffer.from([0x1d, 0x28, 0x6b]))).toBe(-1);
   });
 
   it("tautan wa.me menyandikan teks; tanpa nomor WhatsApp meminta pilih kontak", () => {

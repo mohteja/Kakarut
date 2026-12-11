@@ -56,6 +56,12 @@ const pos = {
 
 const kasus: { masuk: StrukWa; wa: string | null }[] = [
   { masuk: dasar, wa: "081234567890" },
+  // ULASAN: tautan "Beri ulasan" sesudah footer; spasi tepi dibuang
+  {
+    masuk: { ...dasar, ulasan_url: "  https://terakasir.com/ulasan#0b7e3a52-4c1d-4f7e-9a3b-2d5c6e7f8a9b  " },
+    wa: null,
+  },
+  { masuk: { ...dasar, ulasan_url: "   " }, wa: null },
   { masuk: { ...dasar, pelanggan: null, meja: null, dine_in: false, kasir: null }, wa: null },
   {
     masuk: {

@@ -78,6 +78,8 @@ GET /api/laporan/menu-laris
 GET /api/laporan/pembelian
 GET /api/laporan/selisih-pemakaian
 GET /api/laporan/tutup-toko
+GET /api/laporan/ulasan
+GET /api/laporan/ulasan/ringkas
 GET /api/laporan/void-refund
 GET /api/meja
 GET /api/meja/:id/log
@@ -159,6 +161,7 @@ GET /api/supplier
 GET /api/supplier/:id/kartu
 GET /api/transfer-stok
 GET /api/transfer-stok/saldo
+GET /api/ulasan
 PATCH /api/admin/tenants/:id
 PATCH /api/cabang/:id
 PATCH /api/company
@@ -170,6 +173,7 @@ PATCH /api/kategori/:id
 PATCH /api/kebersihan/:id
 PATCH /api/kebersihan/:id/catatan
 PATCH /api/kebersihan/area/:id
+PATCH /api/laporan/ulasan/:id/tindak-lanjut
 PATCH /api/meja/:id
 PATCH /api/meja/ruangan/:id
 PATCH /api/pembelian/faktur/:key
@@ -337,3 +341,4 @@ PUT /api/perlengkapan/:id/aturan
 PUT /api/perlengkapan/:id/supplier
 PUT /api/pesan-meja-staf/pengaturan/qris
 PUT /api/profil/pin
+PUT /api/ulasan

@@ -94,6 +94,8 @@ export interface ReceiptData {
   footer?: string | null;
   /** cetakan KEDUA dst. dari nota yang sama — kepala & kaki bertanda SALINAN */
   salinan?: boolean;
+  /** tautan ulasan (`tautanUlasan`) — dicetak sebagai QR di bawah footer; null = tanpa */
+  ulasanUrl?: string | null;
 }
 
 export interface ReceiptOptions {
@@ -211,6 +213,7 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
 
   // Footer
   b.align("center").text(data.footer?.trim() ? data.footer : "Terima kasih!");
+  if (data.ulasanUrl?.trim()) b.feed(1).text("Pindai untuk beri ulasan").qr(data.ulasanUrl.trim());
   if (data.salinan) cetakTandaSalinan(b.divider(), KETERANGAN_SALINAN_STRUK);
 
   b.feed(opts.feedLines);

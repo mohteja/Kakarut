@@ -179,6 +179,7 @@ const TAK_DIKLAIM: Record<string, string> = {
  * cuma bahwa daftarnya tak bertambah tanpa keputusan.
  */
 const BUKAN_KOLOM: Record<string, string> = {
+  rating: "bintang ulasan 1–5 (kolom integer ber-CHECK), bukan uang",
   beli: "jumlah unit syarat promo dalam JSON aturan kasir",
   gratis: "jumlah unit hadiah promo dalam JSON aturan kasir",
   kuota: "batas banyak penukaran voucher",
