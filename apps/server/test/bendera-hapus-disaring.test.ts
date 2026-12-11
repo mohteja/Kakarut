@@ -40,6 +40,16 @@ import { SRC, berkasTs } from "./util/sql-mentah";
  */
 const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
   [
+    "modules/piutang/routes.ts",
+    {
+      situs: 1,
+      alasan:
+        "riwayat PIUTANG menyambung `sales` HANYA untuk nama kasir nota (pelaku baris penjualan). " +
+        "Nota yang sudah dibatalkan/dibuang tetap bagian buku utang member — mutasi koreksinya " +
+        "ikut tampil, jadi menyaringnya justru membuat riwayat tak lagi menjumlah ke saldo",
+    },
+  ],
+  [
     "modules/gaji/routes.ts",
     {
       situs: 2,

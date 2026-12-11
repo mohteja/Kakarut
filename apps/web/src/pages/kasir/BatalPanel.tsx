@@ -1,4 +1,4 @@
-import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
+import { AlokasiBayar, rincian, sisaAlokasi, sisaUtangNota, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import {
@@ -35,14 +35,18 @@ export function BatalPanel({
   const [pin, setPin] = useState("");
   const [alokasi,setAlokasi] = useState<IsianAlokasi>({});
   const campuran = data.sale.metodeBayar === "campuran";
-  const nonTunai = !campuran && data.sale.metodeBayar !== "tunai";
+  // Nota piutang: refund/batal MENGURANGI utang member, bukan mengembalikan uang.
+  const notaPiutang = data.sale.metodeBayar === "piutang";
+  const nonTunai = !campuran && !notaPiutang && data.sale.metodeBayar !== "tunai";
   const [metodeKembali, setMetodeKembali] = useState<
     "tunai" | "qris" | "transfer" | null
-  >(campuran || nonTunai ? null : "tunai");
+  >(campuran || nonTunai || notaPiutang ? null : "tunai");
   // Satu kejadian pembatalan = satu kunci idempoten (pembatalan ganda ditolak
   // server juga, tapi kiriman ulang yang sama tak boleh jadi galat palsu).
   const refKejadian = useRef<string | null>(null);
   const sisaUang = data.sale.total;
+  const potongPiutang = Math.min(sisaUang, sisaUtangNota(data.sale));
+  const nilaiAlokasi: IsianAlokasi = { ...alokasi, piutang: potongPiutang > 0 ? String(potongPiutang) : undefined };
 
   const kirim = useMutation({
     mutationFn: () => {
@@ -51,7 +55,7 @@ export function BatalPanel({
         method: "POST",
         body: {
           client_ref: refKejadian.current,
-          ...(campuran ? {alokasi_kembali:rincian(alokasi)} : {}),
+          ...(campuran ? {alokasi_kembali:rincian(nilaiAlokasi)} : {}),
           kategori,
           catatan: catatan.trim() || null,
           ...(butuhPin ? { pin_owner: pin } : {}),
@@ -73,9 +77,13 @@ export function BatalPanel({
       data-testid="panel-batal"
     >
       <div className="text-xs text-red-900">
-        Transaksi <b>tetap tercatat</b> dengan tanda <b>DIBATALKAN</b>. Uang{" "}
-        <b>{formatRupiah(sisaUang)}</b> dikembalikan dan dicatat di shift yang
-        sedang buka; bahan kembali ke stok.
+        Transaksi <b>tetap tercatat</b> dengan tanda <b>DIBATALKAN</b>.{" "}
+        {notaPiutang ? (
+          <>Piutangnya <b>{formatRupiah(sisaUang)}</b> dihapus dari utang member</>
+        ) : (
+          <>Uang <b>{formatRupiah(sisaUang)}</b> dikembalikan dan dicatat di shift yang
+          sedang buka</>
+        )}; bahan kembali ke stok.
       </div>
       <div>
         <div className="text-xs font-medium text-red-900">Alasan (wajib)</div>
@@ -110,7 +118,12 @@ export function BatalPanel({
         />
       </label>
 
-      {campuran && sisaUang > 0 && <AlokasiBayar total={sisaUang} nilai={alokasi} ubah={v=>{refKejadian.current=null;setAlokasi(v);}}/>}
+      {notaPiutang && sisaUang > 0 && (
+        <div data-testid="batal-kurangi-piutang" className="rounded-lg bg-white px-3 py-2 text-xs text-amber-900">
+          Nota piutang — tak ada uang yang dikembalikan; piutang {data.sale.customerNama ?? "member"} berkurang {formatRupiah(potongPiutang)}.
+        </div>
+      )}
+      {campuran && sisaUang > 0 && <AlokasiBayar total={sisaUang} nilai={nilaiAlokasi} piutang={potongPiutang} ubah={v=>{refKejadian.current=null;setAlokasi(v);}}/>}
       {nonTunai && sisaUang > 0 && (
         <div data-testid="batal-metode-kembali">
           <div className="text-xs font-medium text-red-900">
@@ -133,7 +146,7 @@ export function BatalPanel({
                 key={m}
                 type="button"
                 data-testid={`batal-metode-${m}`}
-                onClick={() => m !== "campuran" && setMetodeKembali(m)}
+                onClick={() => m !== "campuran" && m !== "piutang" && setMetodeKembali(m)}
                 className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
                   metodeKembali === m
                     ? "border-red-600 bg-red-600 text-white"
@@ -185,7 +198,7 @@ export function BatalPanel({
             kurangCatatan ||
             kirim.isPending ||
             (butuhPin && pin.length !== 6) ||
-            (campuran && sisaAlokasi(sisaUang,alokasi) !== 0) || (nonTunai && sisaUang > 0 && metodeKembali === null)
+            (campuran && sisaAlokasi(sisaUang,nilaiAlokasi) !== 0) || (nonTunai && sisaUang > 0 && metodeKembali === null)
           }
           className="flex-1 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
         >

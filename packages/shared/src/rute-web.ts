@@ -40,6 +40,7 @@ export const SEGMEN_RUTE_WEB: readonly string[] = [
   "perlengkapan",
   "permintaan-stok",
   "pesanan",
+  "piutang",
   "produksi",
   "profil",
   "rekap-absen",

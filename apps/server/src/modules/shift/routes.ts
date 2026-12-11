@@ -143,6 +143,7 @@ export async function rekapWindow(
     .select({
       metode: sales.metodeBayar,
       bagianTunai: sql<number>`SUM(COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'tunai'),0))::float8`,
+      bagianPiutang: sql<number>`SUM(COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'piutang'),0))::float8`,
       total: sql<number>`COALESCE(SUM(${sales.total} + ${sales.refundTotal}), 0)::float8`,
       jumlah: sql<number>`count(*)::int`,
     })
@@ -162,7 +163,8 @@ export async function rekapWindow(
   const metodeRefund = sql<string>`COALESCE(${saleRefunds.metodeKembali}, ${sales.metodeBayar})`;
   const refundRows = await exec
     .select({ metode: metodeRefund, nominal: sum(saleRefunds.nominal),
-      bagianTunai: sql<number>`SUM(COALESCE((SELECT nominal FROM refund_payments WHERE refund_id = ${saleRefunds.id} AND metode = 'tunai'),0))::float8` })
+      bagianTunai: sql<number>`SUM(COALESCE((SELECT nominal FROM refund_payments WHERE refund_id = ${saleRefunds.id} AND metode = 'tunai'),0))::float8`,
+      bagianPiutang: sql<number>`SUM(COALESCE((SELECT nominal FROM refund_payments WHERE refund_id = ${saleRefunds.id} AND metode = 'piutang'),0))::float8` })
     .from(saleRefunds)
     .innerJoin(sales, eq(saleRefunds.saleId, sales.id))
     .where(
@@ -175,25 +177,31 @@ export async function rekapWindow(
     )
     .groupBy(sql`1`);
 
+  // PIUTANG bukan uang yang masuk laci maupun rekening: dihitung terpisah,
+  // tak pernah ikut "non-tunai" (yang dicocokkan dengan mutasi QRIS/bank).
   let tunai = 0;
   let nontunai = 0;
+  let piutang = 0;
   let jumlah = 0;
   for (const r of rows) {
     const t = Number(r.total ?? 0);
     if (r.metode === "tunai") tunai += t;
-    else { tunai += r.bagianTunai; nontunai += t - r.bagianTunai; }
+    else if (r.metode === "piutang") piutang += t;
+    else { tunai += r.bagianTunai; piutang += r.bagianPiutang; nontunai += t - r.bagianTunai - r.bagianPiutang; }
     jumlah += r.jumlah;
   }
   for (const r of refundRows) {
     const t = Number(r.nominal ?? 0);
     if (r.metode === "tunai") tunai -= t;
-    else { tunai -= r.bagianTunai; nontunai -= t - r.bagianTunai; }
+    else if (r.metode === "piutang") piutang -= t;
+    else { tunai -= r.bagianTunai; piutang -= r.bagianPiutang; nontunai -= t - r.bagianTunai - r.bagianPiutang; }
   }
   const [kas] = await exec.select({
     masuk: sql<number>`COALESCE(SUM(${kasShift.nominal}) FILTER (WHERE ${kasShift.jenis} = 'masuk'),0)::float8`,
     keluar: sql<number>`COALESCE(SUM(${kasShift.nominal}) FILTER (WHERE ${kasShift.jenis} = 'keluar'),0)::float8`,
   }).from(kasShift).where(eq(kasShift.shiftId,shiftId));
-  return { kas_masuk: kas.masuk, kas_keluar: kas.keluar, penjualan_tunai: tunai, penjualan_nontunai: nontunai, jumlah_transaksi: jumlah };
+  return { kas_masuk: kas.masuk, kas_keluar: kas.keluar, penjualan_tunai: tunai, penjualan_nontunai: nontunai,
+    penjualan_piutang: piutang, jumlah_transaksi: jumlah };
 }
 
 export function kasRekap(modalAwal: number, rekap: Awaited<ReturnType<typeof rekapWindow>>): number {
@@ -690,6 +698,10 @@ export const shiftRoutes = new Hono<AppEnv>()
           COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'tunai'),0)
           - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='tunai'),0)
           ELSE 0 END)::float8`,
+        bagianPiutang: sql<number>`SUM(CASE WHEN ${sales.metodeBayar} = 'campuran' THEN
+          COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'piutang'),0)
+          - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='piutang'),0)
+          ELSE 0 END)::float8`,
         jumlah: sql<number>`count(*)::int`,
       })
       .from(sales)
@@ -762,7 +774,8 @@ export const shiftRoutes = new Hono<AppEnv>()
       const cur = salesByBranch.get(r.branchId) ?? { tunai: 0, nontunai: 0, jumlah: 0 };
       const t = Number(r.total ?? 0);
       if (r.metode === "tunai") cur.tunai += t;
-      else { cur.tunai += r.bagianTunai; cur.nontunai += t - r.bagianTunai; }
+      // Piutang belum uang: tak ikut tunai maupun non-tunai pantauan.
+      else if (r.metode !== "piutang") { cur.tunai += r.bagianTunai; cur.nontunai += t - r.bagianTunai - r.bagianPiutang; }
       cur.jumlah += Number(r.jumlah ?? 0);
       salesByBranch.set(r.branchId, cur);
     }

@@ -110,7 +110,7 @@ export const penyesuaianStatusEnum = pgEnum("penyesuaian_status", [
 export const pesananStatusEnum = pgEnum("pesanan_status", ["dikerjakan", "selesai", "batal"]);
 /** jenis meja: meja makan biasa (dine-in) vs meja "Ruang Tunggu" untuk take away */
 export const mejaTipeEnum = pgEnum("meja_tipe", ["dine_in", "takeaway"]);
-export const metodeBayarEnum = pgEnum("metode_bayar", ["tunai", "qris", "transfer", "campuran"]);
+export const metodeBayarEnum = pgEnum("metode_bayar", ["tunai", "qris", "transfer", "campuran", "piutang"]);
 /** jenis cap absensi karyawan: masuk (datang) vs keluar (pulang) */
 export const attendanceTipeEnum = pgEnum("attendance_tipe", ["masuk", "keluar"]);
 
@@ -1244,6 +1244,12 @@ export const customers = pgTable(
     /** nomor WhatsApp (digit ternormalisasi) — identitas member per perusahaan */
     wa: text("wa").notNull(),
     catatan: text("catatan"),
+    /**
+     * Batas piutang (bayar nanti) member ini, rupiah. 0 = tak boleh berutang —
+     * bawaannya, jadi member lama tak tiba-tiba bisa berutang sebelum owner
+     * memutuskannya.
+     */
+    batasPiutang: numeric("batas_piutang", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -3320,6 +3326,39 @@ export const mutasiPoin = pgTable("mutasi_poin", {
   jenis: text("jenis").$type<JenisMutasiPoin>().notNull(),
   waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
 }, t => [index("mutasi_poin_member_idx").on(t.companyId, t.memberId, t.waktu)]);
+
+/**
+ * BUKU PIUTANG MEMBER — satu baris per kejadian yang mengubah utang member.
+ * Saldo = jumlah `perubahan` (positif = utang bertambah). Bentuknya sengaja
+ * kembar `mutasi_poin`: refund/void menulis baris negatif, tak ada baris yang
+ * diubah sesudah ditulis.
+ *
+ *   penjualan  +bagian piutang nota
+ *   refund     −bagian piutang yang dibatalkan (refund/void)
+ *   pelunasan  −uang yang diterima; `metode` & `kas_shift_id` (tunai ke laci)
+ */
+export const mutasiPiutang = pgTable("mutasi_piutang", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  memberId: uuid("member_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+  saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+  /** nomor nota (penjualan/refund) atau nomor kuitansi pelunasan */
+  nomor: text("nomor").notNull(),
+  perubahan: numeric("perubahan", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  jenis: text("jenis").$type<"penjualan" | "refund" | "pelunasan">().notNull(),
+  /** cara bayar pelunasan; null untuk penjualan/refund */
+  metode: metodeBayarEnum("metode"),
+  kasShiftId: uuid("kas_shift_id").references(() => kasShift.id, { onDelete: "set null" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  clientRef: uuid("client_ref"),
+  catatan: text("catatan"),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index("mutasi_piutang_member_idx").on(t.companyId, t.memberId, t.waktu),
+  uniqueIndex("mutasi_piutang_client_ref_uq").on(t.companyId, t.clientRef),
+  check("mutasi_piutang_tanda", sql`(${t.jenis} = 'penjualan' AND ${t.perubahan} > 0) OR (${t.jenis} <> 'penjualan' AND ${t.perubahan} < 0)`),
+]);
 
 export const pemakaianVoucher = pgTable("pemakaian_voucher", {
   companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),

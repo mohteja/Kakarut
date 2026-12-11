@@ -13,6 +13,7 @@ const METODE_LABEL: Record<string, string> = {
   tunai: "💵 Tunai",
   qris: "📱 QRIS",
   transfer: "🏦 Transfer",
+  piutang: "📒 Piutang",
 };
 
 /**

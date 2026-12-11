@@ -2,7 +2,7 @@ import { aturanUntukCabang, ATURAN_AWAL, batasDiskonRupiah, diskonPerluPin, harg
 import { izinRefundKasir } from "../../lib/pin-refund";
 import { rincianMutasiPoin } from "../aturan-kasir/poin";
 import { bacaAturan, saldoPoin } from "../aturan-kasir/service";
-import { aturanKasir, mutasiPoin, pemakaianVoucher } from "../../db/schema";
+import { aturanKasir, mutasiPiutang, mutasiPoin, pemakaianVoucher } from "../../db/schema";
 import { waktuDi } from "../../lib/time";
 import { ambilNomorAntrean } from "../meja/antrean";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -43,6 +43,7 @@ import {
 } from "../../lib/batas-angka";
 import { kodeCabang, tanggalDi } from "../../lib/time";
 import { upsertCustomer } from "../customer/service";
+import { bagianPiutang, pastikanPiutangBoleh } from "../piutang/service";
 import {
   hppBaris,
   komponenEfektif,
@@ -790,6 +791,13 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         throw new HTTPException(400, {message: "Rincian pembayaran harus memakai metode berbeda dan tepat sebesar total tagihan"});
       }
     } else if (bagian.length) throw new HTTPException(400, {message: "Pilih metode campuran untuk memakai rincian pembayaran"});
+    // PIUTANG: hanya member, dalam batasnya, dan hanya saat online.
+    await pastikanPiutangBoleh(tx, {
+      companyId: params.companyId,
+      member,
+      piutang: bagianPiutang(metodeBayar, total, bagian),
+      transaksiSusulan: params.transaksiSusulan,
+    });
     const tunai = metodeBayar === "tunai" ? total : bagian.find(b => b.metode === "tunai")?.nominal;
     let uangDiterima: number | null = null;
     if (tunai != null && params.uangDiterima != null) {
@@ -896,6 +904,14 @@ export async function simpanPenjualan(
       })));
     }
     if (bagian.length) await tx.insert(salePayments).values(bagian.map(b => ({ saleId: sale.id, ...b })));
+    const piutang = bagianPiutang(nota.metodeBayar, nota.total, bagian);
+    if (piutang > 0 && nota.customerId) {
+      await tx.insert(mutasiPiutang).values({
+        companyId: params.companyId, memberId: nota.customerId, branchId: branch.id, saleId: sale.id,
+        nomor: sale.nomor, perubahan: piutang, jenis: "penjualan",
+        waktu: sale.waktu,
+      });
+    }
 
     /**
      * TUTUP open bill di sini — di dalam transaksi yang sama dengan

@@ -1,5 +1,5 @@
 import { BatalSajianModal, type IzinBatalIsian } from "../pesanan/BatalSajianModal";
-import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type SaldoPoinMember, type KanalJual, type VersiAturanKasir } from "@kakarut/shared";
+import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type SaldoPoinMember, type PiutangMemberDetail, type KanalJual, type VersiAturanKasir } from "@kakarut/shared";
 import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -388,6 +388,21 @@ export function KasirPage() {
   const [memberPoin, setMemberPoin] = useState<MemberCariRow | null>(null);
   const saldo = useQuery({queryKey:["poin-member", memberPoin?.id], queryFn:()=>api<SaldoPoinMember>(`/aturan-kasir/member/${memberPoin!.id}`),
     enabled: !!memberPoin && memberPoin.wa === konsumenWa && aturan.nilai_poin > 0});
+  /**
+   * PIUTANG (bayar nanti) hanya untuk member ber-WA. Batasnya diperiksa
+   * server; sisa batas di sini sekadar petunjuk bila member dipilih dari daftar.
+   */
+  const bolehPiutang = !!konsumenWa.trim();
+  const memberPiutang = useQuery({
+    queryKey: ["piutang-member", memberPoin?.id],
+    queryFn: () => api<PiutangMemberDetail>(`/piutang/member/${memberPoin!.id}`),
+    enabled: !!memberPoin && memberPoin.wa === konsumenWa,
+  });
+  useEffect(() => {
+    if (bolehPiutang) return;
+    setMetodeBayar((m) => (m === "piutang" ? "tunai" : m));
+    setAlokasi((a) => (a.piutang ? { ...a, piutang: undefined } : a));
+  }, [bolehPiutang]);
   // Pilih member dari dropdown → isi nama & WA sekaligus, tutup dropdown.
   function pilihMember(m: MemberCariRow) {
     setMemberPoin(m); setPoin("");
@@ -802,7 +817,7 @@ export function KasirPage() {
           metode_bayar: metodeBayar,
           ...(campuran ? {pembayaran:rincian(alokasi)} : {}),
           ...(tunai > 0 && uangNum > 0 ? { uang_diterima: uangNum } : {}),
-          ...(!campuran && metodeBayar !== "tunai" && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
+          ...(!campuran && metodeBayar !== "tunai" && metodeBayar !== "piutang" && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
           ...(diskon > 0
             ? {
                 diskon_tipe: diskonTipe,
@@ -2020,7 +2035,7 @@ export function KasirPage() {
               {/* Metode pembayaran — langkah 2 saja */}
               {langkahBayar === "bayar" && (
               <div className="grid grid-cols-3 gap-1.5 pt-1">
-                {(["tunai", "qris", "transfer", "campuran"] as const).map((m) => (
+                {(["tunai", "qris", "transfer", "campuran", ...(bolehPiutang ? (["piutang"] as const) : [])] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -2031,13 +2046,26 @@ export function KasirPage() {
                         : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50"
                     }`}
                   >
-                    {m === "tunai" ? "💵 Tunai" : m === "qris" ? "📱 QRIS" : m === "transfer" ? "🏦 Transfer" : "Campuran"}
+                    {m === "tunai" ? "💵 Tunai" : m === "qris" ? "📱 QRIS" : m === "transfer" ? "🏦 Transfer" : m === "piutang" ? "📒 Piutang" : "Campuran"}
                   </button>
                 ))}
               </div>
               )}
-              {langkahBayar === "bayar" && campuran && <AlokasiBayar total={total} nilai={alokasi} ubah={setAlokasi}/> }
-              {langkahBayar === "bayar" && !campuran && metodeBayar !== "tunai" && (
+              {langkahBayar === "bayar" && campuran && <AlokasiBayar total={total} nilai={alokasi} ubah={setAlokasi} piutang={bolehPiutang ? "isian" : undefined}/> }
+              {langkahBayar === "bayar" && (metodeBayar === "piutang" || (campuran && Number(alokasi.piutang || 0) > 0)) && (
+                <div data-testid="info-piutang" className="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+                  Dicatat sebagai utang {konsumenNama.trim() || "member"}.
+                  {memberPiutang.isError && <> Sisa batas tak termuat — server tetap memeriksanya saat menyimpan.</>}
+                  {memberPiutang.data && (
+                    <> Utang sekarang {formatRupiah(memberPiutang.data.saldo)}
+                      {memberPiutang.data.batas > 0
+                        ? <> · sisa batas {formatRupiah(memberPiutang.data.sisa_batas)}</>
+                        : <> · belum diberi batas piutang (owner/admin mengaturnya di halaman Piutang)</>}
+                    </>
+                  )}
+                </div>
+              )}
+              {langkahBayar === "bayar" && !campuran && metodeBayar !== "tunai" && metodeBayar !== "piutang" && (
                 <input
                   value={refBayar}
                   onChange={(e) => setRefBayar(e.target.value.slice(0, 64))}

@@ -68,6 +68,14 @@ const MILIK_PERUSAHAAN = new Map<string, string>([
     "slip gaji MILIK SENDIRI: `slipMilikSendiri(company, auth.sub)` menyaring per orang (404 bila bukan miliknya), jadi cabang tak relevan — `memberships` hanya satelit nama cabang di slip",
   ],
   [
+    "GET /piutang",
+    "utang MEMBER milik perusahaan: member yang berbelanja piutang di cabang A boleh melunasi di cabang B, jadi kasir harus melihat saldo lintas cabang. `mutasi_piutang.branch_id` hanya satelit 'dicatat di cabang mana'",
+  ],
+  [
+    "GET /piutang/member/:id",
+    "yang dialamati `customers` (milik perusahaan); riwayat `mutasi_piutang` lintas cabang adalah buku utang SATU member — memotongnya per cabang membuat saldo yang dilihat kasir berbeda dari yang ditagih",
+  ],
+  [
     "POST /profil/password",
     "ganti password AKUN SENDIRI; `memberships` tersentuh lewat penerbitan ulang sesi, bukan lewat baris cabang mana pun",
   ],

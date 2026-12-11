@@ -2865,7 +2865,8 @@ export interface SampahRow {
 }
 
 /** Metode pembayaran transaksi. */
-export type MetodeTunggal = "tunai" | "qris" | "transfer";
+/** `piutang` = bagian yang BELUM dibayar (dicatat ke buku piutang member). */
+export type MetodeTunggal = "tunai" | "qris" | "transfer" | "piutang";
 export type MetodeBayar = MetodeTunggal | "campuran";
 export interface BagianBayar {
   metode: MetodeTunggal;
@@ -3396,6 +3397,8 @@ export interface Shift {
   /** null saat `hitung_buta` — SENGAJA null, bukan 0 (0 berarti "tak ada penjualan tunai") */
   penjualan_tunai: number | null;
   penjualan_nontunai: number;
+  /** bagian nota yang dicatat sebagai PIUTANG member (belum dibayar); tak masuk laci maupun non-tunai */
+  penjualan_piutang?: number;
   jumlah_transaksi: number;
   /** kas seharusnya di laci = modal_awal + penjualan_tunai; null bila `hitung_buta` */
   kas_sistem: number | null;
@@ -5003,6 +5006,52 @@ export interface SaldoPoinMember {
   saldo: number;
   riwayat: RiwayatPoin[];
   riwayat_terpotong: boolean;
+}
+
+/** Piutang member (bayar nanti). Saldo positif = member masih berutang. */
+export interface PiutangMemberRow {
+  id: string;
+  nama: string;
+  wa: string;
+  saldo: number;
+  batas: number;
+  /** Waktu mutasi piutang terakhir; null bila belum pernah berutang. */
+  terakhir: string | null;
+}
+export interface DaftarPiutangDto {
+  items: PiutangMemberRow[];
+  /** Jumlah seluruh utang member (tak ikut terpotong). */
+  total_piutang: number;
+}
+export interface RiwayatPiutang {
+  id: string;
+  waktu: string;
+  nomor: string;
+  jenis: "penjualan" | "refund" | "pelunasan";
+  perubahan: number;
+  metode: MetodeBayar | null;
+  catatan: string | null;
+  oleh: string | null;
+  cabang: string | null;
+}
+export interface PiutangMemberDetail {
+  member: { id: string; nama: string; wa: string };
+  saldo: number;
+  batas: number;
+  /** batas − saldo, tak kurang dari 0 (dihitung server). */
+  sisa_batas: number;
+  riwayat: RiwayatPiutang[];
+  riwayat_terpotong: boolean;
+}
+export interface PelunasanPiutangHasil {
+  id: string;
+  nomor: string;
+  nominal: number;
+  metode: "tunai" | "qris" | "transfer";
+  saldo_sebelum: number;
+  saldo_sesudah: number;
+  /** true bila pelunasan tunai dicatat sebagai kas masuk shift yang buka. */
+  masuk_kas_shift: boolean;
 }
 
 /** Menu publik QR hanya memuat pilihan yang boleh dilihat pelanggan. */

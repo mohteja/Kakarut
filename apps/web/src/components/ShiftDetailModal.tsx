@@ -24,6 +24,7 @@ const METODE_LABEL: Record<string, string> = {
   tunai: "Tunai",
   qris: "QRIS",
   transfer: "Transfer",
+  piutang: "Piutang",
   kartu: "Kartu",
   edc: "EDC",
 };
@@ -125,6 +126,7 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
                 dikunci, dan yang melihat kasir */}
             <Baris label="Penjualan tunai" value={rp(data.penjualan_tunai)} />
             <Baris label="Non-tunai" value={formatRupiah(data.penjualan_nontunai)} />
+            {(data.penjualan_piutang ?? 0) > 0 && <Baris label="Piutang member" value={formatRupiah(data.penjualan_piutang ?? 0)} />}
             <Baris label="Transaksi" value={`${data.jumlah_transaksi}×`} />
             <Baris label="Kas seharusnya" value={rp(data.kas_sistem)} warna="text-orange-600" />
             <Baris

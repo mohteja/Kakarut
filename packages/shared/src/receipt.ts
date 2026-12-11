@@ -12,6 +12,7 @@ const METODE_LABEL: Record<MetodeBayar, string> = {
   tunai: "Tunai",
   qris: "QRIS",
   transfer: "Transfer",
+  piutang: "Piutang",
 };
 
 export interface ReceiptItem {

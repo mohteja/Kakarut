@@ -96,6 +96,8 @@ const KOLOM: Record<string, string[]> = {
     "ingredients.harga_beli",
     "supplies.harga_beli",
     "companies.target_penjualan",
+    "customers.batas_piutang",
+    "mutasi_piutang.perubahan",
   ],
   BATAS_HARGA: [
     "menus.harga_jual",

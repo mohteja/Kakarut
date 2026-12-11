@@ -713,6 +713,11 @@ export function Layout() {
                   🧮 Tutup Kasir
                 </NavLink>
               )}
+              {isKasir && !dCk && (
+                <NavLink to="/piutang" className={linkClass}>
+                  📒 Piutang Member
+                </NavLink>
+              )}
               {!timDiCk && !dCk && (
                 <NavLink to="/menu/lihat" className={linkClass}>
                   🍜 Lihat Menu
@@ -877,6 +882,9 @@ export function Layout() {
                   </NavLink>
                   <NavLink to="/member" className={linkClass}>
                     👥 Member
+                  </NavLink>
+                  <NavLink to="/piutang" className={linkClass}>
+                    📒 Piutang Member
                   </NavLink>
                   <div className="mt-4 mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-stone-500">
                     Pengaturan

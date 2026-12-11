@@ -224,7 +224,7 @@ export function adu(
 export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
   ...[
     "/absensi/status", "/absensi", "/absensi/rekap", "/auth/me", "/aturan-kasir", "/bahan",
-    "/bahan/resep-ringkas", "/cabang", "/company", "/member-cari", "/customer",
+    "/bahan/resep-ringkas", "/cabang", "/company", "/member-cari", "/customer", "/piutang",
     "/kategori", "/kategori-bahan", "/kebersihan/area", "/kebersihan/rekap",
     "/kebersihan/ringkas", "/kebersihan", "/laporan", "/laporan/pembelian",
     "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/tutup-toko", "/laporan/bep?biaya_tetap=10000000",
@@ -296,6 +296,7 @@ export const DETAIL: RuteDetail[] = [
   { jalur: "/bahan/:id/supplier", peran: "owner", dari: "/bahan", sel: "[].id" },
   { jalur: "/aturan-kasir/member/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
   { jalur: "/customer/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
+  { jalur: "/piutang/member/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
   { jalur: "/kebersihan/:id", peran: "owner", dari: "/kebersihan", sel: "[].id" },
   { jalur: "/karyawan/:userId/aktivitas", peran: "owner", dari: "/karyawan", sel: "[].user_id" },
   { jalur: "/karyawan/:userId/tempat", peran: "owner", dari: "/karyawan", sel: "[].user_id" },

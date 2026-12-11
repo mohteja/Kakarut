@@ -149,6 +149,13 @@ describe("bukti peristiwa tak boleh disimpan sebagai FK yang bisa dinihilkan", (
      * berada. DITIMBANG DAN AMAN: ia TURUNAN posisi meja (dihitung ulang
      * tiap tata letak disimpan), bukan bukti peristiwa; ruangan dihapus →
      * meja cukup tampil di luar ruangan.
+     *
+     * KE-28..31 (2026-12-11): `mutasi_piutang.{branch_id, sale_id,
+     * kas_shift_id, user_id}`. DITIMBANG DAN AMAN: faktanya — `perubahan`,
+     * `jenis`, `metode`, `nomor`, `waktu` — tersimpan di barisnya sendiri,
+     * dan saldo piutang dihitung HANYA dari `perubahan`. Keempat FK cuma
+     * keterangan (di cabang mana, nota mana, kas shift mana, oleh siapa);
+     * nota berpiutang pun tak bisa dihapus (`DELETE /penjualan/:id` → 409).
      */
     const jumlah = (SCHEMA.match(/onDelete:\s*"set null"/g) ?? []).length;
     expect(
@@ -156,7 +163,7 @@ describe("bukti peristiwa tak boleh disimpan sebagai FK yang bisa dinihilkan", (
       "jumlah FK ON DELETE SET NULL berubah. Untuk yang baru: adakah kode yang " +
         "membacanya sebagai BUKTI sebuah peristiwa? Kalau ya, faktanya harus " +
         "disimpan terpisah — lihat `pernah_jadi_penjualan`",
-    ).toBe(27); // pesanan_meja_qr menyimpan keputusan diterima walau nota dihapus. pembayaran_meja mempertahankan status lunas, transaksi gateway dan nominal saat nota dihapus. mutasi_poin menyimpan nomor nota walau FK sale_id dilepas.
+    ).toBe(31); // mutasi_piutang: 4 FK keterangan (lihat KE-28..31). pesanan_meja_qr menyimpan keputusan diterima walau nota dihapus. pembayaran_meja mempertahankan status lunas, transaksi gateway dan nominal saat nota dihapus. mutasi_poin menyimpan nomor nota walau FK sale_id dilepas.
   });
 
   it("PASANGAN: pemindainya membaca berkas yang benar & tak hijau karena kosong", () => {

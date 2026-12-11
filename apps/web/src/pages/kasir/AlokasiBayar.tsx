@@ -1,9 +1,16 @@
-import type { BagianBayar, MetodeTunggal } from "@kakarut/shared";
+import type { BagianBayar, MetodeTunggal, SaleRow } from "@kakarut/shared";
 import { formatAngka } from "../../lib/format";
 import { inputClass } from "../../components/ui";
 
-const metode = ["tunai", "qris", "transfer"] as const;
+const metode = ["tunai", "qris", "transfer", "piutang"] as const;
 export type IsianAlokasi = Partial<Record<MetodeTunggal, string>>;
+
+const LABEL: Record<MetodeTunggal, string> = {
+  tunai: "Tunai",
+  qris: "QRIS",
+  transfer: "Transfer",
+  piutang: "Piutang (bayar nanti)",
+};
 
 export function rincian(nilai: IsianAlokasi): BagianBayar[] {
   return metode
@@ -16,31 +23,61 @@ export function sisaAlokasi(total: number, nilai: IsianAlokasi) {
   return (Math.round(total * 100) - terisi) / 100;
 }
 
-export function AlokasiBayar({ total, nilai, ubah }: {
+/**
+ * Sisa utang SEBUAH NOTA yang belum terpotong refund. Server memotong piutang
+ * LEBIH DULU pada tiap refund (`refund.ts`), jadi utang yang sudah terpotong
+ * selalu `min(refundTotal, bagian piutang)` — cukup dari medan struk.
+ */
+export function sisaUtangNota(sale: Pick<SaleRow, "metodeBayar" | "total" | "refundTotal" | "pembayaran">): number {
+  const awal =
+    sale.metodeBayar === "piutang"
+      ? sale.total + sale.refundTotal
+      : sale.metodeBayar === "campuran"
+        ? (sale.pembayaran?.find((b) => b.metode === "piutang")?.nominal ?? 0)
+        : 0;
+  return Math.max(0, Math.round((awal - sale.refundTotal) * 100) / 100);
+}
+
+/**
+ * `piutang`: tanpa → baris piutang tak tampil; `"isian"` → boleh diisi (nota
+ * baru untuk member); angka → bagian piutang TETAP (refund/batal nota
+ * berpiutang — server menuntut angka persis itu).
+ */
+export function AlokasiBayar({ total, nilai, ubah, piutang }: {
   total: number;
   nilai: IsianAlokasi;
   ubah: (nilai: IsianAlokasi) => void;
+  piutang?: "isian" | number;
 }) {
   const sisa = sisaAlokasi(total, nilai);
+  const tampil = metode.filter((m) => m !== "piutang" || (typeof piutang === "number" ? piutang > 0 : piutang === "isian"));
   return (
     <fieldset className="my-2 space-y-2">
       <legend className="text-sm font-semibold">Nominal per metode</legend>
-      {metode.map((m) => (
-        <label key={m} className="flex items-center justify-between gap-2">
-          {m === "qris" ? "QRIS" : m === "tunai" ? "Tunai" : "Transfer"}
-          <input
-            className={inputClass}
-            type="text"
-            inputMode="decimal"
-            placeholder="Rp 0"
-            value={nilai[m] ?? ""}
-            onChange={(e) => {
-              const angka = e.target.value.replace(",", ".");
-              if (/^\d*(?:\.\d{0,2})?$/.test(angka)) ubah({ ...nilai, [m]: angka });
-            }}
-          />
-        </label>
-      ))}
+      {tampil.map((m) => {
+        const tetap = m === "piutang" && typeof piutang === "number";
+        return (
+          <label key={m} className="flex items-center justify-between gap-2">
+            {LABEL[m]}
+            <input
+              className={inputClass}
+              type="text"
+              inputMode="decimal"
+              placeholder="Rp 0"
+              readOnly={tetap}
+              value={tetap ? String(piutang) : (nilai[m] ?? "")}
+              onChange={(e) => {
+                if (tetap) return;
+                const angka = e.target.value.replace(",", ".");
+                if (/^\d*(?:\.\d{0,2})?$/.test(angka)) ubah({ ...nilai, [m]: angka });
+              }}
+            />
+          </label>
+        );
+      })}
+      {typeof piutang === "number" && piutang > 0 && (
+        <div className="text-[11px] text-stone-600">Utang nota ini dipotong lebih dulu.</div>
+      )}
       <div aria-live="polite">
         {sisa < 0 ? "Kelebihan" : "Sisa"} Rp{formatAngka(Math.abs(sisa))}
       </div>

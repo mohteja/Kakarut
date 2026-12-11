@@ -55,6 +55,7 @@ const RiwayatEmailPage = lazy(() =>
 const OperasionalPage = lazy(() => import("./pages/operasional/OperasionalPage").then((m) => ({ default: m.OperasionalPage })));
 const TimBerandaPage = lazy(() => import("./pages/TimBerandaPage").then((m) => ({ default: m.TimBerandaPage })));
 const MemberPage = lazy(() => import("./pages/member/MemberPage").then((m) => ({ default: m.MemberPage })));
+const PiutangPage = lazy(() => import("./pages/member/PiutangPage").then((m) => ({ default: m.PiutangPage })));
 const LihatMenuPage = lazy(() => import("./pages/menu/LihatMenuPage").then((m) => ({ default: m.LihatMenuPage })));
 const MenuFormPage = lazy(() => import("./pages/menu/MenuFormPage").then((m) => ({ default: m.MenuFormPage })));
 const MenuListPage = lazy(() => import("./pages/menu/MenuListPage").then((m) => ({ default: m.MenuListPage })));
@@ -322,6 +323,8 @@ export default function App() {
                   <Route path="/kasir/tutup" element={<ShiftPage />} />
                 </>
               )}
+              {/* Piutang member: kasir (terima pelunasan) + owner/admin (atur batas) */}
+              {(isKasir || isManajemen) && <Route path="/piutang" element={<PiutangPage />} />}
               {/* Produksi/beli/bahan: manajemen + karyawan Central Kitchen
                   (server menolak tim non-CK; menu hanya tampil utk tim CK) */}
               {(isManajemen || isTim) && (
