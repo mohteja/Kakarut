@@ -6173,10 +6173,13 @@ cek "ETag gzip = ETag polos setelah awalan W/ dilepas" "V == 1" \
 # satu tenant, `no-cache` = wajib revalidasi (bukan "jangan simpan").
 cek "GET /menu membawa Cache-Control private, no-cache" "V == 1" \
   "$([ "$(hdr_of "$OWNER" /menu 'Cache-Control')" = "private, no-cache" ] && echo 1 || echo 0)"
+# `grep` TANPA `-q`: `-q` berhenti di baris pertama yang cocok, `tr` di
+# depannya lalu kena SIGPIPE, dan di bawah `pipefail` pipanya gagal walau
+# header-nya ada — terukur merah acak di CI 2026-12-11 ("tr: write error").
 cek "Cache-Control ikut terbawa pada respons 304" "V == 1" \
   "$(curl -s -o /dev/null -D - -X GET "$BASE/api/menu" -H "Authorization: Bearer $OWNER" \
       -H "If-None-Match: $(etag_of "$OWNER" /menu)" | tr -d '\r' \
-      | grep -qi '^cache-control: private, no-cache' && echo 1 || echo 0)"
+      | grep -i '^cache-control: private, no-cache' >/dev/null && echo 1 || echo 0)"
 # Vary berisi daftar nama header. Periksa setiap nama utuh tanpa bergantung
 # pada kapitalisasi, urutan, atau pemisahan menjadi beberapa baris header.
 VARY_MENU=$(hdr_of "$OWNER" /menu 'Vary' | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
