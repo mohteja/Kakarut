@@ -14,14 +14,14 @@ import {
   OWNER_EMAIL,
   OWNER_PASS,
   absenMasuk,
-  kosongkanMeja,
   masukLewatSesi,
   pastikanShiftTerbuka,
   pilihMeja,
   sesiApi,
 } from "./util";
 
-const MEJA = "Meja 6";
+/** Meja 1–4 dipakai spec lain; take away menampung banyak bill sekaligus. */
+const MEJA = "Kasir & Take Away";
 
 test("kasir: jual piutang ke member lalu terima pelunasan tunai", async ({ page, request }) => {
   const wa = `0813${String(Date.now()).slice(-8)}`;
@@ -36,12 +36,16 @@ test("kasir: jual piutang ke member lalu terima pelunasan tunai", async ({ page,
   });
   expect(batas.ok(), await batas.text()).toBe(true);
 
-  const token = await absenMasuk(request, KASIR_EMAIL, KASIR_PASS);
-  await kosongkanMeja(request, token, MEJA);
+  await absenMasuk(request, KASIR_EMAIL, KASIR_PASS);
   await masukLewatSesi(page, request, KASIR_EMAIL, KASIR_PASS);
   await page.goto("/kasir");
   await pastikanShiftTerbuka(page);
   await pilihMeja(page, MEJA);
+  // Take away menampung banyak bill; bila spec lain sedang punya bill terbuka
+  // di sana, modal daftar muncul — pilihMeja sudah menunggu modal meja tutup,
+  // jadi modal ini (kalau ada) sudah terpasang saat diperiksa.
+  const baru = page.getByTestId("take-away-baru");
+  if (await baru.isVisible()) await baru.click();
 
   await page.getByRole("button", { name: "Paket Premium" }).click();
   await page.getByRole("button", { name: /Premium Basooopa A/ }).click();
@@ -55,7 +59,7 @@ test("kasir: jual piutang ke member lalu terima pelunasan tunai", async ({ page,
 
   const struk = page.locator("#struk-print");
   await expect(struk).toContainText("Piutang");
-  const total = (await struk.innerText()).match(/TOTAL\s+Rp\s?([\d.]+)/)?.[1];
+  const total = (await struk.innerText()).match(/TOTAL\s*Rp\s*([\d.]+)/)?.[1];
   expect(total, "premis: total struk terbaca").toBeTruthy();
 
   await page.goto("/piutang");
