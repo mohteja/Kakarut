@@ -7,14 +7,18 @@ import {
   dibatalkanDapur,
   type PorsiBayar,
   hargaAddon,
+  hargaDasarKanal,
   hitungPb1,
   hitungService,
+  LABEL_KANAL,
+  type KanalPenjualan,
   penandaSajian,
   qtyEfektif,
   type SaleItemInput,
   type SebabPenjualanGagal,
 } from "@kakarut/shared";
 import { cadanganOpenBill, gerbangBerlaku, pesanStokKurang } from "./stok-keranjang";
+import { komisiKanalAktif, muatSetelanKanal } from "../kanal/setelan";
 import { db } from "../../db/client";
 import {
   branches,
@@ -135,6 +139,11 @@ export interface CreateSaleParams {
    * ditagih memakai harga yang dikunci di bill saat dipesan.
    */
   openBillId?: string | null;
+  /**
+   * KANAL PENJUALAN (2026-12-11). Kosong = `langsung` — atau, saat membayar
+   * open bill, kanal bill itu (harga barisnya sudah terkunci pada kanalnya).
+   */
+  kanal?: KanalPenjualan | null;
   /**
    * Transaksi SUSULAN — sudah terjadi di lapangan, baru sampai ke server
    * sekarang (sinkron offline). Gerbang "tolak melebihi stok" TIDAK berlaku
@@ -292,6 +301,7 @@ export async function createSale(params: CreateSaleParams) {
     const hargaBill = new Map<string, number>();
     /** nomor antrean take away bill yang dibayar — diwarisi transaksinya */
     let antreanBill: number | null = null;
+    let kanalBill: KanalPenjualan | null = null;
     /** snapshot add-on baris bill — ikut terkunci bersama harganya */
     const addonBill = new Map<string, AddonSnapBaris[]>();
     /**
@@ -320,6 +330,7 @@ export async function createSale(params: CreateSaleParams) {
           saleId: openBills.saleId,
           pernahJadiPenjualan: openBills.pernahJadiPenjualan,
           nomorAntrean: openBills.nomorAntrean,
+          kanal: openBills.kanal,
         })
         .from(openBills)
         .where(
@@ -351,6 +362,7 @@ export async function createSale(params: CreateSaleParams) {
         .for("update");
       if (!bill) throw new HTTPException(404, { message: "Open bill tidak ditemukan" });
       antreanBill = bill.nomorAntrean;
+      kanalBill = bill.kanal as KanalPenjualan;
       // Bill yang sudah ditutup tak boleh dibayar lagi — tanpa penjaga ini satu
       // bill bisa jadi dua transaksi bila tombol bayar tertekan dua kali atau
       // antrean offline mengirim ulang.
@@ -470,6 +482,33 @@ export async function createSale(params: CreateSaleParams) {
       });
     }
 
+    /*
+     * KANAL (2026-12-11). Membayar open bill → kanal bill-nya, tak bisa
+     * ditimpa: harga barisnya sudah dikunci pada kanal itu. Komisi disalin
+     * dari setelan SAAT INI — laporan menghitung rupiahnya dari baris ini.
+     */
+    if (kanalBill !== null && params.kanal && params.kanal !== kanalBill) {
+      throw new HTTPException(400, { message: "Kanal tak sama dengan kanal open bill yang dibayar" });
+    }
+    const kanal: KanalPenjualan = kanalBill ?? params.kanal ?? "langsung";
+    let komisiPersen = 0;
+    if (kanal !== "langsung") {
+      const aktif = await komisiKanalAktif(tx, params.companyId, kanal);
+      if (aktif !== null) {
+        komisiPersen = aktif;
+      } else if (params.transaksiSusulan === true) {
+        // Susulan offline: penjualannya sudah terjadi saat kanal masih aktif.
+        // Menolaknya hanya menghapus catatan uang — pakai komisi setelannya.
+        komisiPersen =
+          (await muatSetelanKanal(tx, params.companyId)).find((k) => k.kanal === kanal)?.komisiPersen ?? 0;
+      } else {
+        throw new HTTPException(400, { message: `Kanal ${LABEL_KANAL[kanal]} belum diaktifkan di Pengaturan` });
+      }
+      if (isDineIn && !params.openBillId && params.transaksiSusulan !== true) {
+        throw new HTTPException(400, { message: `Pesanan ${LABEL_KANAL[kanal]} selalu dibawa pulang` });
+      }
+    }
+
     let subtotal = 0;
     let totalHpp = 0;
     const itemRows: Omit<typeof saleItems.$inferInsert, "saleId">[] = [];
@@ -537,7 +576,10 @@ export async function createSale(params: CreateSaleParams) {
       // semuanya menghitung `harga_satuan × qty`.
       const hargaSatuan = item.open_bill_item_id
         ? hargaBill.get(item.open_bill_item_id) ?? menu.hargaJual
-        : keSkalaKolom(menu.hargaJual + hargaAddon(addons), SKALA_UANG_KOLOM);
+        : keSkalaKolom(
+            hargaDasarKanal(menu.hargaJual, katalog.hargaKanalByMenu.get(menu.id), kanal) + hargaAddon(addons),
+            SKALA_UANG_KOLOM,
+          );
       pastikanMuat(hargaSatuan, BATAS_HARGA, `Harga satuan "${menu.nama}"`);
       const lineTotal = keSkalaKolom(hargaSatuan * item.qty, SKALA_UANG_KOLOM);
       // Harga dan qty masing-masing SAH — `menus.harga_jual` sampai
@@ -707,7 +749,9 @@ export async function createSale(params: CreateSaleParams) {
     }
     const subtotalNet = keSkalaKolom(subtotal - diskon, SKALA_UANG_KOLOM);
     // SERVICE CHARGE (2026-12-11) atas net; PB1 atas net + service.
-    const serviceAmount = company.serviceEnabled ? hitungService(subtotalNet, company.serviceRate) : 0;
+    // Pesanan ojol tak dikenai service charge — tak ada pelayanan di meja.
+    const serviceAmount =
+      company.serviceEnabled && kanal === "langsung" ? hitungService(subtotalNet, company.serviceRate) : 0;
     const dasarPb1 = keSkalaKolom(subtotalNet + serviceAmount, SKALA_UANG_KOLOM);
     const pb1Amount = company.pb1Enabled ? hitungPb1(dasarPb1, company.pb1Rate) : 0;
     // Total yang DIADILI harus sama dengan total yang ditulis & dicetak.
@@ -815,6 +859,8 @@ export async function createSale(params: CreateSaleParams) {
         bayarTunai: bayar.tunai,
         bayarQris: bayar.qris,
         bayarTransfer: bayar.transfer,
+        kanal,
+        komisiPersen,
         uangDiterima,
         refBayar: bayar.qris + bayar.transfer === 0 ? null : params.refBayar?.trim() || null,
         saleDate,

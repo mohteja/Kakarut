@@ -15,12 +15,9 @@ dicek terhadap kode pada 2026-12-03.
 | 5 | Laporan Tutup Toko: satu hari, semua shift, bisa dicetak (web) & tab ponsel | belum di-merge (2026-12-10) |
 | 3 | Pembayaran campuran: porsi metode lain + sisanya; struk mencetak tiap porsi; rekap shift & laporan menjumlah porsi | belum di-merge (2026-12-11) |
 | 7 | Service charge: setelan perusahaan (persen atas bersih), PB1 atas bersih + service; struk, bon, refund, laporan | belum di-merge (2026-12-11) |
+| 6 | Kanal ojol (GoFood/GrabFood/ShopeeFood): aktif + komisi per perusahaan, harga khusus per menu, kasir memilih kanal, struk "Pesanan GoFood", laporan per kanal & komisi mengurangi estimasi profit | belum di-merge (2026-12-11) |
 
 ## Belum dikerjakan (urutan saran)
-
-### 6. Harga per kanal ojol (GoFood, GrabFood, ShopeeFood)
-- **Sekarang:** satu harga jual per menu; komisi ojol tak tercatat.
-- **POS lain:** harga per kanal + komisi, laporan per kanal.
 
 ### 8. Promo otomatis
 - **Sekarang:** tak ada aturan promo (beli 2 gratis 1, happy hour, voucher).
@@ -37,3 +34,7 @@ dicek terhadap kode pada 2026-12-03.
 - Service charge: aplikasi HP kasir lama tak mengenal setelannya — total di
   layar sebelum Bayar akan lebih kecil dari yang dicatat server bila service
   diaktifkan. Perbarui aplikasi sebelum menyalakannya.
+- Kanal ojol: aplikasi HP kasir lama tak punya pilihan kanal — semua
+  penjualannya tercatat "Langsung" dengan harga jual biasa. Bill ojol yang
+  dibuat di web tetap dibayar dengan kanal & harga bill-nya. Perbarui aplikasi
+  sebelum mengaktifkan kanal ojol.

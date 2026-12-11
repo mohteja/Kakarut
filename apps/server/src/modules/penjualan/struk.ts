@@ -1,9 +1,10 @@
-import type { SaleItemRow, SaleResult, SaleRow } from "@kakarut/shared";
+import type { KanalPenjualan, SaleItemRow, SaleResult, SaleRow } from "@kakarut/shared";
 import { iso } from "../../lib/time";
 import type { saleItemAddons, saleItems, sales } from "../../db/schema";
 import { kelompokkanAddon, saleItemAddonRow } from "../menu/addon";
 
-type BarisSale = typeof sales.$inferSelect;
+// `komisiPersen` (2026-12-11) angka BIAYA milik manajemen — tak ikut dipilih `KOLOM_SALE`.
+type BarisSale = Omit<typeof sales.$inferSelect, "komisiPersen">;
 type BarisSaleItem = typeof saleItems.$inferSelect;
 type BarisSaleItemAddon = typeof saleItemAddons.$inferSelect;
 
@@ -76,6 +77,7 @@ export function strukPenjualan(
     bayarTunai: sale.bayarTunai,
     bayarQris: sale.bayarQris,
     bayarTransfer: sale.bayarTransfer,
+    kanal: sale.kanal as KanalPenjualan,
     uangDiterima: sale.uangDiterima,
     refBayar: sale.refBayar,
     waktu: iso(sale.waktu),

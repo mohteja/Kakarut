@@ -1128,6 +1128,47 @@ export const menuBranches = pgTable(
   (t) => [primaryKey({ columns: [t.menuId, t.branchId] })],
 );
 
+/**
+ * HARGA PER KANAL OJOL (2026-12-11). Tanpa baris = harga jual biasa.
+ */
+export const menuHargaKanal = pgTable(
+  "menu_harga_kanal",
+  {
+    menuId: uuid("menu_id")
+      .notNull()
+      .references(() => menus.id, { onDelete: "cascade" }),
+    kanal: text("kanal").notNull(),
+    harga: numeric("harga", { precision: 12, scale: 2, mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.menuId, t.kanal] }),
+    check("menu_harga_kanal_kanal_ck", sql`${t.kanal} IN ('gofood', 'grabfood', 'shopeefood')`),
+    check("menu_harga_kanal_harga_ck", sql`${t.harga} >= 0`),
+  ],
+);
+
+/**
+ * SETELAN KANAL OJOL per perusahaan (2026-12-11): kanal mana yang dipakai dan
+ * berapa persen komisinya. Tanpa baris = kanal itu mati.
+ */
+export const kanalOjol = pgTable(
+  "kanal_ojol",
+  {
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    kanal: text("kanal").notNull(),
+    aktif: boolean("aktif").notNull().default(false),
+    komisiPersen: numeric("komisi_persen", { precision: 5, scale: 2, mode: "number" }).notNull().default(20),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.companyId, t.kanal] }),
+    check("kanal_ojol_kanal_ck", sql`${t.kanal} IN ('gofood', 'grabfood', 'shopeefood')`),
+    check("kanal_ojol_komisi_ck", sql`${t.komisiPersen} >= 0 AND ${t.komisiPersen} <= 100`),
+  ],
+);
+
 export const menuComponents = pgTable(
   "menu_components",
   {
@@ -1770,6 +1811,15 @@ export const sales = pgTable(
     bayarTransfer: numeric("bayar_transfer", { precision: 14, scale: 2, mode: "number" })
       .notNull()
       .default(0),
+    /**
+     * KANAL PENJUALAN (2026-12-11): `langsung` (toko) atau aplikasi ojol.
+     * Harga barisnya memakai harga kanal (`menu_harga_kanal`), service charge
+     * tak berlaku, dan `komisi_persen` adalah SALINAN setelan kanal saat
+     * transaksi — laporan menghitung komisinya dari bersih (subtotal − diskon)
+     * baris ini, jadi refund ikut menyusutkannya tanpa kolom tambahan.
+     */
+    kanal: text("kanal").notNull().default("langsung"),
+    komisiPersen: numeric("komisi_persen", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
     uangDiterima: numeric("uang_diterima", { precision: 14, scale: 2, mode: "number" }),
     /**
      * No. referensi pembayaran non-tunai (QRIS/transfer) — opsional, diketik
@@ -1850,6 +1900,8 @@ export const sales = pgTable(
       "sales_bayar_ck",
       sql`${t.bayarTunai} >= 0 AND ${t.bayarQris} >= 0 AND ${t.bayarTransfer} >= 0`,
     ),
+    check("sales_kanal_ck", sql`${t.kanal} IN ('langsung', 'gofood', 'grabfood', 'shopeefood')`),
+    check("sales_komisi_ck", sql`${t.komisiPersen} >= 0 AND ${t.komisiPersen} <= 100`),
   ],
 );
 
@@ -2081,6 +2133,12 @@ export const openBills = pgTable(
     customerNama: text("customer_nama"),
     customerWa: text("customer_wa"),
     catatan: text("catatan"),
+    /**
+     * Kanal pesanan (2026-12-11) — ditetapkan saat bill dibuat. Harga baris
+     * yang dikunci di bill memakai harga kanal ini, dan penjualan yang
+     * membayar bill mewarisinya.
+     */
+    kanal: text("kanal").notNull().default("langsung"),
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id),
@@ -2148,6 +2206,7 @@ export const openBills = pgTable(
     index("open_bills_meja_aktif_idx")
       .on(t.branchId, t.mejaId)
       .where(sql`${t.closedAt} IS NULL`),
+    check("open_bills_kanal_ck", sql`${t.kanal} IN ('langsung', 'gofood', 'grabfood', 'shopeefood')`),
   ],
 );
 

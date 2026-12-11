@@ -17,7 +17,8 @@ import {
   teksAlasanBatal,
   waktuKertas,
 } from "@kakarut/shared";
-import type { CekStokResult } from "@kakarut/shared";
+import type { CekStokResult, KanalPenjualan } from "@kakarut/shared";
+import { LABEL_KANAL } from "@kakarut/shared";
 import { opsiKertasDariQuery, responsSlip } from "../print/kertas";
 import {
   branchUntukTulis,
@@ -62,6 +63,12 @@ export const SaleBody = z.object({
    * PEMBAYARAN CAMPURAN (2026-12-11): porsi metode lain dengan nominal tetap;
    * `metode_bayar` membayar SISANYA. Maks 2 (tiga metode seluruhnya).
    */
+  /**
+   * KANAL PENJUALAN (2026-12-11) — `langsung` (bawaan) atau aplikasi ojol.
+   * Harga barisnya memakai harga kanal; saat membayar open bill, kanal bill
+   * yang berlaku (kiriman berbeda ditolak 400).
+   */
+  kanal: z.enum(["langsung", "gofood", "grabfood", "shopeefood"]).nullish(),
   pembayaran_lain: z
     .array(
       z
@@ -259,6 +266,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           customerWa: body.customer_wa,
           metodeBayar: body.metode_bayar,
           pembayaranLain: body.pembayaran_lain ?? null,
+          kanal: body.kanal ?? null,
           uangDiterima: body.uang_diterima,
           refBayar: body.ref_bayar,
           openBillId: body.open_bill_id,
@@ -503,6 +511,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           nomor: sale.nomor,
           waktu: waktuKertas(sale.waktu, comp?.timezone ?? "Asia/Jakarta"),
           isDineIn: sale.isDineIn,
+          kanalLabel: sale.kanal === "langsung" ? null : LABEL_KANAL[sale.kanal as KanalPenjualan],
           mejaLabel: sale.mejaLabel,
           customerNama: sale.customerNama,
           items: items.map((it) => ({

@@ -10,6 +10,8 @@ import {
   qtyBahanPerPorsi,
   qtyEfektif,
   type GrupAturan,
+  type HargaKanal,
+  type KanalOjol,
   type KomponenDtoPenuh,
   type MenuAddonGroupDto,
   type MenuDtoPenuh,
@@ -25,6 +27,7 @@ import {
   menuBranches,
   menuCategories,
   menuComponents,
+  menuHargaKanal,
   menus,
 } from "../../db/schema";
 import { kunciBackfillKode } from "../../lib/kunci";
@@ -50,6 +53,8 @@ export interface KatalogMenu {
   bahanAddon: Map<string, BahanKatalog>;
   /** `companies.food_cost_maks` (%) — patokan harga saran (`hargaSaranFoodCost`) */
   ambangFoodCost: number;
+  /** harga khusus per kanal ojol (2026-12-11) — tanpa entri = harga jual biasa */
+  hargaKanalByMenu: Map<string, HargaKanal>;
 }
 
 export interface BahanKatalog {
@@ -442,6 +447,25 @@ export async function loadKatalog(dbx: Db | Tx, companyId: string): Promise<Kata
     }
   }
 
+  const hargaKanalByMenu = new Map<string, HargaKanal>();
+  if (rows.length > 0) {
+    const hk = await dbx
+      .select({ menuId: menuHargaKanal.menuId, kanal: menuHargaKanal.kanal, harga: menuHargaKanal.harga })
+      .from(menuHargaKanal)
+      .where(
+        inArray(
+          menuHargaKanal.menuId,
+          rows.map((r) => r.id),
+        ),
+      )
+      .orderBy(asc(menuHargaKanal.menuId), asc(menuHargaKanal.kanal));
+    for (const h of hk) {
+      const peta = hargaKanalByMenu.get(h.menuId) ?? {};
+      peta[h.kanal as KanalOjol] = h.harga;
+      hargaKanalByMenu.set(h.menuId, peta);
+    }
+  }
+
   const [co] = await dbx
     .select({ foodCostMaks: companies.foodCostMaks })
     .from(companies)
@@ -456,6 +480,7 @@ export async function loadKatalog(dbx: Db | Tx, companyId: string): Promise<Kata
     addonGroupsByMenu,
     bahanAddon,
     ambangFoodCost,
+    hargaKanalByMenu,
   };
 }
 
@@ -756,6 +781,7 @@ export function toMenuDto(menu: MenuRow, katalog: KatalogMenu): MenuDtoPenuh {
     harga_jual_bulat: hargaSaranBulat(saran),
     food_cost_persen: foodCostPersen(hpp, menu.hargaJual),
     addon_groups: addonGroupsDto(menu, katalog, hpp),
+    harga_kanal: { ...(katalog.hargaKanalByMenu.get(menu.id) ?? {}) },
   };
 }
 

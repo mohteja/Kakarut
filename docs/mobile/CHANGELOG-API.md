@@ -25,6 +25,26 @@ tanpa akses repo server.
 
 ---
 
+## 🟡 Harga per kanal ojol (`kanal` di penjualan & open bill, `GET /company/kanal`)
+
+🟡 **PERLU DICEK** — klien yang menghitung harga keranjang sendiri.
+
+- `GET /company/kanal` → 3 baris `{kanal, aktif, komisi_persen}` (komisi null
+  bagi peran tanpa akses biaya). Kanal yang tidak aktif tak boleh dipilih.
+- `MenuDto.harga_kanal` (`{gofood?: number, …}`): harga khusus per kanal;
+  kanal yang tak disebut memakai `harga_jual`. Klien yang menampilkan harga
+  keranjang wajib memakai harga kanal yang dipilih.
+- `POST /penjualan` & `/sync` + `kanal` opsional (bawaan `langsung`): pesanan
+  ojol **tanpa service charge** dan wajib bawa pulang (`is_dine_in: true` →
+  400). `POST /open-bill` + `kanal` (dikunci; PUT dengan kanal lain → 400);
+  bayar bill mewarisi kanal bill.
+- `SaleRow.kanal`, `OpenBillRow.kanal`, `OpenBillDetail.kanal`. Struk mencetak
+  `Pesanan GoFood` alih-alih `Bawa pulang`.
+- `GET /laporan` + `komisi_kanal`, `per_kanal[]`; `estimasi_profit` kini
+  dikurangi komisi kanal.
+
+---
+
 ## 🟡 Service charge (`service_enabled` / `service_rate` perusahaan)
 
 🟡 **PERLU DICEK** — klien yang menghitung total keranjang sendiri.

@@ -107,6 +107,7 @@ const TERBUKA_SENGAJA_BACA = new Map<string, string>([
   ["/penjualan/:id", "detail nota untuk cetak ulang & refund. Membawa `sale.totalHpp` — lihat CATATAN BIAYA"],
   ["/penjualan/:id/slip", "slip cetak ulang; tak membawa angka biaya (terukur)"],
   ["/company", "setelan yang dibutuhkan POS: `pb1Rate`, `receiptFooter`, `mode`"],
+  ["/company/kanal", "kanal ojol aktif dibutuhkan kasir untuk memilih kanal; `komisi_persen` disembunyikan (null) dari peran tanpa `bolehLihatBiaya`"],
   // — operasional cabang —
   ["/kebersihan", "ceklis kebersihan dikerjakan tiap peran"],
   ["/kebersihan/area", "area yang harus dibersihkan"],

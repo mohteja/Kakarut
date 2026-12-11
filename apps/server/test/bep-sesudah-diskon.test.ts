@@ -94,10 +94,12 @@ describe("BEP & Laporan memakai definisi laba yang SAMA", () => {
     ).toBe(false);
   });
 
-  it("`estimasi_profit` di /laporan tetap omzet − diskon − HPP", () => {
+  it("`estimasi_profit` di /laporan tetap omzet − diskon − HPP (− komisi kanal, yang juga dikurangkan BEP)", () => {
     // Patokan arah-balik: kalau SUATU saat `/laporan` yang berubah, kesepakatan
     // dua layar ini putus dari sisi seberang — dan uji ini yang merah lebih
     // dulu, bukan angkanya yang diam-diam berselisih.
-    expect(LAPORAN).toContain("estimasi_profit: omzet - totalDiskon - totalHpp");
+    expect(LAPORAN).toContain("estimasi_profit: omzet - totalDiskon - totalHpp - komisiKanal");
+    // …dan BEP memotong komisi yang sama dari marginnya (2026-12-11).
+    expect(LAPORAN.slice(LAPORAN.indexOf('.get("/bep"'))).toContain("Number(uang?.hpp ?? 0) + Number(uang?.komisi ?? 0)");
   });
 });

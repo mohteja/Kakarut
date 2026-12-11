@@ -12,8 +12,11 @@ import {
   hitungHpp,
   type BahanDto,
   type CompanyRow,
+  type KanalOjol,
+  type KanalOjolDto,
   type KategoriDto,
   type MenuDto,
+  LABEL_KANAL,
 } from "@kakarut/shared";
 import { BahanPicker } from "../../components/BahanPicker";
 import { KategoriManagerModal } from "../../components/KategoriManagerModal";
@@ -87,6 +90,13 @@ export function MenuFormPage() {
   const [baseMenuId, setBaseMenuId] = useState("");
   const [baseMult, setBaseMult] = useState("2");
   const [hargaJual, setHargaJual] = useState("");
+  /** harga khusus per kanal ojol (2026-12-11); kosong = pakai harga jual */
+  const [hargaKanal, setHargaKanal] = useState<Partial<Record<KanalOjol, string>>>({});
+  const { data: kanalOjol } = useQuery({
+    queryKey: ["kanal-ojol"],
+    queryFn: () => api<KanalOjolDto[]>("/company/kanal"),
+  });
+  const kanalAktif = (kanalOjol ?? []).filter((k) => k.aktif).map((k) => k.kanal);
   /*
    * Target penyajian diketik dalam MENIT, disimpan dalam DETIK.
    *
@@ -123,6 +133,11 @@ export function MenuFormPage() {
     setBaseMenuId(m.base_menu_id ?? "");
     setBaseMult(teksAngka(m.base_mult ?? 2));
     setHargaJual(teksAngka(m.harga_jual));
+    setHargaKanal(
+      Object.fromEntries(
+        Object.entries(m.harga_kanal ?? {}).map(([k, v]) => [k, v == null ? "" : teksAngka(v)]),
+      ),
+    );
     setTargetMenit(
       m.target_durasi_detik == null ? "" : teksAngka(Math.round(m.target_durasi_detik / 60)),
     );
@@ -310,9 +325,21 @@ export function MenuFormPage() {
         ),
         addon_groups: grupKeBody(addonGroups),
       };
-      return id
-        ? api(`/menu/${id}`, { method: "PUT", body })
-        : api("/menu", { method: "POST", body });
+      const hasil = await (id
+        ? api<MenuDto>(`/menu/${id}`, { method: "PUT", body })
+        : api<MenuDto>("/menu", { method: "POST", body }));
+      // Harga kanal disimpan sesudah menunya ada (menu baru baru punya id di
+      // sini). Hanya kanal yang aktif yang dikirim — kanal mati tak disentuh.
+      if (kanalAktif.length > 0) {
+        const harga = Object.fromEntries(
+          kanalAktif.map((k) => {
+            const t = (hargaKanal[k] ?? "").trim();
+            return [k, t ? angkaDari(t) : null];
+          }),
+        );
+        await api(`/menu/${hasil.id}/harga-kanal`, { method: "PUT", body: { harga } });
+      }
+      return hasil;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["menu"] });
@@ -497,6 +524,32 @@ export function MenuFormPage() {
                 </button>
               </div>
             </div>
+            {kanalAktif.length > 0 && (
+              <div data-testid="harga-kanal">
+                <label className="mb-1 block text-sm font-medium">Harga ojol (Rp)</label>
+                <p className="mb-2 text-xs text-stone-500">
+                  Kosongkan untuk memakai harga jual biasa.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {kanalAktif.map((k) => (
+                    <label key={k} className="text-xs text-stone-600">
+                      {LABEL_KANAL[k]}
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label={`Harga ${LABEL_KANAL[k]}`}
+                        placeholder={hargaJual ? formatAngka(angkaDari(hargaJual), 0) : ""}
+                        value={hargaKanal[k] ? formatAngka(angkaDari(hargaKanal[k]!), 0) : ""}
+                        onChange={(e) =>
+                          setHargaKanal((h) => ({ ...h, [k]: e.target.value.replace(/\D/g, "") }))
+                        }
+                        className={inputClass}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-sm font-medium">
                 Target waktu penyajian (menit)

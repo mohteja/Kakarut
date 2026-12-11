@@ -46,6 +46,8 @@ export interface OrderSlipData {
   /** waktu yang SUDAH diformat (mis. "09/07 14.30") */
   waktu: string;
   isDineIn: boolean;
+  /** label kanal ojol (mis. "GoFood"); null = penjualan langsung (2026-12-11) */
+  kanalLabel?: string | null;
   mejaLabel?: string | null;
   customerNama?: string | null;
   items: OrderSlipItem[];
@@ -130,7 +132,8 @@ export function buildOrderSlipBytes(data: OrderSlipData, opts: ReceiptOptions): 
 
   if (data.nomor) b.line(data.nomor, data.waktu);
   else b.line("", data.waktu);
-  b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
+  if (data.kanalLabel) b.bold(true).text(`Pesanan ${data.kanalLabel}`).bold(false);
+  else b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
 
   // Nomor antrian: dari empat digit terakhir nomor nota, sama seperti struk.
   const antrian = data.nomor ? Number(data.nomor.slice(-4)) : NaN;

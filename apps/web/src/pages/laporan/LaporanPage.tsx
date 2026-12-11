@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { bolehUrusKeuangan } from "@kakarut/shared";
+import { LABEL_KANAL, bolehUrusKeuangan } from "@kakarut/shared";
 import { useState } from "react";
 import type { BepResult, JenisMenu, LaporanHarian } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, StatCard, btnPrimary, inputClass, tdClass, thClass } from "../../components/ui";
@@ -251,6 +251,31 @@ export function LaporanPage() {
                   </Card>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Per kanal (2026-12-11) — hanya bila ada penjualan ojol. */}
+          {(lap.per_kanal ?? []).some((k) => k.kanal !== "langsung") && (
+            <div className="mb-6" data-testid="laporan-per-kanal">
+              <h2 className="mb-2 text-lg font-semibold text-stone-700">Per Kanal</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                {lap.per_kanal.map((k) => (
+                  <Card key={k.kanal} className="p-4">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+                      {LABEL_KANAL[k.kanal]}
+                    </div>
+                    <div className="mt-1 text-xl font-bold text-stone-800">{formatRupiah(k.total)}</div>
+                    <div className="text-xs text-stone-400">{k.jumlah} transaksi</div>
+                    {k.komisi > 0 && (
+                      <div className="mt-1 text-xs text-red-600">Komisi −{formatRupiah(k.komisi)}</div>
+                    )}
+                  </Card>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-stone-500">
+                Komisi aplikasi dihitung dari nilai bersih (setelah diskon) × persen komisi saat transaksi,
+                dan sudah dikurangkan dari <b>Estimasi Profit</b>.
+              </p>
             </div>
           )}
 

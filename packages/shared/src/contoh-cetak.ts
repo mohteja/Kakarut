@@ -77,6 +77,7 @@ export function contohStruk(opts: OpsiContohStruk): SaleResult {
       bayarTunai: total,
       bayarQris: 0,
       bayarTransfer: 0,
+      kanal: "langsung",
       uangDiterima: Math.ceil(total / 10_000) * 10_000,
       refBayar: null,
       catatan: "CETAK UJI — bukan transaksi",

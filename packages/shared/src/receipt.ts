@@ -55,6 +55,12 @@ export interface ReceiptData {
   /** waktu yang SUDAH diformat (mis. "09/07 14.30") */
   waktu: string;
   isDineIn: boolean;
+  /**
+   * Label kanal ojol (mis. "GoFood", lihat `LABEL_KANAL`) — dicetak menggantikan
+   * "Bawa pulang" supaya pengemudi & dapur tahu pesanan siapa. null/undefined =
+   * penjualan langsung (2026-12-11).
+   */
+  kanalLabel?: string | null;
   /** label meja terpilih (mis. "Meja 3" / "Ruang Tunggu"); null bila tak ada */
   mejaLabel?: string | null;
   /** nama konsumen/member (null/undefined bila tanpa member) */
@@ -135,7 +141,8 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
   b.text(labelCabangKertas(data.branchNama));
   b.align("left").divider();
   b.line(data.nomor, data.waktu);
-  b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
+  if (data.kanalLabel) b.bold(true).text(`Pesanan ${data.kanalLabel}`).bold(false);
+  else b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
   // Nomor antrian (urutan hari ini, dari akhir nomor struk) — paling menonjol
   const antrian = Number(data.nomor.slice(-4));
   if (Number.isFinite(antrian) && antrian > 0) {

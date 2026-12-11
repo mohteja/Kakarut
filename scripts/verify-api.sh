@@ -17766,7 +17766,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 45 + SaleItemRow 17 + SaleResult 4)" "V == 66" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 46 + SaleItemRow 17 + SaleResult 4)" "V == 67" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -19798,6 +19798,79 @@ api "$OWNER" PATCH /company "$CO345" > /dev/null
 S345B=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"metode_bayar\":\"tunai\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")
 cek "§345 dimatikan lagi → penjualan baru tanpa service" "V == 0" \
   "$(echo "$S345B" | jq '.sale.serviceAmount')"
+
+echo "── §346 harga per kanal ojol (GoFood/GrabFood/ShopeeFood) + komisi ──"
+# Permintaan pemilik (2026-12-11, poin 6). Bawaan: semua kanal ojol MATI.
+cek "§346 bawaan: tak satu kanal ojol pun aktif" "V == 0" \
+  "$(api "$OWNER" GET /company/kanal | jq '[.[]|select(.aktif)]|length')"
+cek "§346 kasir membaca setelan kanal, komisinya disembunyikan (null)" "V == 1" \
+  "$(api "$REISS105" GET /company/kanal | jq '((length == 3) and all(.komisi_persen == null))|if . then 1 else 0 end')"
+cek "§346 kasir tak boleh mengubah setelan kanal → 403" "V == 403" \
+  "$(status_code_body "$REISS105" PUT /company/kanal/gofood '{"aktif":true}')"
+cek "§346 komisi > 100 → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /company/kanal/gofood '{"aktif":true,"komisi_persen":101}')"
+cek "§346 kanal karangan → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /company/kanal/tokopedia '{"aktif":true}')"
+cek "§346 jual GoFood sebelum diaktifkan → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"kanal\":\"gofood\",\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§346 aktifkan GoFood komisi 20%" "V == 1" \
+  "$(api "$OWNER" PUT /company/kanal/gofood '{"aktif":true,"komisi_persen":20}' | jq '(.[]|select(.kanal=="gofood")|(.aktif and .komisi_persen == 20))|if . then 1 else 0 end')"
+cek "§346 harga kanal: kasir tak boleh mengubahnya → 403" "V == 403" \
+  "$(status_code_body "$REISS105" PUT "/menu/$M336/harga-kanal" '{"harga":{"gofood":12000}}')"
+cek "§346 harga GoFood 12.000 tersimpan di menu (GrabFood tak disebut → kosong)" "V == 1" \
+  "$(api "$OWNER" PUT "/menu/$M336/harga-kanal" '{"harga":{"gofood":12000}}' | jq '((.harga_kanal.gofood == 12000) and (.harga_kanal.grabfood == null) and (.harga_jual == 10000))|if . then 1 else 0 end')"
+# Service charge dinyalakan supaya terbukti pesanan ojol TAK dikenainya.
+CO346=$(api "$OWNER" GET /company | jq -c '{service_enabled:.serviceEnabled,service_rate:.serviceRate}')
+api "$OWNER" PATCH /company '{"service_enabled":true,"service_rate":5}' > /dev/null
+cek "§346 GoFood dine-in → 400 (pesanan ojol selalu dibawa pulang)" "V == 400" \
+  "$(status_code_body "$REISS105" POST /penjualan "{\"is_dine_in\":true,\"kanal\":\"gofood\",\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§346 GrabFood belum aktif → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"kanal\":\"grabfood\",\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")"
+S346=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"kanal\":\"gofood\",\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":2}]}")
+cek "§346 GoFood 2 × 12.000 = 24.000, TANPA service, kanal tersimpan" "V == 1" \
+  "$(echo "$S346" | jq '((.sale.subtotal == 24000) and (.sale.serviceAmount == 0) and (.sale.kanal == "gofood") and (.items[0].hargaSatuan == 12000))|if . then 1 else 0 end')"
+cek "§346 struk tak membocorkan persen komisi" "V == 0" \
+  "$(echo "$S346" | jq '.sale | has("komisiPersen") | if . then 1 else 0 end')"
+S346L=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"metode_bayar\":\"tunai\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")
+cek "§346 penjualan langsung tetap harga jual + service" "V == 1" \
+  "$(echo "$S346L" | jq '((.sale.subtotal == 10000) and (.sale.serviceAmount == 500) and (.sale.kanal == "langsung"))|if . then 1 else 0 end')"
+# Open bill GoFood: kanal dikunci saat bill dibuat, harga barisnya juga.
+B346=$(api "$REISS105" POST /open-bill "{\"kanal\":\"gofood\",\"customer_nama\":\"Ojol 346\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")
+BID346=$(echo "$B346" | jq -r '.id // ""')
+cek "§346 open bill GoFood: kanal & harga 12.000 terkunci" "V == 1" \
+  "$(api "$REISS105" GET "/open-bill/$BID346" | jq '((.kanal == "gofood") and (.items[0].harga_satuan == 12000))|if . then 1 else 0 end')"
+cek "§346 daftar open bill membawa kanalnya" "V == 1" \
+  "$(api "$REISS105" GET /open-bill | jq --arg b "$BID346" '[.[]|select(.id == $b)][0].kanal == "gofood" | if . then 1 else 0 end')"
+cek "§346 PUT bill dengan kanal lain → 400" "V == 400" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID346" "{\"kanal\":\"langsung\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§346 open bill GoFood di meja dine-in → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /open-bill "{\"kanal\":\"gofood\",\"meja_id\":\"$DI331\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")"
+# Harga kanal naik SESUDAH bill dibuat — bill tetap 12.000.
+api "$OWNER" PUT "/menu/$M336/harga-kanal" '{"harga":{"gofood":13000}}' > /dev/null
+ITB346=$(api "$REISS105" GET "/open-bill/$BID346" | jq -c '[.items[]|{menu_id:.menu_id, qty:.qty, open_bill_item_id:.id}]')
+cek "§346 bayar bill dengan kanal lain → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --arg o "$BID346" --argjson it "$ITB346" '{open_bill_id:$o, kanal:"shopeefood", metode_bayar:"qris", items:$it}')")"
+BY346=$(api "$REISS105" POST /penjualan "$(jq -nc --arg o "$BID346" --argjson it "$ITB346" '{open_bill_id:$o, metode_bayar:"qris", items:$it}')")
+cek "§346 bayar bill mewarisi kanal GoFood & harga terkunci 12.000, tanpa service" "V == 1" \
+  "$(echo "$BY346" | jq '((.sale.kanal == "gofood") and (.sale.subtotal == 12000) and (.sale.serviceAmount == 0))|if . then 1 else 0 end')"
+api "$OWNER" PATCH /company "$CO346" > /dev/null
+# Laporan: hanya §346 yang berjualan di ojol → angkanya pasti.
+L346=$(api "$OWNER" GET "/laporan?branch_id=all&dari=$HARI7&sampai=$HARI7")
+# total = uang dibayar (bisa termasuk PB1); komisi = bersih 36.000 × 20%.
+cek "§346 laporan per kanal: GoFood 2 transaksi, total ≥ 36.000, komisi 7.200" "V == 1" \
+  "$(echo "$L346" | jq '[.per_kanal[]|select(.kanal=="gofood")][0] | ((.jumlah == 2) and (.total >= 36000) and (.komisi == 7200))|if . then 1 else 0 end')"
+cek "§346 laporan: komisi_kanal = Σ komisi per kanal = 7.200" "V == 7200" \
+  "$(echo "$L346" | jq '.komisi_kanal')"
+cek "§346 estimasi profit = omzet − diskon − HPP − komisi kanal" "abs(V) < 0.01" \
+  "$(echo "$L346" | jq '.estimasi_profit - (.omzet - .total_diskon - .total_hpp - .komisi_kanal)')"
+cek "§346 per_kanal hanya kanal yang berjualan, urut tetap (langsung, gofood)" "V == 1" \
+  "$(echo "$L346" | jq '([.per_kanal[].kanal] == ["langsung","gofood"])|if . then 1 else 0 end')"
+# Kosongkan harga kanal (null) lalu matikan kanalnya lagi.
+cek "§346 harga kanal null → kembali ke harga jual" "V == 1" \
+  "$(api "$OWNER" PUT "/menu/$M336/harga-kanal" '{"harga":{"gofood":null}}' | jq '(.harga_kanal == {})|if . then 1 else 0 end')"
+api "$OWNER" PUT /company/kanal/gofood '{"aktif":false}' > /dev/null
+cek "§346 dimatikan lagi → jual GoFood ditolak 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"kanal\":\"gofood\",\"metode_bayar\":\"qris\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

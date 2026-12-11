@@ -98,6 +98,9 @@ const PUTUSAN: Record<string, string> = {
   "sales.pb1_asal": "salinan sales.pb1_amount",
   "sales.service_amount": "hitungService atas subtotal net yang sudah dijaga (tarif ≤ 100%, jadi ≤ net); `total` diperiksa sesudahnya",
   "sales.service_asal": "salinan sales.service_amount",
+  // ── kanal ojol (2026-12-11) — tak lahir dari hitungan ─────────────────
+  "menu_harga_kanal.harga": "diisi medan permintaan ber-.max(BATAS_HARGA) — numeric(12,2) sama dengan menus.harga_jual",
+  "sales.komisi_persen": "salinan kanal_ojol.komisi_persen — numeric(5,2) ke numeric(5,2)",
   "sales.refund_total": "jumlah refund, tak pernah melebihi sales.total",
   "sales.bayar_tunai": "porsi pembayaran: bagian dari sales.total yang sudah dijaga (porsi tetap ≤ BATAS_UANG lewat Zod, sisa ≤ total)",
   "sales.bayar_transfer": "porsi pembayaran: bagian dari sales.total yang sudah dijaga",

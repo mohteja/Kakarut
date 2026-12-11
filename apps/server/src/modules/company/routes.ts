@@ -10,7 +10,8 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../../db/client";
 import { KOLOM_COMPANY } from "../../db/kolom-publik";
-import { branches, companies } from "../../db/schema";
+import { branches, companies, kanalOjol } from "../../db/schema";
+import { kanalDto, muatSetelanKanal } from "../kanal/setelan";
 import { requireRole, type AppEnv } from "../../middleware/auth";
 import { seedMejaDefault } from "../meja/defaults";
 
@@ -75,6 +76,14 @@ export function modeDariPlan(plan: string): ModeCompany {
   return plan === "pro" ? "pro" : "lite";
 }
 
+/** setelan satu kanal ojol — komisi persen atas bersih (subtotal − diskon) */
+const KanalBody = z
+  .object({
+    aktif: z.boolean(),
+    komisi_persen: z.number().min(0).max(100).optional(),
+  })
+  .strict();
+
 const PatchBody = z.object({
   nama: z.string().trim().min(1).optional(),
   alamat: z.string().nullish(),
@@ -125,6 +134,47 @@ export const companyRoutes = new Hono<AppEnv>()
      */
     return c.json(saringCompany(auth.role, companyRow(row)));
   })
+  /*
+   * KANAL OJOL (2026-12-11). Dibaca SEMUA peran — kasir butuh tahu kanal mana
+   * yang boleh dipilih, dan membacanya di sini (bukan dari sesi login) berarti
+   * GoFood yang baru dinyalakan owner langsung tampil tanpa kasir login ulang.
+   * Komisinya disaring untuk peran yang tak boleh melihat angka biaya.
+   */
+  .get("/kanal", async (c) => {
+    const auth = c.get("auth");
+    const setelan = await muatSetelanKanal(db, auth.company_id!);
+    return c.json(setelan.map((s) => kanalDto(auth.role, s)));
+  })
+  .put(
+    "/kanal/:kanal",
+    requireRole("owner", "admin"),
+    tolakTamu,
+    zValidator("param", z.object({ kanal: z.enum(["gofood", "grabfood", "shopeefood"]) })),
+    zValidator("json", KanalBody),
+    async (c) => {
+      const auth = c.get("auth");
+      const { kanal } = c.req.valid("param");
+      const body = c.req.valid("json");
+      await db
+        .insert(kanalOjol)
+        .values({
+          companyId: auth.company_id!,
+          kanal,
+          aktif: body.aktif,
+          ...(body.komisi_persen !== undefined && { komisiPersen: body.komisi_persen }),
+        })
+        .onConflictDoUpdate({
+          target: [kanalOjol.companyId, kanalOjol.kanal],
+          set: {
+            aktif: body.aktif,
+            ...(body.komisi_persen !== undefined && { komisiPersen: body.komisi_persen }),
+            updatedAt: new Date(),
+          },
+        });
+      const setelan = await muatSetelanKanal(db, auth.company_id!);
+      return c.json(setelan.map((s) => kanalDto(auth.role, s)));
+    },
+  )
   // Ganti mode Lite ↔ Pro. Upgrade ke Pro memprovisikan tata lokasi baku
   // (Central Kitchen + Cabang 2 + Kantor) SEKALI — idempoten via cek CK.
   .post("/mode", requireRole("owner"), tolakTamu, zValidator("json", ModeBody), async (c) => {

@@ -6,6 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import {
   AMBANG_SELISIH_PERSEN,
   hargaPerUnit,
+  KANAL_PENJUALAN,
   KATEGORI_WASTE,
   teksAlasanBatal,
   teksAlasanDiskon,
@@ -22,6 +23,7 @@ import type {
   LaporanHarian,
   LaporanPembelian,
   LaporanPerJenisRow,
+  LaporanPerKanalRow,
   LaporanSelisihPemakaian,
   SelisihPemakaianRow,
   MenuLaris,
@@ -325,6 +327,28 @@ export const laporanRoutes = new Hono<AppEnv>()
       })),
     );
 
+    /*
+     * PER KANAL (2026-12-11). Komisi dihitung dari baris penjualan sendiri:
+     * bersih (subtotal − diskon, sudah menyusut oleh refund) × persen yang
+     * DISALIN saat transaksi — mengubah setelan komisi hari ini tak menulis
+     * ulang laporan bulan lalu. Paling banyak empat baris (satu per kanal).
+     */
+    const perKanalRows = await db
+      .select({
+        kanal: sales.kanal,
+        jumlah: sql<number>`count(*)::int`,
+        total: sql<number>`COALESCE(SUM(${sales.total}), 0)::float8`,
+        komisi: sql<number>`COALESCE(SUM(ROUND((${sales.subtotal} - ${sales.diskon}) * ${sales.komisiPersen} / 100)), 0)::float8`,
+      })
+      .from(sales)
+      .where(saleFilter)
+      .groupBy(sql`1`);
+    const perKanal: LaporanPerKanalRow[] = KANAL_PENJUALAN.flatMap((k) => {
+      const r = perKanalRows.find((x) => x.kanal === k);
+      return r ? [{ kanal: k, jumlah: Number(r.jumlah), total: Number(r.total), komisi: Number(r.komisi) }] : [];
+    });
+    const komisiKanal = perKanal.reduce((a, r) => a + r.komisi, 0);
+
     const omzet = Number(agg?.omzet ?? 0);
     const totalDiskon = Number(agg?.diskon ?? 0);
     const totalHpp = Number(agg?.totalHpp ?? 0);
@@ -341,8 +365,11 @@ export const laporanRoutes = new Hono<AppEnv>()
       pb1_terkumpul: Number(agg?.pb1 ?? 0),
       service_terkumpul: Number(agg?.service ?? 0),
       total_hpp: totalHpp,
-      // laba mundur oleh diskon yang diberikan: omzet(kotor) − diskon − HPP
-      estimasi_profit: omzet - totalDiskon - totalHpp,
+      komisi_kanal: komisiKanal,
+      // laba mundur oleh diskon yang diberikan dan komisi aplikasi ojol:
+      // omzet(kotor) − diskon − HPP − komisi
+      estimasi_profit: omzet - totalDiskon - totalHpp - komisiKanal,
+      per_kanal: perKanal,
       per_jenis: perJenis,
       item_terjual: itemTerjual.map((r) => ({
         menu_nama: r.menu_nama,
@@ -1365,6 +1392,9 @@ export const laporanRoutes = new Hono<AppEnv>()
         subtotal: sum(sales.subtotal),
         diskon: sum(sales.diskon),
         hpp: sum(sales.totalHpp),
+        // Komisi kanal ojol (2026-12-11) — biaya variabel per nota, rumus sama
+        // dengan `komisi_kanal` di GET /laporan supaya kedua layar sepakat.
+        komisi: sql<number>`COALESCE(SUM(ROUND((${sales.subtotal} - ${sales.diskon}) * ${sales.komisiPersen} / 100)), 0)::float8`,
       })
       .from(sales)
       .where(filterBep);
@@ -1377,7 +1407,8 @@ export const laporanRoutes = new Hono<AppEnv>()
     const rata = rataPerPorsi({
       subtotal: Number(uang?.subtotal ?? 0),
       diskon: Number(uang?.diskon ?? 0),
-      hpp: Number(uang?.hpp ?? 0),
+      // HPP + komisi kanal: keduanya ikut tiap porsi yang terjual.
+      hpp: Number(uang?.hpp ?? 0) + Number(uang?.komisi ?? 0),
       qty: totalQty,
     });
     if (rata) {

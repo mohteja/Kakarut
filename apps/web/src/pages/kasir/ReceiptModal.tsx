@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { labelCabangKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";
 import { KETERANGAN_SALINAN_STRUK, TEKS_SALINAN } from "@kakarut/shared";
-import { labelMejaPesanan } from "@kakarut/shared";
+import { LABEL_KANAL, labelMejaPesanan } from "@kakarut/shared";
 import { METODE_BAYAR, bayarCampuran } from "@kakarut/shared";
 import type {
   CabangDto,
@@ -148,6 +148,9 @@ export function ReceiptModal({
   const antrian = Number(data.sale.nomor.slice(-4)) || null;
 
   const waktuStr = waktuKertasWIB(new Date(data.sale.waktu));
+  // Kanal ojol (2026-12-11) dicetak menggantikan "Bawa pulang".
+  const kanalStruk =
+    data.sale.kanal && data.sale.kanal !== "langsung" ? LABEL_KANAL[data.sale.kanal] : null;
 
   const showAlamat = cabangStruk?.receipt_show_alamat ?? company?.receiptShowAlamat ?? true;
   const footerRaw = cabangStruk?.receipt_footer ?? company?.receiptFooter ?? null;
@@ -165,6 +168,7 @@ export function ReceiptModal({
       nomor: data.sale.nomor,
       waktu: waktuStr,
       isDineIn: data.sale.isDineIn,
+      kanalLabel: kanalStruk,
       mejaLabel: labelMejaPesanan(data.sale.mejaLabel, data.sale.nomorAntrean),
       customerNama: data.sale.customerNama,
       customerWa: data.sale.customerWa,
@@ -235,6 +239,7 @@ export function ReceiptModal({
       nomor: data.sale.nomor,
       waktu: waktuStr,
       isDineIn: data.sale.isDineIn,
+      kanalLabel: kanalStruk,
       mejaLabel: labelMejaPesanan(data.sale.mejaLabel, data.sale.nomorAntrean),
       customerNama: data.sale.customerNama,
       items: data.items.map((it) => ({
@@ -303,7 +308,14 @@ export function ReceiptModal({
               <div>
                 {/* Tanggal + jam: struk dibaca di luar hari transaksinya
                     (laporan uji 31 Okt 2026 — dulu hanya jam). */}
-                {formatTanggalJam(data.sale.waktu)} · {data.sale.isDineIn ? "Dine-in" : "Bawa pulang"}
+                {formatTanggalJam(data.sale.waktu)} ·{" "}
+                {kanalStruk ? (
+                  <b data-testid="kanal-struk">Pesanan {kanalStruk}</b>
+                ) : data.sale.isDineIn ? (
+                  "Dine-in"
+                ) : (
+                  "Bawa pulang"
+                )}
               </div>
               {antrian != null && <div className="mt-1 text-xl font-bold">Antrian {antrian}</div>}
               {(data.sale.customerNama || data.sale.mejaLabel) && (

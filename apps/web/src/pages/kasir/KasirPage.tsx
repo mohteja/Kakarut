@@ -23,12 +23,15 @@ import {
   angkaDari,
   dibatalkanDapur,
   hargaAddon,
+  hargaDasarKanal,
   hitungPb1,
   hitungService,
+  LABEL_KANAL,
   ringkasAddon,
   tandaAddon,
 } from "@kakarut/shared";
 import { labelAntrean, labelMejaPesanan } from "@kakarut/shared";
+import type { KanalOjolDto, KanalPenjualan } from "@kakarut/shared";
 import { KATEGORI_DISKON, type KategoriDiskon } from "@kakarut/shared";
 import {
   Card,
@@ -87,6 +90,7 @@ function menuDariBarisBill(it: OpenBillDetail["items"][number]): MenuDto {
     branch_ids: [],
     komponen: [],
     addon_groups: [],
+    harga_kanal: {},
     hpp: 0,
     hpp_dine_in: 0,
     harga_saran: 0,
@@ -140,6 +144,16 @@ export function pecahanCepat(total: number): number[] {
  * Harga yang benar-benar ditagih untuk satu baris keranjang — rumus server:
  * harga terkunci bill, atau harga menu + Σ harga add-on × jumlah.
  */
+/**
+ * Menu sebagaimana DIJUAL di kanal itu (2026-12-11): `harga_jual` diganti
+ * harga kanal (`hargaDasarKanal`, rumus yang sama dengan server). Seluruh
+ * layar — grid, pemilih add-on, keranjang — lalu membaca satu angka saja.
+ */
+function menuKanal(m: MenuDto, kanal: KanalPenjualan): MenuDto {
+  if (kanal === "langsung") return m;
+  return { ...m, harga_jual: hargaDasarKanal(m.harga_jual, m.harga_kanal, kanal) };
+}
+
 function hargaBaris(l: CartLine) {
   return l.hargaKunci ?? Math.round((l.menu.harga_jual + hargaAddon(l.addons)) * 100) / 100;
 }
@@ -183,10 +197,20 @@ export function KasirPage() {
 
   // Menu per lokasi: kasir difilter otomatis oleh server; owner/admin
   // mengirim cabang aktif via branchQuery agar tampilan sesuai lokasi.
-  const { data: menus, isLoading } = useQuery({
+  const { data: menusMentah, isLoading } = useQuery({
     queryKey: ["menu", branchQuery],
     queryFn: () => api<MenuDto[]>(`/menu${branchQuery}`),
   });
+  /** kanal penjualan transaksi ini (2026-12-11); bill yang dibuka mengunci kanalnya */
+  const [kanal, setKanal] = useState<KanalPenjualan>("langsung");
+  const menus = useMemo(() => menusMentah?.map((m) => menuKanal(m, kanal)), [menusMentah, kanal]);
+  // Dibaca dari server, bukan sesi: GoFood yang baru dinyalakan owner
+  // langsung muncul di sini tanpa kasir login ulang.
+  const { data: kanalOjol = [] } = useQuery({
+    queryKey: ["kanal-ojol"],
+    queryFn: () => api<KanalOjolDto[]>("/company/kanal"),
+  });
+  const kanalAktif = kanalOjol.filter((k) => k.aktif).map((k) => k.kanal);
   const { data: kategori = [] } = useQuery({
     queryKey: ["kategori"],
     queryFn: () => api<KategoriDto[]>("/kategori"),
@@ -734,7 +758,9 @@ export function KasirPage() {
   // mengubah pembulatan di satu sisi — dan kasir baru tahu saat tamu protes.
   // Service charge (2026-12-11) atas net; PB1 atas net + service — cermin
   // `createSale`.
-  const service = pb1Conf?.service_enabled ? hitungService(subtotalNet, pb1Conf.service_rate) : 0;
+  // Pesanan ojol tak dikenai service charge (sama dengan server).
+  const service =
+    pb1Conf?.service_enabled && kanal === "langsung" ? hitungService(subtotalNet, pb1Conf.service_rate) : 0;
   const dasarPb1 = subtotalNet + service;
   const pb1 = pb1Conf?.pb1_enabled ? hitungPb1(dasarPb1, pb1Conf.pb1_rate) : 0;
   const total = dasarPb1 + pb1;
@@ -799,6 +825,7 @@ export function KasirPage() {
           ...(konsumenNama.trim() ? { customer_nama: konsumenNama.trim() } : {}),
           ...(konsumenWa.trim() ? { customer_wa: konsumenWa.trim() } : {}),
           metode_bayar: metodeBayar,
+          ...(kanal !== "langsung" ? { kanal } : {}),
           ...(campuran ? { pembayaran_lain: [{ metode: porsiLain.metode, nominal: porsiNum }] } : {}),
           ...(tagihanTunai > 0 && uangNum > 0 ? { uang_diterima: uangNum } : {}),
           ...(adaNontunai && refBayar.trim() ? { ref_bayar: refBayar.trim() } : {}),
@@ -892,6 +919,22 @@ export function KasirPage() {
     setLangkahBayar("resume");
     setMejaId(null);
     setEditingBillId(null);
+    setKanal("langsung");
+  }
+
+  /**
+   * Ganti kanal: baris keranjang yang belum terkunci harga bill ikut berpindah
+   * ke harga kanal baru. Pesanan ojol selalu dibawa pulang — meja dine-in
+   * diganti meja Kasir & Take Away.
+   */
+  function pilihKanal(k: KanalPenjualan) {
+    setKanal(k);
+    const peta = new Map((menusMentah ?? []).map((m) => [m.id, menuKanal(m, k)]));
+    setCart((c) => c.map((l) => (l.hargaKunci != null ? l : { ...l, menu: peta.get(l.menu.id) ?? l.menu })));
+    if (k !== "langsung" && (!mejaTerpilih || mejaTerpilih.tipe === "dine_in")) {
+      const ta = mejaAktif.find((m) => m.tipe === "takeaway");
+      setMejaId(ta?.id ?? null);
+    }
   }
 
   /**
@@ -944,6 +987,7 @@ export function KasirPage() {
         nomor: null,
         waktu: waktuKertasWIB(new Date()),
         isDineIn: dineIn,
+        kanalLabel: kanal === "langsung" ? null : LABEL_KANAL[kanal],
         mejaLabel: labelMejaPesanan(mejaTerpilih?.nama ?? null, billDibuka?.nomor_antrean),
         customerNama: konsumenNama.trim() || null,
         items: cart.map((l) => ({
@@ -995,6 +1039,7 @@ export function KasirPage() {
         branchNama: cabangIni?.nama ?? "",
         waktu: waktuKertasWIB(new Date()),
         isDineIn: dineIn,
+        kanalLabel: kanal === "langsung" ? null : LABEL_KANAL[kanal],
         mejaLabel: labelMejaPesanan(mejaTerpilih?.nama ?? null, billDibuka?.nomor_antrean),
         customerNama: konsumenNama.trim() || null,
         items: cartTagih.map((l) => ({
@@ -1044,6 +1089,8 @@ export function KasirPage() {
         // mengelolanya, dan diamnya kini berarti membiarkannya utuh.
         customer_nama: konsumenNama.trim() || null,
         customer_wa: konsumenWa.trim() || null,
+        // Kanal hanya menentukan bill BARU; bill lama terkunci pada kanalnya.
+        ...(!editingBillId && kanal !== "langsung" ? { kanal } : {}),
         items: cart.map((l) => ({
           // baris lama dikirim ber-id agar harga terkuncinya dipertahankan;
           // baris tanpa id = tambahan baru → memakai harga hari ini
@@ -1092,7 +1139,8 @@ export function KasirPage() {
   // Buka open bill → muat kembali item & data ke keranjang untuk dilanjut/bayar.
   async function bukaBill(id: string) {
     const bill = await api<OpenBillDetail>(`/open-bill/${id}`);
-    const menuById = new Map((menus ?? []).map((m) => [m.id, m]));
+    const kanalBill: KanalPenjualan = bill.kanal ?? "langsung";
+    const menuById = new Map((menusMentah ?? []).map((m) => [m.id, menuKanal(m, kanalBill)]));
     const lines: CartLine[] = [];
     for (const it of bill.items) {
       // TIDAK BOLEH ada baris bill yang hilang di sini.
@@ -1122,6 +1170,7 @@ export function KasirPage() {
       });
     }
     setCart(lines);
+    setKanal(kanalBill);
     setMejaId(bill.meja_id);
     setKonsumenNama(bill.customer_nama ?? "");
     setKonsumenWa(bill.customer_wa ?? "");
@@ -1381,6 +1430,39 @@ export function KasirPage() {
             {mejaTerpilih ? "Ganti" : "Pilih"}
           </span>
         </button>
+
+        {/* Kanal penjualan (2026-12-11) — hanya tampil bila ada kanal ojol
+            yang dinyalakan owner. Bill yang dibuka terkunci pada kanalnya. */}
+        {kanalAktif.length > 0 && (
+          <div className="mb-3" data-testid="pilih-kanal">
+            <span className="mb-1 block text-xs text-stone-500">Kanal</span>
+            <div className="flex flex-wrap gap-1.5">
+              {(["langsung", ...kanalAktif] as KanalPenjualan[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  disabled={!!editingBillId && k !== kanal}
+                  aria-pressed={kanal === k}
+                  onClick={() => pilihKanal(k)}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold disabled:opacity-40 ${
+                    kanal === k
+                      ? k === "langsung"
+                        ? "border-stone-700 bg-stone-700 text-white"
+                        : "border-green-600 bg-green-600 text-white"
+                      : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50"
+                  }`}
+                >
+                  {k === "langsung" ? "🏪 Langsung" : `🛵 ${LABEL_KANAL[k]}`}
+                </button>
+              ))}
+            </div>
+            {kanal !== "langsung" && (
+              <p className="mt-1 text-xs text-green-700">
+                Harga {LABEL_KANAL[kanal]} dipakai; service charge tidak berlaku.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Perpindahan meja belum tersimpan — katakan apa adanya, termasuk meja
             asalnya, supaya kasir tahu perubahannya tercatat dan tahu cara
@@ -2625,6 +2707,7 @@ export function KasirPage() {
                 >
                   <span className="truncate">
                     🥡 {labelAntrean(b.nomor_antrean) ?? "Take away"}
+                    {b.kanal && b.kanal !== "langsung" ? ` · 🛵 ${LABEL_KANAL[b.kanal]}` : ""}
                     {b.customer_nama ? ` · ${b.customer_nama}` : ""}
                     <span className="ml-1 font-normal opacity-70">· {b.jumlah_item} item</span>
                   </span>

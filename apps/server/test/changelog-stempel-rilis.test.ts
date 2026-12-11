@@ -134,6 +134,7 @@ const BELUM_TAYANG = new Set([
   "## 🟢 Laporan Tutup Toko (`GET /laporan/tutup-toko`)",
   "## 🟡 Pembayaran campuran (`pembayaran_lain` di `POST /penjualan` & `/sync`)",
   "## 🟡 Service charge (`service_enabled` / `service_rate` perusahaan)",
+  "## 🟡 Harga per kanal ojol (`kanal` di penjualan & open bill, `GET /company/kanal`)",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

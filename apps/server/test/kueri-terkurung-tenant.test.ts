@@ -84,8 +84,8 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
     "`sale` datang dari select ber-companyId; `saleItems.saleId = sale.id` dan `users.id = sale.cashierUserId` mengikutinya (tabel `users` memang global — venanya sendiri)" }],
   ["modules/kebersihan/routes.ts", { situs: 3, alasan:
     "`ids` laporan lahir dari query ber-`syarat` yang memuat companyId; itemnya dibaca/dihapus per `reportId` dari daftar itu" }],
-    ["modules/menu/routes.ts", { situs: 7, alasan:
-    "`menuId` diverifikasi milik perusahaan sebelum `menuComponents`/`menuBranches` diganti isi. Lima situs `replaceAddons` (hapus-lunak, singkir nama, perbarui grup/add-on) menyaring id yang BARU SAJA dibaca dari `menu_addon_groups`/`menu_addons` ber-`companyId` + `menuId` di fungsi yang sama — id kiriman di luar himpunan itu sudah ditolak 400 lebih dulu" }],
+    ["modules/menu/routes.ts", { situs: 9, alasan:
+    "`menuId` diverifikasi milik perusahaan sebelum `menuComponents`/`menuBranches` diganti isi. `PUT /menu/:id/harga-kanal` (2026-12-11) juga: menu dibaca `eq(menus.companyId, …)` lebih dulu (404 bila milik tenant lain), baru `menu_harga_kanal` dihapus/diisi dan `updatedAt` menu disentuh lewat id itu. Lima situs `replaceAddons` (hapus-lunak, singkir nama, perbarui grup/add-on) menyaring id yang BARU SAJA dibaca dari `menu_addon_groups`/`menu_addons` ber-`companyId` + `menuId` di fungsi yang sama — id kiriman di luar himpunan itu sudah ditolak 400 lebih dulu" }],
   ["modules/penjualan/rekalkulasi.ts", { situs: 3, alasan:
     "`hitungUlangBiayaPenjualan(tx, saleId, companyId, …)` menerima companyId sebagai PARAMETER dan memakainya di kueri pertamanya; dua situs baru menyaring `saleId` yang sudah lolos kueri itu di fungsi yang sama" }],
   ["modules/penjualan/service.ts", { situs: 1, alasan:

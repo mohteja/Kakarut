@@ -492,6 +492,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 - `DELETE /api/penjualan/:id` — [owner/admin] — soft delete → Tempat Sampah — res: `{ ok, nomor }` — error: **404**; **409** (sejak 2026-12-03) bila shift transaksinya sudah ditutup — menghapusnya akan mengubah angka tutup kasir; pakai `POST /api/penjualan/:id/batal`.
 - **Diskon kasir (sejak 2026-12-03):** `POST /api/penjualan` (dan perintah `penjualan` di `/sync`) menerima `diskon_kategori` (`KATEGORI_DISKON`: `member|promo|kompensasi|karyawan|tamu_khusus|lainnya`), `diskon_catatan?` (wajib untuk `lainnya`), `diskon_pin_owner?`. Ada diskon tanpa kategori → **400** `sebab: "alasan_diskon_wajib"` (KECUALI transaksi susulan `/sync` — diterima, tercatat tanpa alasan). Diskon di atas `diskon_maks_persen` kini **boleh dengan PIN owner/admin** (dulu selalu 400); tanpa PIN → **400** `sebab: "diskon_butuh_pin"`, PIN salah → **403** `pin_refund_salah`. `SaleRow` + `diskonKategori`, `diskonCatatan`, `diskonDisetujuiOleh`.
 - **Service charge (sejak 2026-12-11):** setelan perusahaan `service_enabled` (bawaan `false`) & `service_rate` (persen 0..100, bawaan 5) lewat `PATCH /api/company`; `GET /api/company` mengembalikan `serviceEnabled`/`serviceRate`, sesi (`CompanyDto`) `service_enabled`/`service_rate`. Saat aktif, `createSale`: `service = hitungService(subtotal − diskon, service_rate)` (rumus sama dengan `hitungPb1`), `pb1 = hitungPb1(subtotal − diskon + service, pb1_rate)`, `total = subtotal − diskon + service + pb1`. `SaleRow` + `serviceAmount`, `serviceAsal` (jangkar refund; refund menyusutkan service sebanding bersih dari angka asal). `GET /api/laporan` + `service_terkumpul` (tidak masuk `estimasi_profit`), `GET /api/laporan/tutup-toko` `penjualan.service`. Bon open bill & struk mencetak `Service X%` sebelum PB1. Invarian basis data: `total = subtotal − diskon + service_amount + pb1_amount`.
+- **Kanal ojol (sejak 2026-12-11):** `kanal` ∈ `langsung|gofood|grabfood|shopeefood`. Setelan per perusahaan: `GET /api/company/kanal` (semua peran; `komisi_persen` null bagi peran tanpa akses biaya) → `KanalOjolDto[]` (selalu 3 baris; tanpa setelan = tidak aktif, komisi 20), `PUT /api/company/kanal/:kanal` (owner/admin) `{aktif, komisi_persen?: 0..100}`. Harga khusus per menu: `PUT /api/menu/:id/harga-kanal` (owner/admin) `{harga: {gofood?, grabfood?, shopeefood?: number|null}}` — angka = simpan, `null` = hapus (kembali ke harga jual), tak disebut = tak disentuh; `MenuDto.harga_kanal`. `POST /api/penjualan` & `/sync` menerima `kanal` opsional: harga dasar baris = `harga_kanal[kanal] ?? harga_jual` (+ add-on), **tanpa service charge**, wajib bawa pulang (400 bila dine-in), kanal harus aktif (400; transaksi susulan offline tetap diterima). `POST /api/open-bill` menerima `kanal` (dikunci; `PUT` dengan kanal lain → 400); membayar bill mewarisi kanal bill (kanal lain → 400). `SaleRow.kanal`, `OpenBillRow.kanal`, `OpenBillDetail.kanal`; persen komisi disalin ke `sales.komisi_persen` (tidak diekspos). `GET /api/laporan` + `komisi_kanal` dan `per_kanal: LaporanPerKanalRow[]` (hanya kanal yang berjualan, urut tetap); `estimasi_profit = omzet − diskon − HPP − komisi_kanal`. Struk, bon & tiket dapur mencetak `Pesanan GoFood` alih-alih `Bawa pulang`.
 - **Pembayaran campuran (sejak 2026-12-11):** `POST /api/penjualan` (dan perintah `penjualan` di `/sync`) menerima `pembayaran_lain?: [{ metode: "tunai"|"qris"|"transfer", nominal: number(>0, ≤ BATAS_UANG) }]` (maks 2, `.strict()`) — porsi metode LAIN dengan nominal TETAP; `metode_bayar` membayar **sisanya** (total dihitung server). Error **400**: metode disebut dua kali / sama dengan `metode_bayar`, porsi menutup seluruh total, `uang_diterima` kurang dari **porsi tunai** (bukan total). `/sync` tidak menolak porsi yang kini melebihi total (harga berubah selama offline) — porsinya dipangkas berurutan. `SaleRow` + `bayarTunai`, `bayarQris`, `bayarTransfer` (jumlahnya = `total + refundTotal`, tak berubah oleh refund; transaksi lama terisi penuh di metodenya). Kembalian transaksi campuran = `uangDiterima − bayarTunai`. Rekap shift (`penjualan_tunai`/`penjualan_nontunai`), `GET /shift/pantau`, `GET /laporan` `per_metode` (cacah = transaksi berporsi > 0 pada metode itu; total = porsi bersih sebanding), dan `GET /laporan/tutup-toko` kini menjumlah porsi, bukan mengelompokkan per `metode_bayar`.
 - `POST /api/penjualan/:id/batal` — **[owner/admin/cashier]** (sejak 2026-12-03) — **BATALKAN TRANSAKSI (VOID)**: req `{ kategori: "salah_input"|"dobel_input"|"pelanggan_batal"|"pembayaran_gagal"|"lainnya", catatan?: string|null (≤300; WAJIB untuk "lainnya"), client_ref?: uuid, device_id?: string|null, pin_owner?: string (6 angka, WAJIB untuk kasir — aturan & `sebab` sama dengan refund), metode_kembali?: "tunai"|"qris"|"transfer" }` (`.strict()`) — res: `{ ok, nominal, metode_kembali: string|null, alasan }`. Transaksi TIDAK dihapus: sisa porsinya dikembalikan lewat refund penuh (`sale_refunds.jenis = "void"`) yang ditanggung shift yang SEDANG buka (closing lama tak berubah), stok bahan kembali, lalu `sales.dibatalkan_at/oleh`, `batal_kategori/catatan`, `batal_disetujui_oleh` diisi. `SaleRow` + `dibatalkanAt`, `dibatalkanOleh`, `batalKategori`, `batalCatatan`, `batalDisetujuiOleh`; `GET /api/penjualan` tiap baris + `dibatalkan: boolean`, `batal_alasan: string|null`. Error: **400** kategori/catatan; **403** PIN (kasir); **404**; **409** sudah dibatalkan.
 - `POST /api/penjualan/:id/refund` — **[owner/admin/cashier]** — req: `{ alasan?: string|null, client_ref?: uuid, device_id?: string|null, pin_owner?: string (6 angka), items: [{ sale_item_id: uuid, qty: number(>0) }] (min 1) }` — res: `{ ok, nominal, total_lama, total_baru }` — error: **400** (sajian bukan milik transaksi ini / qty ≤ 0 / melebihi sisa porsi), **403** (KASIR saja, sejak 2026-10-31) `sebab`: `pin_refund_wajib` (tak mengirim `pin_owner`) · `pin_refund_belum_diatur` (belum ada owner/admin ber-PIN — minta owner mengatur di `PUT /api/profil/pin`) · `pin_refund_salah`; **429** sesudah 5 PIN salah dalam 15 menit; **404** (transaksi tak ada, sudah di Tempat Sampah, atau bukan cabang kasir ini). Owner/admin tak perlu PIN. Penyetujunya tercatat di `sale_refunds.disetujui_oleh`.
@@ -1564,7 +1565,7 @@ Laporan:
 - `GET /api/laporan/tutup-toko` — **[owner/admin/finance]** — query: `tanggal?` (YYYY-MM-DD, default hari ini zona perusahaan; tak valid → **400**), `branch_id?` (atau `all`) — res: `LaporanTutupToko` `{tanggal, branch_id, penjualan{per_metode: PerMetode, total_kotor, jumlah_transaksi, diskon, pb1}, pengembalian{void_jumlah, void_total, refund_jumlah, refund_total, per_metode}, batal_pesanan{jumlah, nilai}, kas{masuk, keluar}, bersih: PerMetode, total_bersih, shift: TutupTokoShiftRow[], shift_terpotong, total_selisih, shift_masih_terbuka}`; `PerMetode` `{tunai, qris, transfer}`; `TutupTokoShiftRow` `{id, branch_nama, dibuka_oleh, dibuka_pada, ditutup_oleh, ditutup_pada, modal_awal, penjualan_tunai, kas_masuk, kas_keluar, kas_sistem, uang_fisik, selisih, status_selisih}`. Penjualan = nilai DITAGIH (total + refund_total) per `sale_date`; uang kembali per tanggal KEJADIAN; shift = yang DIBUKA pada tanggal itu (maks 200). bersih = penjualan − uang kembali, per metode. **Baru 2026-12-10.**
 - `GET /api/laporan/menu-laris` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `MenuLaris`
   - **Sejak 2026-12-01:** baris membawa `qty_paket` (porsi menu ini sebagai isi paket = Σ porsi paket ditagih × `base_mult`, susunan paket SAAT INI, satu tingkat), `qty_total` (= qty + qty_paket; dasar urutan), `tipe`, `isi_paket`. Menu yang hanya terjual lewat paket ikut tampil dengan `qty` 0 & `omzet` 0. `total_qty` tetap Σ `qty`. Balasan membawa `addons: AddonLarisRow[]` `{grup, nama, jumlah, omzet}` (jumlah = pilihan × porsi ditagih; omzet sudah termasuk di omzet menunya).
-- `GET /api/laporan/bep` — query: `biaya_tetap` (wajib, >0), `branch_id?` (atau `all`), `dari?`, `sampai?` — res: perhitungan BEP — error: **400** (biaya_tetap hilang/invalid, margin ≤ 0, tak ada menu). **Margin kontribusi dihitung SESUDAH diskon**: `(Σ subtotal − Σ diskon − Σ total_hpp) ÷ Σ porsi ditagih` — definisi laba yang sama dengan `estimasi_profit` di `GET /laporan`, jadi kedua layar tak bisa berselisih. `rata_harga_jual` juga net diskon (harga yang benar-benar diterima). PB1 tidak dikurangkan: ia titipan pajak, dan `subtotal` memang belum memuatnya. Uangnya dari tingkat nota (diskon hanya ada di sana), porsinya dari tingkat baris; keduanya sudah menyusut sendiri saat refund.
+- `GET /api/laporan/bep` — query: `biaya_tetap` (wajib, >0), `branch_id?` (atau `all`), `dari?`, `sampai?` — res: perhitungan BEP — error: **400** (biaya_tetap hilang/invalid, margin ≤ 0, tak ada menu). **Margin kontribusi dihitung SESUDAH diskon**: `(Σ subtotal − Σ diskon − Σ total_hpp − Σ komisi kanal) ÷ Σ porsi ditagih` (komisi kanal ojol sejak 2026-12-11) — definisi laba yang sama dengan `estimasi_profit` di `GET /laporan`, jadi kedua layar tak bisa berselisih. `rata_harga_jual` juga net diskon (harga yang benar-benar diterima). PB1 tidak dikurangkan: ia titipan pajak, dan `subtotal` memang belum memuatnya. Uangnya dari tingkat nota (diskon hanya ada di sana), porsinya dari tingkat baris; keduanya sudah menyusut sendiri saat refund.
 
 ## `/api/rekomendasi` — Rekomendasi beli & permintaan stok (`modules/rekomendasi/routes.ts`) — group guard **[owner/admin]**
 
@@ -2824,6 +2825,35 @@ export interface MenuDto {
    * [] = tanpa add-on (menu langsung masuk keranjang seperti biasa).
    */
   addon_groups: MenuAddonGroupDto[];
+  /**
+   * Harga khusus per kanal ojol (2026-12-11). Kanal yang tak disebut dijual
+   * dengan `harga_jual` — lihat `hargaDasarKanal`.
+   */
+  harga_kanal: Partial<Record<KanalOjol, number>>;
+}
+
+/** Kanal penjualan (2026-12-11): toko (`langsung`) atau aplikasi ojol. */
+export type KanalPenjualan = "langsung" | "gofood" | "grabfood" | "shopeefood";
+export type KanalOjol = Exclude<KanalPenjualan, "langsung">;
+
+/**
+ * Setelan satu kanal ojol perusahaan (`GET /company/kanal`). `komisi_persen`
+ * null bagi peran yang tak boleh melihat angka biaya (kasir, tim).
+ */
+export interface KanalOjolDto {
+  kanal: KanalOjol;
+  aktif: boolean;
+  komisi_persen: number | null;
+}
+
+/** Ringkasan satu kanal di laporan (`LaporanHarian.per_kanal`). */
+export interface LaporanPerKanalRow {
+  kanal: KanalPenjualan;
+  jumlah: number;
+  /** Σ total dibayar (sesudah diskon, termasuk PB1/service) */
+  total: number;
+  /** komisi aplikasi = Σ bersih × persen komisi saat transaksi; 0 untuk `langsung` */
+  komisi: number;
 }
 
 /**
@@ -4405,6 +4435,8 @@ export interface SaleRow {
   bayarTunai: number;
   bayarQris: number;
   bayarTransfer: number;
+  /** kanal penjualan (2026-12-11); `langsung` = di toko */
+  kanal: KanalPenjualan;
   uangDiterima: number | null;
   /** no. referensi QRIS/transfer yang diketik kasir; null = tak diisi / tunai */
   refBayar: string | null;
@@ -4705,7 +4737,15 @@ export interface LaporanHarian {
    */
   service_terkumpul: number;
   total_hpp: number;
+  /**
+   * Komisi aplikasi ojol pada rentang ini (2026-12-11) — biaya nyata, jadi
+   * IKUT mengurangi `estimasi_profit`. 0 bila tak ada penjualan ojol.
+   */
+  komisi_kanal: number;
+  /** omzet − diskon − HPP − komisi kanal */
   estimasi_profit: number;
+  /** rekap per kanal penjualan; hanya kanal yang punya transaksi */
+  per_kanal: LaporanPerKanalRow[];
   /**
    * Pendapatan dipisah MAKANAN vs MINUMAN (permintaan pemilik 2026-11-12) —
    * jenis dari kategori menu saat ini; menu/kategori yang tiada = makanan.
@@ -4982,6 +5022,8 @@ export interface OpenBillRow {
    */
   nomor_antrean: number | null;
   customer_nama: string | null;
+  /** kanal pesanan (2026-12-11) */
+  kanal: KanalPenjualan;
   jumlah_item: number;
   /** waktu terakhir diperbarui (ISO) */
   waktu: string;
@@ -4997,6 +5039,8 @@ export interface OpenBillDetail {
   customer_nama: string | null;
   customer_wa: string | null;
   catatan: string | null;
+  /** kanal pesanan — ditetapkan saat bill dibuat, harga barisnya mengikutinya */
+  kanal: KanalPenjualan;
   items: OpenBillItemDto[];
 }
 

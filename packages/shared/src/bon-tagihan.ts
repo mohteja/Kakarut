@@ -62,6 +62,8 @@ export interface BonData {
   /** waktu yang SUDAH diformat (mis. "21/08 14.30") */
   waktu: string;
   isDineIn: boolean;
+  /** label kanal ojol (mis. "GoFood"); null = penjualan langsung — lihat `ReceiptData.kanalLabel` */
+  kanalLabel?: string | null;
   mejaLabel?: string | null;
   customerNama?: string | null;
   items: BonItem[];
@@ -122,7 +124,8 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
   // penjualan tercatat, dan bon ini justru ada sebelum itu. Menampilkan nomor
   // apa pun di sini akan dibaca sebagai nomor nota.
   b.text(data.waktu);
-  b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
+  if (data.kanalLabel) b.bold(true).text(`Pesanan ${data.kanalLabel}`).bold(false);
+  else b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
 
   // Identitas: meja lebih dulu — bon diantar ke meja, bukan dipanggil namanya.
   if (data.mejaLabel) {

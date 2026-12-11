@@ -2,6 +2,7 @@ import { JENIS_USAHA, ZONA_WAKTU, angkaDari, teksAngka, type CompanyRow } from "
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ImageUpload } from "../../components/ImageUpload";
+import { KanalOjolCard } from "./KanalOjolCard";
 import {
   Card,
   ErrorText,
@@ -500,6 +501,7 @@ export function PerusahaanPage() {
         </button>
         {simpan.isSuccess && <span className="ml-3 text-sm text-green-600">Tersimpan ✓</span>}
       </Card>
+      <KanalOjolCard tamu={tamu} />
     </div>
   );
 }

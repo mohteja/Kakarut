@@ -73,6 +73,7 @@ function katalog(
       addonGroupsByMenu: new Map(),
       bahanAddon: new Map(),
       ambangFoodCost: 40,
+      hargaKanalByMenu: new Map(),
     },
     menuById: new Map(menus.map((m) => [m.id, m])),
   };

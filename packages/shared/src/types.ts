@@ -1068,6 +1068,35 @@ export interface MenuDto {
    * [] = tanpa add-on (menu langsung masuk keranjang seperti biasa).
    */
   addon_groups: MenuAddonGroupDto[];
+  /**
+   * Harga khusus per kanal ojol (2026-12-11). Kanal yang tak disebut dijual
+   * dengan `harga_jual` — lihat `hargaDasarKanal`.
+   */
+  harga_kanal: Partial<Record<KanalOjol, number>>;
+}
+
+/** Kanal penjualan (2026-12-11): toko (`langsung`) atau aplikasi ojol. */
+export type KanalPenjualan = "langsung" | "gofood" | "grabfood" | "shopeefood";
+export type KanalOjol = Exclude<KanalPenjualan, "langsung">;
+
+/**
+ * Setelan satu kanal ojol perusahaan (`GET /company/kanal`). `komisi_persen`
+ * null bagi peran yang tak boleh melihat angka biaya (kasir, tim).
+ */
+export interface KanalOjolDto {
+  kanal: KanalOjol;
+  aktif: boolean;
+  komisi_persen: number | null;
+}
+
+/** Ringkasan satu kanal di laporan (`LaporanHarian.per_kanal`). */
+export interface LaporanPerKanalRow {
+  kanal: KanalPenjualan;
+  jumlah: number;
+  /** Σ total dibayar (sesudah diskon, termasuk PB1/service) */
+  total: number;
+  /** komisi aplikasi = Σ bersih × persen komisi saat transaksi; 0 untuk `langsung` */
+  komisi: number;
 }
 
 /**
@@ -2649,6 +2678,8 @@ export interface SaleRow {
   bayarTunai: number;
   bayarQris: number;
   bayarTransfer: number;
+  /** kanal penjualan (2026-12-11); `langsung` = di toko */
+  kanal: KanalPenjualan;
   uangDiterima: number | null;
   /** no. referensi QRIS/transfer yang diketik kasir; null = tak diisi / tunai */
   refBayar: string | null;
@@ -2949,7 +2980,15 @@ export interface LaporanHarian {
    */
   service_terkumpul: number;
   total_hpp: number;
+  /**
+   * Komisi aplikasi ojol pada rentang ini (2026-12-11) — biaya nyata, jadi
+   * IKUT mengurangi `estimasi_profit`. 0 bila tak ada penjualan ojol.
+   */
+  komisi_kanal: number;
+  /** omzet − diskon − HPP − komisi kanal */
   estimasi_profit: number;
+  /** rekap per kanal penjualan; hanya kanal yang punya transaksi */
+  per_kanal: LaporanPerKanalRow[];
   /**
    * Pendapatan dipisah MAKANAN vs MINUMAN (permintaan pemilik 2026-11-12) —
    * jenis dari kategori menu saat ini; menu/kategori yang tiada = makanan.
@@ -3226,6 +3265,8 @@ export interface OpenBillRow {
    */
   nomor_antrean: number | null;
   customer_nama: string | null;
+  /** kanal pesanan (2026-12-11) */
+  kanal: KanalPenjualan;
   jumlah_item: number;
   /** waktu terakhir diperbarui (ISO) */
   waktu: string;
@@ -3241,6 +3282,8 @@ export interface OpenBillDetail {
   customer_nama: string | null;
   customer_wa: string | null;
   catatan: string | null;
+  /** kanal pesanan — ditetapkan saat bill dibuat, harga barisnya mengikutinya */
+  kanal: KanalPenjualan;
   items: OpenBillItemDto[];
 }
 

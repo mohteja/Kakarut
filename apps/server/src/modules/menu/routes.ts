@@ -13,6 +13,7 @@ import {
   bolehLihatBiaya,
   tanpaBiayaMenu,
   type AnalisisHargaRow,
+  type KanalOjol,
   type MenuDto,
   type MenuDtoPenuh,
   type UserRole,
@@ -30,6 +31,7 @@ import {
   menuAddons,
   menuBranches,
   menuComponents,
+  menuHargaKanal,
   menuPriceLogs,
   menus,
   productions,
@@ -159,6 +161,15 @@ const MenuUpdateBody = z.object({
 
 /** Nilai menu setelah body PUT digabung dengan baris lama (POST: body apa adanya). */
 type MenuEfektif = z.infer<typeof MenuCreateBody>;
+
+const hargaKanalMedan = z.number().nonnegative().max(BATAS_HARGA).nullable().optional();
+const HargaKanalBody = z
+  .object({
+    harga: z
+      .object({ gofood: hargaKanalMedan, grabfood: hargaKanalMedan, shopeefood: hargaKanalMedan })
+      .strict(),
+  })
+  .strict();
 
 const UrutanBody = z.object({
   items: z.array(z.object({ id: z.string().uuid(), sort_order: z.number().int().max(BATAS_URUTAN) })).max(2000),
@@ -982,6 +993,50 @@ export const menuRoutes = new Hono<AppEnv>()
       return c.json(
         saringMenu(auth.role, toMenuDto(katalog.rows.find((r) => r.id === row.id)!, katalog)),
       );
+    },
+  )
+  /*
+   * HARGA PER KANAL OJOL (2026-12-11). `null` = hapus harga khusus (kanal itu
+   * kembali memakai harga jual biasa); kanal yang tak disebut tak disentuh.
+   * Harga yang sudah dikunci di open bill berjalan TIDAK berubah — sama seperti
+   * mengubah harga jual biasa.
+   */
+  .put(
+    "/:id/harga-kanal",
+    requireRole("owner", "admin"),
+    zValidator("json", HargaKanalBody),
+    async (c) => {
+      const auth = c.get("auth");
+      const id = c.req.param("id");
+      const body = c.req.valid("json");
+      const [menu] = await db
+        .select({ id: menus.id })
+        .from(menus)
+        .where(and(eq(menus.id, id), eq(menus.companyId, auth.company_id!)));
+      if (!menu) throw new HTTPException(404, { message: "Menu tidak ditemukan" });
+      const entri = Object.entries(body.harga) as [KanalOjol, number | null | undefined][];
+      const hapus = entri.filter(([, h]) => h === null).map(([k]) => k);
+      const isi = entri.flatMap(([kanal, harga]) => (typeof harga === "number" ? [{ menuId: id, kanal, harga }] : []));
+      // Dua pernyataan, bukan satu per kanal (round-trip-per-baris).
+      await db.transaction(async (tx) => {
+        if (hapus.length > 0) {
+          await tx
+            .delete(menuHargaKanal)
+            .where(and(eq(menuHargaKanal.menuId, id), inArray(menuHargaKanal.kanal, hapus)));
+        }
+        if (isi.length > 0) {
+          await tx
+            .insert(menuHargaKanal)
+            .values(isi)
+            .onConflictDoUpdate({
+              target: [menuHargaKanal.menuId, menuHargaKanal.kanal],
+              set: { harga: sql`excluded.harga` },
+            });
+        }
+        await tx.update(menus).set({ updatedAt: new Date() }).where(eq(menus.id, id));
+      });
+      const katalog = await loadKatalog(db, auth.company_id!);
+      return c.json(saringMenu(auth.role, toMenuDto(katalog.rows.find((r) => r.id === id)!, katalog)));
     },
   )
   .delete("/:id", requireRole("owner", "admin"), async (c) => {

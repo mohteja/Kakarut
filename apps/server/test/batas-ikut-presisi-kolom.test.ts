@@ -100,6 +100,8 @@ const KOLOM: Record<string, string[]> = {
   ],
   BATAS_HARGA: [
     "menus.harga_jual",
+    // harga per kanal ojol (2026-12-11) — numeric(12,2) sama dengan harga_jual
+    "menu_harga_kanal.harga",
     "sale_items.harga_satuan",
     "menu_addons.harga",
     "sale_item_addons.harga",
@@ -162,6 +164,8 @@ const TAK_DIKLAIM: Record<string, string> = {
   "branches.longitude": "koordinat — batasnya derajat (±180), bukan kapasitas kolom",
   "companies.pb1_rate": "persen — batas bisnis 100",
   "companies.service_rate": "persen — batas bisnis 100",
+  "kanal_ojol.komisi_persen": "persen — batas bisnis 100",
+  "sales.komisi_persen": "salinan kanal_ojol.komisi_persen saat transaksi",
   "sales.service_amount": "hasil hitungan hitungService atas subtotal net — lihat `luapan-turunan`",
   "sales.service_asal": "salinan sales.service_amount",
   "companies.diskon_maks_persen": "persen — batas bisnis 100",

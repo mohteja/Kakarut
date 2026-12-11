@@ -4,7 +4,9 @@ import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import type { OpenBillDetail, OpenBillRow, PilihanAddon } from "@kakarut/shared";
+import type { KanalPenjualan, OpenBillDetail, OpenBillRow, PilihanAddon } from "@kakarut/shared";
+import { LABEL_KANAL } from "@kakarut/shared";
+import { hargaKanalMenu, komisiKanalAktif } from "../kanal/setelan";
 import { db, type Tx } from "../../db/client";
 import { barisDitagih, hargaAddon, hitungPb1, hitungService, labelMejaPesanan, tandaAddon, waktuKertas } from "@kakarut/shared";
 import { ambilNomorAntreanHariIni } from "../meja/antrean";
@@ -48,6 +50,11 @@ const BillBody = z.object({
   customer_nama: z.string().nullish(),
   customer_wa: z.string().nullish(),
   catatan: z.string().nullish(),
+  /**
+   * Kanal pesanan (2026-12-11) — hanya berlaku saat bill DIBUAT; `PUT` yang
+   * mengirim kanal lain ditolak (harga barisnya sudah terkunci pada kanal itu).
+   */
+  kanal: z.enum(["langsung", "gofood", "grabfood", "shopeefood"]).optional(),
   items: z
     .array(
       z.object({
@@ -100,6 +107,8 @@ async function validateMenus(
   companyId: string,
   branchId: string,
   items: { menu_id: string }[],
+  /** harga jual yang di-snapshot = harga kanal ini (tanpa harga khusus → harga jual biasa) */
+  kanal: KanalPenjualan,
 ): Promise<Map<string, { nama: string; hargaJual: number }>> {
   const ids = [...new Set(items.map((i) => i.menu_id))];
   const rows = await db
@@ -126,7 +135,22 @@ async function validateMenus(
       throw new HTTPException(400, { message: `Menu "${r.nama}" tidak tersedia di cabang ini` });
     }
   }
-  return new Map(rows.map((r) => [r.id, { nama: r.nama, hargaJual: r.hargaJual }]));
+  const hargaKanal = await hargaKanalMenu(db, kanal, ids);
+  return new Map(rows.map((r) => [r.id, { nama: r.nama, hargaJual: hargaKanal.get(r.id) ?? r.hargaJual }]));
+}
+
+/**
+ * Kanal ojol: harus diaktifkan owner, dan pesanannya selalu dibawa pulang —
+ * pengemudi yang mengambil, bukan tamu yang duduk di meja.
+ */
+async function pastikanKanalBoleh(companyId: string, kanal: KanalPenjualan, dineIn: boolean) {
+  if (kanal === "langsung") return;
+  if ((await komisiKanalAktif(db, companyId, kanal)) === null) {
+    throw new HTTPException(400, { message: `Kanal ${LABEL_KANAL[kanal]} belum diaktifkan di Pengaturan` });
+  }
+  if (dineIn) {
+    throw new HTTPException(400, { message: `Pesanan ${LABEL_KANAL[kanal]} selalu dibawa pulang — pilih Kasir & Take Away, bukan meja` });
+  }
 }
 
 /** Resolusi meja → label snapshot (validasi milik cabang). */
@@ -183,6 +207,7 @@ async function loadDetail(
     customer_nama: bill.customerNama,
     customer_wa: bill.customerWa,
     catatan: bill.catatan,
+    kanal: bill.kanal as KanalPenjualan,
     items: items.map((it) => ({
       id: it.id,
       menu_id: it.menuId,
@@ -372,6 +397,7 @@ export const openBillRoutes = new Hono<AppEnv>()
         meja_label: openBills.mejaLabel,
         nomor_antrean: openBills.nomorAntrean,
         customer_nama: openBills.customerNama,
+        kanal: openBills.kanal,
         waktu: openBills.updatedAt,
         jumlah_item: sql<number>`COUNT(${openBillItems.id})::int`,
       })
@@ -393,6 +419,7 @@ export const openBillRoutes = new Hono<AppEnv>()
       meja_label: r.meja_label,
       nomor_antrean: r.nomor_antrean,
       customer_nama: r.customer_nama,
+      kanal: r.kanal as KanalPenjualan,
       jumlah_item: r.jumlah_item,
       waktu: (r.waktu as Date).toISOString(),
     }));
@@ -445,6 +472,7 @@ export const openBillRoutes = new Hono<AppEnv>()
           nomor: null,
           waktu: waktuKertas(new Date(), comp?.timezone ?? "Asia/Jakarta"),
           isDineIn: dineIn,
+          kanalLabel: detail.kanal === "langsung" ? null : LABEL_KANAL[detail.kanal],
           mejaLabel: labelMejaPesanan(detail.meja_label, detail.nomor_antrean),
           customerNama: detail.customer_nama,
           /*
@@ -550,7 +578,9 @@ export const openBillRoutes = new Hono<AppEnv>()
      */
     const subtotal = items.reduce((a, it) => a + it.lineTotal, 0);
     // Service charge (2026-12-11) atas subtotal; PB1 atas subtotal + service.
-    const serviceAmount = comp?.serviceEnabled ? hitungService(subtotal, comp.serviceRate) : 0;
+    // Pesanan ojol tak dikenai service charge (sama dengan `createSale`).
+    const kenaService = comp?.serviceEnabled === true && detail.kanal === "langsung";
+    const serviceAmount = kenaService ? hitungService(subtotal, comp.serviceRate) : 0;
     const dasarPb1 = keSkalaKolom(subtotal + serviceAmount, SKALA_UANG_KOLOM);
     const pb1Amount = comp?.pb1Enabled ? hitungPb1(dasarPb1, comp.pb1Rate) : 0;
 
@@ -561,12 +591,13 @@ export const openBillRoutes = new Hono<AppEnv>()
           branchNama: branch?.nama ?? "",
           waktu: waktuKertas(new Date(), comp?.timezone ?? "Asia/Jakarta"),
           isDineIn: dineIn,
+          kanalLabel: detail.kanal === "langsung" ? null : LABEL_KANAL[detail.kanal],
           mejaLabel: labelMejaPesanan(detail.meja_label, detail.nomor_antrean),
           customerNama: detail.customer_nama,
           items,
           subtotal,
           serviceAmount,
-          serviceRate: comp?.serviceEnabled ? comp.serviceRate : null,
+          serviceRate: kenaService ? comp.serviceRate : null,
           pb1Amount,
           pb1Rate: comp?.pb1Enabled ? comp.pb1Rate : null,
           total: dasarPb1 + pb1Amount,
@@ -590,10 +621,12 @@ export const openBillRoutes = new Hono<AppEnv>()
       // hanya akan diam-diam memakai harga hari ini, jadi lebih jujur ditolak.
       throw new HTTPException(400, { message: "pisah_dari hanya berlaku saat memperbarui bill" });
     }
-    const katalog = await validateMenus(auth.company_id!, branchId, body.items);
+    const kanal: KanalPenjualan = body.kanal ?? "langsung";
+    const katalog = await validateMenus(auth.company_id!, branchId, body.items, kanal);
     const katalogMenu = await loadKatalog(db, auth.company_id!);
     const addonPerItem = body.items.map((it) => addonBaru(katalogMenu, katalog, it));
     const { mejaId, mejaLabel, tipe } = await resolveMeja(auth.company_id!, branchId, body.meja_id);
+    await pastikanKanalBoleh(auth.company_id!, kanal, tipe === "dine_in");
     // Sesudah `resolveMeja`: tipe meja yang menentukan dine-in bill, dan
     // dine-in menentukan apakah bahan kemasan ikut terpakai.
     await pastikanStokCukup(auth.company_id!, branchId, body.items, tipe === "dine_in", katalogMenu);
@@ -661,6 +694,7 @@ export const openBillRoutes = new Hono<AppEnv>()
           customerNama: body.customer_nama?.trim() || null,
           customerWa: body.customer_wa?.trim() || null,
           catatan: body.catatan?.trim() || null,
+          kanal,
           createdBy: auth.sub,
         })
         .returning({ id: openBills.id });
@@ -741,13 +775,24 @@ export const openBillRoutes = new Hono<AppEnv>()
         409,
       );
     }
-    const katalog = await validateMenus(auth.company_id!, existing.branchId, body.items);
+    if (body.kanal !== undefined && body.kanal !== existing.kanal) {
+      throw new HTTPException(400, {
+        message: "Kanal bill tak bisa diubah — harga barisnya sudah terkunci pada kanal awalnya",
+      });
+    }
+    const kanalBill = existing.kanal as KanalPenjualan;
+    const katalog = await validateMenus(auth.company_id!, existing.branchId, body.items, kanalBill);
     const katalogMenu = await loadKatalog(db, auth.company_id!);
     const { mejaId, mejaLabel, tipe } = await resolveMeja(
       auth.company_id!,
       existing.branchId,
       body.meja_id,
     );
+    if (kanalBill !== "langsung" && tipe === "dine_in") {
+      throw new HTTPException(400, {
+        message: `Pesanan ${LABEL_KANAL[kanalBill]} selalu dibawa pulang — tak bisa dipindah ke meja`,
+      });
+    }
     /**
      * PINDAH MEJA ikut dijaga aturan "satu meja dine-in = satu bill".
      *

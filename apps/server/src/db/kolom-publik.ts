@@ -90,6 +90,7 @@ export const KOLOM_SALE = {
   bayarTunai: sales.bayarTunai,
   bayarQris: sales.bayarQris,
   bayarTransfer: sales.bayarTransfer,
+  kanal: sales.kanal,
   uangDiterima: sales.uangDiterima,
   refBayar: sales.refBayar,
   waktu: sales.waktu,
