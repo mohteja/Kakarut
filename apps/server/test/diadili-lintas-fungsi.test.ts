@@ -153,11 +153,10 @@ const DIKECUALIKAN = new Map<string, string>([
   // pembangkit FIKSTUR, dan seluruh sub/dis-nya bilangan bulat (1.000 ·
   // 12.345 · 99.999 · 333.333 × 0 · 1 · 500 · 1.234) → selisihnya eksak.
   ["scripts/acuan-uang-mobile.ts:hitungPb1", "fikstur berbilangan bulat"],
-  // kembalian di struk: `uangDiterima` sudah Math.round (rupiah bulat) dan
-  // `total` sudah berskala kolom sejak vena "uang yang diadili", lalu
-  // hasilnya diformat — deraunya tak pernah sampai ke kertas.
-  ["receipt.ts:formatRupiahAscii", "operan sudah berskala; hasilnya diformat"],
 ]);
+// (Kembalian struk dulu terdaftar di sini sebagai `receipt.ts:formatRupiahAscii`.
+// Sejak struk WhatsApp, selisihnya dihitung SATU kali di `kembalianStruk` dan
+// yang dioper ke `formatRupiahAscii` adalah hasil panggilannya, bukan ekspresi.)
 
 describe("nilai yang diadili di dalam fungsi lain", () => {
   const berkas = semuaBerkas();

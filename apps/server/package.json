@@ -18,6 +18,7 @@
     "audit:invarian": "tsx src/scripts/audit-invarian.ts",
     "acuan:kunci-mobile": "tsx src/scripts/acuan-kunci-mobile.ts",
     "acuan:aturan-mobile": "tsx src/scripts/acuan-aturan-mobile.ts",
+    "acuan:struk-wa-mobile": "tsx src/scripts/acuan-struk-wa-mobile.ts",
     "reset:batas-laju": "tsx src/scripts/reset-batas-laju.ts"
   },
   "dependencies": {

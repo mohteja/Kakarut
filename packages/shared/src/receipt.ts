@@ -113,6 +113,20 @@ export function formatRupiahAscii(n: number): string {
   return `${sign}Rp${v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
 }
 
+/**
+ * Kembalian yang tertulis di struk (cetak maupun WhatsApp) — SATU rumah:
+ * uang diterima dikurangi bagian TUNAI (pembayaran campuran) atau total,
+ * tak pernah minus.
+ */
+export function kembalianStruk(
+  total: number,
+  uangDiterima: number,
+  pembayaran?: readonly { metode: MetodeBayar; nominal: number }[] | null,
+): number {
+  const tunai = pembayaran?.find((b) => b.metode === "tunai")?.nominal ?? total;
+  return Math.max(0, uangDiterima - tunai);
+}
+
 export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint8Array {
   const b = new EscPosBuilder(opts.charsPerLine);
   b.init();
@@ -182,10 +196,9 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
   if (data.metodeBayar) {
     b.text(`Metode: ${METODE_LABEL[data.metodeBayar]}`);
     for (const bagian of data.pembayaran ?? []) b.line(METODE_LABEL[bagian.metode], formatRupiahAscii(bagian.nominal));
-    const tunai = data.pembayaran?.find(b => b.metode === "tunai")?.nominal ?? data.total;
     if ((data.metodeBayar === "tunai" || data.metodeBayar === "campuran") && data.uangDiterima != null) {
       b.line("Uang diterima", formatRupiahAscii(data.uangDiterima));
-      b.line("Kembali", formatRupiahAscii(Math.max(0, data.uangDiterima - tunai)));
+      b.line("Kembali", formatRupiahAscii(kembalianStruk(data.total, data.uangDiterima, data.pembayaran)));
     }
   }
 

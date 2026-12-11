@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { labelCabangKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";
 import { KETERANGAN_SALINAN_STRUK, TEKS_SALINAN } from "@kakarut/shared";
 import { labelMejaPesanan } from "@kakarut/shared";
+import { nomorWaInternasional, strukWaDariReceipt, tautanWa, teksStrukWa } from "@kakarut/shared";
 import type {
   CabangDto,
   CompanyRow,
@@ -122,6 +123,11 @@ export function ReceiptModal({
   const [modeHapus, setModeHapus] = useState(false);
   const [modeRefund, setModeRefund] = useState(false);
   const [modeBatal, setModeBatal] = useState(false);
+  // STRUK VIA WHATSAPP — nomor diisi dari member nota bila ada; kasir boleh
+  // menggantinya (mis. pembeli minta dikirim ke nomor lain) atau
+  // mengosongkannya (WhatsApp lalu meminta pilih kontak).
+  const [modeWa, setModeWa] = useState(false);
+  const [nomorWaKetik, setNomorWaKetik] = useState(data.sale.customerWa ?? "");
   const dibatalkan = data.sale.dibatalkanAt !== null;
   const autoPrintedFor = useRef<string | null>(null);
   // Memicu render ulang sesudah mencetak, supaya tanda SALINAN di pratinjau ikut.
@@ -477,6 +483,17 @@ export function ReceiptModal({
           >
             🖨 Cetak Browser
           </button>
+          {!dibatalkan && (
+            <button
+              type="button"
+              onClick={() => setModeWa((v) => !v)}
+              className={`${btnSecondary} flex-1`}
+              aria-expanded={modeWa}
+              title="Kirim struk ke WhatsApp pembeli"
+            >
+              💬 Kirim WA
+            </button>
+          )}
           <button
             onClick={onClose}
             className={`${isThermal ? btnSecondary : btnPrimary} flex-1`}
@@ -484,6 +501,47 @@ export function ReceiptModal({
             {autoPrintOnOpen ? "Transaksi Baru" : "Tutup"}
           </button>
         </div>
+
+        {modeWa && !dibatalkan && (() => {
+          const nomorWa = nomorWaInternasional(nomorWaKetik);
+          const tidakSah = nomorWaKetik.trim() !== "" && nomorWa === null;
+          return (
+            <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm print:hidden" data-testid="panel-struk-wa">
+              <label htmlFor="nomor-struk-wa" className="block text-xs font-semibold text-emerald-900">
+                Nomor WhatsApp pembeli
+              </label>
+              <input
+                id="nomor-struk-wa"
+                type="tel"
+                inputMode="tel"
+                value={nomorWaKetik}
+                onChange={(e) => setNomorWaKetik(e.target.value)}
+                placeholder="08xx… (kosongkan untuk pilih kontak di WhatsApp)"
+                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+              />
+              {tidakSah && (
+                <div className="mt-1 text-xs text-red-700">Nomor WhatsApp tidak valid (9–15 angka).</div>
+              )}
+              {tidakSah ? (
+                <button type="button" disabled className={`${btnPrimary} mt-2 w-full opacity-50`}>
+                  Buka WhatsApp
+                </button>
+              ) : (
+                <a
+                  href={tautanWa(nomorWa, teksStrukWa(strukWaDariReceipt(toReceiptData())))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${btnPrimary} mt-2 block w-full text-center`}
+                >
+                  Buka WhatsApp
+                </a>
+              )}
+              <div className="mt-1 text-xs text-emerald-900/70">
+                Struk dikirim dari WhatsApp di perangkat ini — periksa lalu tekan kirim.
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Kembalikan uang mendahului Hapus: yang dituju kasir saat bahan
             ternyata habis adalah mengembalikan SATU sajian, bukan membuang
