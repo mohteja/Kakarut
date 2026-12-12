@@ -167,6 +167,9 @@ const TAK_DIKLAIM: Record<string, string> = {
   "ingredient_logs.harga_baru": "salinan ingredients.harga_beli (presisi sama)",
   "ingredient_logs.biaya_lama": "hasil hitungan `biayaBatch` — lihat `luapan-turunan`",
   "ingredient_logs.biaya_baru": "hasil hitungan `biayaBatch` — lihat `luapan-turunan`",
+  "zatca_dokumen.total": "bukan medan permintaan: total faktur fiskal, wajib sama dengan hitungan kasir — lihat `luapan-turunan`",
+  "zatca_dokumen.vat": "bukan medan permintaan: VAT faktur fiskal, wajib sama dengan hitungan kasir — lihat `luapan-turunan`",
+  "zatca_dokumen.tarif": "salinan companies.pb1_rate — numeric(5,2) ke numeric(5,2)",
 };
 
 /**

@@ -4,6 +4,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ESCPOS,
+  EscPosBuilder,
+  ukuranModulQr,
   buildReceiptBytes,
   buildTestPrintBytes,
   formatRupiahAscii,
@@ -331,5 +333,59 @@ describe("penjaga: lebar ekstrem tak boleh merobohkan struk", () => {
 
   it("wrapText lebar negatif juga selesai", () => {
     expect(wrapText("abc", -5)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("QR faktur di struk thermal", () => {
+  const OPSI: ReceiptOptions = { charsPerLine: 32, cut: false, drawerKick: false, feedLines: 0 };
+  const QR = "A".repeat(532); // sepanjang QR ZATCA yang lazim
+  const cari = (byte: Uint8Array, pola: number[]) => {
+    for (let i = 0; i + pola.length <= byte.length; i++) if (pola.every((b, n) => byte[i + n] === b)) return i;
+    return -1;
+  };
+
+  it("perintah GS ( k: model 2, simpan isi dengan panjang yang benar, lalu cetak", () => {
+    const b = new EscPosBuilder(32).qr("ZATCA").build();
+    expect(cari(b, [0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00])).toBe(0);
+    // panjang = isi + 3, dua byte, byte rendah dulu
+    const simpan = cari(b, [0x1d, 0x28, 0x6b, 8, 0, 0x31, 0x50, 0x30, ..."ZATCA".split("").map((c) => c.charCodeAt(0))]);
+    expect(simpan).toBeGreaterThan(0);
+    expect(cari(b, [0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30])).toBeGreaterThan(simpan);
+  });
+
+  it("isi di atas 255 byte memakai byte panjang tinggi", () => {
+    const b = new EscPosBuilder(32).qr(QR).build();
+    expect(cari(b, [0x1d, 0x28, 0x6b, (532 + 3) & 0xff, (532 + 3) >> 8, 0x31, 0x50, 0x30, 0x41])).toBeGreaterThan(0);
+  });
+
+  it("modul dipilih supaya QR MUAT di kertas — yang kelebaran tercetak terpotong tanpa galat", () => {
+    // 532 byte → versi 16 (81 modul) + 4 tepi = 85
+    expect(ukuranModulQr(532, 32)).toBe(4); // 58 mm: 384 titik → 4 × 85 = 340
+    expect(ukuranModulQr(532, 48)).toBe(6); // 80 mm: 576 titik → 6 × 85 = 510
+    for (const [panjang, kolom] of [[100, 32], [532, 32], [700, 32], [1200, 32], [532, 42], [1200, 48]]) {
+      const versi = [17, 32, 53, 78, 106, 134, 154, 192, 230, 271, 321, 367, 425, 458, 520, 586, 644, 718, 792, 858, 929, 1003, 1091, 1171, 1273].findIndex((k) => k >= panjang) + 1;
+      expect(ukuranModulQr(panjang, kolom) * (17 + 4 * versi)).toBeLessThanOrEqual(kolom * 12);
+      expect(ukuranModulQr(panjang, kolom)).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("isi bukan ASCII, kosong, atau terlalu panjang ditolak", () => {
+    expect(() => new EscPosBuilder(32).qr("مطعم")).toThrow();
+    expect(() => new EscPosBuilder(32).qr("")).toThrow();
+    expect(() => new EscPosBuilder(32).qr("A".repeat(1300))).toThrow();
+  });
+
+  it("struk berfaktur: judul faktur, nomor VAT, dan QR; struk biasa tak berubah", () => {
+    const dasar: ReceiptData = { ...DATA, negara: "SA" };
+    const polos = buildReceiptBytes(dasar, OPSI);
+    const fiskal = buildReceiptBytes({ ...dasar, fiskal: { qr: QR, nomorVat: "399999999900003" } }, OPSI);
+    const teks = (b: Uint8Array) => Buffer.from(b).toString("latin1");
+    expect(teks(fiskal)).toContain("Simplified Tax Invoice");
+    expect(teks(fiskal)).toContain("VAT No: 399999999900003");
+    expect(cari(fiskal, [0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30])).toBeGreaterThan(0);
+    expect(teks(polos)).not.toContain("Simplified Tax Invoice");
+    expect(cari(polos, [0x1d, 0x28, 0x6b])).toBe(-1);
+    // tanpa `fiskal` = byte yang persis sama dengan `fiskal: null`
+    expect(Buffer.from(buildReceiptBytes({ ...dasar, fiskal: null }, OPSI)).equals(Buffer.from(polos))).toBe(true);
   });
 });

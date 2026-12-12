@@ -46,6 +46,22 @@ const MAKS_UTANG = 0;
 
 /** kunci: `berkas` -> nama fungsi -> alasan. */
 const daftar: Record<string, Record<string, Alasan>> = {
+  "modules/zatca/lapor.ts": {
+    // Closure per unit di `laporkanDokumenZatca` (`[...perUnit].map(async …)`).
+    map: {
+      kelas: "sah",
+      teks:
+        "Yang dibaca lalu ditulis di sini adalah CATATAN GALAT unit " +
+        "(`zatca_unit.galat`), bukan hitungan: unit dibaca untuk mengambil " +
+        "kredensialnya, dan bila rahasianya tak bisa dibuka, kalimat galatnya " +
+        "ditulis supaya pemilik melihatnya di halaman Faktur ZATCA. Dua " +
+        "pekerja yang berpapasan menulis kalimat yang SAMA, jadi " +
+        "penulis-terakhir-menang memang arti yang benar. Yang punya invarian " +
+        "— nomor urut (ICV) dan hash rantai — tidak disentuh di sini: " +
+        "keduanya hanya berubah di `terbitkan` (unit dikunci FOR UPDATE) dan " +
+        "di aktivasi (UPDATE bersyarat `icv = icv - 1` yang hasilnya diperiksa).",
+    },
+  },
   "modules/mail/service.ts": {
     catatPercobaan: {
       kelas: "sah",

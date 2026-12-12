@@ -146,6 +146,22 @@ export function padLine(left: string, right: string, width: number): string[] {
   return wrapped;
 }
 
+/** Kapasitas BYTE QR model 2 pada koreksi L, versi 1…25. */
+const KAPASITAS_QR_L = [
+  17, 32, 53, 78, 106, 134, 154, 192, 230, 271, 321, 367, 425, 458, 520, 586, 644, 718, 792, 858, 929, 1003, 1091, 1171, 1273,
+];
+
+/**
+ * Ukuran modul QR (titik per kotak) terbesar yang masih muat di kertas.
+ * Lebar cetak = kolom × 12 titik (font A): 32 kolom → 384 titik (58 mm),
+ * 48 kolom → 576 titik (80 mm). Empat modul disisakan sebagai tepi sunyi.
+ */
+export function ukuranModulQr(panjangIsi: number, kolom: number): number {
+  const versi = KAPASITAS_QR_L.findIndex((k) => k >= panjangIsi) + 1 || KAPASITAS_QR_L.length;
+  const sisi = 17 + 4 * versi + 4;
+  return Math.max(2, Math.min(8, Math.floor((kolom * 12) / sisi)));
+}
+
 export class EscPosBuilder {
   private bytes: number[] = [];
 
@@ -202,6 +218,32 @@ export class EscPosBuilder {
   feed(n: number): this {
     if (n > 0) this.raw([0x1b, 0x64, Math.min(n, 255)]);
     return this;
+  }
+
+  /**
+   * Kode QR lewat perintah bawaan printer (`GS ( k`, model 2, koreksi L).
+   *
+   * Dipakai untuk QR faktur ZATCA: isinya base64 ~500–700 aksara, jadi
+   * ukuran modulnya DIHITUNG dari panjang isi dan lebar kertas — QR yang
+   * lebih lebar dari kertas tercetak terpotong dan tak terbaca, tanpa galat
+   * apa pun dari printernya. `isi` harus ASCII.
+   */
+  qr(isi: string): this {
+    const data: number[] = [];
+    for (let i = 0; i < isi.length; i++) {
+      const kode = isi.charCodeAt(i);
+      if (kode < 0x20 || kode > 0x7e) throw new Error("Isi QR harus ASCII");
+      data.push(kode);
+    }
+    if (!data.length || data.length > KAPASITAS_QR_L[KAPASITAS_QR_L.length - 1]) throw new Error("Isi QR kosong atau terlalu panjang");
+    const modul = ukuranModulQr(data.length, this.width);
+    const simpan = data.length + 3;
+    return this.raw([0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00]) // model 2
+      .raw([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, modul]) // ukuran modul (titik)
+      .raw([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x30]) // koreksi galat L
+      .raw([0x1d, 0x28, 0x6b, simpan & 0xff, simpan >> 8, 0x31, 0x50, 0x30, ...data]) // simpan isi
+      .raw([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]) // cetak
+      .raw(ESCPOS.LF);
   }
 
   cut(): this {

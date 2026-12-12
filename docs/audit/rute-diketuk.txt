@@ -27,6 +27,7 @@ DELETE /api/produksi/faktur/:key
 DELETE /api/rekomendasi/permintaan/:rencanaId
 DELETE /api/satuan/:id
 DELETE /api/stok/opname/sesi/:sessionId
+DELETE /api/zatca/unit/:branchId
 GET /api/absensi
 GET /api/absensi/rekap
 GET /api/absensi/status
@@ -162,6 +163,9 @@ GET /api/supplier
 GET /api/supplier/:id/kartu
 GET /api/transfer-stok
 GET /api/transfer-stok/saldo
+GET /api/zatca
+GET /api/zatca/dokumen
+GET /api/zatca/dokumen/:id/xml
 PATCH /api/admin/tenants/:id
 PATCH /api/cabang/:id
 PATCH /api/company
@@ -321,6 +325,8 @@ POST /api/sync
 POST /api/transfer-stok
 POST /api/transfer-stok/:fakturId/batal
 POST /api/upload
+POST /api/zatca/dokumen/:id/ulang
+POST /api/zatca/unit/:branchId/aktifkan
 PUT /api/admin/sistem/smtp
 PUT /api/aturan-kasir
 PUT /api/bahan/:id
@@ -343,3 +349,4 @@ PUT /api/perlengkapan/:id/aturan
 PUT /api/perlengkapan/:id/supplier
 PUT /api/pesan-meja-staf/pengaturan/qris
 PUT /api/profil/pin
+PUT /api/zatca/unit/:branchId

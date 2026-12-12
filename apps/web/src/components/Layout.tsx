@@ -38,6 +38,7 @@ import {
   Package,
   PackageCheck,
   Printer,
+  ReceiptText,
   Receipt,
   Ruler,
   ShoppingBasket,
@@ -1001,6 +1002,14 @@ export function Layout() {
                   <NavLink to="/pengaturan/tera" className={linkClass}>
                     <Ikon i={Link2} />
                     Sambungan TeraKuntansi
+                  </NavLink>
+                )}
+                {/* Faktur ZATCA: hanya perusahaan Arab Saudi, dan hanya pemilik
+                    — sama dengan gerbang `/zatca/*` di server. */}
+                {role === "owner" && penuh && auth.company?.negara === "SA" && (
+                  <NavLink to="/pengaturan/zatca" className={linkClass}>
+                    <Ikon i={ReceiptText} />
+                    Faktur ZATCA
                   </NavLink>
                 )}
               </NavGrup>

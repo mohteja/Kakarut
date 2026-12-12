@@ -33,6 +33,7 @@ import type { BagianBayar, MetodeBayar } from "@kakarut/shared";
 import { companies, refundPayments, saleItems, saleRefunds, sales, shifts } from "../../db/schema";
 import { hitungUlangBiayaPenjualan, TANPA_UBAH_BASIS } from "./rekalkulasi";
 import { catatKejadianTera, keadaan } from "../tera/antrean";
+import { terbitkanNotaKredit } from "../zatca/terbit";
 
 export interface PermintaanRefund {
   saleItemId: string;
@@ -93,7 +94,7 @@ export async function refundSajian(
   if (!sale) throw new HTTPException(404, { message: "Transaksi tidak ditemukan" });
   // Pecahan mata uang perusahaan — refund dibulatkan sama dengan penjualannya.
   const [perusahaan] = await tx
-    .select({ negara: companies.negara })
+    .select({ negara: companies.negara, timezone: companies.timezone })
     .from(companies)
     .where(eq(companies.id, params.companyId));
   const pecahan = profilNegara(perusahaan?.negara).pecahan;
@@ -288,6 +289,25 @@ export async function refundSajian(
       ? alokasi.map((b) => ({ metode: b.metode, nominal: -b.nominal }))
       : metodeKembali === "campuran" || nominal === 0 ? [] : [{ metode: metodeKembali, nominal: -nominal }],
   });
+
+  // Nota kredit ZATCA untuk kejadian INI (hanya bila notanya dulu difakturkan).
+  if (perusahaan?.negara === "SA") {
+    await terbitkanNotaKredit(tx, {
+      companyId: params.companyId,
+      branchId: sale.branchId,
+      saleId: sale.id,
+      zona: perusahaan.timezone,
+      baris: [...tambahan].map(([id, qty]) => ({ nama: byId.get(id)!.menuNama, qty, hargaSatuan: byId.get(id)!.hargaSatuan })),
+      selisih: {
+        diskon: bulatUang(sale.diskon - sesudah.diskon, pecahan),
+        service: bulatUang((sale.pos?.service ?? 0) - (pos?.service ?? 0), pecahan),
+        pajak: bulatUang(sale.pb1Amount - sesudah.pb1, pecahan),
+        total: nominal,
+      },
+      alasan: params.alasan ?? (params.jenis === "void" ? "Transaction cancelled" : "Refund"),
+      metode: metodeKembali,
+    });
+  }
 
   return { nominal, metodeKembali, totalLama: sale.total, totalBaru: sesudah.total };
 }

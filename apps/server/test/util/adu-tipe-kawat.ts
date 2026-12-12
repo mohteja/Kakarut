@@ -240,6 +240,7 @@ export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
     "/transfer-stok/saldo", "/transfer-stok", "/karyawan", "/karyawan/undangan",
     "/gaji/setelan", "/gaji/karyawan", "/gaji/kasbon", "/gaji/periode", "/profil/slip-gaji",
     "/integrasi/tera", "/integrasi/tera/kejadian",
+    "/zatca", "/zatca/dokumen",
   ].map((jalur) => ({ peran: "owner" as const, jalur })),
   ...["/admin/error-log", "/admin/sistem", "/admin/sistem/backup", "/admin/sistem/smtp", "/admin/tenants"].map(
     (jalur) => ({ peran: "sa" as const, jalur }),
@@ -283,6 +284,8 @@ export const KECUALI: Record<string, string> = {
     "owner tak digaji, jadi sapuan bertoken owner tak punya slip — bentuknya diadu verify-api §326 dengan token karyawan",
   "/admin/sistem/backup/:id/unduh":
     "aliran BERKAS cadangan (octet-stream), bukan JSON — tak ada bentuk untuk diadu",
+  "/zatca/dokumen/:id/xml":
+    "aliran BERKAS XML faktur bertanda (application/xml), bukan JSON — isinya diperiksa verify-api §347",
 };
 
 export const DETAIL: RuteDetail[] = [

@@ -100,6 +100,12 @@ export interface ReceiptData {
   footer?: string | null;
   /** cetakan KEDUA dst. dari nota yang sama — kepala & kaki bertanda SALINAN */
   salinan?: boolean;
+  /**
+   * Faktur ZATCA nota ini (Arab Saudi, cabang berunit aktif): isi QR dan nomor
+   * VAT penjual. Ada = kertasnya berjudul faktur pajak sederhana dan memuat
+   * QR; kosong = struk biasa.
+   */
+  fiskal?: { qr: string; nomorVat?: string | null } | null;
 }
 
 export interface ReceiptOptions {
@@ -143,6 +149,11 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
     if (data.telepon) b.text(`Telp: ${data.telepon}`);
   }
   b.text(labelCabangKertas(data.branchNama));
+  // Faktur pajak sederhana (ZATCA): judul + nomor VAT penjual di kepala.
+  if (data.fiskal) {
+    b.bold(true).text("Simplified Tax Invoice").bold(false);
+    if (data.fiskal.nomorVat) b.text(`VAT No: ${data.fiskal.nomorVat}`);
+  }
   b.align("left").divider();
   b.line(data.nomor, data.waktu);
   b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
@@ -214,6 +225,9 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
 
   // Nama kasir yang melayani (di bawah nota)
   if (data.kasir) b.align("left").text(`Kasir: ${data.kasir}`);
+
+  // QR faktur ZATCA — di atas footer supaya tak terpotong sobekan kertas.
+  if (data.fiskal?.qr) b.align("center").qr(data.fiskal.qr);
 
   // Footer
   b.align("center").text(data.footer?.trim() ? data.footer : "Terima kasih!");

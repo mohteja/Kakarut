@@ -3506,3 +3506,91 @@ export const antreanTera = pgTable("antrean_tera", {
   check("antrean_tera_status", sql`${t.status} in ('menunggu','terkirim','ditolak')`),
   check("antrean_tera_jenis", sql`${t.jenis} in ('jual','refund','batal','hapus','pulih')`),
 ]);
+
+/*
+ * ── ZATCA (Arab Saudi) ─────────────────────────────────────────────────────
+ *
+ * Satu UNIT PENERBIT per cabang. Unit memegang kunci penanda (tersegel),
+ * sertifikat dari ZATCA, dan RANTAI dokumennya: penghitung (`icv`) yang naik
+ * satu tiap dokumen dan tak pernah dipakai ulang, serta hash dokumen terakhir
+ * yang menjadi PIH dokumen berikutnya. Menerbitkan dokumen = mengunci baris
+ * unit ini (FOR UPDATE), jadi dua kasir di satu cabang tak mungkin memakai
+ * nomor urut yang sama.
+ *
+ * `kunci` dan `rahasia` tersegel AES-256-GCM dan tidak pernah keluar lewat API.
+ */
+export const zatcaUnit = pgTable("zatca_unit", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  // TANPA cascade: cabang yang punya unit (dan arsip fiskalnya) tak boleh
+  // lenyap diam-diam. Penghapusan PERUSAHAAN tetap menyapu lewat company_id.
+  branchId: uuid("branch_id").notNull().references(() => branches.id),
+  status: text("status").$type<"draf"|"aktif">().notNull().default("draf"),
+  lingkungan: text("lingkungan").$type<"sandbox"|"simulation"|"production">().notNull(),
+  // Data hukum penjual yang dicetak di tiap dokumen (nama, VAT, CRN, alamat).
+  penjual: jsonb("penjual").$type<{
+    nama: string; nomorVat: string; crn: string; bidangUsaha: string;
+    jalan: string; noBangunan: string; distrik: string; kota: string; kodePos: string; noTambahan?: string;
+  }>().notNull(),
+  kunci: text("kunci").notNull(),
+  csr: text("csr").notNull(),
+  // binarySecurityToken CSID produksi (sertifikat publik) + rahasianya (tersegel).
+  sertifikat: text("sertifikat"),
+  rahasia: text("rahasia"),
+  sertifikatSampai: timestamp("sertifikat_sampai",{withTimezone:true}),
+  icv: integer("icv").notNull().default(0),
+  hashTerakhir: text("hash_terakhir").notNull(),
+  galat: text("galat"),
+  galatPada: timestamp("galat_pada",{withTimezone:true}),
+  diaktifkanPada: timestamp("diaktifkan_pada",{withTimezone:true}),
+  dibuat: timestamp("dibuat",{withTimezone:true}).notNull().defaultNow(),
+}, t => [
+  uniqueIndex("zatca_unit_cabang").on(t.branchId),
+  index("zatca_unit_perusahaan").on(t.companyId),
+  check("zatca_unit_status", sql`${t.status} in ('draf','aktif')`),
+  check("zatca_unit_lingkungan", sql`${t.lingkungan} in ('sandbox','simulation','production')`),
+  check("zatca_unit_icv", sql`${t.icv} >= 0`),
+]);
+
+/*
+ * Dokumen fiskal yang SUDAH diterbitkan (faktur sederhana / nota kredit).
+ * Ditulis di transaksi yang sama dengan penjualan/refund-nya. Barisnya tak
+ * pernah diubah isinya dan tak pernah dihapus (aturan ZATCA) — yang berubah
+ * hanya status pelaporannya. Karena itu `sale_id` tanpa foreign key:
+ * mengosongkan Sampah tidak boleh ikut melenyapkan arsip fiskal.
+ */
+export const zatcaDokumen = pgTable("zatca_dokumen", {
+  // = UUID dokumen (cbc:UUID)
+  id: uuid("id").primaryKey(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  branchId: uuid("branch_id").notNull(),
+  unitId: uuid("unit_id").notNull().references(() => zatcaUnit.id),
+  saleId: uuid("sale_id").notNull(),
+  jenis: text("jenis").$type<"faktur"|"nota_kredit">().notNull(),
+  nomor: text("nomor").notNull(),
+  icv: integer("icv").notNull(),
+  hash: text("hash").notNull(),
+  pih: text("pih").notNull(),
+  xml: text("xml").notNull(),
+  qr: text("qr").notNull(),
+  total: numeric("total",{precision:16,scale:2,mode:"number"}).notNull(),
+  vat: numeric("vat",{precision:16,scale:2,mode:"number"}).notNull(),
+  // Tarif VAT dokumen ini; nota kredit memakai tarif faktur asalnya.
+  tarif: numeric("tarif",{precision:5,scale:2,mode:"number"}).notNull(),
+  status: text("status").$type<"menunggu"|"dilaporkan"|"ditolak">().notNull().default("menunggu"),
+  percobaan: integer("percobaan").notNull().default(0),
+  cobaLagi: timestamp("coba_lagi",{withTimezone:true}).notNull().defaultNow(),
+  galat: text("galat"),
+  // Pesan peringatan/galat validasi dari ZATCA (kode + pesan), dipotong.
+  catatan: jsonb("catatan").$type<{ kode: string; pesan: string }[]>(),
+  terbit: timestamp("terbit",{withTimezone:true}).notNull(),
+  dilaporkan: timestamp("dilaporkan",{withTimezone:true}),
+}, t => [
+  uniqueIndex("zatca_dokumen_urutan").on(t.unitId, t.icv),
+  index("zatca_dokumen_jatuh_tempo").on(t.status, t.cobaLagi),
+  index("zatca_dokumen_nota").on(t.companyId, t.saleId),
+  index("zatca_dokumen_riwayat").on(t.companyId, t.terbit),
+  check("zatca_dokumen_status", sql`${t.status} in ('menunggu','dilaporkan','ditolak')`),
+  check("zatca_dokumen_jenis", sql`${t.jenis} in ('faktur','nota_kredit')`),
+  check("zatca_dokumen_icv", sql`${t.icv} >= 1`),
+]);

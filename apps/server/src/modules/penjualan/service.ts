@@ -56,6 +56,7 @@ import {
 import { kelompokkanAddon, muatAddonBill, pastikanAddon, pastikanAddonSama, snapDariBaris } from "../menu/addon";
 import { bahanKurang } from "../stok/service";
 import { catatKejadianTera, keadaan } from "../tera/antrean";
+import { terbitkanFaktur } from "../zatca/terbit";
 
 /**
  * Penolakan penjualan yang membawa SEBAB terstruktur, bukan cuma teks.
@@ -890,7 +891,12 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         nomorAntrean,
         ...(params.waktu ? { waktu: params.waktu } : {}),
     } satisfies Omit<typeof sales.$inferInsert, "nomor">;
-    return { nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan };
+    return {
+      nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan,
+      // Dibawa ke `simpanPenjualan` supaya perusahaan Indonesia tak membayar
+      // satu bacaan pun untuk faktur ZATCA yang bukan urusannya.
+      negara: company.negara,
+    };
 }
 
 export type PersiapanNota = Awaited<ReturnType<typeof siapkanPenjualan>>;
@@ -1040,6 +1046,16 @@ export async function simpanPenjualan(
       })),
     });
 
+    // Faktur ZATCA (Arab Saudi, cabang berunit aktif) — di transaksi yang
+    // sama: penjualan dan faktur bertandanya lahir bersama atau tidak sama sekali.
+    // `siap` yang disimpan sebelum medan `negara` ada (nota QRIS yang menunggu
+    // dibayar) tak membawanya — maka yang dilewati hanya yang TEGAS Indonesia.
+    const fiskal = siap.negara === "ID" ? null : await terbitkanFaktur(tx, {
+      companyId: params.companyId,
+      nota: sale,
+      baris: insertedItems.map((it) => ({ nama: it.menuNama, qty: it.qty, hargaSatuan: it.hargaSatuan, lineTotal: it.lineTotal })),
+    });
+
     return {
       sale,
       pembayaran: bagian,
@@ -1047,5 +1063,6 @@ export async function simpanPenjualan(
       addons: addonTersimpan,
       branch_nama: branch.nama,
       shift_susulan: shiftSusulan,
+      fiskal,
     };
 }

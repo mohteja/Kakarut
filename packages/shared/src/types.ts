@@ -2740,6 +2740,8 @@ export interface SaleResult {
   branch_nama: string;
   /** nama kasir yang melayani (untuk dicetak di nota) */
   kasir: string | null;
+  /** faktur ZATCA nota ini (Arab Saudi, cabang berunit aktif); selain itu null */
+  fiskal: FiskalNotaDto | null;
 }
 
 /** Baris riwayat transaksi kasir (untuk cek pesanan / cetak ulang struk). */
@@ -5117,4 +5119,62 @@ export interface KejadianTeraDto {
   percobaan: number;
   dibuat: string;
   terkirim: string | null;
+}
+
+/** Data hukum penjual yang tercetak di tiap faktur ZATCA sebuah cabang. */
+export interface PenjualZatcaDto {
+  nama: string;
+  nomorVat: string;
+  crn: string;
+  bidangUsaha: string;
+  jalan: string;
+  noBangunan: string;
+  distrik: string;
+  kota: string;
+  kodePos: string;
+  noTambahan?: string;
+}
+/** Unit penerbit faktur ZATCA satu cabang (layar setelan pemilik). */
+export interface UnitZatcaDto {
+  branch_id: string;
+  cabang: string;
+  /** null = cabang ini belum punya unit */
+  status: "draf" | "aktif" | null;
+  penjual: PenjualZatcaDto | null;
+  /** jumlah dokumen yang sudah diterbitkan unit ini */
+  icv: number;
+  sertifikat_sampai: string | null;
+  galat: string | null;
+  dokumen: { menunggu: number; dilaporkan: number; ditolak: number };
+}
+export interface StatusZatcaDto {
+  /** pengelola server sudah menyetel alamat Fatoora dan kunci induk */
+  tersedia: boolean;
+  lingkungan: "sandbox" | "simulation" | "production";
+  /** hanya perusahaan Arab Saudi yang bisa menerbitkan faktur ZATCA */
+  berlaku: boolean;
+  unit: UnitZatcaDto[];
+}
+export interface DokumenZatcaDto {
+  id: string;
+  branch_id: string;
+  jenis: "faktur" | "nota_kredit";
+  nomor: string;
+  icv: number;
+  total: number;
+  vat: number;
+  status: "menunggu" | "dilaporkan" | "ditolak";
+  keterangan: string | null;
+  catatan: { kode: string; pesan: string }[];
+  percobaan: number;
+  terbit: string;
+  dilaporkan: string | null;
+}
+/** Dokumen fiskal sebuah nota, untuk struk: isi QR + nomor. */
+export interface FiskalNotaDto {
+  qr: string;
+  nomor: string;
+  jenis: "faktur" | "nota_kredit";
+  /** nomor VAT penjual — tercetak di kepala faktur */
+  nomor_vat: string;
 }

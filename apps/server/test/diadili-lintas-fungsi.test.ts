@@ -162,6 +162,8 @@ const DIKECUALIKAN = new Map<string, string>([
   // `total` sudah berskala kolom sejak vena "uang yang diadili", lalu
   // hasilnya diformat — deraunya tak pernah sampai ke kertas.
   ["receipt.ts:formatRupiahAscii", "operan sudah berskala; hasilnya diformat"],
+  // bukan uang: `dalam + 1` adalah kedalaman rekursi pengurai DER (bilangan bulat kecil).
+  ["modules/zatca/der.ts:bacaDi", "kedalaman rekursi pengurai DER: bilangan bulat, bukan uang"],
 ]);
 
 describe("nilai yang diadili di dalam fungsi lain", () => {
@@ -293,6 +295,12 @@ export function situsSatuHop(
  * pengukuran, bukan oleh argumen.
  */
 const DIKECUALIKAN_HOP = new Map<string, string>([
+  // Mesin fiskal ZATCA berhitung dalam HALALAH BULAT: tiap angka masuk lewat
+  // `halalah()` (Math.round(x*100)), jadi `jumlahBaris - potongan + biaya`
+  // adalah penjumlahan integer yang eksak — dipaku zatca-mesin.test.ts.
+  ["modules/zatca/dokumen.ts:persen", "operan integer halalah: penjumlahannya eksak"],
+  // bukan angka sama sekali: `nilai` adalah potongan TEKS atribut XML.
+  ["modules/zatca/periksa.ts:bukaEntitas", "teks atribut XML (s.slice), bukan aritmetika"],
   ["aturan-kasir.ts:bagi","bobot kotor per baris sudah dibulatkan ke sen sebelum dialokasikan"],
   ["aturan-kasir.ts:hitungPb1","jumlah dasar pajak dibulatkan ke sen sebelum fungsi PB1 bersama"],
   // Saran takaran resep (Laporan Selisih Pemakaian, 2026-12-01): `faktor` =

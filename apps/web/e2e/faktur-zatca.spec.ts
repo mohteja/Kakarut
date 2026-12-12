@@ -1,0 +1,157 @@
+/**
+ * FAKTUR ZATCA DI LAYAR PEMILIK (perusahaan Arab Saudi).
+ *
+ * Verify-api §347 sudah mengukur API-nya: penerbitan, nota kredit, pelaporan,
+ * urutan, penolakan. Yang diukur di sini LAYARNYA: pemilik Saudi menemukan
+ * menunya, mendaftarkan cabang, mengaktifkannya dengan OTP, dan sepanjang
+ * jalan itu tak ada kunci penanda, CSR, sertifikat, maupun rahasia API yang
+ * sampai ke peramban. Pemilik Indonesia dan kasir tak melihat menunya.
+ *
+ * Server ZATCA-nya TIRUAN (`scripts/zatca-palsu.ts`), dinyalakan spec ini di
+ * port yang sama dengan `ZATCA_URL` server uji. Ia memeriksa tiap dokumen
+ * dengan mesin periksa kita sendiri — lulus di sini membuktikan alurnya utuh,
+ * bukan kepatuhan pada ZATCA yang asli.
+ */
+import { type ChildProcess, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { BASE, bukaGrupNav, KASIR_EMAIL, KASIR_PASS, login, masukLewatSesi, OWNER_EMAIL, OWNER_PASS } from "./util";
+
+const PORT = Number(process.env.ZATCA_PORT_UJI ?? 3918);
+const TIRUAN = `http://127.0.0.1:${PORT}`;
+const AKAR_REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const PASS = "Zatca123!Uji";
+const XFF = { "X-Forwarded-For": "203.0.113.151" };
+const NOMOR_VAT = "399999999900003";
+/** Teks yang TAK boleh pernah sampai ke peramban. */
+const TERLARANG = /BEGIN (EC )?PRIVATE KEY|BEGIN CERTIFICATE REQUEST|"(kunci|rahasia|csr|sertifikat)"\s*:/;
+
+let tiruan: ChildProcess | undefined;
+let emailSaudi = "";
+
+/** Akun segar → perusahaan Arab Saudi (zona Riyadh, VAT 15% menyala sejak lahir). */
+async function perusahaanSaudi(request: APIRequestContext): Promise<string> {
+  const email = `zatca-e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@contoh.id`;
+  const daftar = await request.post(`${BASE}/api/auth/register`, {
+    headers: XFF,
+    data: { nama: "Pemilik Saudi E2E", email, password: PASS },
+  });
+  expect(daftar.ok(), `register (${daftar.status()})`).toBeTruthy();
+  const { dev_verify_kode } = (await daftar.json()) as { dev_verify_kode?: string };
+  expect(dev_verify_kode, "PREMIS: server uji tanpa SMTP memulangkan kode").toBeTruthy();
+  const verif = await request.post(`${BASE}/api/auth/verify-email`, { headers: XFF, data: { email, kode: dev_verify_kode } });
+  expect(verif.ok(), `verify-email (${verif.status()})`).toBeTruthy();
+  const { token } = (await verif.json()) as { token: string };
+  const usaha = await request.post(`${BASE}/api/onboarding/perusahaan`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      nama: "Matam E2E",
+      jenis_usaha: "kafe_kopi",
+      alamat: "King Fahd Rd 1, Riyadh",
+      telepon: "+966 50 123 4567",
+      negara: "SA",
+    },
+  });
+  expect(usaha.ok(), `onboarding (${usaha.status()})`).toBeTruthy();
+  const sesi = (await usaha.json()) as { company: { negara: string } };
+  expect(sesi.company.negara).toBe("SA");
+  return email;
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async ({ request }) => {
+  tiruan = spawn("node", ["--import", "tsx", "scripts/zatca-palsu.ts", String(PORT)], { cwd: AKAR_REPO, stdio: "ignore" });
+  await expect
+    .poll(async () => (await request.get(`${TIRUAN}/__uji/keadaan`).catch(() => null))?.ok() ?? false, { timeout: 20_000 })
+    .toBe(true);
+  await request.post(`${TIRUAN}/__uji/atur`, { data: { mode: "normal", otp: "123456" } });
+  emailSaudi = await perusahaanSaudi(request);
+});
+
+test.afterAll(() => {
+  tiruan?.kill();
+});
+
+test("pemilik Saudi: daftarkan cabang → OTP salah ditolak → OTP benar → unit Aktif, tanpa rahasia di peramban", async ({
+  page,
+}) => {
+  // Seluruh balasan /api/zatca direkam: yang diperiksa bukan cuma DOM-nya.
+  const balasan: string[] = [];
+  page.on("response", async (r) => {
+    if (r.url().includes("/api/zatca")) balasan.push(await r.text().catch(() => ""));
+  });
+
+  await login(page, emailSaudi, PASS);
+  await bukaGrupNav(page, "pengaturan");
+  await page.getByRole("link", { name: "Faktur ZATCA" }).click();
+  await expect(page.getByRole("heading", { name: "Faktur ZATCA" })).toBeVisible({ timeout: 10_000 });
+  // PREMIS: server uji diboot dengan ZATCA_URL + ZATCA_ENCRYPTION_KEY.
+  await expect(page.getByText("Faktur ZATCA belum disiapkan di server ini")).toHaveCount(0);
+
+  const kartu = page.locator('[data-uji="unit-zatca"]').first();
+  await expect(kartu.getByText("Belum didaftarkan")).toBeVisible();
+
+  // 1. Data penjual → unit draf.
+  await kartu.getByRole("button", { name: "Daftarkan cabang ini" }).click();
+  await page.getByLabel("Nama wajib pajak terdaftar").fill("Matam E2E & Co");
+  await page.getByLabel("Nomor VAT").fill(NOMOR_VAT);
+  await page.getByLabel("Nomor registrasi dagang (CRN)").fill("1010010000");
+  await page.getByLabel("Bidang usaha").fill("Restaurant");
+  await page.getByLabel("Nama jalan").fill("King Fahd Rd");
+  await page.getByLabel("Nomor bangunan").fill("2322");
+  await page.getByLabel("Distrik").fill("Al Olaya");
+  await page.getByLabel("Kota").fill("Riyadh");
+  await page.getByLabel("Kode pos").fill("12211");
+  await page.getByRole("button", { name: "Simpan" }).click();
+  await expect(kartu.getByText("Menunggu aktivasi")).toBeVisible({ timeout: 10_000 });
+  await expect(kartu.getByText(NOMOR_VAT)).toBeVisible();
+  await expect(kartu.getByText("Matam E2E & Co")).toBeVisible();
+
+  // 2. OTP salah: ditolak dengan kalimat yang terbaca, unit tetap draf.
+  await kartu.getByRole("button", { name: "Aktifkan dengan OTP" }).click();
+  await page.getByLabel("Kode OTP").fill("000000");
+  await page.getByRole("button", { name: "Aktifkan", exact: true }).click();
+  await expect(page.getByText(/ZATCA menolak pendaftaran/).first()).toBeVisible({ timeout: 15_000 });
+  // OTP sekali pakai: tak ditinggal di medan sesudah gagal.
+  await expect(page.getByLabel("Kode OTP")).toHaveValue("");
+
+  // 3. OTP benar: sertifikat, tiga dokumen contoh, lalu aktif.
+  await page.getByLabel("Kode OTP").fill("123456");
+  await page.getByRole("button", { name: "Aktifkan", exact: true }).click();
+  await expect(kartu.getByText("Aktif", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(kartu.getByText("Sertifikat berlaku sampai:")).toBeVisible();
+  // Tiga dokumen contoh memakai nomor urut 1–3.
+  await expect(kartu.getByText("Dokumen terbit:")).toBeVisible();
+  // Unit aktif tak bisa diubah atau dihapus dari layar ini.
+  await expect(kartu.getByRole("button", { name: "Ubah data penjual" })).toHaveCount(0);
+  await expect(kartu.getByRole("button", { name: "Hapus draf" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Arsip dokumen" })).toBeVisible();
+
+  // INTI: tak ada bahan rahasia di DOM, di penyimpanan peramban, atau di balasan API.
+  expect(await page.content(), "DOM memuat bahan rahasia").not.toMatch(TERLARANG);
+  const simpanan = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+  expect(simpanan, "penyimpanan peramban memuat bahan rahasia").not.toMatch(TERLARANG);
+  expect(balasan.length, "balasan /api/zatca tak terekam — pemeriksaannya kosong").toBeGreaterThan(2);
+  expect(balasan.join("\n"), "balasan /api/zatca memuat bahan rahasia").not.toMatch(TERLARANG);
+});
+
+test("pemilik Indonesia: menunya tak ada, halamannya menjelaskan kenapa", async ({ page, request }) => {
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
+  await page.goto("/pengaturan/zatca");
+  await expect(page.getByRole("heading", { name: "Faktur ZATCA" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("hanya untuk perusahaan yang terdaftar di Arab Saudi")).toBeVisible();
+  await expect(page.locator('[data-uji="unit-zatca"]')).toHaveCount(0);
+  await bukaGrupNav(page, "pengaturan");
+  // Premis: kelompoknya benar-benar terbuka (tetangganya terlihat).
+  await expect(page.getByRole("link", { name: "Sambungan TeraKuntansi" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Faktur ZATCA" })).toHaveCount(0);
+});
+
+test("kasir tak sampai ke halaman Faktur ZATCA", async ({ page, request }) => {
+  await masukLewatSesi(page, request, KASIR_EMAIL, KASIR_PASS);
+  await page.goto("/pengaturan/zatca");
+  await expect(page.locator("nav").first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "Faktur ZATCA" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Faktur ZATCA" })).toHaveCount(0);
+});

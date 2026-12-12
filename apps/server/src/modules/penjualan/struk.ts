@@ -1,4 +1,4 @@
-import type { BagianBayar, SaleItemRow, SaleResult, SaleRow } from "@kakarut/shared";
+import type { BagianBayar, FiskalNotaDto, SaleItemRow, SaleResult, SaleRow } from "@kakarut/shared";
 import { iso } from "../../lib/time";
 import type { saleItemAddons, saleItems, sales } from "../../db/schema";
 import { kelompokkanAddon, saleItemAddonRow } from "../menu/addon";
@@ -47,6 +47,8 @@ export function strukPenjualan(
   kasir: string | null,
   lihatBiaya: boolean,
   pembayaran: BagianBayar[],
+  /** dokumen fiskal ZATCA nota ini; null bagi nota tanpa faktur */
+  fiskal: FiskalNotaDto | null,
 ): SaleResult {
   const baris: SaleRow = {
     id: sale.id,
@@ -117,6 +119,7 @@ export function strukPenjualan(
     })),
     branch_nama: branchNama,
     kasir,
+    fiskal,
   };
 }
 

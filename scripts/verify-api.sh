@@ -17779,7 +17779,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 42 + SaleItemRow 18 + SaleResult 4)" "V == 64" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 42 + SaleItemRow 18 + SaleResult 5)" "V == 65" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -20383,6 +20383,266 @@ else
   gagal "§346 server tak diboot dengan TERA_AKUNTANSI_URL — kejadian Saudi ke TeraKuntansi TAK TERUJI"
 fi
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §347 FAKTUR ZATCA — unit penerbit, faktur saat jual, nota kredit saat refund
+# ═══════════════════════════════════════════════════════════════════════════
+# Yang diuji PENERBITnya, terhadap API Fatoora TIRUAN (`scripts/zatca-palsu.ts`):
+#   - pendaftaran: data penjual → CSR → OTP → tiga dokumen contoh → aktif;
+#   - tiap penjualan Saudi melahirkan faktur bertanda + QR di transaksi yang sama;
+#   - refund/batal melahirkan NOTA KREDIT yang merujuk faktur asal;
+#   - nota yang sudah difakturkan tak bisa dihapus;
+#   - rantai ICV/PIH tak putus, urutan lapor = urutan terbit, juga saat ZATCA
+#     mati atau menolak;
+#   - kunci penanda & rahasia unit tak pernah keluar lewat API.
+# Server tiruan itu BUKAN ZATCA: lulus di sini bukti alurnya utuh, bukan bukti
+# kepatuhan. Kepatuhan dibuktikan langkah aktivasi terhadap sandbox ZATCA asli.
+#
+# Server WAJIB diboot dengan `ZATCA_URL=http://127.0.0.1:3918/e-invoicing/developer-portal`
+# dan `ZATCA_ENCRYPTION_KEY=<32 byte base64>`. Tanpa itu seksi ini GAGAL, bukan
+# dilewati.
+echo "── §347 Faktur ZATCA (Arab Saudi) ──"
+PORT347="${ZATCA_PORT_UJI:-3918}"
+Z347="http://127.0.0.1:$PORT347"
+if [ "$(api "$TO346" GET /zatca | jq -r '.tersedia // false')" != true ]; then
+  gagal "§347 server tak diboot dengan ZATCA_URL=$Z347/e-invoicing/developer-portal + ZATCA_ENCRYPTION_KEY — faktur ZATCA TAK TERUJI"
+else
+node --import tsx scripts/zatca-palsu.ts "$PORT347" > /tmp/zatca347.log 2>&1 &
+PID347=$!
+for _ in $(seq 1 150); do curl -sf "$Z347/__uji/keadaan" > /dev/null 2>&1 && break; sleep 0.2; done
+atur347()  { curl -s -X POST "$Z347/__uji/atur" -H 'Content-Type: application/json' -d "$1" > /dev/null; }
+z347()     { curl -s "$Z347/__uji/keadaan"; }
+st347()    { api "$TO346" GET /zatca; }
+unit347()  { st347 | jq -c --arg b "$CB346" '[.unit[]|select(.branch_id==$b)][0]'; }
+dok347()   { api "$TO346" GET /zatca/dokumen; }
+# Pelapor berputar tiap 5 detik; jeda ulang pertamanya 30 detik.
+tunggu347() { # tunggu347 <perintah penghasil JSON> <saringan jq → true> [detik]
+  local i
+  for i in $(seq 1 $(( ${3:-30} * 2 ))); do
+    [ "$($1 | jq -r "$2" 2>/dev/null)" = true ] && { echo 1; return; }
+    sleep 0.5
+  done
+  echo 0
+}
+status347() { echo "[.[]|select(.nomor==\"$1\" and .status==\"$2\")]|length==1"; }
+lapor347()  { # lapor347 <nomor> → catatan pelaporan TERAKHIR nomor itu di server tiruan
+  z347 | jq -c --arg n "$1" '[.catatan[]|select(.jalur=="/invoices/reporting/single" and .nomor==$n)][-1] // {}'
+}
+qr347() { # qr347 <qr base64> <tag> → nilai tag itu sebagai teks
+  python3 -c '
+import base64, sys
+b = base64.b64decode(sys.argv[1]); p = 0; tag = {}
+while p + 2 <= len(b):
+    tag[b[p]] = b[p + 2:p + 2 + b[p + 1]]; p += 2 + b[p + 1]
+sys.stdout.write(tag.get(int(sys.argv[2]), b"").decode("utf-8", "replace"))' "$1" "$2"
+}
+sama347() { [ "$1" = "$2" ] && echo 1 || echo 0; }
+PEN347='{"nama":"Matam Uji 346 & Co","nomorVat":"399999999900003","crn":"1010010000","bidangUsaha":"Food","jalan":"King Fahd Rd","noBangunan":"2322","distrik":"Al Olaya","kota":"Riyadh","kodePos":"12211"}'
+CBID347=$(api "$OWNER" GET /cabang | jq -r '[.[]|select(.tipe=="store")][0].id // ""')
+
+# A. Gerbang: hanya pemilik, hanya perusahaan Saudi, hanya cabang sendiri.
+cek "§347 premis: tersedia, berlaku untuk perusahaan Saudi, belum ada unit" "V == 1" \
+  "$(st347 | jq 'if (.tersedia and .berlaku and (.unit|length)>=1 and all(.unit[]; .status==null and .icv==0)) then 1 else 0 end')"
+cek "§347 kasir tak boleh melihat setelan ZATCA → 403" "V == 403" "$(status_code "$K346" GET /zatca)"
+cek "§347 kasir tak boleh mendaftarkan unit → 403" "V == 403" "$(status_code_body "$K346" PUT "/zatca/unit/$CB346" "$PEN347")"
+cek "§347 kasir tak boleh mengaktifkan unit → 403" "V == 403" "$(status_code_body "$K346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+cek "§347 kasir tak boleh membaca arsip dokumen → 403" "V == 403" "$(status_code "$K346" GET /zatca/dokumen)"
+cek "§347 perusahaan Indonesia: tidak berlaku" "V == 1" "$(api "$OWNER" GET /zatca | jq 'if .berlaku==false then 1 else 0 end')"
+cek "§347 …dan tak bisa mendaftarkan unit → 409" "V == 409" "$(status_code_body "$OWNER" PUT "/zatca/unit/$CBID347" "$PEN347")"
+cek "§347 cabang milik perusahaan lain → 404" "V == 404" "$(status_code_body "$TO346" PUT "/zatca/unit/$CBID347" "$PEN347")"
+cek "§347 id cabang cacat → 404" "V == 404" "$(status_code_body "$TO346" PUT "/zatca/unit/bukan-uuid" "$PEN347")"
+
+# B. Draf: data penjual → kunci dibuat di server → CSR.
+cek "§347 nomor VAT salah bentuk → 400" "V == 400" \
+  "$(status_code_body "$TO346" PUT "/zatca/unit/$CB346" "$(jq -c '.nomorVat="123456789012345"' <<<"$PEN347")")"
+cek "§347 badan membawa alamat tujuan sendiri → 400 (kunci asing ditolak)" "V == 400" \
+  "$(status_code_body "$TO346" PUT "/zatca/unit/$CB346" "$(jq -c '.+{url:"http://127.0.0.1:9/curi"}' <<<"$PEN347")")"
+cek "§347 aktivasi sebelum data penjual diisi → 404" "V == 404" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+D347=$(api "$TO346" PUT "/zatca/unit/$CB346" "$PEN347")
+cek "§347 data penjual tersimpan → unit draf" "V == 1" \
+  "$(jq --arg b "$CB346" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="draf" and .penjual.nomorVat=="399999999900003" and .icv==0)) then 1 else 0 end' <<<"$D347")"
+cek "§347 balasan TIDAK membawa kunci, CSR, rahasia, atau sertifikat" "V == 0" \
+  "$(grep -c -E 'BEGIN|PRIVATE|"kunci"|"csr"|"rahasia"|"sertifikat"|"secret"' <<<"$D347" || true)"
+cek "§347 unit draf bisa dihapus → 200" "V == 200" "$(status_code "$TO346" DELETE "/zatca/unit/$CB346")"
+cek "§347 …dan cabangnya kembali tanpa unit" "V == 1" "$(unit347 | jq 'if .status==null then 1 else 0 end')"
+api "$TO346" PUT "/zatca/unit/$CB346" "$PEN347" > /dev/null
+JD347=$(jual346 1)
+cek "§347 unit masih draf: penjualan tetap jalan, tanpa faktur" "V == 1" \
+  "$(jq 'if (has("fiskal") and .fiskal==null and (.sale.id|type)=="string") then 1 else 0 end' <<<"$JD347")"
+
+# Aktivasi: OTP → sertifikat kepatuhan → tiga dokumen contoh → sertifikat produksi.
+cek "§347 OTP bukan 6 angka → 400" "V == 400" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"12ab"}')"
+cek "§347 OTP salah → 400" "V == 400" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"000000"}')"
+cek "§347 …unit tetap draf dan sebabnya tercatat" "V == 1" \
+  "$(unit347 | jq 'if (.status=="draf" and (.galat|type)=="string" and (.galat|test("OTP"))) then 1 else 0 end')"
+cek "§347 …CSR yang berangkat bertanda-diri sah dan memuat nama unit" "V == 1" \
+  "$(z347 | jq 'if ((.csr|length)==1 and .csr[0].tandaDiriSah and .csr[0].otp=="000000" and (.csr[0].subjek|test("TeraKasir-"))) then 1 else 0 end')"
+atur347 '{"mode":"500"}'
+cek "§347 ZATCA mati saat aktivasi → 502, unit tetap draf" "V == 1" \
+  "$([ "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')" = 502 ] && unit347 | jq 'if .status=="draf" then 1 else 0 end' || echo 0)"
+atur347 '{"mode":"normal"}'
+A347=$(api "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')
+cek "§347 OTP benar → unit AKTIF, penghitung di 3 (tiga dokumen contoh)" "V == 1" \
+  "$(jq --arg b "$CB346" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="aktif" and .icv==3 and .galat==null and (.sertifikat_sampai|type)=="string")) then 1 else 0 end' <<<"$A347")"
+cek "§347 …balasan aktivasi pun tak membawa rahasia" "V == 0" \
+  "$(grep -c -E 'BEGIN|PRIVATE|"kunci"|"csr"|"rahasia"|"sertifikat"|"secret"|binarySecurityToken' <<<"$A347" || true)"
+cek "§347 …ZATCA menerima faktur, nota kredit, nota debit contoh — berurutan ICV 1,2,3" "V == 1" \
+  "$(z347 | jq 'if ([.catatan[]|select(.jalur=="/compliance/invoices")|[.jenis,.icv,.status]]==[["388","1",200],["381","2",200],["383","3",200]]) then 1 else 0 end')"
+cek "§347 …dan sertifikat produksi terbit sesudah ketiganya lolos" "V == 1" \
+  "$(z347 | jq 'if ([.kredensial[]|select(.jenis=="produksi")]|length)==1 and ([.kredensial[]|select(.jenis=="kepatuhan" and (.lolos|length)==3)]|length)==1 then 1 else 0 end')"
+cek "§347 unit aktif tak bisa diisi ulang datanya → 409" "V == 409" "$(status_code_body "$TO346" PUT "/zatca/unit/$CB346" "$PEN347")"
+cek "§347 unit aktif tak bisa dihapus → 404" "V == 404" "$(status_code "$TO346" DELETE "/zatca/unit/$CB346")"
+cek "§347 unit aktif tak bisa diaktifkan lagi → 409" "V == 409" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+
+# C. Penjualan → faktur bertanda + QR, lahir di transaksi yang sama.
+J347=$(jual346 1 '.+{uang_diterima:20}')
+S347=$(jq -r '.sale.id // ""' <<<"$J347"); NO347=$(jq -r '.sale.nomor // ""' <<<"$J347"); QR347=$(jq -r '.fiskal.qr // ""' <<<"$J347")
+cek "§347 penjualan Saudi memulangkan faktur: nomor = nomor nota, QR ada" "V == 1" \
+  "$(jq 'if (.fiskal.jenis=="faktur" and .fiskal.nomor==.sale.nomor and .fiskal.nomor_vat=="399999999900003" and (.fiskal.qr|length)>200 and .sale.total==14.38) then 1 else 0 end' <<<"$J347")"
+cek "§347 QR tag 1 = nama penjual terdaftar" "V == 1" "$(sama347 "$(qr347 "$QR347" 1)" "Matam Uji 346 & Co")"
+cek "§347 QR tag 2 = nomor VAT" "V == 1" "$(sama347 "$(qr347 "$QR347" 2)" "399999999900003")"
+cek "§347 QR tag 3 = waktu terbit setempat (tanpa zona)" "V == 1" \
+  "$(qr347 "$QR347" 3 | grep -c -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$' || true)"
+cek "§347 QR tag 4 = total 14.38" "V == 1" "$(sama347 "$(qr347 "$QR347" 4)" "14.38")"
+cek "§347 QR tag 5 = VAT 1.88" "V == 1" "$(sama347 "$(qr347 "$QR347" 5)" "1.88")"
+cek "§347 struk yang dibuka ulang membawa QR dan nomor VAT yang SAMA" "V == 1" \
+  "$(sama347 "$(api "$TO346" GET "/penjualan/$S347" | jq -r '(.fiskal.qr // "") + "|" + (.fiskal.nomor_vat // "")')" "$QR347|399999999900003")"
+cek "§347 faktur dilaporkan ke ZATCA oleh pelapor latar" "V == 1" "$(tunggu347 dok347 "$(status347 "$NO347" dilaporkan)")"
+cek "§347 …yang diterima ZATCA: faktur 388, ICV 4, total 14.38, VAT 1.88" "V == 1" \
+  "$(lapor347 "$NO347" | jq 'if (.jenis=="388" and .icv=="4" and .total=="14.38" and .vat=="1.88" and .status==200 and (.galat|length)==0) then 1 else 0 end')"
+DOK347=$(dok347 | jq -c --arg n "$NO347" '[.[]|select(.nomor==$n)][0]')
+ID347=$(jq -r '.id // ""' <<<"$DOK347")
+cek "§347 arsip: jenis faktur, ICV 4, total & VAT sama dengan nota, sekali kirim" "V == 1" \
+  "$(jq --arg b "$CB346" 'if (.jenis=="faktur" and .icv==4 and .total==14.38 and .vat==1.88 and .percobaan==1 and .branch_id==$b and (.dilaporkan|type)=="string") then 1 else 0 end' <<<"$DOK347")"
+XML347=$(curl -s "$BASE/api/zatca/dokumen/$ID347/xml" -H "Authorization: Bearer $TO346")
+cek "§347 XML bertanda bisa diunduh pemilik dan memuat nomor fakturnya" "V == 1" \
+  "$(grep -c -F "<cbc:ID>$NO347</cbc:ID>" <<<"$XML347" || true)"
+cek "§347 …XML-nya terurai (well-formed) dan bertanda tangan" "V == 1" \
+  "$(python3 -c 'import sys, xml.dom.minidom as m; d = m.parseString(sys.stdin.buffer.read()); print(1 if d.getElementsByTagName("ds:SignatureValue") else 0)' <<<"$XML347" 2> /dev/null || echo 0)"
+cek "§347 kasir tak boleh mengunduh XML → 403" "V == 403" "$(status_code "$K346" GET "/zatca/dokumen/$ID347/xml")"
+cek "§347 perusahaan lain tak bisa mengunduh XML → 404" "V == 404" "$(status_code "$OWNER" GET "/zatca/dokumen/$ID347/xml")"
+cek "§347 perusahaan lain tak melihat dokumennya di arsip" "V == 0" "$(api "$OWNER" GET /zatca/dokumen | jq 'length')"
+cek "§347 id dokumen cacat → 404" "V == 404" "$(status_code "$TO346" GET "/zatca/dokumen/bukan-uuid/xml")"
+
+# Diskon persen: faktur membawa potongan, totalnya tetap sama dengan nota.
+J347B=$(jual346 3 '.+{diskon_tipe:"persen",diskon_nilai:10,diskon_kategori:"member",total_dilihat:38.81}')
+S347B=$(jq -r '.sale.id // ""' <<<"$J347B"); NO347B=$(jq -r '.sale.nomor // ""' <<<"$J347B"); IT347B=$(jq -r '.items[0].id // ""' <<<"$J347B")
+cek "§347 nota berdiskon ikut difakturkan" "V == 1" "$(jq 'if (.fiskal.jenis=="faktur" and .sale.total==38.81) then 1 else 0 end' <<<"$J347B")"
+cek "§347 …dilaporkan" "V == 1" "$(tunggu347 dok347 "$(status347 "$NO347B" dilaporkan)")"
+cek "§347 …ZATCA menerima: kena pajak 33.75, VAT 5.06, total 38.81, ICV 5" "V == 1" \
+  "$(lapor347 "$NO347B" | jq 'if (.kenaPajak=="33.75" and .vat=="5.06" and .total=="38.81" and .icv=="5" and .status==200) then 1 else 0 end')"
+
+# D. Refund → nota kredit yang merujuk faktur asal.
+api "$TO346" POST "/penjualan/$S347B/refund" "{\"alasan\":\"Uji 347\",\"items\":[{\"sale_item_id\":\"$IT347B\",\"qty\":1}]}" > /dev/null
+cek "§347 refund 1 dari 3 porsi → nota kredit ${NO347B}-K1 dilaporkan" "V == 1" "$(tunggu347 dok347 "$(status347 "${NO347B}-K1" dilaporkan)")"
+cek "§347 …arsip: nota kredit 12,94 dengan VAT 1,69 (selisih nota sebelum−sesudah)" "V == 1" \
+  "$(dok347 | jq --arg n "${NO347B}-K1" 'if ([.[]|select(.nomor==$n)][0]|(.jenis=="nota_kredit" and .total==12.94 and .vat==1.69 and .icv==6)) then 1 else 0 end')"
+cek "§347 …ZATCA menerima 381 yang merujuk faktur asal beserta alasannya" "V == 1" \
+  "$(lapor347 "${NO347B}-K1" | jq --arg n "$NO347B" 'if (.jenis=="381" and .acuan==$n and .alasan=="Uji 347" and .total=="12.94" and .vat=="1.69" and .status==200) then 1 else 0 end')"
+api "$TO346" POST "/penjualan/$S347B/refund" "{\"alasan\":\"Uji 347 kedua\",\"items\":[{\"sale_item_id\":\"$IT347B\",\"qty\":1}]}" > /dev/null
+cek "§347 refund kedua → nota kredit ${NO347B}-K2 dilaporkan" "V == 1" "$(tunggu347 dok347 "$(status347 "${NO347B}-K2" dilaporkan)")"
+SISA347=$(api "$TO346" GET "/penjualan/$S347B" | jq '.sale.total // -1')
+cek "§347 …faktur − dua nota kredit = total nota sekarang, sampai halalah" "V == 1" \
+  "$(dok347 | jq --arg n "$NO347B" --argjson sisa "$SISA347" '([.[]|select(.nomor==$n+"-K1" or .nomor==$n+"-K2")|.total*100|round]|add) as $k | if (3881 - $k) == ($sisa*100|round) then 1 else 0 end')"
+cek "§347 …VAT nota kredit kedua = angka kasir (boleh selisih pembulatan dari 15%), tetap diterima" "V == 1" \
+  "$(lapor347 "${NO347B}-K2" | jq 'if (.jenis=="381" and .status==200 and (.galat|length)==0) then 1 else 0 end')"
+HAPUS347=$(api "$TO346" DELETE "/penjualan/$S347B")
+cek "§347 nota yang sudah difakturkan TIDAK bisa dihapus → pesan menyebut ZATCA" "V == 1" \
+  "$(jq 'if ((.error // "")|test("ZATCA")) then 1 else 0 end' <<<"$HAPUS347")"
+cek "§347 …statusnya 409" "V == 409" "$(status_code "$TO346" DELETE "/penjualan/$S347B")"
+cek "§347 …dan notanya masih ada" "V == 1" "$(api "$TO346" GET "/penjualan/$S347B" | jq --arg s "$S347B" 'if .sale.id==$s then 1 else 0 end')"
+# Batal seluruh nota = nota kredit sebesar fakturnya.
+api "$TO346" POST "/penjualan/$S347/batal" '{"kategori":"dobel_input","catatan":"Uji 347 batal"}' > /dev/null
+cek "§347 batal transaksi → nota kredit ${NO347}-K1 sebesar fakturnya (14,38 / 1,88)" "V == 1" \
+  "$(tunggu347 dok347 "[.[]|select(.nomor==\"${NO347}-K1\" and .status==\"dilaporkan\" and .total==14.38 and .vat==1.88)]|length==1")"
+# Nota yang dijual SEBELUM unit aktif tak punya faktur: refundnya tak menerbitkan apa pun.
+N347=$(dok347 | jq 'length')
+api "$TO346" POST "/penjualan/$S2_346/refund" "{\"alasan\":\"Uji 347 pra-aktif\",\"items\":[{\"sale_item_id\":\"$IT2_346\",\"qty\":1}]}" > /dev/null
+cek "§347 refund nota pra-aktivasi tak menerbitkan nota kredit" "V == $N347" "$(dok347 | jq 'length')"
+
+# E. Service: harus kena VAT; bila ya, ikut jadi biaya di faktur.
+atur_service347() { # <persen> <kena VAT: true|false>
+  api "$TO346" PUT /aturan-kasir "$(api "$TO346" GET /aturan-kasir | jq -c --argjson p "$1" --argjson k "$2" '.aturan.service_persen=$p | .aturan.service_kena_pb1=$k | {versi, aturan}')" > /dev/null
+}
+# Nota beraturan (service) wajib membawa total yang dilihat kasir.
+jual_makan347() { # <total yang dilihat kasir>
+  api "$K346" POST /penjualan "$(jq -nc --arg m "$M346" --arg r "$(uuid99)" --argjson t "$1" \
+    '{items:[{menu_id:$m,qty:1}],is_dine_in:true,metode_bayar:"tunai",client_ref:$r,total_dilihat:$t}')"
+}
+atur_service347 10 false
+# 12,50 + service 1,25 + VAT 1,88 (atas 12,50 saja) = 15,63: sah bagi kasir, tak sah bagi faktur.
+JS347=$(jual_makan347 15.63)
+cek "§347 service tanpa VAT → penjualan ditolak dengan sebab yang jelas" "V == 1" \
+  "$(jq 'if ((.error // "")|test("service")) and (has("sale")|not) then 1 else 0 end' <<<"$JS347")"
+atur_service347 10 true
+JS347=$(jual_makan347 15.81); NOS347=$(jq -r '.sale.nomor // ""' <<<"$JS347")
+cek "§347 service kena VAT: 12,50 + service 1,25 + VAT 2,06 = 15,81, difakturkan" "V == 1" \
+  "$(jq 'if (.sale.total==15.81 and .sale.pb1Amount==2.06 and .fiskal.jenis=="faktur") then 1 else 0 end' <<<"$JS347")"
+cek "§347 …dilaporkan" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOS347" dilaporkan)")"
+cek "§347 …ZATCA menerima kena pajak 13.75 (termasuk service)" "V == 1" \
+  "$(lapor347 "$NOS347" | jq 'if (.kenaPajak=="13.75" and .vat=="2.06" and .total=="15.81" and .status==200) then 1 else 0 end')"
+atur_service347 0 false
+
+# F. ZATCA mati: kasir tak menunggu, urutan lapor tetap urutan terbit.
+atur347 '{"mode":"500"}'
+JM1_347=$(jual346 1); NOM1_347=$(jq -r '.sale.nomor // ""' <<<"$JM1_347")
+cek "§347 ZATCA mati: penjualan tetap berhasil dan tetap berfaktur + QR" "V == 1" \
+  "$(jq 'if (.fiskal.jenis=="faktur" and (.fiskal.qr|length)>200) then 1 else 0 end' <<<"$JM1_347")"
+cek "§347 …dokumennya menunggu, sebabnya tercatat" "V == 1" \
+  "$(tunggu347 dok347 "[.[]|select(.nomor==\"$NOM1_347\" and .status==\"menunggu\" and .percobaan>=1 and (.keterangan|type)==\"string\")]|length==1" 15)"
+JM2_347=$(jual346 1); NOM2_347=$(jq -r '.sale.nomor // ""' <<<"$JM2_347")
+sleep 7
+cek "§347 …dokumen berikutnya TIDAK mendahului yang tertunda (belum dicoba)" "V == 1" \
+  "$(dok347 | jq --arg n "$NOM2_347" 'if ([.[]|select(.nomor==$n)][0]|(.status=="menunggu" and .percobaan==0)) then 1 else 0 end')"
+atur347 '{"mode":"normal"}'
+cek "§347 ZATCA pulih: yang tertunda terkirim sendiri" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOM1_347" dilaporkan)" 60)"
+cek "§347 …disusul dokumen berikutnya" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOM2_347" dilaporkan)" 30)"
+cek "§347 …ZATCA menerimanya menurut urutan terbit" "V == 1" \
+  "$(z347 | jq --arg a "$NOM1_347" --arg b "$NOM2_347" '[.catatan[]|select(.status==200)|.nomor] as $u | if ($u|index($a)) < ($u|index($b)) then 1 else 0 end')"
+
+# G. ZATCA menolak isi dokumen: tercatat, tak menahan penerusnya, bisa dikirim ulang.
+atur347 '{"mode":"tolak"}'
+JT347=$(jual346 1); NOT347=$(jq -r '.sale.nomor // ""' <<<"$JT347")
+cek "§347 ZATCA menolak → dokumen DITOLAK beserta sebabnya" "V == 1" \
+  "$(tunggu347 dok347 "[.[]|select(.nomor==\"$NOT347\" and .status==\"ditolak\" and (.keterangan|type)==\"string\" and (.catatan|length)>=1)]|length==1" 20)"
+IDT347=$(dok347 | jq -r --arg n "$NOT347" '[.[]|select(.nomor==$n)][0].id // ""')
+cek "§347 …terhitung di ringkasan cabang" "V == 1" "$(unit347 | jq 'if .dokumen.ditolak==1 then 1 else 0 end')"
+atur347 '{"mode":"peringatan"}'
+JP347=$(jual346 1); NOP347=$(jq -r '.sale.nomor // ""' <<<"$JP347")
+cek "§347 dokumen berikutnya tetap terkirim; peringatan ZATCA disimpan" "V == 1" \
+  "$(tunggu347 dok347 "[.[]|select(.nomor==\"$NOP347\" and .status==\"dilaporkan\" and (.catatan|length)==1)]|length==1" 20)"
+atur347 '{"mode":"normal"}'
+cek "§347 kasir tak boleh mengirim ulang → 403" "V == 403" "$(status_code "$K346" POST "/zatca/dokumen/$IDT347/ulang")"
+cek "§347 dokumen yang tidak ditolak tak bisa 'dikirim ulang' → 404" "V == 404" "$(status_code "$TO346" POST "/zatca/dokumen/$ID347/ulang")"
+cek "§347 pemilik mengirim ulang dokumen yang ditolak → 200" "V == 200" "$(status_code "$TO346" POST "/zatca/dokumen/$IDT347/ulang")"
+cek "§347 …dan kali ini diterima" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOT347" dilaporkan)" 20)"
+
+# H. Rantai: sepanjang seksi ini tak satu pun dokumen datang dengan ICV/PIH putus.
+cek "§347 rantai utuh: nol galat ICV/PIH di seluruh kiriman" "V == 0" \
+  "$(z347 | jq '[.catatan[]|.galat[]|select(test("ICV|PIH"))]|length')"
+cek "§347 …ICV dokumen yang diterima unik dan menaik" "V == 1" \
+  "$(z347 | jq '[.catatan[]|select(.jalur=="/compliance/invoices" or (.status==200 or .status==202))|.icv|tonumber] as $i | if (($i|unique|length)==($i|length) and ($i|length)>=12) then 1 else 0 end')"
+cek "§347 …arsip: penghitung unit = jumlah dokumen terbit + 3 contoh" "V == 1" \
+  "$(jq -n --argjson u "$(unit347)" --argjson n "$(dok347 | jq 'length')" 'if $u.icv == $n + 3 then 1 else 0 end')"
+
+# I. Kredensial ditolak: dicatat di UNIT (bukan menyalahkan dokumennya).
+atur347 '{"mode":"401"}'
+JK347=$(jual346 1); NOK347=$(jq -r '.sale.nomor // ""' <<<"$JK347")
+cek "§347 kredensial ditolak ZATCA → tercatat di unit" "V == 1" \
+  "$(tunggu347 unit347 '(.galat|type)=="string" and (.galat|test("Kredensial"))' 20)"
+cek "§347 …dokumennya tetap MENUNGGU, bukan ditolak" "V == 1" \
+  "$(dok347 | jq --arg n "$NOK347" 'if ([.[]|select(.nomor==$n)][0].status=="menunggu") then 1 else 0 end')"
+cek "§347 …dan kasir tetap bisa berjualan" "V == 1" "$(jual346 1 | jq 'if .fiskal.jenis=="faktur" then 1 else 0 end')"
+
+# J. Perusahaan Indonesia tak tersentuh.
+if declare -F jual345 > /dev/null; then
+  cek "§347 penjualan Indonesia: medan fiskal ada dan null" "V == 1" \
+    "$(jual345 | jq 'if (has("fiskal") and .fiskal==null and (.sale.id|type)=="string") then 1 else 0 end')"
+fi
+kill "$PID347" 2> /dev/null || true
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════
 # §309/§310 mengetuk rutenya SENDIRI, jadi jangkauannya berhenti di yang bisa

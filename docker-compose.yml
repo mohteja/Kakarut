@@ -20,6 +20,11 @@ services:
       # pemilik), kunci sambungan tiap perusahaan disegel dengan kunci induk ini.
       TERA_AKUNTANSI_URL: ${TERA_AKUNTANSI_URL:-}
       TERA_ENCRYPTION_KEY: ${TERA_ENCRYPTION_KEY:-}
+      # Faktur ZATCA (perusahaan Arab Saudi): alamat API Fatoora ditetapkan
+      # server, kunci penanda & rahasia tiap unit disegel dengan kunci induk ini.
+      ZATCA_URL: ${ZATCA_URL:-}
+      ZATCA_LINGKUNGAN: ${ZATCA_LINGKUNGAN:-sandbox}
+      ZATCA_ENCRYPTION_KEY: ${ZATCA_ENCRYPTION_KEY:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
 
       # Jalankan seed sekali saat deploy pertama (set true), lalu kembalikan false.

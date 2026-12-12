@@ -1,5 +1,6 @@
 import { jadwalkanQris } from "./modules/qris/service";
 import { jadwalkanKirimTera } from "./modules/tera/kirim";
+import { jadwalkanLaporZatca } from "./modules/zatca/lapor";
 import { ruteWebDikenal } from "@kakarut/shared";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -316,6 +317,7 @@ jadwalkanPemeriksaanSetelan();
 jadwalkanQris();
 // Antrean keluar ke TeraKuntansi — diam bila integrasi tak disetel di env.
 jadwalkanKirimTera();
+jadwalkanLaporZatca();
 
 // Log galat platform (panel super admin): buang yang kedaluwarsa + kelebihan
 // kuota. Tanpa ini satu klien yang ngambek bisa menulis ratusan ribu baris.

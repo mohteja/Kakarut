@@ -57,6 +57,7 @@ import { kebersihanRoutes } from "./modules/kebersihan/routes";
 import { rekomendasiRoutes } from "./modules/rekomendasi/routes";
 import { sampahRoutes } from "./modules/sampah/routes";
 import { teraRoutes } from "./modules/tera/routes";
+import { zatcaRoutes } from "./modules/zatca/routes";
 import { shiftRoutes } from "./modules/shift/routes";
 import { supplierRoutes } from "./modules/supplier/routes";
 import { transferRoutes } from "./modules/transfer/routes";
@@ -205,6 +206,8 @@ export function createApp() {
   tenant.use("/sampah/*", requireRole("owner", "admin"));
   // Kunci sambungan = hak menulis ke buku besar: pemilik saja.
   tenant.use("/integrasi/*", requireRole("owner"));
+  // Faktur ZATCA: kunci penanda tangan & arsip fiskal — pemilik saja.
+  tenant.use("/zatca/*", requireRole("owner"));
   // HRD ikut mengelola karyawan; batas "tak menyentuh owner" di modulnya.
   tenant.use("/karyawan/*", requireRole("owner", "admin", "hrd"));
   tenant.use("/customer/*", requireRole("owner", "admin"));
@@ -300,6 +303,7 @@ export function createApp() {
     .route("/rekomendasi", rekomendasiRoutes)
     .route("/sampah", sampahRoutes)
     .route("/integrasi/tera", teraRoutes)
+    .route("/zatca", zatcaRoutes)
     .route("/upload", uploadRoutes)
     .route("/karyawan", karyawanRoutes)
     .route("/gaji", gajiRoutes);

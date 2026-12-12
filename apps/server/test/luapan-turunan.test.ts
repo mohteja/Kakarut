@@ -110,6 +110,12 @@ const PUTUSAN: Record<string, string> = {
     "DIJAGA muatUang() di `bahan/jejak.ts` — yang TAK MUAT ditulis null, bukan dilempar: jejak tak boleh membatalkan peristiwa yang dicatatnya (satu resep patologis akan menggagalkan seluruh nota laporan harga)",
   "ingredient_logs.biaya_baru": "DIJAGA muatUang() — lihat biaya_lama",
   // ── salinan / tujuan lebih lebar ────────────────────────────────────────
+  // Faktur fiskal ZATCA: `terbitkan` (zatca/terbit.ts) menolak 409 bila total
+  // atau VAT dokumen berbeda SATU halalah pun dari hitungan kasir, jadi yang
+  // tersimpan selalu angka nota/refund yang sudah dijaga — ke kolom lebih lebar.
+  "zatca_dokumen.total": "sama persis dengan sales.total / total refund (numeric(14,2), sudah dijaga) — ke numeric(16,2) yang lebih lebar",
+  "zatca_dokumen.vat": "sama persis dengan sales.pb1_amount / pajak refund — tak melebihi total; ke numeric(16,2) yang lebih lebar",
+  "zatca_dokumen.tarif": "salinan companies.pb1_rate — numeric(5,2) ke numeric(5,2)",
   "menu_price_logs.harga_baru": "salinan menus.harga_jual — numeric(12,2) ke numeric(12,2)",
   "menu_price_logs.harga_lama": "salinan menus.harga_jual — presisi sama",
   "ingredient_logs.harga_lama": "salinan ingredients.harga_beli — kolomnya numeric(14,2) yang sama persis",

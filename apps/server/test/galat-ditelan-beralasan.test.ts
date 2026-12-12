@@ -56,6 +56,11 @@ const PER_BERKAS = new Map<string, number>([
   ["server/lib/error-log.ts", 1],
   ["server/lib/pangkas-token.ts", 1],
   ["server/lib/sapu-unggahan.ts", 2],
+  // Klien ZATCA: balasan bukan-JSON (statusnya saja yang dipakai) dan
+  // pembatalan aliran yang sudah habis. Pemeriksa: sertifikat tak terbaca
+  // dicatat sebagai temuan beberapa baris di bawahnya, bukan dibuang.
+  ["server/modules/zatca/klien.ts", 2],
+  ["server/modules/zatca/periksa.ts", 1],
   /*
    * `server/modules/auth/routes.ts` (2) dan `server/modules/users/routes.ts` (1)
    * PERNAH ada di sini, dan hilangnya 2026-09-01 adalah temuan berkas ini

@@ -121,6 +121,7 @@ export const JUDUL_RUTE: Record<string, string> = {
   "/pengaturan/penyimpanan": "Tempat Penyimpanan",
   "/pengaturan/satuan": "Satuan",
   "/pengaturan/tera": "Sambungan TeraKuntansi",
+  "/pengaturan/zatca": "Faktur ZATCA",
   "/pengaturan/printer": "Printer",
   "/pengaturan/meja": "Meja",
 

@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
 import { labelCabangKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";
 import { KETERANGAN_SALINAN_STRUK, TEKS_SALINAN } from "@kakarut/shared";
 import { labelMejaPesanan } from "@kakarut/shared";
@@ -120,6 +121,29 @@ export function ReceiptModal({
   });
   const cabangStruk = daftarCabang?.find((b) => b.id === data.sale.branchId);
   const [printError, setPrintError] = useState<string | null>(null);
+  // QR faktur ZATCA sebagai gambar, untuk struk di layar dan cetak browser.
+  const [qrFiskal, setQrFiskal] = useState<string | null>(null);
+  const [qrFiskalGagal, setQrFiskalGagal] = useState(false);
+  const isiQrFiskal = data.fiskal?.qr ?? null;
+  useEffect(() => {
+    let aktif = true;
+    setQrFiskal(null);
+    setQrFiskalGagal(false);
+    if (!isiQrFiskal) return;
+    // Koreksi galat L: isi QR ini panjang (±500 aksara), dan modul yang lebih
+    // besar lebih menolong pembacaan di kertas thermal daripada koreksi tinggi.
+    QRCode.toDataURL(isiQrFiskal, { width: 480, margin: 2, errorCorrectionLevel: "L" })
+      .then((png) => {
+        if (aktif) setQrFiskal(png);
+      })
+      .catch(() => {
+        // QR wajib ada di faktur pajak: kegagalannya DITAMPILKAN, bukan didiamkan.
+        if (aktif) setQrFiskalGagal(true);
+      });
+    return () => {
+      aktif = false;
+    };
+  }, [isiQrFiskal]);
   const [printing, setPrinting] = useState(false);
   const [modeHapus, setModeHapus] = useState(false);
   const [modeRefund, setModeRefund] = useState(false);
@@ -201,6 +225,7 @@ export function ReceiptModal({
       catatan: data.sale.catatan,
       kasir: data.kasir ?? null,
       footer: footerRaw,
+      fiskal: data.fiskal ? { qr: data.fiskal.qr, nomorVat: data.fiskal.nomor_vat } : null,
     };
   }
 
@@ -296,6 +321,12 @@ export function ReceiptModal({
               {showAlamat && alamatStruk && <div>{alamatStruk}</div>}
               {showAlamat && teleponStruk && <div>Telp: {teleponStruk}</div>}
               <div>{labelCabangKertas(data.branch_nama)}</div>
+              {data.fiskal && (
+                <>
+                  <div className="font-bold">Simplified Tax Invoice</div>
+                  <div>VAT No: {data.fiskal.nomor_vat}</div>
+                </>
+              )}
               <div className="mt-1">{data.sale.nomor}</div>
               <div>
                 {/* Tanggal + jam: struk dibaca di luar hari transaksinya
@@ -403,6 +434,18 @@ export function ReceiptModal({
             )}
             {data.sale.catatan && <div className="mt-2">Catatan: {data.sale.catatan}</div>}
             {data.kasir && <div className="mt-2">Kasir: {data.kasir}</div>}
+            {/* QR faktur ZATCA: dibaca petugas/pembeli dari kertas ini. Lebarnya
+                tetap supaya tetap terbaca di kertas 58 mm. */}
+            {qrFiskal && (
+              <div className="mt-3 flex justify-center">
+                <img src={qrFiskal} alt="QR faktur ZATCA" className="h-40 w-40" data-testid="qr-fiskal" />
+              </div>
+            )}
+            {qrFiskalGagal && (
+              <div className="mt-3 text-center font-semibold" data-testid="qr-fiskal-gagal">
+                QR faktur tidak dapat digambar. Tutup lalu buka lagi struk ini sebelum mencetak.
+              </div>
+            )}
             <div className="mt-3 text-center">{footer}</div>
     </>
   );
