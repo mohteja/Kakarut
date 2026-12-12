@@ -11,7 +11,10 @@
  *   400 / galat validasi  → ditolak; mengulang tak mengubah hasil, tampilkan
  *                           ke pemilik. Dokumen BERIKUTNYA tetap dikirim.
  *   401 / 403             → kredensial unit ditolak: catat di unit, tahan
- *                           seluruh antrean unit itu, coba lagi nanti
+ *                           seluruh antrean unit itu, coba lagi nanti. Jalan
+ *                           pulihnya: pemilik memperbarui sertifikat unit
+ *                           (`POST /zatca/unit/:branchId/perbarui`), yang
+ *                           sekaligus melepas tahanan antrean ini
  *   429, 5xx, jaringan    → coba lagi dengan jeda yang makin panjang
  *
  * Per unit dikirim BERURUTAN menurut ICV — urutan lapor = urutan terbit:
@@ -24,7 +27,8 @@ import { zatcaDokumen, zatcaUnit } from "../../db/schema";
 import { bacaHasilDokumen, bukaZatca, panggilZatca, ringkasGalat, zatcaTersedia, type KredZatca } from "./klien";
 
 const SEKALI_AMBIL = 25;
-const SEWA_MS = 90_000;
+/** Lama sebuah dokumen dipegang satu pelapor sebelum boleh diambil lagi. */
+export const SEWA_MS = 90_000;
 const JEDA_KRED_DITOLAK_MS = 15 * 60_000;
 
 /** 30 dtk, 1 mnt, 2 mnt, … dibatasi 1 jam — jauh di dalam tenggat 24 jam. */
@@ -111,7 +115,7 @@ async function laporSatu(kred: KredZatca, b: Baris): Promise<Hasil> {
   if (status === 401 || status === 403) {
     await db
       .update(zatcaUnit)
-      .set({ galat: "Kredensial unit ditolak ZATCA. Faktur tetap terbit dan antre untuk dilaporkan; hubungi pengelola Terakasir untuk memperbarui sertifikat unit ini.", galatPada: new Date() })
+      .set({ galat: "Kredensial unit ditolak ZATCA. Faktur tetap terbit dan antre untuk dilaporkan. Perbarui sertifikat unit ini dengan OTP baru dari portal Fatoora.", galatPada: new Date() })
       .where(and(eq(zatcaUnit.id, b.unitId), eq(zatcaUnit.companyId, b.companyId)));
     // Salahnya di kredensial, bukan di dokumennya: seluruh antrean unit ditahan.
     await db

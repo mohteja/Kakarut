@@ -20435,6 +20435,14 @@ while p + 2 <= len(b):
     tag[b[p]] = b[p + 2:p + 2 + b[p + 1]]; p += 2 + b[p + 1]
 sys.stdout.write(tag.get(int(sys.argv[2]), b"").decode("utf-8", "replace"))' "$1" "$2"
 }
+qrhex347() { # qrhex347 <qr base64> <tag> → nilai tag itu sebagai heksa (untuk tag biner)
+  python3 -c '
+import base64, sys
+b = base64.b64decode(sys.argv[1]); p = 0; tag = {}
+while p + 2 <= len(b):
+    tag[b[p]] = b[p + 2:p + 2 + b[p + 1]]; p += 2 + b[p + 1]
+sys.stdout.write(tag.get(int(sys.argv[2]), b"").hex())' "$1" "$2"
+}
 sama347() { [ "$1" = "$2" ] && echo 1 || echo 0; }
 PEN347='{"nama":"Matam Uji 346 & Co","nomorVat":"399999999900003","crn":"1010010000","bidangUsaha":"Food","jalan":"King Fahd Rd","noBangunan":"2322","distrik":"Al Olaya","kota":"Riyadh","kodePos":"12211"}'
 CBID347=$(api "$OWNER" GET /cabang | jq -r '[.[]|select(.tipe=="store")][0].id // ""')
@@ -20445,6 +20453,7 @@ cek "§347 premis: tersedia, berlaku untuk perusahaan Saudi, belum ada unit" "V 
 cek "§347 kasir tak boleh melihat setelan ZATCA → 403" "V == 403" "$(status_code "$K346" GET /zatca)"
 cek "§347 kasir tak boleh mendaftarkan unit → 403" "V == 403" "$(status_code_body "$K346" PUT "/zatca/unit/$CB346" "$PEN347")"
 cek "§347 kasir tak boleh mengaktifkan unit → 403" "V == 403" "$(status_code_body "$K346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+cek "§347 kasir tak boleh memperbarui sertifikat unit → 403" "V == 403" "$(status_code_body "$K346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')"
 cek "§347 kasir tak boleh membaca arsip dokumen → 403" "V == 403" "$(status_code "$K346" GET /zatca/dokumen)"
 cek "§347 perusahaan Indonesia: tidak berlaku" "V == 1" "$(api "$OWNER" GET /zatca | jq 'if .berlaku==false then 1 else 0 end')"
 cek "§347 …dan tak bisa mendaftarkan unit → 409" "V == 409" "$(status_code_body "$OWNER" PUT "/zatca/unit/$CBID347" "$PEN347")"
@@ -20458,6 +20467,8 @@ cek "§347 badan membawa alamat tujuan sendiri → 400 (kunci asing ditolak)" "V
   "$(status_code_body "$TO346" PUT "/zatca/unit/$CB346" "$(jq -c '.+{url:"http://127.0.0.1:9/curi"}' <<<"$PEN347")")"
 cek "§347 aktivasi sebelum data penjual diisi → 404" "V == 404" \
   "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+cek "§347 pembaruan sertifikat sebelum ada unit → 409" "V == 409" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')"
 D347=$(api "$TO346" PUT "/zatca/unit/$CB346" "$PEN347")
 cek "§347 data penjual tersimpan → unit draf" "V == 1" \
   "$(jq --arg b "$CB346" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="draf" and .penjual.nomorVat=="399999999900003" and .icv==0)) then 1 else 0 end' <<<"$D347")"
@@ -20466,6 +20477,9 @@ cek "§347 balasan TIDAK membawa kunci, CSR, rahasia, atau sertifikat" "V == 0" 
 cek "§347 unit draf bisa dihapus → 200" "V == 200" "$(status_code "$TO346" DELETE "/zatca/unit/$CB346")"
 cek "§347 …dan cabangnya kembali tanpa unit" "V == 1" "$(unit347 | jq 'if .status==null then 1 else 0 end')"
 api "$TO346" PUT "/zatca/unit/$CB346" "$PEN347" > /dev/null
+cek "§347 unit draf tak bisa 'diperbarui' sertifikatnya → 409" "V == 409" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')"
+cek "§347 …dan tak satu pun CSR berangkat ke ZATCA karenanya" "V == 0" "$(z347 | jq '.csr|length')"
 JD347=$(jual346 1)
 cek "§347 unit masih draf: penjualan tetap jalan, tanpa faktur" "V == 1" \
   "$(jq 'if (has("fiskal") and .fiskal==null and (.sale.id|type)=="string") then 1 else 0 end' <<<"$JD347")"
@@ -20633,6 +20647,79 @@ cek "§347 kredensial ditolak ZATCA → tercatat di unit" "V == 1" \
 cek "§347 …dokumennya tetap MENUNGGU, bukan ditolak" "V == 1" \
   "$(dok347 | jq --arg n "$NOK347" 'if ([.[]|select(.nomor==$n)][0].status=="menunggu") then 1 else 0 end')"
 cek "§347 …dan kasir tetap bisa berjualan" "V == 1" "$(jual346 1 | jq 'if .fiskal.jenis=="faktur" then 1 else 0 end')"
+
+# K. PEMBARUAN SERTIFIKAT — jalan pulih unit yang kredensialnya ditolak.
+# Server tiruan mencabut semua kredensial yang SUDAH terbit (yang terbit
+# sesudahnya berlaku): meniru sertifikat yang kedaluwarsa atau dicabut. Antrean
+# unit ini sedang ditahan 15 menit oleh penolakan di I — dalam rentang seksi
+# ini yang bisa melepasnya hanya pembaruan sertifikat.
+atur347 '{"mode":"normal","cabut":true,"hariBerlaku":500}'
+U0_347=$(unit347); SAMPAI0_347=$(jq -r '.sertifikat_sampai // ""' <<<"$U0_347")
+cek "§347 premis pembaruan: unit aktif, kredensialnya tercatat ditolak, ada dokumen yang menunggu" "V == 1" \
+  "$(jq 'if (.status=="aktif" and (.galat|test("Kredensial")) and .dokumen.menunggu>=2) then 1 else 0 end' <<<"$U0_347")"
+cek "§347 …kalimat galatnya menunjuk ke pembaruan sertifikat" "V == 1" "$(jq 'if (.galat|test("Perbarui sertifikat")) then 1 else 0 end' <<<"$U0_347")"
+cek "§347 pembaruan: perusahaan Indonesia → 409" "V == 409" "$(status_code_body "$OWNER" POST "/zatca/unit/$CBID347/perbarui" '{"otp":"123456"}')"
+cek "§347 pembaruan: cabang milik perusahaan lain → 404" "V == 404" "$(status_code_body "$TO346" POST "/zatca/unit/$CBID347/perbarui" '{"otp":"123456"}')"
+cek "§347 pembaruan: OTP bukan 6 angka → 400" "V == 400" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"12ab"}')"
+cek "§347 pembaruan: badan membawa kunci sendiri → 400 (kunci asing ditolak)" "V == 400" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456","kunci":"-----BEGIN PRIVATE KEY-----"}')"
+NCSR0_347=$(z347 | jq '.csr|length')
+cek "§347 pembaruan: OTP salah → 400" "V == 400" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"000000"}')"
+cek "§347 …unit TETAP aktif dengan sertifikat lama; catatan kredensialnya tak tertimpa; tak satu ICV pun terpakai" "V == 1" \
+  "$(unit347 | jq --arg s "$SAMPAI0_347" --argjson i "$(jq '.icv' <<<"$U0_347")" 'if (.status=="aktif" and .sertifikat_sampai==$s and .icv==$i and (.galat|test("Kredensial"))) then 1 else 0 end')"
+cek "§347 …CSR pembaruan berangkat: bertanda-diri sah, untuk nama unit yang SAMA dengan pendaftaran pertama" "V == 1" \
+  "$(z347 | jq --argjson n "$NCSR0_347" 'if ((.csr|length)==$n+1 and .csr[-1].tandaDiriSah and .csr[-1].otp=="000000" and .csr[-1].subjek==.csr[0].subjek) then 1 else 0 end')"
+atur347 '{"mode":"500"}'
+cek "§347 ZATCA mati saat pembaruan → 502, unit tetap aktif dengan sertifikat lama" "V == 1" \
+  "$([ "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')" = 502 ] && unit347 | jq --arg s "$SAMPAI0_347" 'if (.status=="aktif" and .sertifikat_sampai==$s) then 1 else 0 end' || echo 0)"
+atur347 '{"mode":"normal"}'
+JL347=$(jual346 1); QRL347=$(jq -r '.fiskal.qr // ""' <<<"$JL347")
+cek "§347 …dan kasir tetap berjualan: faktur bertanda kunci LAMA (QR tag 8 = milik faktur pertama)" "V == 1" \
+  "$([ -n "$(qrhex347 "$QRL347" 8)" ] && sama347 "$(qrhex347 "$QRL347" 8)" "$(qrhex347 "$QR347" 8)" || echo 0)"
+ICV1_347=$(unit347 | jq '.icv')
+P347=$(api "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')
+cek "§347 OTP benar → sertifikat BARU terpasang: aktif, galat hilang, masa berlaku maju, ICV +3" "V == 1" \
+  "$(jq --arg b "$CB346" --arg s "$SAMPAI0_347" --argjson i "$ICV1_347" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="aktif" and .galat==null and .sertifikat_sampai>$s and .icv==$i+3)) then 1 else 0 end' <<<"$P347")"
+cek "§347 …balasan pembaruan tak membawa kunci, CSR, rahasia, atau sertifikat" "V == 0" \
+  "$(grep -c -E 'BEGIN|PRIVATE|"kunci"|"csr"|"rahasia"|"sertifikat"|"secret"|binarySecurityToken' <<<"$P347" || true)"
+cek "§347 …ZATCA menguji tiga dokumen contoh BARU yang menyambung ICV unit" "V == 1" \
+  "$(z347 | jq --argjson i "$ICV1_347" 'if ([.catatan[]|select(.jalur=="/compliance/invoices")|[.jenis,(.icv|tonumber),.status]][-3:]==[["388",$i+1,200],["381",$i+2,200],["383",$i+3,200]]) then 1 else 0 end')"
+cek "§347 …dua sertifikat produksi untuk SATU unit: yang lama tercabut, yang baru berlaku" "V == 1" \
+  "$(z347 | jq '[.kredensial[]|select(.jenis=="produksi")] as $p | if (($p|length)==2 and ($p|map(.unit)|unique|length)==1 and ($p|map(.dicabut))==[true,false]) then 1 else 0 end')"
+cek "§347 antrean yang ditahan terkirim sendiri sesudah pembaruan (tanpa menunggu 15 menit)" "V == 1" \
+  "$(tunggu347 dok347 "$(status347 "$NOK347" dilaporkan)" 30)"
+cek "§347 …sampai habis: tak ada lagi dokumen yang menunggu" "V == 1" "$(tunggu347 unit347 '.dokumen.menunggu==0' 60)"
+cek "§347 …faktur bertanda sertifikat LAMA diterima lewat kredensial baru, utuh" "V == 1" \
+  "$(lapor347 "$NOK347" | jq 'if (.jenis=="388" and .status==200 and (.galat|length)==0) then 1 else 0 end')"
+cek "§347 …catatan galat unit tetap bersih sesudah antrean terkirim" "V == 1" "$(unit347 | jq 'if .galat==null then 1 else 0 end')"
+JB347=$(jual346 1); NOB347=$(jq -r '.sale.nomor // ""' <<<"$JB347"); QRB347=$(jq -r '.fiskal.qr // ""' <<<"$JB347")
+cek "§347 penjualan sesudah pembaruan: faktur bertanda kunci BARU (QR tag 8 berubah)" "V == 1" \
+  "$([ -n "$(qrhex347 "$QRB347" 8)" ] && [ "$(qrhex347 "$QRB347" 8)" != "$(qrhex347 "$QRL347" 8)" ] && echo 1 || echo 0)"
+cek "§347 …dilaporkan dan diterima ZATCA" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOB347" dilaporkan)" 30)"
+cek "§347 …ICV-nya menyambung tepat sesudah tiga contoh pembaruan" "V == 1" \
+  "$(dok347 | jq --arg n "$NOB347" --argjson i "$ICV1_347" 'if ([.[]|select(.nomor==$n)][0].icv==$i+4) then 1 else 0 end')"
+cek "§347 struk faktur lama yang dibuka ulang tetap membawa QR aslinya" "V == 1" \
+  "$(sama347 "$(api "$TO346" GET "/penjualan/$S347" | jq -r '.fiskal.qr // ""')" "$QR347")"
+# Pembaruan KEDUA sambil kasir berjualan: dokumen contoh dan faktur berebut
+# nomor urut di rantai yang sama.
+( for _ in 1 2 3 4 5; do jual346 1 > /dev/null; done ) &
+PIDJ347=$!
+P2_347=$(api "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')
+wait "$PIDJ347" || true
+cek "§347 pembaruan kedua SAMBIL kasir berjualan → berhasil" "V == 1" \
+  "$(jq --arg b "$CB346" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="aktif" and .galat==null)) then 1 else 0 end' <<<"$P2_347")"
+cek "§347 …semua faktur yang terbit selama itu dilaporkan" "V == 1" "$(tunggu347 unit347 '.dokumen.menunggu==0 and .dokumen.ditolak==0' 60)"
+cek "§347 …tiga sertifikat produksi, tetap satu unit" "V == 1" \
+  "$(z347 | jq '[.kredensial[]|select(.jenis=="produksi")] as $p | if (($p|length)==3 and ($p|map(.unit)|unique|length)==1) then 1 else 0 end')"
+cek "§347 unit yang sudah diperbarui tetap tak bisa diaktifkan ulang → 409" "V == 409" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+# Rantai sesudah dua pembaruan — termasuk dokumen yang datang TIDAK berurutan.
+cek "§347 rantai sesudah pembaruan: nol galat ICV/PIH/sertifikat di seluruh kiriman" "V == 0" \
+  "$(z347 | jq '[.catatan[]|.galat[]|select(test("ICV|PIH|sertifikat"))]|length')"
+cek "§347 …satu rantai, tanpa nomor yang tak pernah datang, ujungnya = penghitung unit" "V == 1" \
+  "$(jq -n --argjson z "$(z347 | jq -c '.rantai')" --argjson u "$(unit347)" 'if (($z|length)==1 and $z[0].bolong==[] and $z[0].ujung==$u.icv and $z[0].jumlah==$u.icv) then 1 else 0 end')"
+cek "§347 …penghitung unit = dokumen terbit + 3 contoh × 3 pendaftaran" "V == 1" \
+  "$(jq -n --argjson u "$(unit347)" --argjson n "$(dok347 | jq 'length')" 'if $u.icv == $n + 9 then 1 else 0 end')"
 
 # J. Perusahaan Indonesia tak tersentuh.
 if declare -F jual345 > /dev/null; then

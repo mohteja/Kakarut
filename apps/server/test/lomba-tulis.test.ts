@@ -58,8 +58,8 @@ const daftar: Record<string, Record<string, Alasan>> = {
         "pekerja yang berpapasan menulis kalimat yang SAMA, jadi " +
         "penulis-terakhir-menang memang arti yang benar. Yang punya invarian " +
         "— nomor urut (ICV) dan hash rantai — tidak disentuh di sini: " +
-        "keduanya hanya berubah di `terbitkan` (unit dikunci FOR UPDATE) dan " +
-        "di aktivasi (UPDATE bersyarat `icv = icv - 1` yang hasilnya diperiksa).",
+        "keduanya hanya berubah di `terbitkan` dan di pendaftaran unit " +
+        "(`daftarkanKeZatca`), dua-duanya dengan baris unit dikunci FOR UPDATE.",
     },
   },
   "modules/mail/service.ts": {

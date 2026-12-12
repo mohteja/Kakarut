@@ -3,8 +3,8 @@
  *
  * Verify-api §347 sudah mengukur API-nya: penerbitan, nota kredit, pelaporan,
  * urutan, penolakan. Yang diukur di sini LAYARNYA: pemilik Saudi menemukan
- * menunya, mendaftarkan cabang, mengaktifkannya dengan OTP, dan sepanjang
- * jalan itu tak ada kunci penanda, CSR, sertifikat, maupun rahasia API yang
+ * menunya, mendaftarkan cabang, mengaktifkannya dengan OTP, memperbarui
+ * sertifikatnya saat hampir habis, dan sepanjang jalan itu tak ada kunci penanda, CSR, sertifikat, maupun rahasia API yang
  * sampai ke peramban. Pemilik Indonesia dan kasir tak melihat menunya.
  *
  * Server ZATCA-nya TIRUAN (`scripts/zatca-palsu.ts`), dinyalakan spec ini di
@@ -134,6 +134,77 @@ test("pemilik Saudi: daftarkan cabang → OTP salah ditolak → OTP benar → un
   expect(simpanan, "penyimpanan peramban memuat bahan rahasia").not.toMatch(TERLARANG);
   expect(balasan.length, "balasan /api/zatca tak terekam — pemeriksaannya kosong").toBeGreaterThan(2);
   expect(balasan.join("\n"), "balasan /api/zatca memuat bahan rahasia").not.toMatch(TERLARANG);
+});
+
+test("pemilik Saudi: perbarui sertifikat unit aktif — OTP salah ditolak, sertifikat hampir habis diingatkan, tanpa rahasia di peramban", async ({
+  page,
+  request,
+}) => {
+  const balasan: string[] = [];
+  page.on("response", async (r) => {
+    if (r.url().includes("/api/zatca")) balasan.push(await r.text().catch(() => ""));
+  });
+  const perbarui = async (otp: string) => {
+    await kartu.getByRole("button", { name: "Perbarui sertifikat" }).click();
+    await expect(page.getByText("Server membuat kunci penanda baru")).toBeVisible();
+    await page.getByLabel("Kode OTP").fill(otp);
+    await page.getByRole("button", { name: "Perbarui", exact: true }).click();
+  };
+
+  await masukLewatSesi(page, request, emailSaudi, PASS);
+  await page.goto("/pengaturan/zatca");
+  const kartu = page.locator('[data-uji="unit-zatca"]').first();
+  // PREMIS: unit ini diaktifkan uji sebelumnya; sertifikatnya berlaku setahun.
+  await expect(kartu.getByText("Aktif", { exact: true })).toBeVisible({ timeout: 10_000 });
+  const peringatan = kartu.locator('[data-uji="sertifikat-hampir-berakhir"]');
+  await expect(peringatan).toHaveCount(0);
+  const barisTerbit = kartu.getByText("Dokumen terbit:").locator("xpath=..");
+  await expect(barisTerbit).toContainText("3");
+
+  // 1. OTP salah: ditolak dengan kalimat yang terbaca; unit TETAP aktif dan
+  //    tak mendapat catatan galat (ia masih berjualan dengan sertifikat lama).
+  await perbarui("000000");
+  await expect(page.getByText(/ZATCA menolak pendaftaran/).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByLabel("Kode OTP")).toHaveValue("");
+  await page.getByRole("button", { name: "Batal" }).click();
+  await expect(kartu.getByText("Aktif", { exact: true })).toBeVisible();
+  await expect(kartu.getByText(/ZATCA menolak pendaftaran/)).toHaveCount(0);
+  await expect(barisTerbit).toContainText("3");
+
+  // 2. OTP benar. Server tiruan menerbitkan sertifikat 10 hari: pembaruannya
+  //    berhasil DAN kartunya langsung mengingatkan bahwa sertifikat ini pendek.
+  await request.post(`${TIRUAN}/__uji/atur`, { data: { hariBerlaku: 10 } });
+  await perbarui("123456");
+  await expect(kartu.getByRole("status")).toContainText("Sertifikat diperbarui", { timeout: 20_000 });
+  await expect(kartu.getByText("Aktif", { exact: true })).toBeVisible();
+  await expect(peringatan).toContainText("10 hari lagi");
+  // Tiga dokumen contoh baru menyambung nomor urut unit: 3 → 6.
+  await expect(barisTerbit).toContainText("6");
+
+  // 3. Diperbarui lagi dengan sertifikat setahun: peringatannya hilang.
+  await request.post(`${TIRUAN}/__uji/atur`, { data: { hariBerlaku: 365 } });
+  await perbarui("123456");
+  await expect(barisTerbit).toContainText("9", { timeout: 20_000 });
+  await expect(peringatan).toHaveCount(0);
+  await expect(kartu.getByRole("status")).toContainText("Sertifikat diperbarui");
+
+  // INTI: kunci baru, CSR baru, sertifikat baru — tak satu pun sampai ke peramban.
+  expect(await page.content(), "DOM memuat bahan rahasia").not.toMatch(TERLARANG);
+  const simpanan = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+  expect(simpanan, "penyimpanan peramban memuat bahan rahasia").not.toMatch(TERLARANG);
+  expect(balasan.length, "balasan /api/zatca tak terekam — pemeriksaannya kosong").toBeGreaterThan(3);
+  expect(balasan.join("\n"), "balasan /api/zatca memuat bahan rahasia").not.toMatch(TERLARANG);
+  // Server tiruan melihat tiga pendaftaran penuh untuk SATU unit.
+  const z = (await (await request.get(`${TIRUAN}/__uji/keadaan`)).json()) as {
+    kredensial: { jenis: string; unit: string }[];
+    rantai: { bolong: number[]; ujung: number }[];
+    catatan: { galat: string[] }[];
+  };
+  const produksi = z.kredensial.filter((k) => k.jenis === "produksi");
+  expect(produksi).toHaveLength(3);
+  expect(new Set(produksi.map((k) => k.unit)).size).toBe(1);
+  expect(z.rantai).toEqual([expect.objectContaining({ bolong: [], ujung: 9 })]);
+  expect(z.catatan.flatMap((c) => c.galat)).toEqual([]);
 });
 
 test("pemilik Indonesia: menunya tak ada, halamannya menjelaskan kenapa", async ({ page, request }) => {

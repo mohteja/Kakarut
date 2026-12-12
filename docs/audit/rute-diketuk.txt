@@ -327,6 +327,7 @@ POST /api/transfer-stok/:fakturId/batal
 POST /api/upload
 POST /api/zatca/dokumen/:id/ulang
 POST /api/zatca/unit/:branchId/aktifkan
+POST /api/zatca/unit/:branchId/perbarui
 PUT /api/admin/sistem/smtp
 PUT /api/aturan-kasir
 PUT /api/bahan/:id

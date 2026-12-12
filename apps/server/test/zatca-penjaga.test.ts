@@ -137,7 +137,7 @@ describe("kunci penanda dan rahasia unit tidak punya jalan keluar", () => {
     // Tiap `c.json(` diambil sampai akhir barisnya (yang berlanjut ke baris
     // berikut tercatat sebagai teks kosong lalu diperiksa baris sesudahnya).
     const balasan = [...rute.matchAll(/c\.json\(([^\n]*)\n\s*([^\n]*)/g)].map((m) => m[1].trim() || m[2].trim());
-    expect(balasan).toHaveLength(6);
+    expect(balasan).toHaveLength(7);
     const BOLEH = [
       'await status(c.get("auth").company_id!)))',
       "await status(companyId));",
@@ -251,11 +251,77 @@ describe("kunci unit dan sertifikatnya tak bisa terpisah", () => {
   });
 
   it("aktivasi hanya menempelkan sertifikat ke kunci yang dipakainya, dan memeriksa hasilnya", () => {
-    const i = rute.indexOf('status: "aktif"');
+    const i = rute.indexOf('.post("/unit/:branchId/aktifkan"');
     expect(i).toBeGreaterThan(-1);
-    const blok = rute.slice(i, rute.indexOf('.get("/dokumen"', i));
+    const blok = rute.slice(i, rute.indexOf('.post("/unit/:branchId/perbarui"', i));
+    expect(blok).toMatch(/status: "aktif"/);
     expect(blok).toMatch(/eq\(zatcaUnit\.status, "draf"\),\s*eq\(zatcaUnit\.kunci, unit\.kunci\)/);
     expect(blok).toMatch(/if \(!jadi\) \{\s*throw new HTTPException\(409/);
+  });
+});
+
+describe("pembaruan sertifikat unit aktif", () => {
+  const rute = baca("modules/zatca/routes.ts");
+  const awal = rute.indexOf('.post("/unit/:branchId/perbarui"');
+  const blok = rute.slice(awal, rute.indexOf('.get("/dokumen"', awal));
+  const daftar = rute.slice(rute.indexOf("async function daftarkanKeZatca("), rute.indexOf("export const zatcaRoutes"));
+
+  it("hanya untuk unit yang SUDAH aktif, dengan kunci penanda BARU yang dibuat di server", () => {
+    expect(awal).toBeGreaterThan(-1);
+    expect(blok).toMatch(/if \(unit\?\.status !== "aktif"\) \{\s*throw new HTTPException\(409/);
+    expect(blok).toMatch(/const kunci = buatKunciPrivatPem\(\);/);
+    // kunci lama tak dibuka: yang didaftarkan kunci baru, bukan kunci yang sedang terpasang
+    expect(blok).not.toMatch(/bukaZatca\(/);
+    // data penjual dan serial unit tak berubah — CSR-nya disusun dari yang tersimpan
+    expect(blok).toMatch(/isiCsr\(unit\.penjual, cabang\.nama, unit\.id\)/);
+  });
+
+  it("kunci, sertifikat, dan rahasia ditukar dalam SATU pernyataan bersyarat yang hasilnya diperiksa", () => {
+    const tukar = /\.update\(zatcaUnit\)\s*\.set\(\{([\s\S]*?)\}\)\s*\.where\(([\s\S]*?)\)\s*\.returning\(/.exec(blok);
+    expect(tukar).not.toBeNull();
+    const [, medan, syarat] = tukar!;
+    for (const m of ["kunci: segelZatca(companyId, cabang.id, \"kunci\", kunci)", "csr,", "sertifikat: produksi.token", "rahasia: segelZatca(companyId, cabang.id, \"rahasia\", produksi.rahasia)", "sertifikatSampai: produksi.berlakuSampai", "galat: null"]) {
+      expect(medan, m).toContain(m);
+    }
+    // ICV, hash rantai, data penjual, dan status TIDAK ikut ditulis: rantainya berlanjut
+    expect(medan).not.toMatch(/\b(icv|hashTerakhir|penjual|status)\s*:/);
+    expect(syarat).toMatch(/eq\(zatcaUnit\.status, "aktif"\),\s*eq\(zatcaUnit\.kunci, unit\.kunci\)/);
+    expect(blok.match(/\.update\(zatcaUnit\)/g)).toHaveLength(1);
+    expect(blok).toMatch(/if \(!ditukar\) return false;/);
+    expect(blok).toMatch(/if \(!jadi\) \{\s*throw new HTTPException\(409/);
+  });
+
+  it("antrean yang ditahan dilepas di transaksi yang sama — tanpa menyentuh dokumen yang sedang dipegang pelapor", () => {
+    expect(blok).toMatch(/\.update\(zatcaDokumen\)\s*\.set\(\{ cobaLagi: new Date\(\) \}\)/);
+    expect(blok).toMatch(/eq\(zatcaDokumen\.status, "menunggu"\),\s*gt\(zatcaDokumen\.cobaLagi, new Date\(Date\.now\(\) \+ SEWA_MS\)\)/);
+    expect(baca("modules/zatca/lapor.ts")).toMatch(/export const SEWA_MS = /);
+  });
+
+  it("dokumen contoh mengambil nomor dari rantai HIDUP dengan baris unit terkunci", () => {
+    // Unit aktif tetap berjualan selama pembaruan: nomornya tak boleh dibaca
+    // di luar kunci baris yang juga dipegang penerbit faktur.
+    expect(daftar).toMatch(/await db\.transaction\(async \(tx\) => \{\s*const \[ujung\] = await tx\s*\.select\(\{ icv: zatcaUnit\.icv, hashTerakhir: zatcaUnit\.hashTerakhir \}\)[\s\S]*?\.for\("update"\);/);
+    expect(daftar).toMatch(/eq\(zatcaUnit\.status, unit\.status\),\s*eq\(zatcaUnit\.kunci, unit\.kunci\)/);
+    expect(daftar).toMatch(/const icv = ujung\.icv \+ 1;/);
+    expect(daftar).toMatch(/pih: ujung\.hashTerakhir,/);
+    expect(daftar).toMatch(/await tx\s*\.update\(zatcaUnit\)\s*\.set\(\{ icv, hashTerakhir: bertanda\.hash \}\)/);
+    // nomor tak pernah diambil dari baris yang dibaca pemanggil sebelum pendaftaran dimulai
+    expect(daftar).not.toMatch(/unit\.icv|unit\.hashTerakhir/);
+  });
+
+  it("pendaftaran tak menulis kunci atau sertifikat; kegagalannya hanya dicatat di unit yang masih draf", () => {
+    for (const m of daftar.matchAll(/\.update\(zatcaUnit\)\s*\.set\(\{([\s\S]*?)\}\)/g)) {
+      expect(m[1]).not.toMatch(/\b(kunci|csr|sertifikat|rahasia|status)\s*:/);
+    }
+    expect(daftar).toMatch(/if \(unit\.status === "draf"\) \{\s*await db\s*\.update\(zatcaUnit\)\s*\.set\(\{ galat: pesan, galatPada: new Date\(\) \}\)\s*\.where\(and\([^;]*eq\(zatcaUnit\.status, "draf"\)\)\);/);
+    // dan tak memanggil `gagal` dari dalam transaksi yang mengunci baris unit
+    const trx = /await db\.transaction\(async \(tx\) => \{([\s\S]*?)\n    \}\);/.exec(daftar);
+    expect(trx).not.toBeNull();
+    expect(trx![1]).not.toMatch(/gagal\(/);
+  });
+
+  it("kalimat galat unit menunjuk ke jalan pulihnya", () => {
+    expect(baca("modules/zatca/lapor.ts")).toMatch(/Perbarui sertifikat unit ini dengan OTP baru dari portal Fatoora\./);
   });
 });
 

@@ -53,6 +53,17 @@ const ISIAN: { kunci: keyof PenjualZatcaDto; label: string; petunjuk?: string; p
   { kunci: "kodePos", label: "Kode pos", petunjuk: "5 angka.", pola: "[0-9]{5}", maks: 5, angka: true },
 ];
 
+const HARI_MS = 86_400_000;
+/** Mulai kapan kartu unit mengingatkan bahwa sertifikatnya akan habis. */
+const HARI_INGATKAN = 30;
+
+/** Sisa hari sertifikat (dibulatkan ke atas); ≤ 0 = sudah berakhir. */
+function sisaHariSertifikat(sampai: string | null, kini: number): number | null {
+  if (!sampai) return null;
+  const t = Date.parse(sampai);
+  return Number.isFinite(t) ? Math.ceil((t - kini) / HARI_MS) : null;
+}
+
 /**
  * Faktur ZATCA — khusus pemilik perusahaan Arab Saudi.
  *
@@ -64,7 +75,10 @@ export function FakturZatcaPage() {
   const queryClient = useQueryClient();
   const [isiUnit, setIsiUnit] = useState<UnitZatcaDto | null>(null);
   const [penjual, setPenjual] = useState<PenjualZatcaDto>(PENJUAL_KOSONG);
-  const [aktifkanUnit, setAktifkanUnit] = useState<UnitZatcaDto | null>(null);
+  // Satu modal OTP untuk dua keperluan: mengaktifkan unit draf, dan
+  // memperbarui sertifikat unit yang sudah aktif.
+  const [otpUnit, setOtpUnit] = useState<{ unit: UnitZatcaDto; untuk: "aktifkan" | "perbarui" } | null>(null);
+  const [baruDiperbarui, setBaruDiperbarui] = useState<string | null>(null);
   const [otp, setOtp] = useState("");
   const [hapusUnit, setHapusUnit] = useState<UnitZatcaDto | null>(null);
   const [saring, setSaring] = useState<Saring>("semua");
@@ -102,9 +116,12 @@ export function FakturZatcaPage() {
   });
 
   const aktifkan = useMutation({
-    mutationFn: (p: { branchId: string; otp: string }) =>
-      api<StatusZatcaDto>(`/zatca/unit/${p.branchId}/aktifkan`, { method: "POST", body: { otp: p.otp } }),
-    onSuccess: () => setAktifkanUnit(null),
+    mutationFn: (p: { branchId: string; otp: string; untuk: "aktifkan" | "perbarui" }) =>
+      api<StatusZatcaDto>(`/zatca/unit/${p.branchId}/${p.untuk}`, { method: "POST", body: { otp: p.otp } }),
+    onSuccess: (_d, p) => {
+      setBaruDiperbarui(p.untuk === "perbarui" ? p.branchId : null);
+      setOtpUnit(null);
+    },
     // OTP sekali pakai: berhasil atau gagal, tak ditinggal di layar. Unit ikut
     // disegarkan juga saat gagal — sebab penolakannya tercatat di sana.
     onSettled: () => {
@@ -159,8 +176,15 @@ export function FakturZatcaPage() {
   };
   const kirimOtp = (e: FormEvent) => {
     e.preventDefault();
-    if (aktifkanUnit && /^\d{6}$/.test(otp)) aktifkan.mutate({ branchId: aktifkanUnit.branch_id, otp });
+    if (otpUnit && /^\d{6}$/.test(otp)) aktifkan.mutate({ branchId: otpUnit.unit.branch_id, otp, untuk: otpUnit.untuk });
   };
+  const bukaOtp = (unit: UnitZatcaDto, untuk: "aktifkan" | "perbarui") => {
+    aktifkan.reset();
+    setOtp("");
+    setBaruDiperbarui(null);
+    setOtpUnit({ unit, untuk });
+  };
+  const kini = Date.now();
 
   if (status.isLoading) return <Spinner />;
 
@@ -242,6 +266,35 @@ export function FakturZatcaPage() {
 
                 {u.galat && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-red-700">{u.galat}</div>}
 
+                {u.status === "aktif" &&
+                  (() => {
+                    const sisa = sisaHariSertifikat(u.sertifikat_sampai, kini);
+                    if (sisa === null || sisa > HARI_INGATKAN) return null;
+                    return sisa <= 0 ? (
+                      <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-red-700" data-uji="sertifikat-berakhir">
+                        Sertifikat unit ini sudah berakhir. Perbarui sekarang supaya faktur cabang ini tetap bisa dilaporkan ke ZATCA.
+                      </div>
+                    ) : (
+                      <div className="mt-3 rounded-lg bg-yellow-50 px-3 py-2 text-yellow-800" data-uji="sertifikat-hampir-berakhir">
+                        Sertifikat unit ini berakhir {sisa === 1 ? "besok" : `${sisa} hari lagi`}. Perbarui sebelum itu.
+                      </div>
+                    );
+                  })()}
+
+                {baruDiperbarui === u.branch_id && u.status === "aktif" && (
+                  <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800" role="status">
+                    Sertifikat diperbarui. Faktur yang masih menunggu sekarang dilaporkan ke ZATCA.
+                  </div>
+                )}
+
+                {u.status === "aktif" && s.tersedia && (
+                  <div className="mt-3">
+                    <button onClick={() => bukaOtp(u, "perbarui")} className={btnSecondary}>
+                      Perbarui sertifikat
+                    </button>
+                  </div>
+                )}
+
                 {u.status !== "aktif" && s.tersedia && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button onClick={() => bukaIsian(u)} className={u.status ? btnSecondary : btnPrimary}>
@@ -249,14 +302,7 @@ export function FakturZatcaPage() {
                     </button>
                     {u.status === "draf" && (
                       <>
-                        <button
-                          onClick={() => {
-                            aktifkan.reset();
-                            setOtp("");
-                            setAktifkanUnit(u);
-                          }}
-                          className={btnPrimary}
-                        >
+                        <button onClick={() => bukaOtp(u, "aktifkan")} className={btnPrimary}>
                           Aktifkan dengan OTP
                         </button>
                         <button
@@ -399,14 +445,27 @@ export function FakturZatcaPage() {
         </Modal>
       )}
 
-      {aktifkanUnit && (
-        <Modal open onClose={() => setAktifkanUnit(null)} title={`Aktifkan unit — ${aktifkanUnit.cabang}`}>
+      {otpUnit && (
+        <Modal
+          open
+          onClose={() => setOtpUnit(null)}
+          title={`${otpUnit.untuk === "perbarui" ? "Perbarui sertifikat" : "Aktifkan unit"} — ${otpUnit.unit.cabang}`}
+        >
           <form onSubmit={kirimOtp} className="space-y-3">
-            <p className="text-sm text-stone-600">
-              Buat kode OTP di portal Fatoora (Onboard new solution unit), lalu masukkan di sini. Kode berlaku
-              satu jam dan hanya sekali pakai. Server akan meminta sertifikat, mengirim tiga dokumen contoh
-              untuk diuji ZATCA, lalu mengaktifkan unit ini.
-            </p>
+            {otpUnit.untuk === "perbarui" ? (
+              <p className="text-sm text-stone-600">
+                Buat kode OTP baru di portal Fatoora — OTP pendaftaran unit (Onboard new solution unit), bukan
+                OTP perpanjangan — lalu masukkan di sini. Server membuat kunci penanda baru, meminta sertifikat
+                baru, dan mengirim tiga dokumen contoh untuk diuji ZATCA. Selama itu kasir tetap bisa berjualan;
+                nomor urut faktur dan arsipnya berlanjut.
+              </p>
+            ) : (
+              <p className="text-sm text-stone-600">
+                Buat kode OTP di portal Fatoora (Onboard new solution unit), lalu masukkan di sini. Kode berlaku
+                satu jam dan hanya sekali pakai. Server akan meminta sertifikat, mengirim tiga dokumen contoh
+                untuk diuji ZATCA, lalu mengaktifkan unit ini.
+              </p>
+            )}
             <label className="block text-sm font-medium text-stone-700" htmlFor="zatca-otp">
               Kode OTP
             </label>
@@ -421,11 +480,11 @@ export function FakturZatcaPage() {
             />
             <ErrorText error={aktifkan.error} />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setAktifkanUnit(null)} className={btnSecondary}>
+              <button type="button" onClick={() => setOtpUnit(null)} className={btnSecondary}>
                 Batal
               </button>
               <button type="submit" className={btnPrimary} disabled={aktifkan.isPending || !/^\d{6}$/.test(otp)}>
-                {aktifkan.isPending ? "Menghubungi ZATCA…" : "Aktifkan"}
+                {aktifkan.isPending ? "Menghubungi ZATCA…" : otpUnit.untuk === "perbarui" ? "Perbarui" : "Aktifkan"}
               </button>
             </div>
           </form>
