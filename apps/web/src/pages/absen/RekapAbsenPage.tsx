@@ -23,6 +23,7 @@ import {
   formatWaktu,
   hariIniWIB,
 } from "../../lib/format";
+import { Penjelasan } from "../../components/Penjelasan";
 
 /**
  * REKAP ABSEN BULANAN (owner/admin, di Kantor). Dua tab:
@@ -306,13 +307,13 @@ export function RekapAbsenPage() {
               ))}
             </div>
 
-            <div className="mt-4 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-800">
+            <Penjelasan id="rekap-absen" judul="Cara hitungnya" className="mt-4">
               <b>Cara hitungnya:</b> tiap tanggal dinilai satu per satu — ada cap absen →{" "}
               <b>Hadir</b>; ada cuti/libur yang <b>sudah disetujui</b> → Cuti/Libur; selain itu{" "}
               <b>Tidak hadir</b>. Tanggal yang belum lewat, sebelum karyawan bergabung, dan setelah
               ia keluar <b>tidak pernah dihitung</b>. Bulan ini {rekap.hari_terhitung} dari{" "}
               {rekap.hari} hari sudah terlewati.
-            </div>
+            </Penjelasan>
           </>
         )
       ) : (

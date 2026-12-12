@@ -27,6 +27,7 @@ import {
   labelStatus,
   useMejaStatus,
 } from "./MejaStatusPanel";
+import { Penjelasan } from "../../components/Penjelasan";
 
 interface FormState {
   id?: string;
@@ -436,7 +437,7 @@ export function MejaPage() {
           </div>
         </div>
       ) : (
-        <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+        <Penjelasan id="meja" judul="Arti warna meja">
           <b className="text-red-700">Merah</b> = ada pesanan belum dibayar ·{" "}
           <b className="text-amber-700">Kuning</b> = sudah bayar tapi tamu masih duduk ·{" "}
           <b className="text-green-700">Hijau</b> = siap ditempati ·{" "}
@@ -444,7 +445,7 @@ export function MejaPage() {
           Meja tetap terisi setelah dibayar — tekan <b>Kosongkan</b> saat tamunya benar-benar
           pergi. Meja <b>Kasir &amp; Take Away</b> (wajib satu, letakkan di posisi kasir) menampung
           semua pesanan bawa pulang, jadi tidak punya status.
-        </div>
+        </Penjelasan>
       )}
 
       <ErrorText error={galatTerbaru(toggle, hapus, simpanTataLetak, hapusRuangan) ?? gagalRuangan} />

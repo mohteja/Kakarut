@@ -32,6 +32,7 @@ import {
   totalPermintaan,
   type Jalur,
 } from "./kolom-permintaan";
+import { Penjelasan } from "../../components/Penjelasan";
 
 const STATUS_STYLE: Record<KonfirmasiStatus, string> = {
   rencana: "bg-stone-100 text-stone-600",
@@ -281,11 +282,11 @@ export function PermintaanStokPage() {
       >
         📋 Data Permintaan Stok
       </PageTitle>
-      <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="permintaan-stok">
         Riwayat permintaan <b>Tambah Stok dari Menu</b>. Tiap permintaan diterbitkan sebagai faktur{" "}
         <b>🚚 Kirim dari stok CK</b> (stok ready CK langsung dikirim ke cabang), <b>Produksi</b>{" "}
         (work-order Central Kitchen), dan/atau <b>Beli</b> — ketuk untuk membukanya.
-      </div>
+      </Penjelasan>
       <ErrorText error={hapus.error} />
 
       {/*

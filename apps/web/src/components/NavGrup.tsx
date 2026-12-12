@@ -8,7 +8,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { ChevronRight } from "lucide-react";
 import { useLocation } from "react-router-dom";
+import { Ikon } from "./Ikon";
 import { bacaLokal, tulisLokal } from "../lib/simpanan";
 
 /**
@@ -112,9 +114,7 @@ export function NavGrup({
             className="h-2 w-2 shrink-0 rounded-full bg-orange-500"
           />
         )}
-        <span aria-hidden className={`shrink-0 text-[10px] transition-transform ${buka ? "rotate-90" : ""}`}>
-          ▶
-        </span>
+        <Ikon i={ChevronRight} className={`text-sm transition-transform ${buka ? "rotate-90" : ""}`} />
       </button>
       <div id={idIsi} ref={isi} className={buka ? "flex flex-col gap-1" : "hidden"}>
         {children}

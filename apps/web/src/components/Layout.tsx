@@ -6,9 +6,59 @@ import type {
   StokMasukPage,
   StokRowDto,
 } from "@kakarut/shared";
+import {
+  Armchair,
+  ArrowLeftRight,
+  Beef,
+  BrushCleaning,
+  Building,
+  Building2,
+  Calculator,
+  CalendarCheck,
+  ChartColumn,
+  ChefHat,
+  ClipboardCheck,
+  ClipboardList,
+  ClipboardPlus,
+  Clock,
+  ConciergeBell,
+  Database,
+  Factory,
+  FileClock,
+  HardDriveDownload,
+  History,
+  House,
+  IdCard,
+  ListChecks,
+  LogOut,
+  Mail,
+  MapPin,
+  Menu,
+  Package,
+  PackageCheck,
+  Printer,
+  Receipt,
+  Ruler,
+  ShoppingBasket,
+  ShoppingCart,
+  Soup,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+  Truck,
+  UserCheck,
+  UserRound,
+  Users,
+  Utensils,
+  Wallet,
+  Warehouse,
+  Wrench,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { Ikon } from "./Ikon";
 import { Logo } from "./Logo";
 import { NavGrup } from "./NavGrup";
 import { labelCabang, useBranch, useCabangData } from "../context/BranchContext";
@@ -61,7 +111,7 @@ const BOLEH_CK = [
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `block rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+  `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
     isActive ? "bg-orange-600 text-white" : "text-stone-300 hover:bg-stone-800 hover:text-white"
   }`;
 
@@ -383,7 +433,9 @@ export function Layout() {
       </span>
     ) : null;
   };
-  const navFlex = (s: { isActive: boolean }) => `${linkClass(s)} flex items-center gap-2`;
+  // Tautan berlencana. `linkClass` sendiri sudah flex (ikon + teks); nama ini
+  // dipertahankan sebagai penanda "tautan ini memuat lencana" (lihat uji lencana-selisih).
+  const navFlex = linkClass;
 
   /**
    * Absen, laporan kebersihan, dan profil: urusan DIRI SENDIRI, sama untuk
@@ -397,13 +449,16 @@ export function Layout() {
       {/* Absen sendiri via tombol (swafoto + radius GPS); admin/kasir juga
           jadi stasiun pindai. */}
       <NavLink to="/absen" className={linkClass}>
-        🖐 Absen
+        <Ikon i={UserCheck} />
+        Absen
       </NavLink>
       <NavLink to="/kebersihan" className={linkClass}>
-        🧹 Laporan Kebersihan
+        <Ikon i={BrushCleaning} />
+        Laporan Kebersihan
       </NavLink>
       <NavLink to="/profil" className={linkClass}>
-        👤 Profil Saya
+        <Ikon i={UserRound} />
+        Profil Saya
       </NavLink>
     </NavGrup>
   );
@@ -423,9 +478,9 @@ export function Layout() {
         <button
           onClick={() => setMenuOpen(true)}
           aria-label="Buka menu"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-2xl text-stone-700 hover:bg-stone-100"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100"
         >
-          ☰
+          <Ikon i={Menu} className="text-2xl" />
         </button>
         <Logo className="h-9 w-9 shrink-0" />
         <div className="min-w-0">
@@ -462,9 +517,9 @@ export function Layout() {
           <button
             onClick={tutup}
             aria-label="Tutup menu"
-            className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xl text-stone-400 hover:bg-stone-800 hover:text-white md:hidden"
+            className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-stone-400 hover:bg-stone-800 hover:text-white md:hidden"
           >
-            ✕
+            <Ikon i={X} className="text-xl" />
           </button>
         </div>
 
@@ -490,7 +545,7 @@ export function Layout() {
         {/* Admin di-pin ke Kantor (pusat) — tampilkan sebagai label statis. */}
         {!isSuperAdmin && (role === "admin" || role === "finance") && isPro && adaKantor && (
           <div className="mb-4 rounded-lg bg-stone-800 px-3 py-2 text-xs text-stone-300">
-            Lokasi: <span className="font-semibold text-white">🏢 Kantor</span>
+            Lokasi: <span className="font-semibold text-white">Kantor</span>
           </div>
         )}
         {!isSuperAdmin && (role === "cashier" || isTim || isKitchen || isBar) && auth.branch && (
@@ -503,19 +558,24 @@ export function Layout() {
           {isSuperAdmin ? (
             <>
               <NavLink to="/superadmin" end className={linkClass}>
-                🏢 Tenant
+                <Ikon i={Building2} />
+                Tenant
               </NavLink>
               <NavLink to="/superadmin/sistem" className={linkClass}>
-                🗄 Sistem &amp; Migrasi
+                <Ikon i={Database} />
+                Sistem &amp; Migrasi
               </NavLink>
               <NavLink to="/superadmin/backup" className={linkClass}>
-                💾 Backup Database
+                <Ikon i={HardDriveDownload} />
+                Backup Database
               </NavLink>
               <NavLink to="/superadmin/error-log" className={linkClass}>
-                🚨 Log Galat
+                <Ikon i={TriangleAlert} />
+                Log Galat
               </NavLink>
               <NavLink to="/superadmin/email" end className={linkClass}>
-                ✉️ Pengaturan Email
+                <Ikon i={Mail} />
+                Pengaturan Email
               </NavLink>
               {/*
                 SUB-ITEM pertama di sidebar ini. Riwayat kirim email dulu ada
@@ -536,33 +596,41 @@ export function Layout() {
               {/* FINANCE (keuangan, mode Pro; 2026-12-02): cermin daftar izin
                   `penjagaFinance` di server dan blok rute finance di App.tsx. */}
               <NavLink to="/dashboard" className={linkClass}>
-                🏠 Beranda
+                <Ikon i={House} />
+                Beranda
               </NavLink>
               <NavLink to="/laporan" className={linkClass}>
-                📊 Laporan
+                <Ikon i={ChartColumn} />
+                Laporan
               </NavLink>
               <NavLink to="/profil" className={linkClass}>
-                👤 Profil Saya
+                <Ikon i={UserRound} />
+                Profil Saya
               </NavLink>
               <NavLink to="/kasir/riwayat" className={linkClass}>
-                🕘 Riwayat Transaksi
+                <Ikon i={History} />
+                Riwayat Transaksi
               </NavLink>
               <NavLink to="/stok" className={navFlex}>
-                <span>📦 Stok</span>
+                <Ikon i={Package} />
+                <span>Stok</span>
                 {stokGagal
                   ? badgeOranye(0, stokGagal, "nav-lencana-stok")
                   : badgeOranye(stokKritis, null, "nav-lencana-stok")}
               </NavLink>
               <NavLink to="/pembelian" className={navFlex}>
-                <span>🛒 Beli Bahan Baku</span>
+                <Ikon i={ShoppingCart} />
+                <span>Beli Bahan Baku</span>
                 {badgeOranye(beliBelum, beliGagal, "nav-lencana-beli")}
               </NavLink>
               <NavLink to="/perlengkapan/beli" className={navFlex}>
-                <span>🧺 Beli Perlengkapan</span>
+                <Ikon i={ShoppingBasket} />
+                <span>Beli Perlengkapan</span>
                 {badgeOranye(perlengkapanBelum, bpGagal, "nav-lencana-perlengkapan")}
               </NavLink>
               <NavLink to="/bahan" className={linkClass}>
-                🥩 Bahan Baku
+                <Ikon i={Beef} />
+                Bahan Baku
               </NavLink>
             </>
           ) : role === "hrd" ? (
@@ -570,36 +638,44 @@ export function Layout() {
               {/* HRD (personalia): karyawan, absen, cuti, kebersihan — tanpa
                   omzet/stok/menu. Cermin daftar izin `penjagaHrd` di server. */}
               <NavLink to="/rekap-absen" className={navFlex}>
-                <span>🗓 Rekap Absen &amp; Cuti</span>
+                <Ikon i={CalendarCheck} />
+                <span>Rekap Absen &amp; Cuti</span>
                 {badgeOranye(pengajuanMenunggu, pengajuanGagal, "nav-lencana-pengajuan")}
               </NavLink>
               <NavLink to="/pengaturan/karyawan" className={linkClass}>
-                👥 Karyawan
+                <Ikon i={Users} />
+                Karyawan
               </NavLink>
               <NavLink to="/gaji" className={linkClass}>
-                💰 Penggajian
+                <Ikon i={Wallet} />
+                Penggajian
               </NavLink>
               <NavLink to="/rekap-kebersihan" className={navFlex}>
-                <span>🧼 Rekap Kebersihan</span>
+                <Ikon i={Sparkles} />
+                <span>Rekap Kebersihan</span>
                 {kebersihanGagal
                   ? badgeOranye(0, kebersihanGagal, "nav-lencana-kebersihan")
                   : badgeOranye(kebersihanKotor, null, "nav-lencana-kebersihan")}
               </NavLink>
               <NavLink to="/absen" className={linkClass}>
-                🖐 Absen
+                <Ikon i={UserCheck} />
+                Absen
               </NavLink>
               <NavLink to="/kebersihan" className={linkClass}>
-                🧹 Laporan Kebersihan
+                <Ikon i={BrushCleaning} />
+                Laporan Kebersihan
               </NavLink>
               <NavLink to="/profil" className={linkClass}>
-                👤 Profil Saya
+                <Ikon i={UserRound} />
+                Profil Saya
               </NavLink>
             </>
           ) : (
             <>
               {isManajemen && (
                 <NavLink to="/dashboard" className={linkClass}>
-                  🏠 Beranda
+                  <Ikon i={House} />
+                  Beranda
                 </NavLink>
               )}
               {/* Di lokasi toko owner/admin melihat menu versi karyawan toko —
@@ -618,13 +694,15 @@ export function Layout() {
               {/* Laporan tepat di bawah Beranda (manajemen di Kantor). */}
               {isManajemen && penuh && (
                 <NavLink to="/laporan" className={linkClass}>
-                  📊 Laporan
+                  <Ikon i={ChartColumn} />
+                  Laporan
                 </NavLink>
               )}
               {/* Beranda ringkas peran TIM/KITCHEN/BAR (CK & toko): notifikasi + tugas hari ini */}
               {(isTim || isKitchen || isBar) && (
                 <NavLink to="/beranda" className={linkClass}>
-                  🏠 Beranda
+                  <Ikon i={House} />
+                  Beranda
                 </NavLink>
               )}
               {/* Karyawan lantai absen tiap hari → kelompoknya di atas dan
@@ -635,7 +713,8 @@ export function Layout() {
                 {/* Kasir (jual) & Tutup Kasir: HANYA peran kasir */}
                 {isKasir && !dCk && (
                   <NavLink to="/kasir" className={linkClass}>
-                    🧾 Kasir
+                    <Ikon i={Receipt} />
+                    Kasir
                   </NavLink>
                 )}
                 {/* Papan Pesanan Masuk — layar kerja lantai toko: dapur/bar/tim
@@ -645,24 +724,28 @@ export function Layout() {
                     papannya punya pemilih toko (permintaan pemilik 2026-11-03). */}
                 {!timDiCk && !dCk && (
                   <NavLink to="/pesanan" className={navFlex}>
-                    <span>🛎 Pesanan Masuk</span>
+                    <Ikon i={ConciergeBell} />
+                    <span>Pesanan Masuk</span>
                     {badgeOranye(pesananDikerjakan, pesananGagal, "nav-lencana-pesanan")}
                   </NavLink>
                 )}
                 {/* Riwayat Transaksi tetap bisa dipantau owner/admin (bukan tim CK) */}
                 {!timDiCk && !dCk && (
                   <NavLink to="/kasir/riwayat" className={linkClass}>
-                    🕘 Riwayat Transaksi
+                    <Ikon i={History} />
+                    Riwayat Transaksi
                   </NavLink>
                 )}
                 {isKasir && !dCk && (
                   <NavLink to="/kasir/tutup" className={linkClass}>
-                    🧮 Tutup Kasir
+                    <Ikon i={Calculator} />
+                    Tutup Kasir
                   </NavLink>
                 )}
                 {!timDiCk && !dCk && (
                   <NavLink to="/menu/lihat" className={linkClass}>
-                    🍜 Lihat Menu
+                    <Ikon i={Utensils} />
+                    Lihat Menu
                   </NavLink>
                 )}
                 {/* Meja: SELURUH peran cabang — waiter (tim), dapur, bar, dan
@@ -673,24 +756,28 @@ export function Layout() {
                     akan menata denah dapur yang tak pernah dilihat siapa pun. */}
                 {!timDiCk && !dCk && !kantorPro && (
                   <NavLink to="/pengaturan/meja" className={navFlex}>
-                    <span>🍽 Meja</span>
+                    <Ikon i={Armchair} />
+                    <span>Meja</span>
                     {badgeOranye(mejaTerisi, mejaGagal, "nav-lencana-meja")}
                   </NavLink>
                 )}
                 {!isTim && !isKitchen && !isBar && !dCk && !kantorPro && (
                   <NavLink to="/pengaturan/printer" className={linkClass}>
-                    🖨 Printer
+                    <Ikon i={Printer} />
+                    Printer
                   </NavLink>
                 )}
                 {isManajemen && penuh && (
                   <NavLink to="/operasional" className={navFlex}>
-                    <span>🕐 Operasional Cabang</span>
+                    <Ikon i={Clock} />
+                    <span>Operasional Cabang</span>
                     {badgeOranye(selisihNav?.menunggu ?? 0, selisihGagal, "nav-lencana-selisih")}
                   </NavLink>
                 )}
                 {isManajemen && penuh && (
                   <NavLink to="/member" className={linkClass}>
-                    👥 Member
+                    <Ikon i={IdCard} />
+                    Member
                   </NavLink>
                 )}
               </NavGrup>
@@ -703,8 +790,9 @@ export function Layout() {
                     langsung diberi tautan Stock Opname + Riwayat — tugas mereka
                     memang menghitung stok, bukan mengelola halaman Stok. */}
                 {isManajemen && penuh ? (
-                  <NavLink to="/stok" className={(s) => `${linkClass(s)} flex items-center gap-2`}>
-                    <span>📦 Stok</span>
+                  <NavLink to="/stok" className={navFlex}>
+                    <Ikon i={Package} />
+                    <span>Stok</span>
                     {stokGagal
                       ? badgeOranye(0, stokGagal, "nav-lencana-stok")
                       : stokKritis > 0 && (
@@ -722,22 +810,27 @@ export function Layout() {
                     {/* Cek harian (sesuai/tidak, tanpa jumlah) — dikerjakan saat
                         closing; opname jumlah di bawahnya mingguan. */}
                     <NavLink to="/stok/cek-harian" className={linkClass}>
-                      ✅ SO Harian (Spot Check)
+                      <Ikon i={ListChecks} />
+                      SO Harian (Spot Check)
                     </NavLink>
                     <NavLink to="/stok/opname" className={linkClass}>
-                      📋 SO Mingguan (Full Count)
+                      <Ikon i={ClipboardList} />
+                      SO Mingguan (Full Count)
                     </NavLink>
                     <NavLink to="/stok/opname-perlengkapan" className={linkClass}>
-                      🧰 SO Perlengkapan
+                      <Ikon i={ClipboardCheck} />
+                      SO Perlengkapan
                     </NavLink>
                     <NavLink to="/stok/opname/riwayat" className={linkClass}>
-                      🕑 Riwayat SO
+                      <Ikon i={FileClock} />
+                      Riwayat SO
                     </NavLink>
                   </>
                 )}
                 {!timDiCk && (
-                  <NavLink to="/penerimaan" className={(s) => `${linkClass(s)} flex items-center gap-2`}>
-                    <span>📥 Penerimaan Barang</span>
+                  <NavLink to="/penerimaan" className={navFlex}>
+                    <Ikon i={PackageCheck} />
+                    <span>Penerimaan Barang</span>
                     {penGagal ? (
                       badgeOranye(0, penGagal, "nav-lencana-penerimaan")
                     ) : kirimanMenunggu > 0 && (
@@ -756,19 +849,22 @@ export function Layout() {
                     cabangnya sendiri. */}
                 {(timDiCk || isKitchen || isBar || (isManajemen && (penuh || dCk))) && (
                   <NavLink to="/produksi" className={navFlex}>
-                    <span>{isKitchen || isBar ? "🏭 Produksi" : "🏭 Produksi Bahan Baku"}</span>
+                    <Ikon i={Factory} />
+                    <span>{isKitchen || isBar ? "Produksi" : "Produksi Bahan Baku"}</span>
                     {badgeOranye(produksiBelum, prodGagal, "nav-lencana-produksi")}
                   </NavLink>
                 )}
                 {(timDiCk || (isManajemen && (penuh || dCk))) && (
                   <NavLink to="/pembelian" className={navFlex}>
-                    <span>🛒 Beli Bahan Baku</span>
+                    <Ikon i={ShoppingCart} />
+                    <span>Beli Bahan Baku</span>
                     {badgeOranye(beliBelum, beliGagal, "nav-lencana-beli")}
                   </NavLink>
                 )}
                 {isManajemen && (penuh || dCk) && (
                   <NavLink to="/perlengkapan/beli" className={navFlex}>
-                    <span>🧺 Beli Perlengkapan</span>
+                    <Ikon i={ShoppingBasket} />
+                    <span>Beli Perlengkapan</span>
                     {badgeOranye(perlengkapanBelum, bpGagal, "nav-lencana-perlengkapan")}
                   </NavLink>
                 )}
@@ -780,7 +876,8 @@ export function Layout() {
                     ada tujuan transfer. */}
                 {(timDiCk || (isPro && (isKasir || isTim || isKitchen || isBar || isManajemen))) && (
                   <NavLink to="/transfer-stok" className={linkClass}>
-                    🔄 Transfer Stok
+                    <Ikon i={ArrowLeftRight} />
+                    Transfer Stok
                   </NavLink>
                 )}
                 {/* halaman "Tambah Stok dari Menu" diakses lewat tombol ➕ di
@@ -788,7 +885,8 @@ export function Layout() {
                     Permintaan Stok = permintaan ke Central Kitchen: hanya Pro */}
                 {isManajemen && penuh && isPro && (
                   <NavLink to="/permintaan-stok" className={linkClass}>
-                    📋 Permintaan Stok
+                    <Ikon i={ClipboardPlus} />
+                    Permintaan Stok
                   </NavLink>
                 )}
               </NavGrup>
@@ -798,22 +896,26 @@ export function Layout() {
               <NavGrup id="menu" judul="Menu & Bahan" awalBuka={!(isManajemen && penuh)}>
                 {isManajemen && penuh && (
                   <NavLink to="/menu" className={linkClass}>
-                    🍜 Menu &amp; HPP
+                    <Ikon i={Soup} />
+                    Menu &amp; HPP
                   </NavLink>
                 )}
                 {(timDiCk || isKitchen || isBar || (isManajemen && (penuh || dCk))) && (
                   <NavLink to="/resep" className={linkClass}>
-                    🧾 Resep
+                    <Ikon i={ChefHat} />
+                    Resep
                   </NavLink>
                 )}
                 {(timDiCk || (isManajemen && (penuh || dCk))) && (
                   <NavLink to="/bahan" className={linkClass}>
-                    🥩 Bahan Baku
+                    <Ikon i={Beef} />
+                    Bahan Baku
                   </NavLink>
                 )}
                 {isManajemen && (penuh || dCk) && (
                   <NavLink to="/perlengkapan" className={linkClass}>
-                    🧰 Perlengkapan
+                    <Ikon i={Wrench} />
+                    Perlengkapan
                   </NavLink>
                 )}
               </NavGrup>
@@ -824,7 +926,8 @@ export function Layout() {
                 {/* Rekap absen bulanan + ACC cuti/libur. */}
                 {isManajemen && penuh && (
                   <NavLink to="/rekap-absen" className={navFlex}>
-                    <span>🗓 Rekap Absen</span>
+                    <Ikon i={CalendarCheck} />
+                    <span>Rekap Absen</span>
                     {badgeOranye(pengajuanMenunggu, pengajuanGagal, "nav-lencana-pengajuan")}
                   </NavLink>
                 )}
@@ -832,7 +935,8 @@ export function Layout() {
                     memuat area belum bersih. */}
                 {isManajemen && penuh && (
                   <NavLink to="/rekap-kebersihan" className={navFlex}>
-                    <span>🧼 Rekap Kebersihan</span>
+                    <Ikon i={Sparkles} />
+                    <span>Rekap Kebersihan</span>
                     {kebersihanGagal ? (
                       badgeOranye(0, kebersihanGagal, "nav-lencana-kebersihan")
                     ) : kebersihanKotor > 0 ? (
@@ -848,12 +952,14 @@ export function Layout() {
                 {/* Penggajian — owner saja (admin tidak melihat angka gaji). */}
                 {role === "owner" && penuh && (
                   <NavLink to="/gaji" className={linkClass}>
-                    💰 Penggajian
+                    <Ikon i={Wallet} />
+                    Penggajian
                   </NavLink>
                 )}
                 {isManajemen && penuh && (
                   <NavLink to="/pengaturan/karyawan" className={linkClass}>
-                    👥 Karyawan
+                    <Ikon i={Users} />
+                    Karyawan
                   </NavLink>
                 )}
               </NavGrup>
@@ -863,24 +969,30 @@ export function Layout() {
                 {isManajemen && penuh && (
                   <>
                     <NavLink to="/pengaturan/perusahaan" className={linkClass}>
-                      🏪 Perusahaan
+                      <Ikon i={Building} />
+                      Perusahaan
                     </NavLink>
                     {/* Lite tetap butuh halaman ini: alamat & struk per cabang
                         (tambah cabang tetap khusus Pro) */}
                     <NavLink to="/pengaturan/cabang" className={linkClass}>
-                      📍 Cabang
+                      <Ikon i={MapPin} />
+                      Cabang
                     </NavLink>
                     <NavLink to="/pengaturan/supplier" className={linkClass}>
-                      🚚 Supplier
+                      <Ikon i={Truck} />
+                      Supplier
                     </NavLink>
                     <NavLink to="/pengaturan/penyimpanan" className={linkClass}>
-                      🗃 Tempat Penyimpanan
+                      <Ikon i={Warehouse} />
+                      Tempat Penyimpanan
                     </NavLink>
                     <NavLink to="/pengaturan/satuan" className={linkClass}>
-                      📏 Master Satuan
+                      <Ikon i={Ruler} />
+                      Master Satuan
                     </NavLink>
                     <NavLink to="/sampah" className={linkClass}>
-                      🗑 Tempat Sampah
+                      <Ikon i={Trash2} />
+                      Tempat Sampah
                     </NavLink>
                   </>
                 )}
@@ -893,8 +1005,9 @@ export function Layout() {
 
         <button
           onClick={logout}
-          className="mt-4 rounded-lg border border-stone-700 px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"
+          className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-stone-700 px-3 py-2 text-sm text-stone-300 hover:bg-stone-800"
         >
+          <Ikon i={LogOut} />
           Keluar
         </button>
       </aside>

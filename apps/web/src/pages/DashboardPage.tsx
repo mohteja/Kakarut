@@ -11,6 +11,7 @@ import {
   type StokRowDto,
 } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, StatCard, StatusBadge, tdClass, thClass } from "../components/ui";
+import { PemilihLokasi } from "../components/PemilihLokasi";
 import { PanduanAwal } from "../components/PanduanAwal";
 import { useAuth } from "../context/AuthContext";
 import { labelCabang, useBranch } from "../context/BranchContext";
@@ -246,31 +247,16 @@ export function DashboardPage() {
 
       {/* Dari Kantor: pilih cabang yang dilihat (penjualan, stok, kiriman) */}
       {dariKantor && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          <button
-            onClick={() => setLihat("all")}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium ${
-              lihat === "all"
-                ? "bg-orange-600 text-white"
-                : "bg-white text-stone-600 hover:bg-stone-100"
-            }`}
-          >
-            🏢 Semua lokasi
-          </button>
-          {lokasiData.map((b) => (
-            <button
-              key={b.id}
-              onClick={() => setLihat(b.id)}
-              className={`rounded-full px-4 py-1.5 text-sm font-medium ${
-                lihat === b.id
-                  ? "bg-orange-600 text-white"
-                  : "bg-white text-stone-600 hover:bg-stone-100"
-              }`}
-            >
-              {labelCabang(b)}
-            </button>
-          ))}
-        </div>
+        <PemilihLokasi
+          label="Lihat lokasi"
+          ariaLabel="Pilih lokasi beranda"
+          value={lihat}
+          opsi={[
+            { id: "all", label: "Semua lokasi" },
+            ...lokasiData.map((b) => ({ id: b.id, label: labelCabang(b) })),
+          ]}
+          onChange={setLihat}
+        />
       )}
 
       <SelisihMenungguKartu />

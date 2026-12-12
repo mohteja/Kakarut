@@ -17,6 +17,7 @@ import { useCabangData } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatTanggal, formatTanggalJam } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
+import { Penjelasan } from "../../components/Penjelasan";
 
 /**
  * CEK STOK HARIAN — permintaan pemilik (2026-11-11): saat closing cukup
@@ -190,11 +191,11 @@ export function CekHarianPage() {
         ✅ SO Harian <span className="text-base font-normal text-stone-500">(Daily Spot Check)</span>
       </PageTitle>
       <CabangDataBar />
-      <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="cek-harian" judul="Cara mengisi">
         Lihat jumlah di sistem, lalu cukup tandai <b>✅ Ada</b> atau <b>❌ Tidak ada</b> — tanpa
         menghitung. Bahan yang <b>tidak ada</b> boleh langsung diisi jumlahnya (opsional); kalau
         dikosongkan, bahan itu ditandai <b>perlu dihitung</b> di <b>SO Mingguan (Weekly Full Count)</b>.
-      </div>
+      </Penjelasan>
 
       {status ? (
         <Card className="mb-3 space-y-1 p-3 text-sm" >

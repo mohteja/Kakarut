@@ -38,6 +38,7 @@ import {
   formatWaktu,
   hariIniWIB,
 } from "../../lib/format";
+import { Penjelasan } from "../../components/Penjelasan";
 
 /**
  * Saringan papan GRID (permintaan pemilik 2026-11-08: kanban tiga kolom
@@ -618,6 +619,9 @@ function KartuPesanan({
  * Yang ditandai dapur adalah BARIS, bukan kartu. Status kartu cuma turunan:
  * ia pindah ke kolom Selesai saat tak ada lagi sajian yang menunggu.
  */
+/** Berapa pesanan terlambat yang disebut namanya di spanduk sebelum diringkas. */
+const MAKS_NAMA_TERLAMBAT = 6;
+
 export function PesananPage() {
   const { query: branchQuery } = useCabangData();
   const queryClient = useQueryClient();
@@ -871,6 +875,9 @@ export function PesananPage() {
     (r) => !dibatalkanDapur(r.status) && r.status !== "selesai" && pesananTerlambat(r.items, sekarang),
   );
   const alarm = useAlarmPesanan(terlambat.length > 0);
+  // Untuk spanduk: paling lama menunggu di depan (`waktu` = jam pesanan masuk).
+  const terlambatUrut = [...terlambat].sort((a, b) => a.waktu.localeCompare(b.waktu));
+  const [terlambatSemua, setTerlambatSemua] = useState(false);
   const tampilGrid =
     saringan === "dikerjakan"
       ? [...perSaringan(saringan)].sort((a, b) => a.waktu.localeCompare(b.waktu))
@@ -940,7 +947,7 @@ export function PesananPage() {
           selesai oleh kasir atau dapur.
         </div>
       )}
-      <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="pesanan" judul="Cara kerja papan ini">
         Setiap pesanan yang diinput kasir muncul di sini — termasuk yang{" "}
         <b>belum dibayar</b>. Tandai <b>tiap sajian</b> begitu keluar dari dapur, jadi
         semua orang tahu mana yang sudah dan mana yang belum. Tombol <b>bawa pulang</b>{" "}
@@ -952,7 +959,7 @@ export function PesananPage() {
           menyangkut tagihan. Pesanan yang dibatalkan kasir tetap muncul di kolom{" "}
           <b>Batal</b> supaya dapur tahu harus berhenti memasak.
         </div>
-      </div>
+      </Penjelasan>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input
@@ -1008,9 +1015,26 @@ export function PesananPage() {
           data-testid="spanduk-terlambat"
         >
           🚨 {terlambat.length} pesanan lewat {TENGGAT_PESANAN_MENIT} menit — segera selesaikan:{" "}
-          {terlambat
+          {/* Yang PALING LAMA menunggu disebut lebih dulu, dan hanya beberapa:
+              spanduk yang menulis seratus nomor mendorong papannya keluar
+              layar — justru saat papan itu paling dibutuhkan. Sisanya tetap
+              terjangkau lewat satu ketukan, dan tiap kotaknya tetap berkedip. */}
+          {(terlambatSemua ? terlambatUrut : terlambatUrut.slice(0, MAKS_NAMA_TERLAMBAT))
             .map((r) => (r.nomor_antrean != null ? judulPesanan(r) : (r.customer ?? r.meja ?? r.nomor ?? "Pesanan")))
             .join(", ")}
+          {terlambatUrut.length > MAKS_NAMA_TERLAMBAT && (
+            <>
+              {!terlambatSemua && <> dan {terlambatUrut.length - MAKS_NAMA_TERLAMBAT} lainnya</>}{" "}
+              <button
+                type="button"
+                data-testid="spanduk-terlambat-semua"
+                onClick={() => setTerlambatSemua((v) => !v)}
+                className="underline underline-offset-2"
+              >
+                {terlambatSemua ? "ringkas" : "tampilkan semua"}
+              </button>
+            </>
+          )}
           {alarm.terkunci && (
             <span className="ml-1 font-normal">
               (suara belum bisa berbunyi — ketuk di mana saja pada halaman ini untuk menyalakannya)

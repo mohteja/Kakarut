@@ -8,6 +8,7 @@ import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatDurasi, formatRupiah, formatWaktu, hariIniWIB } from "../../lib/format";
 import { ReceiptModal, type SaleResult } from "./ReceiptModal";
+import { Penjelasan } from "../../components/Penjelasan";
 
 const METODE_LABEL: Record<string, string> = {
   tunai: "💵 Tunai",
@@ -73,10 +74,10 @@ export function RiwayatPage() {
       >
         Riwayat Transaksi
       </PageTitle>
-      <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="riwayat-transaksi">
         Cek pesanan atau <b>cetak ulang struk</b> bila ada kekeliruan. Ketuk transaksi untuk
         melihat detail & mencetak ulang.
-      </div>
+      </Penjelasan>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input

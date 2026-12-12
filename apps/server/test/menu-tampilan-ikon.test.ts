@@ -50,18 +50,14 @@ const SUMBER_WEB = semuaTsx(AKAR + "apps/web/src/");
 /**
  * `🍜` yang BUKAN penanda "foto belum ada" — diadili satu per satu.
  *
- * Keempatnya label navigasi/judul bagian ("🍜 Menu & HPP", "🍜 Stok Menu", …):
+ * Semuanya label navigasi/judul bagian ("🍜 Stok Menu", "🍜 Rencana dari Menu", …):
  * emoji yang berarti "ini urusan menu", bukan "fotonya kosong". Mengikatnya ke
  * `IKON_MENU_KOSONG` justru salah — begitu lambang foto-kosong diganti jadi
- * 📷, keempat label sidebar itu ikut berubah tanpa ada yang memintanya.
+ * 📷, label-label itu ikut berubah tanpa ada yang memintanya.
  */
+// `Layout.tsx` keluar dari daftar ini 2026-12-12: label sidebar "Lihat Menu"
+// dan "Menu & HPP" kini memakai ikon garis (`Ikon`), bukan 🍜.
 const DIADILI: { berkas: string; alasan: string }[] = [
-  {
-    berkas: "apps/web/src/components/Layout.tsx",
-    alasan:
-      "dua label navigasi sidebar — '🍜 Lihat Menu' dan '🍜 Menu & HPP'. Emojinya menandai " +
-      "BAGIAN menu, bukan foto yang hilang; keduanya harus tetap 🍜 walau lambang foto-kosong diganti.",
-  },
   {
     berkas: "apps/web/src/pages/stok/StokPage.tsx",
     alasan:

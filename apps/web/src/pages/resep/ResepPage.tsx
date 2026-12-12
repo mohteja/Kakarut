@@ -31,6 +31,7 @@ import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import { RiwayatResepPanel } from "./RiwayatResepPanel";
+import { Penjelasan } from "../../components/Penjelasan";
 
 /** Baris editor resep (bahan mentah per 1 batch bahan jadi). */
 interface ResepDraft {
@@ -810,7 +811,7 @@ export function ResepPage() {
       >
         🧾 Resep Produksi
       </PageTitle>
-      <div className="mb-4 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="resep" className="mb-4">
         {bolehUbah ? (
           <>
             Atur bahan baku untuk memproduksi <b>1 batch</b> tiap bahan jenis produksi, plus{" "}
@@ -824,7 +825,7 @@ export function ResepPage() {
             packing. Harga tak ditampilkan.
           </>
         )}
-      </div>
+      </Penjelasan>
 
       {produksi.length === 0 && arsipProduksi.length === 0 ? (
         <Card className="p-8 text-center text-sm text-stone-400">

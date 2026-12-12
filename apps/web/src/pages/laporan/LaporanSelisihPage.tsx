@@ -11,6 +11,7 @@ import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggal } from "../../lib/format";
 import { LaporanTabs } from "./LaporanTabs";
 import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
+import { Penjelasan } from "../../components/Penjelasan";
 
 /**
  * LAPORAN SELISIH PEMAKAIAN (permintaan pemilik 2026-12-01) — pemakaian bahan
@@ -85,14 +86,14 @@ export function LaporanSelisihPage() {
         </div>
       </Card>
 
-      <div className="mb-4 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-900">
+      <Penjelasan id="laporan-selisih" judul="Cara membaca" className="mb-4">
         <b>Cara membaca:</b> <b>Resep</b> = pemakaian menurut resep dari penjualan. <b>Nyata</b> = resep
         ditambah selisih <b>opname yang sudah disetujui</b> (di luar waste &amp; koreksi pencatatan).
         <b> Pakai lebih</b> = di dapur dipakai lebih banyak dari resep (mis. kuah dituang lebih);{" "}
         <b>pakai kurang</b> = lebih sedikit (mis. seledri tak dipakai). Bahan tanpa opname pada
         periode ini <b>belum dihitung</b> — selisihnya tidak diketahui, bukan nol. Bahan yang
         <b> Lacak stok</b>-nya dimatikan tidak ikut.
-      </div>
+      </Penjelasan>
 
       {isLoading ? (
         <Spinner />

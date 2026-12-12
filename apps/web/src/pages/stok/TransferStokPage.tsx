@@ -21,6 +21,7 @@ import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatTanggalRingkas, formatWaktu } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
+import { Penjelasan } from "../../components/Penjelasan";
 
 /** Satu baris bahan pada form transfer (qty sebagai teks agar input bebas). */
 interface BarisTransfer {
@@ -298,13 +299,13 @@ export function TransferStokPage() {
   return (
     <div>
       <PageTitle>🔄 Transfer Stok</PageTitle>
-      <div className="mb-4 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="transfer-stok" className="mb-4">
         Memindahkan <b>stok yang sudah ada</b> dari <b>Central Kitchen</b> ke cabang.
         Dipakai mis. saat barang kiriman <b>rusak di jalan</b> lalu perlu dikirim ulang.
         Kiriman muncul di <b>📥 Penerimaan Barang</b> cabang tujuan; <b>stok CK berkurang
         saat kiriman diterima</b>. Terpisah dari <b>🚚 Kirim dari stok CK</b> pada
         Permintaan Stok (jalur rencana menu) — keduanya tetap bisa dipakai.
-      </div>
+      </Penjelasan>
 
       {!bolehKirim && (
         <div className="mb-4 rounded-lg bg-stone-100 px-4 py-2 text-sm text-stone-700">

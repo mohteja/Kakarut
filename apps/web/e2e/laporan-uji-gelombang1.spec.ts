@@ -198,6 +198,10 @@ test("papan Pesanan Masuk: lewat 10 menit → kotak merah berkedip + spanduk ala
     await expect(kotak).toHaveAttribute("data-terlambat", "ya");
     await expect(kotak).toHaveClass(/kedip-alarm/);
     await expect(page.getByTestId("spanduk-terlambat")).toContainText("lewat 10 menit");
+    // Spanduk hanya menyebut beberapa yang paling lama menunggu; pesanan
+    // segar ini ada di balik "tampilkan semua" bila yang terlambat banyak.
+    const semua = page.getByTestId("spanduk-terlambat-semua");
+    if (await tampak(semua, 1500)) await semua.click();
     await expect(page.getByTestId("spanduk-terlambat")).toContainText(nama);
     // Suara SELALU aktif: tak ada tombol mati — hanya pembuka kunci peramban.
     await expect(page.getByText("Suara alarm mati")).toHaveCount(0);
@@ -271,7 +275,8 @@ test("HRD: menu personalia, halaman lain dialihkan, tak bisa memberi peran owner
     await expect(nav.getByRole("link", { name: new RegExp(t) }).first()).toBeVisible();
   }
   for (const t of ["Laporan", "Stok", "Menu & HPP", "Riwayat Transaksi"]) {
-    await expect(nav.getByRole("link", { name: new RegExp(`^\\S+ ${t}$`) })).toHaveCount(0);
+    // Nama tautan = teksnya saja (ikonnya `aria-hidden`); lencana boleh menempel di belakang.
+    await expect(nav.getByRole("link", { name: new RegExp(`^${t}( ?\\d+)?$`) })).toHaveCount(0);
   }
 
   await page.goto("/pengaturan/karyawan");

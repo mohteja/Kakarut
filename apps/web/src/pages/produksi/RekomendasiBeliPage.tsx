@@ -17,6 +17,7 @@ import { useCabangData } from "../../context/BranchContext";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
+import { Penjelasan } from "../../components/Penjelasan";
 
 const ACUAN_LABEL: Record<AcuanJenis, string> = {
   minggu_lalu: "hari sama minggu lalu",
@@ -141,13 +142,13 @@ export function RekomendasiBeliPage() {
       >
         Rekomendasi Beli
       </PageTitle>
-      <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="rekomendasi-beli" judul="Cara menghitungnya">
         Masukkan <b>target penjualan (Rp)</b>. Sistem memproyeksikan kebutuhan bahan dari pemakaian
         nyata periode acuan: <i>bila periode itu omzet Rp X memakai bahan Y, untuk target Rp T butuh
         Y×(T/X)</i> — otomatis ikut menu terlaris. <b>Saran beli = kebutuhan − sisa</b>, dibulatkan
         ke atas per <b>kemasan</b> toko / <b>batch</b> produksi (bahan bertanda "Eceran" tetap per
         satuan).
-      </div>
+      </Penjelasan>
 
       <Card className="mb-3 space-y-3 p-4">
         <div className="flex flex-wrap items-end gap-3">

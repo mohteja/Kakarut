@@ -43,6 +43,7 @@ import { DokumenBelanjaModal } from "./DokumenBelanjaModal";
 import { DokumenKirimModal } from "./DokumenKirimModal";
 import { LaporanHargaModal } from "./LaporanHargaModal";
 import type { TahapNavState } from "./TahapPage";
+import { Penjelasan } from "../../components/Penjelasan";
 
 
 export interface FakturGroup {
@@ -910,7 +911,7 @@ export function TambahStokPage({ tipe }: { tipe: JenisPengadaan }) {
         {t.judul}
       </PageTitle>
 
-      <div className="mb-4 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id={`pengadaan-${tipe}`} className="mb-4">
         {tipe === "produksi" ? (
           produksiDiCabang ? (
             <>
@@ -936,7 +937,7 @@ export function TambahStokPage({ tipe }: { tipe: JenisPengadaan }) {
         )}
         Ubah tahap lewat tombol <b>➡ Ubah Tahap</b> tiap kartu; bisa sebagian dulu bila barang
         belum lengkap.
-      </div>
+      </Penjelasan>
 
       <ErrorText error={kirim.error} />
 

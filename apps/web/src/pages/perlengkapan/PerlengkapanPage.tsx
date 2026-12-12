@@ -23,6 +23,7 @@ import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import { SupplierBahanModal } from "../bahan/SupplierBahanModal";
+import { Penjelasan } from "../../components/Penjelasan";
 
 /** Label aturan konsumsi: "⏱ 1 / hari", "✋ manual (stock opname)", "(nonaktif)". */
 function labelAturan(a: PerlengkapanAturanDto, satuan: string): string {
@@ -87,12 +88,12 @@ export function PerlengkapanPage() {
       >
         🧰 Perlengkapan
       </PageTitle>
-      <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="perlengkapan">
         Master barang <b>non bahan baku</b> (sendok, spons, sabun…) berlaku se-perusahaan —
         pengaturan <b>nama, kategori, supplier, harga, ecer/utuh, dilacak, dan rak simpan</b>.
         Item <b>dilacak</b> wajib punya <b>aturan konsumsi</b>. Saldo stok dilihat di halaman{" "}
         <b>Stok → tab Perlengkapan</b>.
-      </div>
+      </Penjelasan>
       <ErrorText error={hapus.error} />
 
       <div className="mb-3">

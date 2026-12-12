@@ -27,6 +27,7 @@ import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggalJam } from "../../lib/format";
 import { AreaCetak } from "../../components/AreaCetak";
+import { Penjelasan } from "../../components/Penjelasan";
 
 /**
  * Satu FAKTUR beli perlengkapan (BP-) = kumpulan baris satu submit — tampilan
@@ -205,12 +206,12 @@ export function BeliPerlengkapanPage() {
       >
         🛒 Beli Perlengkapan
       </PageTitle>
-      <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="beli-perlengkapan">
         Faktur beli perlengkapan <b>ke Central Kitchen</b> — satu faktur bisa berisi{" "}
         <b>banyak item</b>, seperti Beli Bahan Baku. Lahir otomatis saat cabang minta &amp; stok
         CK kurang, atau dibuat manual. Tandai <b>Tiba di CK</b> → semua barang masuk stok CK lalu{" "}
         <b>otomatis dikirim</b> ke cabang tujuan.
-      </div>
+      </Penjelasan>
       <ErrorText error={batal.error} />
       <ErrorText error={proses.error} />
       <ErrorText error={batalSemua.error} />

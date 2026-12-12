@@ -18,6 +18,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useBranch, useCabangData } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
+import { Penjelasan } from "../../components/Penjelasan";
 
 interface ItemForm {
   ingredient_id: string;
@@ -871,7 +872,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
         </Card>
       )}
 
-      <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+      <Penjelasan id={`faktur-form-${tipe}`} judul="Cara kerja faktur ini" className="">
         {tipe === "produksi" ? (
           <>
             Faktur tersimpan sebagai <b>📋 Belum dikerjakan</b>, lalu maju bertahap:{" "}
@@ -902,7 +903,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
             (tanpa penerimaan). Barang untuk cabang: <b>kirim</b> → <b>diterima di cabang</b>.
           </>
         )}
-      </div>
+      </Penjelasan>
 
       {jumlahTerbuang.length > 0 && (
         <div className="mt-3 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-800">
