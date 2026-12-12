@@ -305,6 +305,28 @@ export class EscPosBuilder {
     return this;
   }
 
+  /**
+   * Teks MENJOROK di bawah baris induknya: `awalan` di baris pertama, spasi
+   * selebar awalan di baris lanjutan (hanging indent).
+   *
+   * `text()` tak bisa dipakai untuk ini: `wrapText` memecah per kata dan
+   * membuang spasi di depan, jadi `"   + Extra mie"` tercetak rata kiri,
+   * sejajar dengan nama menunya. Baris berhuruf Arab yang bisa dilukis tetap
+   * lewat `text()` (pelukis yang membungkusnya); kertas yang terlalu sempit
+   * untuk menjorok juga. Ponsel mencerminkannya di `_teksMenjorok`
+   * (`receipt_builder.dart`).
+   */
+  menjorok(awalan: string, isi: string): this {
+    const lebar = this.width - awalan.length;
+    if ((this.pelukis && beraksaraArab(isi)) || lebar < 8) return this.text(`${awalan}${isi}`);
+    const lanjut = " ".repeat(awalan.length);
+    wrapText(sanitizeAscii(isi), lebar).forEach((baris, i) => {
+      this.pushAscii(`${i === 0 ? awalan : lanjut}${baris}`);
+      this.raw(ESCPOS.LF);
+    });
+    return this;
+  }
+
   /** Baris dua kolom (kiri…kanan) dipad tepat selebar kertas. */
   line(left: string, right: string): this {
     if (this.pelukis && (beraksaraArab(left) || beraksaraArab(right)) && this.lukis(left, right)) {

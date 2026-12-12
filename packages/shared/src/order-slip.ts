@@ -192,8 +192,10 @@ export function buildOrderSlipBytes(data: OrderSlipData, opts: ReceiptOptions): 
     const tag = it.tag ? ` (${it.tag})` : "";
     b.bold(true).text(`${qtyTeksSlip(it.qty)}x ${it.nama}${tag}`).bold(false);
     // Add-on SEBELUM catatan: ia bagian dari pesanannya, catatan keterangannya.
-    for (const a of it.addons ?? []) b.text(`   + ${teksAddon(a)}`);
-    if (it.catatan?.trim()) b.text(`   * ${it.catatan.trim()}`);
+    // `menjorok`, bukan `text`: `text` membuang spasi depan, jadi keduanya
+    // dulu tercetak sejajar nama menu dan terbaca sebagai pesanan sendiri.
+    for (const a of it.addons ?? []) b.menjorok("   + ", teksAddon(a));
+    if (it.catatan?.trim()) b.menjorok("   * ", it.catatan.trim());
   }
   b.divider();
 

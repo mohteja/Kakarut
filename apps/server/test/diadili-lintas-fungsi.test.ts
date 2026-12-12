@@ -295,6 +295,10 @@ export function situsSatuHop(
  * pengukuran, bukan oleh argumen.
  */
 const DIKECUALIKAN_HOP = new Map<string, string>([
+  // Lebar kolom kertas (bilangan bulat karakter) dikurangi panjang awalan —
+  // bukan uang/stok. `menjorok` menolak lebar < 8 sebelum memanggil, dan
+  // `wrapText` sendiri menjepit lebarnya ke ≥ 1; dipaku slip-menjorok.test.ts.
+  ["escpos.ts:wrapText", "lebar kolom integer (width - awalan.length), bukan aritmetika uang"],
   // Mesin fiskal ZATCA berhitung dalam HALALAH BULAT: tiap angka masuk lewat
   // `halalah()` (Math.round(x*100)), jadi `jumlahBaris - potongan + biaya`
   // adalah penjumlahan integer yang eksak — dipaku zatca-mesin.test.ts.
