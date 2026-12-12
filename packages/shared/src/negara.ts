@@ -88,9 +88,9 @@ export function bulatUang(nilai: number, pecahan = 0): number {
  * pecahan > 0.
  *
  * Dihitung dalam bilangan bulat (satuan terkecil × persen ber-dua-desimal),
- * bukan `nilai * persen / 100` lalu dibulatkan: 15% dari 12,50 adalah 1,875
- * dan harus jadi 1,88, tetapi `12.5 * 0.15` di floating point adalah
- * 1,8749999999999998 dan membulat ke 1,87. Selisih satu halalah itu tak
+ * bukan `nilai * persen / 100` lalu dibulatkan: 15% dari 1,50 adalah 0,225
+ * dan harus jadi 0,23, tetapi `1.5 * 0.15` di floating point adalah
+ * 0,22499999999999998 dan membulat ke 0,22. Selisih satu halalah itu tak
  * terlihat di kasir dan DITOLAK otoritas pajak, yang menghitung ulang VAT
  * tiap faktur dari dasar pengenaannya.
  *

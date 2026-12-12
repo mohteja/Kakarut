@@ -164,8 +164,8 @@ export function statusStok(
  *
  * `pecahan` = angka di belakang koma mata uang perusahaan (`profilNegara`).
  * Bawaan 0 mempertahankan rumus rupiah PERSIS seperti semula; pecahan > 0
- * dihitung dalam bilangan bulat (`persenUang`) supaya 15% dari 12,50 jadi
- * 1,88 dan bukan 1,87.
+ * dihitung dalam bilangan bulat (`persenUang`) supaya 15% dari 1,50 jadi
+ * 0,23 dan bukan 0,22.
  */
 export function hitungPb1(subtotal: number, ratePersen: number, pecahan = 0): number {
   if (pecahan > 0) return persenUang(subtotal, ratePersen, pecahan);
