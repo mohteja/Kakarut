@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Logo } from "./Logo";
+import { NavGrup } from "./NavGrup";
 import { labelCabang, useBranch, useCabangData } from "../context/BranchContext";
 import { api } from "../lib/api";
 import { hariIniWIB } from "../lib/format";
@@ -384,6 +385,29 @@ export function Layout() {
   };
   const navFlex = (s: { isActive: boolean }) => `${linkClass(s)} flex items-center gap-2`;
 
+  /**
+   * Absen, laporan kebersihan, dan profil: urusan DIRI SENDIRI, sama untuk
+   * semua peran. Dulu tiga tautan ini berdiri di tengah daftar, di antara
+   * Laporan dan Pesanan Masuk. Letaknya ditentukan pemakainya: karyawan lantai
+   * absen tiap hari (atas, terbuka); owner/admin jarang (bawah, terlipat).
+   * Ketiga rutenya terdaftar di BOLEH_STORE & BOLEH_CK.
+   */
+  const grupSaya = (
+    <NavGrup id="saya" judul="Absen & Profil" awalBuka={!isManajemen}>
+      {/* Absen sendiri via tombol (swafoto + radius GPS); admin/kasir juga
+          jadi stasiun pindai. */}
+      <NavLink to="/absen" className={linkClass}>
+        🖐 Absen
+      </NavLink>
+      <NavLink to="/kebersihan" className={linkClass}>
+        🧹 Laporan Kebersihan
+      </NavLink>
+      <NavLink to="/profil" className={linkClass}>
+        👤 Profil Saya
+      </NavLink>
+    </NavGrup>
+  );
+
   // Konten adalah AREA SCROLL TERSENDIRI (terpisah dari sidebar) — tiap
   // pindah halaman, mulai lagi dari paling atas (klik menu bawah sidebar
   // tidak mewarisi posisi scroll halaman sebelumnya).
@@ -591,43 +615,10 @@ export function Layout() {
                   atas.
                 </div>
               )}
-              {/* Laporan tepat di bawah Beranda — gating tetap sama seperti
-                  posisi lamanya di blok Operasional (manajemen di Kantor). */}
+              {/* Laporan tepat di bawah Beranda (manajemen di Kantor). */}
               {isManajemen && penuh && (
                 <NavLink to="/laporan" className={linkClass}>
                   📊 Laporan
-                </NavLink>
-              )}
-              {/* Rekap absen bulanan + ACC cuti/libur — Kantor saja, jadi tak
-                  perlu didaftarkan di BOLEH_STORE/BOLEH_CK. */}
-              {isManajemen && penuh && (
-                <NavLink to="/rekap-absen" className={navFlex}>
-                  <span>🗓 Rekap Absen</span>
-                  {badgeOranye(pengajuanMenunggu, pengajuanGagal, "nav-lencana-pengajuan")}
-                </NavLink>
-              )}
-              {/* Rekap kebersihan harian — Kantor saja (sama seperti rekap absen).
-                  Badge MERAH: laporan hari ini yang memuat area belum bersih. */}
-              {isManajemen && penuh && (
-                <NavLink to="/rekap-kebersihan" className={navFlex}>
-                  <span>🧼 Rekap Kebersihan</span>
-                  {kebersihanGagal ? (
-                    badgeOranye(0, kebersihanGagal, "nav-lencana-kebersihan")
-                  ) : kebersihanKotor > 0 ? (
-                    <span
-                      data-testid="nav-lencana-kebersihan"
-                      className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white"
-                    >
-                      {kebersihanKotor}
-                    </span>
-                  ) : null}
-                </NavLink>
-              )}
-              {/* Penggajian — owner saja (admin tidak melihat angka gaji),
-                  Kantor saja seperti rekap absen. */}
-              {role === "owner" && penuh && (
-                <NavLink to="/gaji" className={linkClass}>
-                  💰 Penggajian
                 </NavLink>
               )}
               {/* Beranda ringkas peran TIM/KITCHEN/BAR (CK & toko): notifikasi + tugas hari ini */}
@@ -636,273 +627,266 @@ export function Layout() {
                   🏠 Beranda
                 </NavLink>
               )}
-              {/* Absen: semua peran (termasuk tim) — absen sendiri via tombol
-                  (swafoto + radius GPS); admin/kasir juga jadi stasiun pindai. */}
-              <NavLink to="/absen" className={linkClass}>
-                🖐 Absen
-              </NavLink>
-              {/* Laporan kebersihan harian: semua peran mengisi miliknya sendiri.
-                  Terdaftar di BOLEH_STORE & BOLEH_CK agar bisa dibuka dari mana pun. */}
-              <NavLink to="/kebersihan" className={linkClass}>
-                🧹 Laporan Kebersihan
-              </NavLink>
-              <NavLink to="/profil" className={linkClass}>
-                👤 Profil Saya
-              </NavLink>
-              {/* Karyawan CENTRAL KITCHEN: profil + produksi + beli + bahan baku */}
-              {timDiCk && (
-                <>
-                  <NavLink to="/produksi" className={navFlex}>
-                    <span>🏭 Produksi Bahan Baku</span>
-                    {badgeOranye(produksiBelum, prodGagal, "nav-lencana-produksi")}
+              {/* Karyawan lantai absen tiap hari → kelompoknya di atas dan
+                  terbuka. Owner/admin: di paling bawah, terlipat. */}
+              {!isManajemen && grupSaya}
+
+              <NavGrup id="penjualan" judul="Penjualan">
+                {/* Kasir (jual) & Tutup Kasir: HANYA peran kasir */}
+                {isKasir && !dCk && (
+                  <NavLink to="/kasir" className={linkClass}>
+                    🧾 Kasir
                   </NavLink>
-                  <NavLink to="/pembelian" className={navFlex}>
-                    <span>🛒 Beli Bahan Baku</span>
-                    {badgeOranye(beliBelum, beliGagal, "nav-lencana-beli")}
+                )}
+                {/* Papan Pesanan Masuk — layar kerja lantai toko: dapur/bar/tim
+                    melihat pesanan kasir (termasuk yang belum dibayar) dan
+                    menandainya selesai. Bukan urusan Central Kitchen. Owner &
+                    admin ikut MEMANTAU (lihat saja), juga dari lokasi Kantor —
+                    papannya punya pemilih toko (permintaan pemilik 2026-11-03). */}
+                {!timDiCk && !dCk && (
+                  <NavLink to="/pesanan" className={navFlex}>
+                    <span>🛎 Pesanan Masuk</span>
+                    {badgeOranye(pesananDikerjakan, pesananGagal, "nav-lencana-pesanan")}
                   </NavLink>
-                  <NavLink to="/transfer-stok" className={linkClass}>
-                    🔄 Transfer Stok
+                )}
+                {/* Riwayat Transaksi tetap bisa dipantau owner/admin (bukan tim CK) */}
+                {!timDiCk && !dCk && (
+                  <NavLink to="/kasir/riwayat" className={linkClass}>
+                    🕘 Riwayat Transaksi
                   </NavLink>
-                  <NavLink to="/bahan" className={linkClass}>
-                    🥩 Bahan Baku
+                )}
+                {isKasir && !dCk && (
+                  <NavLink to="/kasir/tutup" className={linkClass}>
+                    🧮 Tutup Kasir
                   </NavLink>
-                  <NavLink to="/resep" className={linkClass}>
-                    🧾 Resep
+                )}
+                {!timDiCk && !dCk && (
+                  <NavLink to="/menu/lihat" className={linkClass}>
+                    🍜 Lihat Menu
                   </NavLink>
-                </>
-              )}
-              {/* KITCHEN/BAR (divisi produksi cabang store): Produksi lokal —
-                  hasil masuk stok cabangnya sendiri (bahan "produksi di cabang"
-                  sesuai divisinya). */}
-              {(isKitchen || isBar) && (
-                <>
-                  <NavLink to="/produksi" className={navFlex}>
-                    <span>🏭 Produksi</span>
-                    {badgeOranye(produksiBelum, prodGagal, "nav-lencana-produksi")}
+                )}
+                {/* Meja: SELURUH peran cabang — waiter (tim), dapur, bar, dan
+                    kasir sama-sama perlu tahu meja mana yang kosong. Syaratnya
+                    disalin dari Papan Pesanan (`!timDiCk && !dCk`), BUKAN dari
+                    syarat Meja yang lama: setiap cabang baru — termasuk Central
+                    Kitchen — disemai meja bawaan, jadi tanpa `!timDiCk` tim CK
+                    akan menata denah dapur yang tak pernah dilihat siapa pun. */}
+                {!timDiCk && !dCk && !kantorPro && (
+                  <NavLink to="/pengaturan/meja" className={navFlex}>
+                    <span>🍽 Meja</span>
+                    {badgeOranye(mejaTerisi, mejaGagal, "nav-lencana-meja")}
                   </NavLink>
-                  <NavLink to="/resep" className={linkClass}>
-                    🧾 Resep
+                )}
+                {!isTim && !isKitchen && !isBar && !dCk && !kantorPro && (
+                  <NavLink to="/pengaturan/printer" className={linkClass}>
+                    🖨 Printer
                   </NavLink>
-                </>
-              )}
-              {/* Papan Pesanan Masuk — layar kerja lantai toko: dapur/bar/tim
-                  melihat pesanan kasir (termasuk yang belum dibayar) dan
-                  menandainya selesai. Bukan urusan Central Kitchen. Owner &
-                  admin ikut MEMANTAU (lihat saja), juga dari lokasi Kantor —
-                  papannya punya pemilih toko (permintaan pemilik 2026-11-03). */}
-              {!timDiCk && !dCk && (
-                <NavLink to="/pesanan" className={navFlex}>
-                  <span>🛎 Pesanan Masuk</span>
-                  {badgeOranye(pesananDikerjakan, pesananGagal, "nav-lencana-pesanan")}
-                </NavLink>
-              )}
-              {/* Kasir (jual) & Tutup Kasir: HANYA peran kasir */}
-              {isKasir && !dCk && (
-                <NavLink to="/kasir" className={linkClass}>
-                  🧾 Kasir
-                </NavLink>
-              )}
-              {/* Riwayat Transaksi tetap bisa dipantau owner/admin (bukan tim CK) */}
-              {!timDiCk && !dCk && (
-                <NavLink to="/kasir/riwayat" className={linkClass}>
-                  🕘 Riwayat Transaksi
-                </NavLink>
-              )}
-              {isKasir && !dCk && (
-                <NavLink to="/kasir/tutup" className={linkClass}>
-                  🧮 Tutup Kasir
-                </NavLink>
-              )}
-              {!timDiCk && !dCk && (
-                <NavLink to="/menu/lihat" className={linkClass}>
-                  🍜 Lihat Menu
-                </NavLink>
-              )}
-              {/* Meja: SELURUH peran cabang — waiter (tim), dapur, bar, dan
-                  kasir sama-sama perlu tahu meja mana yang kosong. Syaratnya
-                  disalin dari Papan Pesanan (`!timDiCk && !dCk`), BUKAN dari
-                  syarat Meja yang lama: setiap cabang baru — termasuk Central
-                  Kitchen — disemai meja bawaan, jadi tanpa `!timDiCk` tim CK
-                  akan menata denah dapur yang tak pernah dilihat siapa pun. */}
-              {!timDiCk && !dCk && !kantorPro && (
-                <NavLink to="/pengaturan/meja" className={navFlex}>
-                  <span>🍽 Meja</span>
-                  {badgeOranye(mejaTerisi, mejaGagal, "nav-lencana-meja")}
-                </NavLink>
-              )}
-              {/* Menu STOK hanya di KANTOR (owner/admin). Di cabang & CK, staf
-                  langsung diberi tautan Stock Opname + Riwayat — tugas mereka
-                  memang menghitung stok, bukan mengelola halaman Stok. */}
-              {isManajemen && penuh ? (
-                <NavLink to="/stok" className={(s) => `${linkClass(s)} flex items-center gap-2`}>
-                  <span>📦 Stok</span>
-                  {stokGagal
-                    ? badgeOranye(0, stokGagal, "nav-lencana-stok")
-                    : stokKritis > 0 && (
-                        <span
-                          data-testid="nav-lencana-stok"
-                          className={`ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold text-white ${adaHabis ? "bg-red-600" : "bg-amber-500"}`}
-                          title={adaHabis ? "Ada bahan habis" : "Ada bahan menipis"}
-                        >
-                          {stokKritis}
-                        </span>
-                      )}
-                </NavLink>
-              ) : (
-                <>
-                  {/* Cek harian (sesuai/tidak, tanpa jumlah) — dikerjakan saat
-                      closing; opname jumlah di bawahnya mingguan. */}
-                  <NavLink to="/stok/cek-harian" className={linkClass}>
-                    ✅ SO Harian (Spot Check)
+                )}
+                {isManajemen && penuh && (
+                  <NavLink to="/operasional" className={navFlex}>
+                    <span>🕐 Operasional Cabang</span>
+                    {badgeOranye(selisihNav?.menunggu ?? 0, selisihGagal, "nav-lencana-selisih")}
                   </NavLink>
-                  <NavLink to="/stok/opname" className={linkClass}>
-                    📋 SO Mingguan (Full Count)
+                )}
+                {isManajemen && penuh && (
+                  <NavLink to="/member" className={linkClass}>
+                    👥 Member
                   </NavLink>
-                  <NavLink to="/stok/opname-perlengkapan" className={linkClass}>
-                    🧰 SO Perlengkapan
+                )}
+              </NavGrup>
+
+              <NavGrup
+                id="stok"
+                judul={isManajemen || timDiCk ? "Stok & Belanja" : isKitchen || isBar ? "Stok & Produksi" : "Stok"}
+              >
+                {/* Menu STOK hanya di KANTOR (owner/admin). Di cabang & CK, staf
+                    langsung diberi tautan Stock Opname + Riwayat — tugas mereka
+                    memang menghitung stok, bukan mengelola halaman Stok. */}
+                {isManajemen && penuh ? (
+                  <NavLink to="/stok" className={(s) => `${linkClass(s)} flex items-center gap-2`}>
+                    <span>📦 Stok</span>
+                    {stokGagal
+                      ? badgeOranye(0, stokGagal, "nav-lencana-stok")
+                      : stokKritis > 0 && (
+                          <span
+                            data-testid="nav-lencana-stok"
+                            className={`ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold text-white ${adaHabis ? "bg-red-600" : "bg-amber-500"}`}
+                            title={adaHabis ? "Ada bahan habis" : "Ada bahan menipis"}
+                          >
+                            {stokKritis}
+                          </span>
+                        )}
                   </NavLink>
-                  <NavLink to="/stok/opname/riwayat" className={linkClass}>
-                    🕑 Riwayat SO
-                  </NavLink>
-                </>
-              )}
-              {/* Transfer stok DI CABANG = pantauan saja: yang boleh mengirim
-                  hanya Central Kitchen. Semua peran cabang (termasuk kasir dan
-                  divisi kitchen/bar) tetap perlu melihatnya untuk tahu barang
-                  apa yang sedang menuju ke sini. */}
-              {isPro && (isKasir || isTim || isKitchen || isBar || (isManajemen && dStore)) && !timDiCk && (
-                <NavLink to="/transfer-stok" className={linkClass}>
-                  🔄 Transfer Stok
-                </NavLink>
-              )}
-              {!timDiCk && (
-                <NavLink to="/penerimaan" className={(s) => `${linkClass(s)} flex items-center gap-2`}>
-                  <span>📥 Penerimaan Barang</span>
-                  {penGagal ? (
-                    badgeOranye(0, penGagal, "nav-lencana-penerimaan")
-                  ) : kirimanMenunggu > 0 && (
-                    <span
-                      data-testid="nav-lencana-penerimaan"
-                      className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-bold text-white"
-                    >
-                      {kirimanMenunggu}
-                    </span>
-                  )}
-                </NavLink>
-              )}
-              {!isTim && !isKitchen && !isBar && !dCk && !kantorPro && (
-                <NavLink to="/pengaturan/printer" className={linkClass}>
-                  🖨 Printer
-                </NavLink>
-              )}
-              {/* Divisi store = menu kasir saja; Operasional/Manajemen/
-                  Pengaturan hanya di Kantor (pusat) — Central Kitchen dapat
-                  blok produksinya sendiri. */}
-              {isManajemen && (penuh || dCk) && (
-                <>
-                  <div className="mt-4 mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-stone-500">
-                    Operasional
-                  </div>
-                  {penuh && (
-                    <NavLink to="/operasional" className={navFlex}>
-                      <span>🕐 Operasional Cabang</span>
-                      {badgeOranye(selisihNav?.menunggu ?? 0, selisihGagal, "nav-lencana-selisih")}
+                ) : (
+                  <>
+                    {/* Cek harian (sesuai/tidak, tanpa jumlah) — dikerjakan saat
+                        closing; opname jumlah di bawahnya mingguan. */}
+                    <NavLink to="/stok/cek-harian" className={linkClass}>
+                      ✅ SO Harian (Spot Check)
                     </NavLink>
-                  )}
+                    <NavLink to="/stok/opname" className={linkClass}>
+                      📋 SO Mingguan (Full Count)
+                    </NavLink>
+                    <NavLink to="/stok/opname-perlengkapan" className={linkClass}>
+                      🧰 SO Perlengkapan
+                    </NavLink>
+                    <NavLink to="/stok/opname/riwayat" className={linkClass}>
+                      🕑 Riwayat SO
+                    </NavLink>
+                  </>
+                )}
+                {!timDiCk && (
+                  <NavLink to="/penerimaan" className={(s) => `${linkClass(s)} flex items-center gap-2`}>
+                    <span>📥 Penerimaan Barang</span>
+                    {penGagal ? (
+                      badgeOranye(0, penGagal, "nav-lencana-penerimaan")
+                    ) : kirimanMenunggu > 0 && (
+                      <span
+                        data-testid="nav-lencana-penerimaan"
+                        className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-bold text-white"
+                      >
+                        {kirimanMenunggu}
+                      </span>
+                    )}
+                  </NavLink>
+                )}
+                {/* Produksi: tim Central Kitchen dan manajemen (Kantor/CK)
+                    mengerjakan faktur produksi bahan baku; KITCHEN/BAR (divisi
+                    produksi cabang store) produksi lokal — hasilnya masuk stok
+                    cabangnya sendiri. */}
+                {(timDiCk || isKitchen || isBar || (isManajemen && (penuh || dCk))) && (
                   <NavLink to="/produksi" className={navFlex}>
-                    <span>🏭 Produksi Bahan Baku</span>
+                    <span>{isKitchen || isBar ? "🏭 Produksi" : "🏭 Produksi Bahan Baku"}</span>
                     {badgeOranye(produksiBelum, prodGagal, "nav-lencana-produksi")}
                   </NavLink>
+                )}
+                {(timDiCk || (isManajemen && (penuh || dCk))) && (
                   <NavLink to="/pembelian" className={navFlex}>
                     <span>🛒 Beli Bahan Baku</span>
                     {badgeOranye(beliBelum, beliGagal, "nav-lencana-beli")}
                   </NavLink>
+                )}
+                {isManajemen && (penuh || dCk) && (
                   <NavLink to="/perlengkapan/beli" className={navFlex}>
                     <span>🧺 Beli Perlengkapan</span>
                     {badgeOranye(perlengkapanBelum, bpGagal, "nav-lencana-perlengkapan")}
                   </NavLink>
-                  {/* pindahkan stok READY antar lokasi (mis. ganti barang rusak).
-                      Mode Lite hanya satu lokasi — tak ada tujuan transfer. */}
-                  {isPro && (
-                    <NavLink to="/transfer-stok" className={linkClass}>
-                      🔄 Transfer Stok
-                    </NavLink>
-                  )}
-                  {dCk && (
-                    <>
-                      <NavLink to="/bahan" className={linkClass}>
-                        🥩 Bahan Baku
-                      </NavLink>
-                      <NavLink to="/perlengkapan" className={linkClass}>
-                        🧰 Perlengkapan
-                      </NavLink>
-                      <NavLink to="/resep" className={linkClass}>
-                        🧾 Resep
-                      </NavLink>
-                    </>
-                  )}
-                  {penuh && (
-                    <>
-                      {/* halaman "Tambah Stok dari Menu" diakses lewat tombol
-                          ➕ di halaman Permintaan Stok (tidak lagi di sidebar) */}
-                      {/* Permintaan Stok = permintaan ke Central Kitchen: hanya Pro */}
-                      {isPro && (
-                        <NavLink to="/permintaan-stok" className={linkClass}>
-                          📋 Permintaan Stok
-                        </NavLink>
-                      )}
-                      <NavLink to="/sampah" className={linkClass}>
-                        🗑 Tempat Sampah
-                      </NavLink>
-                    </>
-                  )}
-                </>
-              )}
-              {isManajemen && penuh && (
-                <>
-                  <div className="mt-4 mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-stone-500">
-                    Manajemen
-                  </div>
+                )}
+                {/* Transfer stok DI CABANG = pantauan saja: yang boleh mengirim
+                    hanya Central Kitchen. Semua peran cabang (termasuk kasir dan
+                    divisi kitchen/bar) tetap perlu melihatnya untuk tahu barang
+                    apa yang sedang menuju ke sini. Dari Kantor/CK: pindahkan
+                    stok READY antar lokasi. Mode Lite hanya satu lokasi — tak
+                    ada tujuan transfer. */}
+                {(timDiCk || (isPro && (isKasir || isTim || isKitchen || isBar || isManajemen))) && (
+                  <NavLink to="/transfer-stok" className={linkClass}>
+                    🔄 Transfer Stok
+                  </NavLink>
+                )}
+                {/* halaman "Tambah Stok dari Menu" diakses lewat tombol ➕ di
+                    halaman Permintaan Stok (tidak lagi di sidebar).
+                    Permintaan Stok = permintaan ke Central Kitchen: hanya Pro */}
+                {isManajemen && penuh && isPro && (
+                  <NavLink to="/permintaan-stok" className={linkClass}>
+                    📋 Permintaan Stok
+                  </NavLink>
+                )}
+              </NavGrup>
+
+              {/* Di Kantor daftarnya panjang → terlipat sampai dibutuhkan. Di
+                  toko/CK isinya satu-tiga tautan kerja harian → terbuka. */}
+              <NavGrup id="menu" judul="Menu & Bahan" awalBuka={!(isManajemen && penuh)}>
+                {isManajemen && penuh && (
                   <NavLink to="/menu" className={linkClass}>
                     🍜 Menu &amp; HPP
                   </NavLink>
+                )}
+                {(timDiCk || isKitchen || isBar || (isManajemen && (penuh || dCk))) && (
                   <NavLink to="/resep" className={linkClass}>
                     🧾 Resep
                   </NavLink>
+                )}
+                {(timDiCk || (isManajemen && (penuh || dCk))) && (
                   <NavLink to="/bahan" className={linkClass}>
                     🥩 Bahan Baku
                   </NavLink>
+                )}
+                {isManajemen && (penuh || dCk) && (
                   <NavLink to="/perlengkapan" className={linkClass}>
                     🧰 Perlengkapan
                   </NavLink>
-                  <NavLink to="/member" className={linkClass}>
-                    👥 Member
+                )}
+              </NavGrup>
+
+              {/* Semua isinya Kantor saja, jadi tak perlu didaftarkan di
+                  BOLEH_STORE/BOLEH_CK. */}
+              <NavGrup id="karyawan" judul="Karyawan" awalBuka={false}>
+                {/* Rekap absen bulanan + ACC cuti/libur. */}
+                {isManajemen && penuh && (
+                  <NavLink to="/rekap-absen" className={navFlex}>
+                    <span>🗓 Rekap Absen</span>
+                    {badgeOranye(pengajuanMenunggu, pengajuanGagal, "nav-lencana-pengajuan")}
                   </NavLink>
-                  <div className="mt-4 mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-stone-500">
-                    Pengaturan
-                  </div>
-                  <NavLink to="/pengaturan/perusahaan" className={linkClass}>
-                    🏪 Perusahaan
+                )}
+                {/* Rekap kebersihan harian. Badge MERAH: laporan hari ini yang
+                    memuat area belum bersih. */}
+                {isManajemen && penuh && (
+                  <NavLink to="/rekap-kebersihan" className={navFlex}>
+                    <span>🧼 Rekap Kebersihan</span>
+                    {kebersihanGagal ? (
+                      badgeOranye(0, kebersihanGagal, "nav-lencana-kebersihan")
+                    ) : kebersihanKotor > 0 ? (
+                      <span
+                        data-testid="nav-lencana-kebersihan"
+                        className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white"
+                      >
+                        {kebersihanKotor}
+                      </span>
+                    ) : null}
                   </NavLink>
-                  {/* Lite tetap butuh halaman ini: alamat & struk per cabang
-                      (tambah cabang tetap khusus Pro) */}
-                  <NavLink to="/pengaturan/cabang" className={linkClass}>
-                    📍 Cabang
+                )}
+                {/* Penggajian — owner saja (admin tidak melihat angka gaji). */}
+                {role === "owner" && penuh && (
+                  <NavLink to="/gaji" className={linkClass}>
+                    💰 Penggajian
                   </NavLink>
+                )}
+                {isManajemen && penuh && (
                   <NavLink to="/pengaturan/karyawan" className={linkClass}>
                     👥 Karyawan
                   </NavLink>
-                  <NavLink to="/pengaturan/supplier" className={linkClass}>
-                    🚚 Supplier
-                  </NavLink>
-                  <NavLink to="/pengaturan/penyimpanan" className={linkClass}>
-                    🗃 Tempat Penyimpanan
-                  </NavLink>
-                  <NavLink to="/pengaturan/satuan" className={linkClass}>
-                    📏 Master Satuan
-                  </NavLink>
-                </>
-              )}
+                )}
+              </NavGrup>
+
+              {/* Divisi store = menu kasir saja; Pengaturan hanya di Kantor (pusat). */}
+              <NavGrup id="pengaturan" judul="Pengaturan" awalBuka={false}>
+                {isManajemen && penuh && (
+                  <>
+                    <NavLink to="/pengaturan/perusahaan" className={linkClass}>
+                      🏪 Perusahaan
+                    </NavLink>
+                    {/* Lite tetap butuh halaman ini: alamat & struk per cabang
+                        (tambah cabang tetap khusus Pro) */}
+                    <NavLink to="/pengaturan/cabang" className={linkClass}>
+                      📍 Cabang
+                    </NavLink>
+                    <NavLink to="/pengaturan/supplier" className={linkClass}>
+                      🚚 Supplier
+                    </NavLink>
+                    <NavLink to="/pengaturan/penyimpanan" className={linkClass}>
+                      🗃 Tempat Penyimpanan
+                    </NavLink>
+                    <NavLink to="/pengaturan/satuan" className={linkClass}>
+                      📏 Master Satuan
+                    </NavLink>
+                    <NavLink to="/sampah" className={linkClass}>
+                      🗑 Tempat Sampah
+                    </NavLink>
+                  </>
+                )}
+              </NavGrup>
+
+              {isManajemen && grupSaya}
             </>
           )}
         </nav>

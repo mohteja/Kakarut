@@ -46,6 +46,7 @@ import { bacaLokal, tulisLokal } from "../../lib/simpanan";
 import { petunjukMember } from "../../lib/member-wa";
 import { ReceiptModal, type SaleResult } from "./ReceiptModal";
 import { AddonPickerModal, butuhPemilihAddon } from "./AddonPicker";
+import { BarisKategori } from "./BarisKategori";
 import {
   KosongkanMejaModal,
   kelasStatus,
@@ -167,6 +168,13 @@ function dibatalkan(l: CartLine) {
  * kode yang mungil.
  */
 
+const LABEL_KANAL: Record<KanalJual, string> = {
+  toko: "Toko",
+  gofood: "GoFood",
+  grabfood: "GrabFood",
+  shopeefood: "ShopeeFood",
+};
+
 export function KasirPage() {
   const { auth } = useAuth();
   const { isThermal, printOrderSlip, printBon } = usePrinter();
@@ -269,6 +277,16 @@ export function KasirPage() {
   // Modal pilih meja muncul lebih dulu tiap memulai transaksi (sebelum keranjang).
   // Otomatis untuk kasir; owner/admin membukanya lewat tombol "Pilih/Ganti".
   const [mejaModalOpen, setMejaModalOpen] = useState(isKasir);
+  /**
+   * Keranjang di layar HP (< md) = lembar penuh yang dibuka dari bilah bawah.
+   *
+   * Dulu keranjangnya dirender DI ATAS katalog: di HP kasir harus menggulung
+   * melewati meja, konsumen, dan seluruh isi keranjang sebelum bertemu menu —
+   * tiap kali menambah satu pesanan. Sekarang menunya yang tampil; bilah bawah
+   * menunjukkan jumlah & subtotal dan membuka keranjangnya. Di layar ≥ md
+   * nilai ini tak berpengaruh: keranjang selalu tampil di kanan.
+   */
+  const [keranjangBuka, setKeranjangBuka] = useState(false);
   const [mejaCari, setMejaCari] = useState("");
   // meja yang sedang dikonfirmasi untuk dibereskan (dari modal Pilih Meja)
   const [kosongkanId, setKosongkanId] = useState<string | null>(null);
@@ -498,6 +516,7 @@ export function KasirPage() {
     }
     setMejaId(id);
     setMejaModalOpen(false);
+    setKeranjangBuka(false); // meja baru → kasir mau memilih menu
 
     /**
      * Meja dine-in yang masih punya bill BELUM DIBAYAR → tampilkan pesanannya.
@@ -546,6 +565,7 @@ export function KasirPage() {
     if (st?.konsumen_wa) setKonsumenWa(st.konsumen_wa);
     setTamuMejaId(null);
     setMejaModalOpen(false);
+    setKeranjangBuka(false);
   }
 
   const kategoriTampil = useMemo(() => {
@@ -661,6 +681,9 @@ export function KasirPage() {
   // dibayar. Ia tetap ada di `cart` supaya `PUT` tidak kehilangan barisnya.
   const cartTagih = cart.filter((l) => !dibatalkan(l));
   const subtotal = cartTagih.reduce((a, l) => a + hargaBaris(l) * l.qty, 0);
+  // Satu teks untuk kotak keranjang DAN bilah keranjang di HP — dua tempat
+  // itu menampilkan angka yang sama, jadi diformat sekali, bukan dua kali.
+  const subtotalTeks = formatRupiah(subtotal);
 
   /**
    * PRACEK STOK SELURUH KERANJANG — pertanyaan yang `sisaByMenu` di atas TAK
@@ -934,6 +957,7 @@ export function KasirPage() {
       setKonsumenWa("");
       setTamuMejaId(null);
       setMejaModalOpen(false);
+      setKeranjangBuka(false);
       queryClient.invalidateQueries({ queryKey: ["meja-status"] });
     },
   });
@@ -1166,21 +1190,20 @@ export function KasirPage() {
     setKonsumenWa(bill.customer_wa ?? "");
     setEditingBillId(id);
     setMejaModalOpen(false);
+    setKeranjangBuka(true); // bill dimuat → di HP langsung tampilkan isinya
   }
 
   if (isLoading) return <Spinner />;
 
   return (
-    <div className="flex flex-col gap-4 md:h-[calc(100vh-3rem)]">
+    // `pb-24` di HP: ruang untuk bilah keranjang yang menempel di bawah layar.
+    <div className="flex flex-col gap-4 pb-24 md:h-[calc(100vh-3rem)] md:pb-0">
       <CabangDataBar />
-      {versi && <label className="flex items-center gap-2">Kanal penjualan
-        <select className={inputClass} value={kanal} disabled={cart.length>0 || !!editingBillId} onChange={e=>setKanal(e.target.value as KanalJual)}>
-          {KANAL_JUAL.map(k=><option key={k} value={k}>{k==="toko"?"Toko":k==="gofood"?"GoFood":k==="grabfood"?"GrabFood":"ShopeeFood"}</option>)}
-        </select></label>}
       <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
-      {/* Katalog — di BAWAH keranjang pada mobile, kiri pada desktop */}
-      <div className="order-2 flex min-w-0 flex-col md:order-1 md:flex-1">
-        {/* Pencarian menu — di atas kategori */}
+      {/* Katalog — layar utama pada mobile, kiri pada desktop */}
+      <div className="flex min-w-0 flex-col md:flex-1">
+        {/* Pencarian menu + pilihan tampilan, satu baris — di atas kategori */}
+        <div className="mb-3 flex items-center gap-2">
         <input
           value={cariMenu}
           onChange={(e) => {
@@ -1189,10 +1212,10 @@ export function KasirPage() {
           }}
           disabled={perluPilihMeja}
           placeholder={perluPilihMeja ? "🔍 Pilih meja dulu…" : "🔍 Cari menu / kode…"}
-          className="mb-3 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
+          className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
         />
         {/* Toggle tampilan: foto (thumbnail) / kode (ringkas per kategori) */}
-        <div className={`mb-3 flex items-center gap-2 ${perluPilihMeja ? "hidden" : ""}`}>
+        <div className={`flex shrink-0 items-center gap-2 ${perluPilihMeja ? "hidden" : ""}`}>
           <div className="flex overflow-hidden rounded-lg border border-stone-300 text-sm">
             <button
               type="button"
@@ -1218,16 +1241,18 @@ export function KasirPage() {
             </button>
           </div>
         </div>
+        </div>
 
         {/* Kategori — hanya pada tampilan foto; tampilan kode menampilkan semua kategori sekaligus */}
         {!perluPilihMeja && tampilan === "foto" && (
-          <div className="mb-3 flex flex-wrap gap-2">
+          <BarisKategori kunciAktif={cariMenu ? "" : (aktifKategori ?? "semua")}>
             <button
+              data-aktif={aktifKategori === null && !cariMenu}
               onClick={() => {
                 setAktifKategori(null);
                 setCariMenu("");
               }}
-              className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+              className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium ${
                 aktifKategori === null && !cariMenu
                   ? "bg-orange-600 text-white"
                   : "bg-white text-stone-600 hover:bg-stone-50"
@@ -1238,11 +1263,12 @@ export function KasirPage() {
             {kategoriTampil.map((k) => (
               <button
                 key={k.id}
+                data-aktif={aktifKategori === k.id && !cariMenu}
                 onClick={() => {
                   setAktifKategori(k.id);
                   setCariMenu("");
                 }}
-                className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium ${
                   aktifKategori === k.id && !cariMenu
                     ? "bg-orange-600 text-white"
                     : "bg-white text-stone-600 hover:bg-stone-50"
@@ -1251,7 +1277,7 @@ export function KasirPage() {
                 {k.nama}
               </button>
             ))}
-          </div>
+          </BarisKategori>
         )}
 
         {/* Tanpa ini, hilangnya badge Habis/Sisa terbaca sebagai "semua aman". */}
@@ -1328,8 +1354,26 @@ export function KasirPage() {
         )}
       </div>
 
-      {/* Keranjang — di ATAS pada mobile, kanan pada desktop */}
-      <Card className="order-1 flex w-full shrink-0 flex-col p-4 md:order-2 md:w-96">
+      {/* Keranjang — kanan pada desktop; pada mobile lembar penuh yang dibuka
+          dari bilah bawah (lihat `keranjangBuka`). */}
+      <Card
+        className={`flex w-full shrink-0 flex-col p-4 md:w-96 ${
+          keranjangBuka
+            ? "max-md:fixed max-md:inset-0 max-md:z-40 max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-none max-md:border-0"
+            : "max-md:hidden"
+        }`}
+      >
+        {/* Kembali ke katalog — hanya mobile, selalu terjangkau di atas lembar */}
+        <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 border-b border-stone-200 bg-white px-4 py-3 md:hidden">
+          <button
+            type="button"
+            data-testid="keranjang-kembali"
+            onClick={() => setKeranjangBuka(false)}
+            className={`${btnSecondary} w-full py-2.5`}
+          >
+            ← Kembali ke menu
+          </button>
+        </div>
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-baseline gap-2">
             <h2 className="text-lg font-bold text-stone-800">Keranjang</h2>
@@ -1458,6 +1502,29 @@ export function KasirPage() {
             {mejaTerpilih ? "Ganti" : "Pilih"}
           </span>
         </button>
+
+        {/* Kanal penjualan — bagian dari transaksinya (menentukan harga), jadi
+            tempatnya di kotak keranjang, bukan satu baris penuh di atas
+            katalog. Terkunci begitu keranjang berisi: harga barisnya sudah
+            dihitung dengan kanal itu. */}
+        {versi && (
+          <label className="mb-3 flex items-center justify-between gap-3 text-sm text-stone-600">
+            <span className="shrink-0">Kanal penjualan</span>
+            <select
+              className={`${inputClass} max-w-[11rem] py-1.5`}
+              value={kanal}
+              disabled={cart.length > 0 || !!editingBillId}
+              title={cart.length > 0 || editingBillId ? "Kosongkan keranjang untuk mengganti kanal" : undefined}
+              onChange={(e) => setKanal(e.target.value as KanalJual)}
+            >
+              {KANAL_JUAL.map((k) => (
+                <option key={k} value={k}>
+                  {LABEL_KANAL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         {/* Perpindahan meja belum tersimpan — katakan apa adanya, termasuk meja
             asalnya, supaya kasir tahu perubahannya tercatat dan tahu cara
@@ -1706,7 +1773,7 @@ export function KasirPage() {
         <div className="mt-3 space-y-2 border-t border-stone-200 pt-3">
           <div className="flex justify-between text-base font-bold text-stone-800">
             <span>Subtotal</span>
-            <span>{formatRupiah(subtotal)}</span>
+            <span>{subtotalTeks}</span>
           </div>
           {/*
             PERINGATAN SELURUH KERANJANG — di sini, tepat di atas tombolnya,
@@ -1811,8 +1878,10 @@ export function KasirPage() {
           {bonError && (
             <p className="text-xs text-red-600">Gagal mencetak bon: {bonError}</p>
           )}
-          {/* Setelah meja & menu: pilih simpan Open Bill atau Lanjut ke pembayaran */}
-          <div className="grid grid-cols-2 gap-2">
+          {/* Setelah meja & menu: pilih simpan Open Bill atau Lanjut ke pembayaran.
+              Di HP dua tombol ini menempel di bawah lembar keranjang, supaya
+              tak perlu menggulung melewati seluruh isi keranjang untuk membayar. */}
+          <div className="grid grid-cols-2 gap-2 max-md:sticky max-md:bottom-0 max-md:-mx-4 max-md:-mb-4 max-md:border-t max-md:border-stone-200 max-md:bg-white max-md:px-4 max-md:py-3">
             <button
               onClick={() => {
                 // Bill BARU di meja yang sudah punya bill berjalan → tanya dulu.
@@ -1842,6 +1911,38 @@ export function KasirPage() {
           </div>
         </div>
       </Card>
+
+      {/* Bilah keranjang — hanya mobile, menempel di bawah layar. Selalu
+          tampil (juga saat kosong): dari sinilah kasir menjangkau meja,
+          konsumen, kanal, dan bill tersimpan yang ada di lembar keranjang. */}
+      {!keranjangBuka && (
+        <button
+          type="button"
+          data-testid="bilah-keranjang"
+          onClick={() => setKeranjangBuka(true)}
+          className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-stone-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-left shadow-[0_-4px_12px_rgba(0,0,0,0.08)] md:hidden print:hidden"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-xs text-stone-500">
+              {mejaTerpilih
+                ? mejaTerpilih.tipe === "takeaway"
+                  ? `🥡 ${mejaTerpilih.nama}`
+                  : mejaTerpilih.nama
+                : "Meja belum dipilih"}
+              {kanal !== "toko" && ` · ${LABEL_KANAL[kanal]}`}
+              {cart.length === 0 && openBills.length > 0 && ` · ${openBills.length} bill tersimpan`}
+            </span>
+            <span className="block truncate text-base font-bold text-stone-800">
+              {cart.length === 0
+                ? "Keranjang kosong"
+                : `${cart.reduce((a, l) => a + l.qty, 0)} item · ${subtotalTeks}`}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white">
+            Lihat keranjang
+          </span>
+        </button>
+      )}
 
       {/* Modal dua langkah: (1) Resume Order — baca ulang pesanan + diskon,
           (2) Pembayaran — metode + uang diterima. Lihat catatan `langkahBayar`. */}
@@ -2445,6 +2546,7 @@ export function KasirPage() {
           data={struk}
           onClose={() => {
             setStruk(null);
+            setKeranjangBuka(false);
             setMejaModalOpen(isKasir); // kasir: lanjut pilih meja transaksi berikutnya
           }}
         />
