@@ -21,6 +21,10 @@
  *   {jenis:"label", tabel}                   tabel label kertas (id/en/ar)
  *   {jenis:"lebar", kolom, hasil}            lebar raster dalam titik
  *   {jenis:"pangkas", lebar, tinggi, data, hasil}   `pangkasKanan`
+ *   {jenis:"bon", opsi, potongan, lukis, hex}  bon Saudi yang DIPOTONG server
+ *       (`rekamLukisan`, balasan `GET /open-bill/:id/bon`); ponsel melukis
+ *       `lukis` dengan pelukis tiruan, menyambungnya, dan harus mendapat `hex`
+ *       = `buildBonBytes` dengan pelukis tiruan yang sama.
  *
  * PELUKIS TIRUAN: huruf Arab di kertas adalah GAMBAR yang dilukis perangkat
  * (canvas di web, `dart:ui` di ponsel) — pikselnya memang berbeda antar
@@ -39,11 +43,14 @@
 import {
   EscPosBuilder,
   LABEL_KERTAS,
+  buildBonBytes,
   buildReceiptBytes,
   buildTestPrintBytes,
   lebarTitikKertas,
   pangkasKanan,
+  rekamLukisan,
   ukuranModulQr,
+  type BonData,
   type GambarCetak,
   type PermintaanLukis,
   type ReceiptData,
@@ -189,6 +196,42 @@ const gambarUji: GambarCetak[] = [
 for (const g of gambarUji) {
   const h = pangkasKanan(g);
   keluar.push(JSON.stringify({ jenis: "pangkas", lebar: g.lebar, tinggi: g.tinggi, data: hex(g.data), hasil: { lebar: h.lebar, tinggi: h.tinggi, data: hex(h.data) } }));
+}
+
+// Bon tagihan Saudi: potongan + daftar lukisan, persis bentuk balasan server.
+const bonSaudi: BonData = {
+  companyNama: "مطعم الماتم",
+  branchNama: "Olaya",
+  waktu: "12/12, 10.00",
+  isDineIn: true,
+  mejaLabel: "T3",
+  customerNama: "Ahmad",
+  items: [
+    { nama: "كبسة لحم", qty: 1, hargaSatuan: 12.5, lineTotal: 12.5, catatan: "بدون بصل" },
+    { nama: "Shai", qty: 2, hargaSatuan: 1.5, lineTotal: 3, tag: "TA" },
+  ],
+  subtotal: 15.5,
+  diskon: 1.55,
+  diskonPersen: 10,
+  service: 0.78,
+  pb1Amount: 2.21,
+  pb1Rate: 15,
+  total: 16.94,
+  kasir: "Ali",
+  catatan: "Table by the window",
+  negara: "SA",
+};
+for (const kolom of [32, 48]) {
+  const k = rekamLukisan((pelukis) => buildBonBytes(bonSaudi, { ...opsi(kolom), pelukis }))!;
+  keluar.push(
+    JSON.stringify({
+      jenis: "bon",
+      opsi: opsi(kolom),
+      potongan: k.potongan.map(hex),
+      lukis: k.lukis,
+      hex: hex(buildBonBytes(bonSaudi, { ...opsi(kolom), pelukis: pelukisTiruan })),
+    }),
+  );
 }
 
 process.stdout.write(keluar.join("\n") + "\n");

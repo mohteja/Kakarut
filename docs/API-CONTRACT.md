@@ -583,7 +583,20 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 
 ### Bon tagihan (berharga, BUKAN bukti pembayaran)
 
-- `GET /api/open-bill/:id/bon` — [cashier] — query sama dengan `/slip` (`paper?`, `chars_per_line?`, `cut?`, `feed?`) — res: `{ data: string (base64 ESC/POS), teks: string (pratinjau), chars_per_line: int }` — error: **404** (tak ditemukan atau sudah ditutup)
+- `GET /api/open-bill/:id/bon` — [cashier] — query sama dengan `/slip` (`paper?`, `chars_per_line?`, `cut?`, `feed?`) — res: **`BonTagihanResult`** = `{ data: string (base64 ESC/POS), teks: string (pratinjau), chars_per_line: int, arab: { potongan: string[] (base64), lukis: PermintaanLukis[] } | null }` — error: **404** (tak ditemukan atau sudah ditutup)
+
+> **`arab` — bon dwibahasa untuk perusahaan Arab Saudi** (selain Saudi selalu
+> `null`). Printer thermal tak punya huruf Arab, dan server tak bisa
+> menggambarnya; ponsel bisa. Maka server menyusun bon yang SAMA dalam Inggris
+> + Arab dan memotongnya tepat di tiap baris berhuruf Arab:
+> `potongan.length === lukis.length + 1`. Klien melukis `lukis[i]` (bentuknya
+> `PermintaanLukis` di `packages/shared/src/escpos.ts`: `kiri`, `kanan`,
+> `rata`, `tebal`, `ukuran`, `lebarTitik`) menjadi gambar 1 bit selebar
+> `lebarTitik`, memangkas kolom byte kosong di kanannya, lalu menyusun
+> `potongan[0]`, raster `GS v 0` gambar 0, `potongan[1]`, … — byte yang sama
+> dengan bila server memanggil pelukis klien secara langsung. **Satu baris
+> saja gagal dilukis → cetak `data`** (Inggris saja), yang selalu ada. Klien
+> lama yang tak membaca `arab` tetap mencetak `data` seperti sebelumnya.
 
 > **HANYA ADA DI OPEN BILL.** Penjualan yang sudah tercatat berarti uangnya
 > sudah diterima; "bon tagihan" untuknya adalah kertas yang menagih sesuatu
@@ -6968,5 +6981,42 @@ export interface FiskalNotaDto {
   jenis: "faktur" | "nota_kredit";
   /** nomor VAT penjual — tercetak di kepala faktur */
   nomor_vat: string;
+}
+
+/**
+ * Satu baris yang diminta dilukis — gaya mengikuti keadaan builder saat itu.
+ * Dipakai pelukis di klien (escpos.ts) dan, untuk perusahaan Arab Saudi,
+ * dikirim di kawat sebagai `BonTagihanResult.arab.lukis`.
+ */
+export interface PermintaanLukis {
+  /** Teks utama. Dibungkus pelukis bila melebihi lebar kertas. */
+  kiri: string;
+  /** Kolom kanan (nominal) — rata kanan pada baris terakhir; "" bila tak ada. */
+  kanan: string;
+  /** Perataan `kiri` saat `kanan` kosong. */
+  rata: "left" | "center" | "right";
+  tebal: boolean;
+  ukuran: "normal" | "tall" | "double";
+  /** Lebar gambar yang HARUS dipulangkan, dalam titik. */
+  lebarTitik: number;
+}
+
+/** Bon dua bahasa yang dipotong di tiap baris berhuruf Arab (perusahaan SA). */
+export interface BonArab {
+  /** byte ESC/POS base64; panjangnya selalu `lukis.length + 1` */
+  potongan: string[];
+  /** baris yang dilukis klien, disisipkan di antara `potongan[i]` dan `potongan[i+1]` */
+  lukis: PermintaanLukis[];
+}
+
+/** Balasan `GET /open-bill/:id/bon`. */
+export interface BonTagihanResult {
+  /** byte ESC/POS base64 — selalu ada; untuk SA berbahasa Inggris saja */
+  data: string;
+  /** pratinjau: byte yang sama, perintah kontrolnya dibuang */
+  teks: string;
+  chars_per_line: number;
+  /** `null` selain Arab Saudi */
+  arab: BonArab | null;
 }
 ```

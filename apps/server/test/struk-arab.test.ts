@@ -12,6 +12,7 @@ import {
   lebarTitikKertas,
   pangkasKanan,
   penerjemahKertas,
+  rekamLukisan,
   type GambarCetak,
   type PelukisTeks,
   type PermintaanLukis,
@@ -478,5 +479,70 @@ describe("halaman Cetak Tes", () => {
       ["اختبار الطباعة العربية", ""],
     ]);
     expect(teks(dengan)).toContain("SAR 34,000.00");
+  });
+});
+
+describe("bon tagihan Saudi untuk ponsel: dipotong di tiap baris bergambar", async () => {
+  const { responsBon } = await import("../src/modules/print/kertas");
+  const bon = {
+    companyNama: "مطعم الماتم", branchNama: "Olaya", waktu: "12/12, 10.00", isDineIn: true, mejaLabel: "T3",
+    customerNama: "Ahmad",
+    items: [
+      { nama: "كبسة لحم", qty: 1, hargaSatuan: 12.5, lineTotal: 12.5, catatan: "بدون بصل" },
+      { nama: "Shai", qty: 2, hargaSatuan: 1.5, lineTotal: 3 },
+    ],
+    subtotal: 15.5, service: 0, pb1Amount: 2.33, pb1Rate: 15, total: 17.83, kasir: "Ali", negara: "SA",
+  };
+  const sambung = (k: { potongan: Uint8Array[] }, gambar: Uint8Array[]) => {
+    const keluar: number[] = [];
+    k.potongan.forEach((p, i) => {
+      keluar.push(...p);
+      if (i < gambar.length) keluar.push(...gambar[i]);
+    });
+    return keluar;
+  };
+  /** Raster yang dipancarkan builder untuk gambar `g` — rumus `lukis()`. */
+  const raster = (g: GambarCetak) => [...new EscPosBuilder(32).raster(pangkasKanan(g)).build()];
+
+  it("INTI: potongan + gambar ponsel = byte yang sama dengan pelukis langsung", () => {
+    for (const charsPerLine of [32, 48]) {
+      const o = { ...opsi, charsPerLine };
+      const { pelukis } = pelukisCatat(3);
+      const langsung = [...buildBonBytes(bon, { ...o, pelukis })];
+      const k = rekamLukisan((p) => buildBonBytes(bon, { ...o, pelukis: p }))!;
+      expect(k).not.toBeNull();
+      expect(k.potongan).toHaveLength(k.lukis.length + 1);
+      expect(sambung(k, k.lukis.map((p) => new Uint8Array(raster(pelukis(p)!))))).toEqual(langsung);
+      // Yang diminta dilukis: label Arab, nama usaha & menu berhuruf Arab.
+      expect(k.lukis.map((p) => p.kiri)).toEqual(
+        expect.arrayContaining(["مطعم الماتم", "BILL / فاتورة مبدئية", "كبسة لحم", "TOTAL / الإجمالي"]),
+      );
+      expect(k.lukis.every((p) => p.lebarTitik === lebarTitikKertas(charsPerLine))).toBe(true);
+    }
+  });
+
+  it("tak ada baris Arab → null; Indonesia tak pernah dipotong", () => {
+    expect(rekamLukisan((p) => new EscPosBuilder(32, p).text("Latin saja").build())).toBeNull();
+    const id = responsBon({ ...bon, negara: "ID" }, opsi);
+    expect(id.arab).toBeNull();
+    expect(Buffer.from(id.data, "base64")).toEqual(Buffer.from(buildBonBytes({ ...bon, negara: "ID" }, opsi)));
+  });
+
+  it("balasan Saudi: `data` tetap bon Inggris utuh, `arab` bisa disambung", () => {
+    const r = responsBon(bon, opsi);
+    // Jalur lama (dan cadangan bila ponsel gagal melukis): Inggris, tanpa raster.
+    expect(Buffer.from(r.data, "base64")).toEqual(Buffer.from(buildBonBytes(bon, opsi)));
+    expect(hitungRaster(Buffer.from(r.data, "base64"))).toBe(0);
+    expect(r.teks).toContain("NOT PAID");
+    expect(r.arab).not.toBeNull();
+    const potongan = r.arab!.potongan.map((b) => new Uint8Array(Buffer.from(b, "base64")));
+    expect(potongan).toHaveLength(r.arab!.lukis.length + 1);
+    // Tak satu pun potongan memuat raster: semuanya sudah dipotong keluar.
+    for (const p of potongan) expect(hitungRaster(p)).toBe(0);
+    // Janji bon tetap: tak ada baris pembayaran di versi dwibahasa.
+    const semua = teks(new Uint8Array(sambung({ potongan }, [])));
+    for (const kata of ["Payment", "Change", "Thank you"]) expect(semua).not.toContain(kata);
+    // Balasannya JSON murni (dikirim lewat c.json).
+    expect(JSON.parse(JSON.stringify(r.arab))).toEqual(r.arab);
   });
 });

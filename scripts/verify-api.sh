@@ -12960,6 +12960,10 @@ BON229=$(api "$REISS105" GET "/open-bill/$BID228/bon?paper=58")
 T229=$(echo "$BON229" | jq -r '.teks // ""')
 cek "dasar §229: bon terbentuk & byte-nya tidak kosong" "V == 1" \
   "$(echo "$BON229" | jq '((.data|length) > 50) | if . then 1 else 0 end')"
+# Bon dwibahasa (`arab`) hanya untuk perusahaan Arab Saudi — perusahaan
+# Indonesia tak pernah menerimanya, dan kuncinya tetap ada (null).
+cek "bon perusahaan Indonesia: arab null" "V == 1" \
+  "$(echo "$BON229" | jq 'if has("arab") and .arab == null then 1 else 0 end')"
 
 # INTI 1 — peringatannya ada DUA kali: sebelum angkanya dibaca dan sesudahnya.
 # Yang dibawa pulang orang dari selembar kertas adalah baris terakhir yang

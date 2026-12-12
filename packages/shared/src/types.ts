@@ -5178,3 +5178,40 @@ export interface FiskalNotaDto {
   /** nomor VAT penjual — tercetak di kepala faktur */
   nomor_vat: string;
 }
+
+/**
+ * Satu baris yang diminta dilukis — gaya mengikuti keadaan builder saat itu.
+ * Dipakai pelukis di klien (escpos.ts) dan, untuk perusahaan Arab Saudi,
+ * dikirim di kawat sebagai `BonTagihanResult.arab.lukis`.
+ */
+export interface PermintaanLukis {
+  /** Teks utama. Dibungkus pelukis bila melebihi lebar kertas. */
+  kiri: string;
+  /** Kolom kanan (nominal) — rata kanan pada baris terakhir; "" bila tak ada. */
+  kanan: string;
+  /** Perataan `kiri` saat `kanan` kosong. */
+  rata: "left" | "center" | "right";
+  tebal: boolean;
+  ukuran: "normal" | "tall" | "double";
+  /** Lebar gambar yang HARUS dipulangkan, dalam titik. */
+  lebarTitik: number;
+}
+
+/** Bon dua bahasa yang dipotong di tiap baris berhuruf Arab (perusahaan SA). */
+export interface BonArab {
+  /** byte ESC/POS base64; panjangnya selalu `lukis.length + 1` */
+  potongan: string[];
+  /** baris yang dilukis klien, disisipkan di antara `potongan[i]` dan `potongan[i+1]` */
+  lukis: PermintaanLukis[];
+}
+
+/** Balasan `GET /open-bill/:id/bon`. */
+export interface BonTagihanResult {
+  /** byte ESC/POS base64 — selalu ada; untuk SA berbahasa Inggris saja */
+  data: string;
+  /** pratinjau: byte yang sama, perintah kontrolnya dibuang */
+  teks: string;
+  chars_per_line: number;
+  /** `null` selain Arab Saudi */
+  arab: BonArab | null;
+}

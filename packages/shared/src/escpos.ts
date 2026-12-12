@@ -4,6 +4,8 @@
  * Dipakai di browser (Web Bluetooth / WebUSB / RawBT) — hanya byte murni.
  */
 
+import type { PermintaanLukis } from "./types";
+
 export const ESCPOS = {
   /** ESC @ — reset printer */
   INIT: [0x1b, 0x40],
@@ -180,20 +182,6 @@ export interface GambarCetak {
   lebar: number;
   tinggi: number;
   data: Uint8Array;
-}
-
-/** Satu baris yang diminta dilukis — gaya mengikuti keadaan builder saat itu. */
-export interface PermintaanLukis {
-  /** Teks utama. Dibungkus pelukis bila melebihi lebar kertas. */
-  kiri: string;
-  /** Kolom kanan (nominal) — rata kanan pada baris terakhir; "" bila tak ada. */
-  kanan: string;
-  /** Perataan `kiri` saat `kanan` kosong. */
-  rata: "left" | "center" | "right";
-  tebal: boolean;
-  ukuran: "normal" | "tall" | "double";
-  /** Lebar gambar yang HARUS dipulangkan, dalam titik. */
-  lebarTitik: number;
 }
 
 /** `null` = tak sanggup melukis; builder jatuh ke jalur ASCII. */
@@ -436,4 +424,50 @@ export class EscPosBuilder {
       this.bytes.push(code >= 0x20 && code <= 0x7e ? code : 0x20);
     }
   }
+}
+
+/**
+ * KERTAS YANG DILUKIS DI TEMPAT LAIN.
+ *
+ * Bon tagihan di ponsel disusun SERVER (janji "berharga tapi bukan bukti
+ * bayar" hanya dijaga di satu tempat), tetapi server tak punya mesin gambar
+ * untuk huruf Arab. Maka server menyusun kertasnya dengan pelukis pengganti
+ * yang memulangkan gambar kosong, lalu memotong byte-nya tepat di tiap gambar
+ * itu. Ponsel melukis barisnya sendiri dan menyambungnya kembali
+ * (`rakitKertasServer` di `lukis_teks.dart`) — hasilnya byte yang SAMA dengan
+ * bila server memanggil pelukis ponsel secara langsung.
+ *
+ * `potongan.length === lukis.length + 1`: potongan[i], gambar lukis[i],
+ * potongan[i+1], … `null` bila tak satu pun baris perlu dilukis, atau bila
+ * pemotongannya tak bisa dibuktikan utuh (pemanggil mengirim kertas biasa).
+ */
+export interface KertasBerlukis {
+  potongan: Uint8Array[];
+  lukis: PermintaanLukis[];
+}
+
+export function rekamLukisan(bangun: (pelukis: PelukisTeks) => Uint8Array): KertasBerlukis | null {
+  const lukis: PermintaanLukis[] = [];
+  const bytes = bangun((p) => {
+    lukis.push(p);
+    // Selebar kertas, satu baris, tanpa tinta → `pangkasKanan` menyusutkannya
+    // jadi satu byte, dan builder memancarkan raster yang selalu sama:
+    // `1D 76 30 00 01 00 01 00 00`.
+    return { lebar: p.lebarTitik, tinggi: 1, data: new Uint8Array(p.lebarTitik / 8) };
+  });
+  if (lukis.length === 0) return null;
+  const penanda = [0x1d, 0x76, 0x30, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00];
+  const potongan: Uint8Array[] = [];
+  let awal = 0;
+  for (let i = 0; i + penanda.length <= bytes.length; i++) {
+    if (penanda.every((x, j) => bytes[i + j] === x)) {
+      potongan.push(bytes.slice(awal, i));
+      awal = i + penanda.length;
+      i = awal - 1;
+    }
+  }
+  potongan.push(bytes.slice(awal));
+  // 0x1D hanya lahir dari perintah builder, dan `GS v 0` hanya dari raster —
+  // tapi bukti lebih murah daripada keyakinan: jumlah potongan harus pas.
+  return potongan.length === lukis.length + 1 ? { potongan, lukis } : null;
 }
