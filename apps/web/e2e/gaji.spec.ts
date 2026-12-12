@@ -67,7 +67,10 @@ test("penggajian: HRD atur gaji, buat periode, bonus, finalkan; karyawan melihat
   // 1) Atur gaji karyawan — bulanan Rp 3.000.000.
   await page.locator("aside nav").getByRole("link", { name: /Penggajian/ }).click();
   await expect(page).toHaveURL(/\/gaji$/);
-  await page.getByRole("link", { name: "Setelan Gaji", exact: true }).click();
+  // `.first()`: selama belum ada periode, keadaan kosongnya ikut memuat tautan
+  // "Setelan Gaji" kedua di badan halaman. Yang dituju tombol navigasi di
+  // kepala halaman — dulu terbedakan oleh emoji ⚙️, kini oleh urutannya.
+  await page.getByRole("link", { name: "Setelan Gaji", exact: true }).first().click();
   const baris = page.getByTestId("baris-setelan-gaji").filter({ hasText: "Karyawan Gaji E2E" });
   await expect(baris).toContainText("Belum diatur");
   await baris.getByRole("button", { name: "Atur" }).click();
