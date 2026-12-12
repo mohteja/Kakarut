@@ -26,8 +26,8 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { BASE, masukLewatSesi, OWNER_EMAIL, OWNER_PASS, sesiApi } from "./util";
 
-const IKON = "🔳 Ikon";
-const DAFTAR = "☰ Daftar";
+const IKON = "Ikon";
+const DAFTAR = "Daftar";
 
 test("resep: bentuk daftar bertahan sesudah muat ulang, dan barisnya membuka resep", async ({
   page,
@@ -45,12 +45,12 @@ test("resep: bentuk daftar bertahan sesudah muat ulang, dan barisnya membuka res
   // memulangkan boolean dan tak pernah melempar, jadi `await tampak(x)` yang
   // hasilnya tak diperiksa adalah baris yang tak menguji apa pun. Terlihat
   // saat bukti merah dijalankan — versi pertama berkas ini memakainya begitu.
-  const tombolDaftar = page.getByRole("button", { name: DAFTAR });
+  const tombolDaftar = page.getByRole("button", { name: DAFTAR, exact: true });
   await expect(tombolDaftar, "premis: tombol bentuk daftar tampil").toBeVisible();
 
   // PREMIS: bawaannya IKON — tak ada yang berubah bagi pemakai yang tak
   // menyentuh tombolnya.
-  await expect(page.getByRole("button", { name: IKON })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: IKON, exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // PREMIS: layarnya memang berisi resep. Tanpa ini, "barisnya membuka resep"
   // benar secara hampa.
@@ -86,7 +86,7 @@ test("resep: bentuk daftar bertahan sesudah muat ulang, dan barisnya membuka res
   // 1) Pilihannya bertahan melewati muat ulang.
   await page.reload();
   await expect(
-    page.getByRole("button", { name: DAFTAR }),
+    page.getByRole("button", { name: DAFTAR, exact: true }),
     "pilihan bentuk daftar tidak bertahan sesudah muat ulang",
   ).toHaveAttribute("aria-pressed", "true");
 
@@ -98,9 +98,9 @@ test("resep: bentuk daftar bertahan sesudah muat ulang, dan barisnya membuka res
   // PASANGAN: kembali ke IKON tetap bekerja, dan ikut tersimpan — tombolnya
   // harus dua arah, bukan pintu satu arah menuju bentuk baru.
   await page.goto("/resep");
-  await page.getByRole("button", { name: IKON }).click();
+  await page.getByRole("button", { name: IKON, exact: true }).click();
   await page.reload();
-  await expect(page.getByRole("button", { name: IKON })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: IKON, exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 

@@ -7,6 +7,8 @@ import type {
 import { statusPermintaan } from "@kakarut/shared";
 import type { KolomTabel } from "../../components/TabelResponsif";
 import { formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { ClipboardListIcon, FactoryIcon, PackageIcon, ShoppingBasketIcon, ShoppingCartIcon, StoreIcon, Trash2Icon, TruckIcon, WrenchIcon } from "lucide-react";
 
 /**
  * BENTUK TABEL "Data Permintaan Stok" — kolomnya, di luar komponen.
@@ -26,9 +28,9 @@ import { formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/forma
 
 /** Label & warna keadaan — MILIK LAYAR; aturannya di `@kakarut/shared`. */
 export const LABEL_STATUS: Record<StatusPermintaan, string> = {
-  berjalan: "🔄 Berjalan",
-  selesai: "📦 Selesai ✓",
-  selesai_ada_ditolak: "⚠ Selesai — ada ditolak",
+  berjalan: "Berjalan",
+  selesai: "Selesai ✓",
+  selesai_ada_ditolak: "Selesai — ada ditolak",
 };
 
 export const STYLE_STATUS: Record<StatusPermintaan, string> = {
@@ -57,12 +59,12 @@ export function totalPermintaan(r: PermintaanStokRow): number {
 
 /** Lambang tiap jalur — SATU rumah, dipakai kartu DAN tabel. */
 export const IKON_JALUR = {
-  kirim: "🚚",
-  produksi: "🏭",
-  produksi_cabang: "🏪",
-  beli: "🛒",
-  beli_produksi: "🧺",
-  beli_perlengkapan: "🧰",
+  kirim: TruckIcon,
+  produksi: FactoryIcon,
+  produksi_cabang: StoreIcon,
+  beli: ShoppingCartIcon,
+  beli_produksi: ShoppingBasketIcon,
+  beli_perlengkapan: WrenchIcon,
 } as const;
 
 export type Jalur = keyof typeof IKON_JALUR;
@@ -115,7 +117,7 @@ function LencanaJalur({
       to={tautanJalur(jalur, fakturId)}
       className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-1.5 py-0.5 text-[11px] leading-tight transition hover:border-orange-400"
     >
-      <span>{IKON_JALUR[jalur]}</span>
+      <Ikon i={IKON_JALUR[jalur]} />
       <span className="font-semibold text-stone-700">
         {jumlah} {satuanIsi}
       </span>
@@ -160,7 +162,7 @@ export function kolomPermintaan(opsi: OpsiKolomPermintaan): KolomTabel<Permintaa
       sel: (r) => (
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className="font-bold text-stone-800">📋</span>
+            <span className="font-bold text-stone-800"><Ikon i={ClipboardListIcon} /></span>
             {r.nomor && (
               <span className="rounded-md bg-orange-100 px-1.5 py-0.5 font-mono text-xs font-bold text-orange-800">
                 {r.nomor}
@@ -209,7 +211,7 @@ export function kolomPermintaan(opsi: OpsiKolomPermintaan): KolomTabel<Permintaa
       sel: (r) =>
         r.tujuan_cabang ? (
           <span className="whitespace-nowrap rounded-md bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-800">
-            📦 {r.tujuan_cabang}
+            <Ikon i={PackageIcon} /> {r.tujuan_cabang}
           </span>
         ) : (
           <span className="text-stone-300">—</span>
@@ -292,7 +294,7 @@ export function kolomPermintaan(opsi: OpsiKolomPermintaan): KolomTabel<Permintaa
           disabled={opsi.hapusSedang}
           className="rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
         >
-          🗑 Hapus
+          <Ikon i={Trash2Icon} /> Hapus
         </button>
       ),
     },

@@ -18,6 +18,8 @@ import { CabangDataBar } from "../../components/CabangDataBar";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { SoupIcon, TimerIcon } from "lucide-react";
 
 const ACUAN_LABEL: Record<AcuanJenis, string> = {
   minggu_lalu: "hari sama minggu lalu",
@@ -132,7 +134,7 @@ export function RekomendasiBeliPage() {
         aksi={
           <div className="flex flex-wrap gap-2">
             <Link to="/stok/tambah-dari-menu" className={btnSecondary}>
-              🍜 Rencana dari Menu
+              <Ikon i={SoupIcon} /> Rencana dari Menu
             </Link>
             <Link to="/pembelian" className={btnSecondary}>
               ← Beli Bahan Baku
@@ -330,7 +332,7 @@ export function RekomendasiBeliPage() {
 
           {data.bahan.some((b) => b.lead_time_hari > 0) && (
             <div className="mb-2 text-xs text-stone-500">
-              ⏱ = bahan ber-<b>lead time</b>: pesan/buat <b>jauh-jauh hari</b> (H-n hari
+              <Ikon i={TimerIcon} /> = bahan ber-<b>lead time</b>: pesan/buat <b>jauh-jauh hari</b> (H-n hari
               sebelum dibutuhkan) — beli = lama pesanan datang, produksi = lama proses.
             </div>
           )}
@@ -363,7 +365,7 @@ export function RekomendasiBeliPage() {
                           className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800"
                           title={`Lead time ${b.lead_time_hari} hari — ${b.pengadaan === "beli" ? "pesan" : "buat"} jauh-jauh hari (H-${b.lead_time_hari})`}
                         >
-                          ⏱ {b.pengadaan === "beli" ? "pesan" : "buat"} H-{b.lead_time_hari}
+                          <Ikon i={TimerIcon} /> {b.pengadaan === "beli" ? "pesan" : "buat"} H-{b.lead_time_hari}
                         </span>
                       )}
                     </td>

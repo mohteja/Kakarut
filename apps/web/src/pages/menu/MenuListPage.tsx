@@ -13,12 +13,13 @@ import {
 import { TabelResponsif } from "../../components/TabelResponsif";
 import { MenuLainnya } from "../../components/MenuLainnya";
 import { Istilah } from "../../components/Istilah";
-import { ChartColumn, Tags } from "lucide-react";
+import { ChartColumn, LayoutGridIcon, ListIcon, MapPinIcon, Tags, TriangleAlertIcon } from "lucide-react";
 import { IKON_MENU_KOSONG, KartuMenuKasir } from "../../components/KartuMenuKasir";
 import { KategoriManagerModal } from "../../components/KategoriManagerModal";
 import { labelCabang, opsiLokasiMenu, useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatRupiah } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
 
 /**
  * Bentuk daftar Menu & HPP: tabel angka ("daftar") atau kartu foto ("ikon").
@@ -59,7 +60,7 @@ function FoodCost({ persen, maks }: { persen: number | null; maks: number }) {
       : "text-green-600";
   return (
     <span className={`font-semibold ${warna}`} title={lewat ? `Ambang ${maks}%` : undefined}>
-      {lewat && "⚠ "}
+      {lewat && <><Ikon i={TriangleAlertIcon} className="text-amber-500" /> </>}
       {persen.toFixed(1)}%
     </span>
   );
@@ -204,7 +205,7 @@ export function MenuListPage() {
         <input
           value={cari}
           onChange={(e) => setCari(e.target.value)}
-          placeholder="🔍 Cari menu / kode…"
+          placeholder="Cari menu / kode…"
           aria-label="Cari menu"
           className={`${inputClass} max-w-72`}
         />
@@ -245,8 +246,8 @@ export function MenuListPage() {
           nilai={tampilan}
           atur={setTampilan}
           opsi={[
-            { nilai: "ikon", label: "🔳 Ikon" },
-            { nilai: "daftar", label: "☰ Daftar" },
+            { nilai: "ikon", label: "Ikon", ikon: LayoutGridIcon },
+            { nilai: "daftar", label: "Daftar", ikon: ListIcon },
           ]}
         />
         {tampilan === "daftar" && (
@@ -385,7 +386,7 @@ export function MenuListPage() {
                         className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-700"
                         title={m.branch_ids.map((bid) => namaCabang.get(bid) ?? "?").join(", ")}
                       >
-                        📍 {m.branch_ids.map((bid) => namaCabang.get(bid) ?? "?").join(", ")}
+                        <Ikon i={MapPinIcon} /> {m.branch_ids.map((bid) => namaCabang.get(bid) ?? "?").join(", ")}
                       </span>
                     )}
                   </>

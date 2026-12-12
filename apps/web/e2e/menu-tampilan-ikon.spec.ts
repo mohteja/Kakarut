@@ -30,8 +30,8 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { BASE, masukLewatSesi, OWNER_EMAIL, OWNER_PASS, sesiApi } from "./util";
 
-const IKON = "🔳 Ikon";
-const DAFTAR = "☰ Daftar";
+const IKON = "Ikon";
+const DAFTAR = "Daftar";
 /** PNG 1×1 transparan — supaya `<img>`-nya benar-benar MUAT, bukan sekadar ada. */
 const FOTO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -82,7 +82,7 @@ test("Menu & HPP: bentuk ikon memperlihatkan foto seperti di kasir, dan pilihann
 
   // PREMIS: bawaannya DAFTAR — tak ada layar siapa pun yang berubah tanpa ia
   // menekan tombolnya.
-  await expect(page.getByRole("button", { name: DAFTAR })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: DAFTAR, exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("table tbody tr").first(), "premis: tabelnya merender baris").toBeVisible();
   // …dan bentuk daftar memang belum menampilkan foto apa pun.
   await expect(page.locator(`img[src="${FOTO}"]`)).toHaveCount(0);
@@ -90,8 +90,8 @@ test("Menu & HPP: bentuk ikon memperlihatkan foto seperti di kasir, dan pilihann
   // Cari menu yang barusan dibuat supaya layarnya tak dipenuhi 100 menu lain.
   await page.getByLabel("Cari menu").fill(menu.nama);
 
-  await page.getByRole("button", { name: IKON }).click();
-  await expect(page.getByRole("button", { name: IKON })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: IKON, exact: true }).click();
+  await expect(page.getByRole("button", { name: IKON, exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // 1) FOTONYA SAMPAI KE LAYAR — dan lewat kotak yang sama dengan kasir.
   const foto = page.locator(`img[src="${FOTO}"]`);
@@ -104,7 +104,7 @@ test("Menu & HPP: bentuk ikon memperlihatkan foto seperti di kasir, dan pilihann
   // 2) Pilihannya bertahan melewati muat ulang.
   await page.reload();
   await expect(
-    page.getByRole("button", { name: IKON }),
+    page.getByRole("button", { name: IKON, exact: true }),
     "pilihan bentuk ikon tidak bertahan sesudah muat ulang",
   ).toHaveAttribute("aria-pressed", "true");
 
@@ -124,7 +124,7 @@ test("menu tanpa foto memakai lambang yang sama dengan kasir, dan chipnya menyar
   const menu = await buatMenuBerfoto(request);
   await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await page.goto("/menu");
-  await page.getByRole("button", { name: IKON }).click();
+  await page.getByRole("button", { name: IKON, exact: true }).click();
 
   // PREMIS: katalog uji memang berisi menu TANPA foto — kalau semuanya berfoto,
   // lengan di bawah benar secara hampa. (Terukur: 100 dari 102 tanpa foto.)

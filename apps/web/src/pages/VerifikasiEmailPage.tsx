@@ -6,6 +6,8 @@ import { useAuth } from "../context/AuthContext";
 import { bacaLokal } from "../lib/simpanan";
 import { jamPasir, sisaJeda, tulisJeda } from "../lib/jeda-verifikasi";
 import { PESAN_KIRIM_ULANG } from "../lib/pesan-verifikasi";
+import { Ikon } from "../components/Ikon";
+import { CircleCheckIcon } from "lucide-react";
 
 /**
  * Verifikasi email dengan KODE 6 DIGIT yang diketik di layar ini.
@@ -125,7 +127,7 @@ export function VerifikasiEmailPage() {
 
         {status === "sukses" ? (
           <div className="mt-6 rounded-lg bg-green-50 px-3 py-3 text-sm text-green-700">
-            ✅ Email berhasil diverifikasi. Mengalihkan…
+            <Ikon i={CircleCheckIcon} /> Email berhasil diverifikasi. Mengalihkan…
           </div>
         ) : (
           <form onSubmit={onSubmit} className="mt-6 space-y-4 text-left">

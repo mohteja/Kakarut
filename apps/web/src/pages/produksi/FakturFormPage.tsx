@@ -19,6 +19,8 @@ import { useBranch, useCabangData } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { BookOpenIcon, BuildingIcon, CircleCheckIcon, ClipboardListIcon, FactoryIcon, HammerIcon, PackageIcon, RefreshCwIcon, ShoppingCartIcon, StoreIcon, TriangleAlertIcon } from "lucide-react";
 
 interface ItemForm {
   ingredient_id: string;
@@ -503,16 +505,16 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
                     {opsiLokasi.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.tipe === "central_kitchen"
-                          ? `🏭 ${b.nama} (Central Kitchen)`
+                          ? `${b.nama} (Central Kitchen)`
                           : b.tipe === "store"
-                            ? `🏪 ${b.nama} (cabang)`
-                            : `🏢 ${b.nama}`}
+                            ? `${b.nama} (cabang)`
+                            : `${b.nama}`}
                       </option>
                     ))}
                   </select>
                 ) : (
                   <div className="rounded-lg bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-700">
-                    {produksiDiCabang ? "🏪" : "🏭"} {cabangTerpilih?.nama ?? "—"}
+                    {produksiDiCabang ? <Ikon i={StoreIcon} /> : <Ikon i={FactoryIcon} />} {cabangTerpilih?.nama ?? "—"}
                   </div>
                 )}
                 <div className="mt-1 text-xs text-stone-500">
@@ -520,7 +522,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
                     ? "Hasil produksi langsung masuk stok cabang ini. "
                     : "Hasil produksi masuk stok Central Kitchen. "}
                   Pelaksana tidak perlu dipilih — tercatat otomatis dari yang menekan{" "}
-                  <b>🔨 Mulai Kerjakan</b>.
+                  <b><Ikon i={HammerIcon} /> Mulai Kerjakan</b>.
                 </div>
               </>
             ) : (
@@ -533,7 +535,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
                   {beliDiCabang ? (
                     <>
                       Dibeli & <b>langsung masuk stok cabang {cabangTerpilih?.nama}</b> saat
-                      ditandai 📦 Tiba.
+                      ditandai <Ikon i={PackageIcon} /> Tiba.
                     </>
                   ) : (
                     <>
@@ -626,7 +628,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
             saat gagal dimuat, tak pernah ada isinya untuk disimpulkan.
           */
           <div className="px-4 py-10 text-center">
-            <div className="text-3xl">⚠️</div>
+            <div className="text-3xl"><Ikon i={TriangleAlertIcon} className="text-amber-500" /></div>
             <div className="mt-2 text-sm font-semibold text-red-700">
               Daftar bahan baku gagal dimuat
             </div>
@@ -641,7 +643,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
           // (server pun menolak bahan non-beli / tak dilacak) — jelaskan &
           // arahkan ke master Bahan Baku alih-alih baris kosong yang bingung.
           <div className="px-4 py-10 text-center">
-            <div className="text-3xl">{tipe === "beli" ? "📦" : "📖"}</div>
+            <div className="text-3xl">{tipe === "beli" ? <Ikon i={PackageIcon} /> : <Ikon i={BookOpenIcon} />}</div>
             <div className="mt-2 text-sm font-semibold text-stone-700">
               {tipe === "beli"
                 ? "Belum ada bahan baku yang bisa dibeli"
@@ -705,7 +707,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
                       label={(x) =>
                         tipe === "beli"
                           ? `${x.nama} (1 ${x.satuan_beli ?? "kemasan"} = ${formatAngka(x.isi)} ${x.satuan})${
-                              x.supplier_utama ? ` · 🏬 ${x.supplier_utama}` : ""
+                              x.supplier_utama ? ` · ${x.supplier_utama}` : ""
                             }`
                           : `${x.nama} (1 batch = ${formatAngka(x.isi)} ${x.satuan})`
                       }
@@ -841,7 +843,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
           {kelompokSupplier.map((g) => (
             <div key={g.nama ?? "__tanpa"} className="border-b border-stone-100 last:border-b-0">
               <div className="flex items-center justify-between bg-stone-50 px-4 py-1.5 text-xs font-semibold text-stone-600">
-                <span>{g.nama ? `🏬 ${g.nama}` : "🛒 Tanpa supplier utama (bebas)"}</span>
+                <span>{g.nama ? <><Ikon i={BuildingIcon} /> {g.nama}</> : <><Ikon i={ShoppingCartIcon} /> Tanpa supplier utama (bebas)</>}</span>
                 <span>{formatRupiah(g.subtotal)}</span>
               </div>
               {g.baris.map((r, idx) => (
@@ -875,8 +877,8 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
       <Penjelasan id={`faktur-form-${tipe}`} judul="Cara kerja faktur ini" className="">
         {tipe === "produksi" ? (
           <>
-            Faktur tersimpan sebagai <b>📋 Belum dikerjakan</b>, lalu maju bertahap:{" "}
-            <b>🔨 Mulai Kerjakan</b> → <b>✅ Selesai</b>.{" "}
+            Faktur tersimpan sebagai <b><Ikon i={ClipboardListIcon} /> Belum dikerjakan</b>, lalu maju bertahap:{" "}
+            <b><Ikon i={HammerIcon} /> Mulai Kerjakan</b> → <b><Ikon i={CircleCheckIcon} /> Selesai</b>.{" "}
             {produksiDiCabang ? (
               <>
                 Selesai = <b>langsung masuk stok cabang ini</b> (tanpa konfirmasi, tidak lewat
@@ -898,8 +900,8 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
           </>
         ) : (
           <>
-            Faktur tersimpan sebagai <b>📋 RAB (rencana beli)</b>, lalu maju bertahap:{" "}
-            <b>🔄 Proses</b> → <b>📦 Tiba di CK</b>. Tiba di CK = <b>langsung masuk stok CK</b>{" "}
+            Faktur tersimpan sebagai <b><Ikon i={ClipboardListIcon} /> RAB (rencana beli)</b>, lalu maju bertahap:{" "}
+            <b><Ikon i={RefreshCwIcon} /> Proses</b> → <b><Ikon i={PackageIcon} /> Tiba di CK</b>. Tiba di CK = <b>langsung masuk stok CK</b>{" "}
             (tanpa penerimaan). Barang untuk cabang: <b>kirim</b> → <b>diterima di cabang</b>.
           </>
         )}
@@ -928,10 +930,10 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
 
       {/* faktur beli otomatis lahir bersama faktur produksi — beritahu dulu */}
       {hasilBeli && (
-        <Modal open onClose={() => navigate(endpoint)} title="✅ Faktur produksi tersimpan">
+        <Modal open onClose={() => navigate(endpoint)} title="Faktur produksi tersimpan">
           <div className="space-y-3">
             <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
-              🛒 Faktur beli <b>{hasilBeli.nomor}</b> otomatis dibuat untuk{" "}
+              <Ikon i={ShoppingCartIcon} /> Faktur beli <b>{hasilBeli.nomor}</b> otomatis dibuat untuk{" "}
               <b>{hasilBeli.jumlah_baris} bahan mentah</b> yang kurang atau bakal jatuh di
               bawah <b>stok minimum</b> setelah produksi ini. Proses belanjanya di halaman{" "}
               <b>Beli Bahan Baku</b>.
@@ -949,7 +951,7 @@ export function FakturFormPage({ tipe }: { tipe: JenisPengadaan }) {
                 onClick={() => navigate("/pembelian")}
                 className={btnPrimary}
               >
-                🛒 Lihat Faktur Beli
+                <Ikon i={ShoppingCartIcon} /> Lihat Faktur Beli
               </button>
             </div>
           </div>

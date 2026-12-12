@@ -63,7 +63,7 @@ export function AreaKebersihanModal({ open, onClose }: { open: boolean; onClose:
   });
 
   return (
-    <Modal open={open} onClose={onClose} title="⚙ Atur Area Kebersihan" lebar="max-w-xl">
+    <Modal open={open} onClose={onClose} title="Atur Area Kebersihan" lebar="max-w-xl">
       <div className="mb-4 rounded-xl border border-stone-200 p-3">
         <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
           <div>

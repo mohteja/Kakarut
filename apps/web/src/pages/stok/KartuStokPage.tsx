@@ -12,6 +12,8 @@ import {
   labelTahapProduksi,
   zonaPerusahaan,
 } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, ClipboardListIcon, FactoryIcon, HammerIcon, RefreshCwIcon, ShoppingCartIcon, TruckIcon } from "lucide-react";
 
 const JENIS_BADGE: Record<MutasiJenis, { label: string; cls: string }> = {
   opname: { label: "Opname", cls: "bg-blue-100 text-blue-800" },
@@ -192,15 +194,15 @@ function IsiKartu({ kartu }: { kartu: KartuStokDto }) {
 
       {kartu.produksi_berjalan && (
         <div className="mb-3 rounded-lg bg-orange-50 px-4 py-2 text-sm text-orange-800">
-          🏭 Sedang diproduksi:{" "}
+          <Ikon i={FactoryIcon} /> Sedang diproduksi:{" "}
           <b>
             +{formatAngka(kartu.produksi_berjalan.qty)} {kartu.bahan.satuan}
           </b>{" "}
           ({labelTahapProduksi(kartu.produksi_berjalan)}) — belum masuk saldo; bertambah
           setelah "Konfirmasi Ada".
           <span className="ml-1 text-xs">
-            Rincian: 📋 {formatAngka(kartu.produksi_berjalan.rencana)} · 🔨{" "}
-            {formatAngka(kartu.produksi_berjalan.dikerjakan)} · ✅{" "}
+            Rincian: <Ikon i={ClipboardListIcon} /> {formatAngka(kartu.produksi_berjalan.rencana)} · <Ikon i={HammerIcon} />{" "}
+            {formatAngka(kartu.produksi_berjalan.dikerjakan)} · <Ikon i={CircleCheckIcon} />{" "}
             {formatAngka(kartu.produksi_berjalan.menunggu)}
           </span>
         </div>
@@ -208,15 +210,15 @@ function IsiKartu({ kartu }: { kartu: KartuStokDto }) {
 
       {kartu.pembelian_berjalan && (
         <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
-          🛒 Sedang dibeli:{" "}
+          <Ikon i={ShoppingCartIcon} /> Sedang dibeli:{" "}
           <b>
             +{formatAngka(kartu.pembelian_berjalan.qty)} {kartu.bahan.satuan}
           </b>{" "}
           ({labelTahapPembelian(kartu.pembelian_berjalan)}) — belum masuk saldo; bertambah
           setelah barang diterima.
           <span className="ml-1 text-xs">
-            Rincian: 📋 {formatAngka(kartu.pembelian_berjalan.rencana)} · 🔄{" "}
-            {formatAngka(kartu.pembelian_berjalan.dikerjakan)} · 🚚{" "}
+            Rincian: <Ikon i={ClipboardListIcon} /> {formatAngka(kartu.pembelian_berjalan.rencana)} · <Ikon i={RefreshCwIcon} />{" "}
+            {formatAngka(kartu.pembelian_berjalan.dikerjakan)} · <Ikon i={TruckIcon} />{" "}
             {formatAngka(kartu.pembelian_berjalan.menunggu)}
           </span>
         </div>

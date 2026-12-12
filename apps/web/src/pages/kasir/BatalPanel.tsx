@@ -120,12 +120,12 @@ export function BatalPanel({
           <div className="mt-1 grid grid-cols-2 gap-2">
             {(
               [
-                ["tunai", "💵 Tunai dari laci"],
+                ["tunai", "Tunai dari laci"],
                 [
                   data.sale.metodeBayar,
                   data.sale.metodeBayar === "qris"
-                    ? "📱 QRIS balik"
-                    : "🏦 Transfer balik",
+                    ? "QRIS balik"
+                    : "Transfer balik",
                 ],
               ] as const
             ).map(([m, label]) => (

@@ -33,6 +33,8 @@ import {
   type Jalur,
 } from "./kolom-permintaan";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { ClipboardListIcon, LayoutGridIcon, ListIcon, PackageIcon, PlusIcon, Trash2Icon, TruckIcon, WrenchIcon } from "lucide-react";
 
 const STATUS_STYLE: Record<KonfirmasiStatus, string> = {
   rencana: "bg-stone-100 text-stone-600",
@@ -121,7 +123,7 @@ function Bagian({ jalur, data }: { jalur: Jalur; data: PermintaanStokBagian }) {
     >
       <div className="min-w-0">
         <div className="text-sm font-semibold text-stone-800">
-          {IKON_JALUR[jalur]} {judul} · {data.jumlah_baris} bahan
+          <Ikon i={IKON_JALUR[jalur]} /> {judul} · {data.jumlah_baris} bahan
         </div>
         {data.total > 0 && (
           <div className="text-xs text-stone-500">
@@ -152,7 +154,7 @@ const STYLE_PERLENGKAPAN: Record<PermintaanStokBagianPerlengkapan["status"], str
 };
 const LABEL_PERLENGKAPAN: Record<PermintaanStokBagianPerlengkapan["status"], string> = {
   menunggu: "Menunggu dibeli",
-  diproses: "🛒 Diproses",
+  diproses: "Diproses",
   sebagian: "Sebagian tiba",
   tiba: "Tiba di CK ✓",
   batal: "Dibatalkan",
@@ -167,7 +169,7 @@ function BagianPerlengkapan({ data }: { data: PermintaanStokBagianPerlengkapan }
     >
       <div className="min-w-0">
         <div className="text-sm font-semibold text-stone-800">
-          🧰 Beli perlengkapan · {data.jumlah_baris} item
+          <Ikon i={WrenchIcon} /> Beli perlengkapan · {data.jumlah_baris} item
         </div>
         {data.total > 0 && (
           <div className="text-xs text-stone-500">≈ {formatRupiah(data.total)}</div>
@@ -276,15 +278,15 @@ export function PermintaanStokPage() {
       <PageTitle
         aksi={
           <Link to="/stok/tambah-dari-menu" className={btnSecondary}>
-            ➕ Permintaan baru
+            <Ikon i={PlusIcon} /> Permintaan baru
           </Link>
         }
       >
-        📋 Data Permintaan Stok
+        <Ikon i={ClipboardListIcon} /> Data Permintaan Stok
       </PageTitle>
       <Penjelasan id="permintaan-stok">
         Riwayat permintaan <b>Tambah Stok dari Menu</b>. Tiap permintaan diterbitkan sebagai faktur{" "}
-        <b>🚚 Kirim dari stok CK</b> (stok ready CK langsung dikirim ke cabang), <b>Produksi</b>{" "}
+        <b><Ikon i={TruckIcon} /> Kirim dari stok CK</b> (stok ready CK langsung dikirim ke cabang), <b>Produksi</b>{" "}
         (work-order Central Kitchen), dan/atau <b>Beli</b> — ketuk untuk membukanya.
       </Penjelasan>
       <ErrorText error={hapus.error} />
@@ -329,8 +331,8 @@ export function PermintaanStokPage() {
           nilai={tampilan}
           atur={setTampilan}
           opsi={[
-            { nilai: "kartu", label: "🗂 Kartu" },
-            { nilai: "tabel", label: "☰ Tabel" },
+            { nilai: "kartu", label: "Kartu", ikon: LayoutGridIcon },
+            { nilai: "tabel", label: "Tabel", ikon: ListIcon },
           ]}
         />
         {total > 0 && (
@@ -359,7 +361,7 @@ export function PermintaanStokPage() {
         </Card>
       ) : list.length === 0 ? (
         <Card className="p-8 text-center text-sm text-stone-400">
-          Belum ada permintaan. Buat lewat “➕ Permintaan baru”.
+          Belum ada permintaan. Buat lewat “<Ikon i={PlusIcon} /> Permintaan baru”.
         </Card>
       ) : tampilan === "tabel" ? (
         /*
@@ -379,7 +381,7 @@ export function PermintaanStokPage() {
           kunci={(r) => r.rencana_id}
           galat={gagalMuat}
           minLebar="min-w-[64rem]"
-          kosong="Belum ada permintaan. Buat lewat “➕ Permintaan baru”."
+          kosong="Belum ada permintaan. Buat lewat “Permintaan baru”."
         />
       ) : (
         <div className="space-y-3">
@@ -396,7 +398,7 @@ export function PermintaanStokPage() {
                 <div className="flex items-start justify-between gap-2 border-b border-stone-100 px-4 py-2.5">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="font-bold text-stone-800">📋 Permintaan</span>
+                      <span className="font-bold text-stone-800"><Ikon i={ClipboardListIcon} /> Permintaan</span>
                       {/* nomor dokumen permintaan — identitas utama (dipakai juga
                           badge asal di kartu Pembelian/Produksi) */}
                       {r.nomor && (
@@ -407,7 +409,7 @@ export function PermintaanStokPage() {
                       {/* TUJUAN barang dibuat mencolok agar tak salah lihat */}
                       {r.tujuan_cabang && (
                         <span className="whitespace-nowrap rounded-md bg-purple-100 px-2 py-0.5 text-sm font-bold text-purple-800">
-                          📦 {r.tujuan_cabang}
+                          <Ikon i={PackageIcon} /> {r.tujuan_cabang}
                         </span>
                       )}
                     </div>
@@ -463,7 +465,7 @@ export function PermintaanStokPage() {
                     disabled={hapus.isPending}
                     className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                   >
-                    🗑 Hapus
+                    <Ikon i={Trash2Icon} /> Hapus
                   </button>
                 </div>
               </Card>

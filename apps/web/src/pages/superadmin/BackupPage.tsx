@@ -4,6 +4,8 @@ import type { BackupStatusDto } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, SpinnerAtauGalat, btnPrimary } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
 import { api, loadAuth } from "../../lib/api";
+import { Ikon } from "../../components/Ikon";
+import { ArrowDownIcon, SaveIcon } from "lucide-react";
 
 /**
  * DASBOR PENCADANGAN DATABASE (super admin). Sebelumnya menumpang di bawah
@@ -136,7 +138,7 @@ export function BackupPage() {
   return (
     <div className="max-w-4xl">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <PageTitle>💾 Pencadangan Database</PageTitle>
+        <PageTitle><Ikon i={SaveIcon} /> Pencadangan Database</PageTitle>
         <button
           onClick={() => {
             setPesan(null);
@@ -274,7 +276,7 @@ export function BackupPage() {
                     onClick={() => unduh(b.id, b.object_key)}
                     className="text-sm font-medium text-orange-600 hover:underline"
                   >
-                    ⬇ Unduh
+                    <Ikon i={ArrowDownIcon} /> Unduh
                   </button>
                 )}
                 <button

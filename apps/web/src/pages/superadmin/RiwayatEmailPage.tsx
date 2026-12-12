@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { PageTitle, SpinnerAtauGalat } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
 import { api } from "../../lib/api";
+import { Ikon } from "../../components/Ikon";
+import { MailIcon } from "lucide-react";
 
 /**
  * RIWAYAT PERCOBAAN KIRIM EMAIL — sub-halaman Pengaturan Email.
@@ -65,7 +67,7 @@ export function RiwayatEmailPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageTitle>✉ Riwayat Kirim Email</PageTitle>
+      <PageTitle><Ikon i={MailIcon} /> Riwayat Kirim Email</PageTitle>
       <p className="mb-3 text-sm text-stone-600">
         200 percobaan terakhir. <b>Tidak dikirim</b> bukan berarti error — sebagian memang
         keputusan yang benar; sebabnya disebut di kolom terakhir. Pengaturan pengirimnya ada di{" "}

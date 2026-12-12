@@ -18,6 +18,8 @@ import { CabangDataBar } from "../../components/CabangDataBar";
 import { ShiftDetailModal } from "../../components/ShiftDetailModal";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, ClipboardListIcon, HourglassIcon, LockIcon, LockOpenIcon, NotebookPenIcon } from "lucide-react";
 
 /** Label + warna selisih kas. */
 function selisihInfo(selisih: number | null) {
@@ -162,10 +164,10 @@ export function ShiftPage() {
           data-testid="pengingat-cek-harian"
         >
           <span>
-            ⏳ <b>SO Harian belum dikerjakan</b> hari ini — cukup tandai ada / tidak ada.
+            <Ikon i={HourglassIcon} /> <b>SO Harian belum dikerjakan</b> hari ini — cukup tandai ada / tidak ada.
           </span>
           <Link to="/stok/cek-harian" className={btnSecondary}>
-            ✅ Cek sekarang
+            <Ikon i={CircleCheckIcon} /> Cek sekarang
           </Link>
         </div>
       )}
@@ -175,7 +177,7 @@ export function ShiftPage() {
           data-testid="pengingat-opname-mingguan"
         >
           <span>
-            📋 <b>SO Mingguan jatuh tempo</b>
+            <Ikon i={ClipboardListIcon} /> <b>SO Mingguan jatuh tempo</b>
             {cekHarian.opname_jumlah_terakhir
               ? ` — terakhir ${cekHarian.hari_sejak_opname_jumlah} hari lalu.`
               : " — belum pernah dikerjakan di cabang ini."}
@@ -224,7 +226,7 @@ export function ShiftPage() {
           </div>
           <ErrorText error={buka.error} />
           <button onClick={() => buka.mutate()} disabled={buka.isPending} className={btnPrimary}>
-            {buka.isPending ? "Membuka…" : "🔓 Buka Kasir"}
+            {buka.isPending ? "Membuka…" : <><Ikon i={LockOpenIcon} /> Buka Kasir</>}
           </button>
         </Card>
       ) : (
@@ -264,7 +266,7 @@ export function ShiftPage() {
             {kasir && !terkunci && <MutasiKas key={aktif.id} shiftId={aktif.id} branchQuery={branchQuery}/>}
             {aktif.hitung_buta && (
               <div className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-800">
-                🔒 <b>Hitung dulu, angka menyusul.</b> Kas yang seharusnya ada di laci
+                <Ikon i={LockIcon} /> <b>Hitung dulu, angka menyusul.</b> Kas yang seharusnya ada di laci
                 ditutup sampai Anda mengunci hitungan — supaya angka yang Anda laporkan
                 benar-benar hasil menghitung.
               </div>
@@ -314,7 +316,7 @@ export function ShiftPage() {
                   disabled={uangFisik === "" || kunci.isPending}
                   className={`${btnPrimary} w-full py-3`}
                 >
-                  {kunci.isPending ? "Mengunci…" : "🔒 Kunci Hitungan"}
+                  {kunci.isPending ? "Mengunci…" : <><Ikon i={LockIcon} /> Kunci Hitungan</>}
                 </button>
               </>
             ) : (
@@ -356,7 +358,7 @@ export function ShiftPage() {
                   disabled={tutup.isPending || (perluAlasan && catatan.trim() === "")}
                   className={`${btnPrimary} w-full py-3`}
                 >
-                  {tutup.isPending ? "Menutup…" : "🔒 Tutup Kasir"}
+                  {tutup.isPending ? "Menutup…" : <><Ikon i={LockIcon} /> Tutup Kasir</>}
                 </button>
               </>
             )}
@@ -375,13 +377,13 @@ export function ShiftPage() {
           </div>
           {hasil.status_selisih === "menunggu" ? (
             <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-800">
-              ⏳ <b>Menunggu persetujuan owner.</b> Selisih ini sudah terkirim beserta
+              <Ikon i={HourglassIcon} /> <b>Menunggu persetujuan owner.</b> Selisih ini sudah terkirim beserta
               keterangan Anda. Owner yang memutuskan diterima atau tidak — Anda tak perlu
               melakukan apa-apa lagi.
             </div>
           ) : (
             <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
-              ✅ <b>Pas.</b> Uang fisik sama dengan kas seharusnya — tak perlu persetujuan.
+              <Ikon i={CircleCheckIcon} className="text-green-600" /> <b>Pas.</b> Uang fisik sama dengan kas seharusnya — tak perlu persetujuan.
             </div>
           )}
           <button type="button" onClick={() => setHasil(null)} className={btnSecondary}>
@@ -421,7 +423,7 @@ export function ShiftPage() {
                           {s.ditutup_pada ? formatWaktu(s.ditutup_pada) : "—"}
                         </div>
                         <div className="text-xs text-stone-500">
-                          🔓 {s.dibuka_oleh || "—"} · 🔒 {s.ditutup_oleh || "—"}
+                          <Ikon i={LockOpenIcon} /> {s.dibuka_oleh || "—"} · <Ikon i={LockIcon} /> {s.ditutup_oleh || "—"}
                         </div>
                         <div className="text-xs text-stone-400">
                           {s.jumlah_transaksi}× · tunai {rp(s.penjualan_tunai)}
@@ -435,7 +437,7 @@ export function ShiftPage() {
                         <div className="mt-0.5 text-xs font-medium text-orange-600">Detail ›</div>
                       </div>
                     </div>
-                    {s.catatan && <div className="mt-1 text-xs text-stone-500">📝 {s.catatan}</div>}
+                    {s.catatan && <div className="mt-1 text-xs text-stone-500"><Ikon i={NotebookPenIcon} /> {s.catatan}</div>}
                   </Card>
                 </button>
               );

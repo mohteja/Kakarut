@@ -14,6 +14,8 @@ import {
 import { ShiftDetailModal } from "../../components/ShiftDetailModal";
 import { api, bacaTerpotong } from "../../lib/api";
 import { formatRupiah, formatTanggalJam, formatTanggalRingkas, formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { ClockIcon, HistoryIcon, HourglassIcon, LockIcon, LockOpenIcon, MapPinIcon, NotebookPenIcon, TriangleAlertIcon } from "lucide-react";
 
 /** Label + warna selisih kas (fisik − seharusnya). */
 function selisihInfo(selisih: number | null) {
@@ -53,7 +55,7 @@ function PerluAccPanel({ onDetail }: { onDetail: (id: string) => void }) {
     return (
       <Card className="mb-4 border-amber-300 bg-amber-50 p-4">
         <div className="text-sm font-bold text-amber-900">
-          ⚠ Daftar selisih kas yang menunggu keputusan <b>tidak terbaca</b>
+          <Ikon i={TriangleAlertIcon} /> Daftar selisih kas yang menunggu keputusan <b>tidak terbaca</b>
         </div>
         <ErrorText error={gagal} />
         <div className="mt-1 text-sm text-amber-900">
@@ -68,7 +70,7 @@ function PerluAccPanel({ onDetail }: { onDetail: (id: string) => void }) {
   return (
     <Card className="mb-4 border-amber-300 bg-amber-50/60 p-4">
       <div className="mb-2 text-sm font-bold text-amber-900">
-        ⏳ Selisih kas menunggu keputusan Anda ({data.length}
+        <Ikon i={HourglassIcon} /> Selisih kas menunggu keputusan Anda ({data.length}
         {terpotong !== null ? "+" : ""})
       </div>
       {/*
@@ -95,14 +97,14 @@ function PerluAccPanel({ onDetail }: { onDetail: (id: string) => void }) {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-stone-800">📍 {s.branch_nama}</div>
+                  <div className="text-sm font-semibold text-stone-800"><Ikon i={MapPinIcon} /> {s.branch_nama}</div>
                   <div className="text-xs text-stone-500">
-                    🔒 {s.ditutup_oleh || "—"}
+                    <Ikon i={LockIcon} /> {s.ditutup_oleh || "—"}
                     {s.ditutup_pada
                       ? ` · ${formatTanggalRingkas(s.ditutup_pada)} ${formatWaktu(s.ditutup_pada)}`
                       : ""}
                   </div>
-                  {s.catatan && <div className="mt-0.5 text-xs text-stone-500">📝 {s.catatan}</div>}
+                  {s.catatan && <div className="mt-0.5 text-xs text-stone-500"><Ikon i={NotebookPenIcon} /> {s.catatan}</div>}
                 </div>
                 <div className="shrink-0 text-right">
                   <div className={`text-sm font-bold ${info.warna}`}>{info.label}</div>
@@ -180,7 +182,7 @@ function KartuCabang({
     <Card className="p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-bold text-stone-800">📍 {row.branch_nama}</div>
+          <div className="font-bold text-stone-800"><Ikon i={MapPinIcon} /> {row.branch_nama}</div>
           <div className="mt-0.5 text-xs text-stone-500">
             Jam operasional:{" "}
             {row.jam_buka || row.jam_tutup ? (
@@ -206,17 +208,17 @@ function KartuCabang({
         <div className="mt-2 space-y-1">
           {row.telat_buka && (
             <div className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700">
-              ⚠️ Telat buka — sudah lewat jam buka tapi kasir belum dibuka hari ini
+              <Ikon i={TriangleAlertIcon} /> Telat buka — sudah lewat jam buka tapi kasir belum dibuka hari ini
             </div>
           )}
           {row.lupa_tutup && (
             <div className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800">
-              ⚠️ Lupa tutup — kasir masih terbuka padahal sudah lewat jam tutup
+              <Ikon i={TriangleAlertIcon} /> Lupa tutup — kasir masih terbuka padahal sudah lewat jam tutup
             </div>
           )}
           {row.terbuka_lama && (
             <div className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700">
-              ⚠️ Shift terbuka lebih dari 24 jam — tutup kasir lalu buka shift baru
+              <Ikon i={TriangleAlertIcon} /> Shift terbuka lebih dari 24 jam — tutup kasir lalu buka shift baru
             </div>
           )}
         </div>
@@ -225,7 +227,7 @@ function KartuCabang({
       {/* Siapa buka (bila terbuka) */}
       {buka && (
         <div className="mt-2 text-xs text-stone-500">
-          🔓 Dibuka oleh <b className="text-stone-700">{row.dibuka_oleh}</b>
+          <Ikon i={LockOpenIcon} /> Dibuka oleh <b className="text-stone-700">{row.dibuka_oleh}</b>
           {/* Tanggal + jam: shift bisa berumur lebih dari sehari. */}
           {row.dibuka_pada ? ` · ${formatTanggalJam(row.dibuka_pada)}` : ""}
         </div>
@@ -265,7 +267,7 @@ function KartuCabang({
       {/* Aksi */}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={onRiwayat} className={btnSecondary}>
-          🕑 Riwayat shift
+          <Ikon i={HistoryIcon} /> Riwayat shift
         </button>
         {!edit && (
           /*
@@ -289,7 +291,7 @@ function KartuCabang({
             }}
             className={btnSecondary}
           >
-            🕐 Atur jam operasional
+            <Ikon i={ClockIcon} /> Atur jam operasional
           </button>
         )}
       </div>
@@ -417,7 +419,7 @@ function RiwayatCabangModal({
                       {s.ditutup_pada ? formatWaktu(s.ditutup_pada) : "—"}
                     </div>
                     <div className="text-xs text-stone-500">
-                      🔓 {s.dibuka_oleh || "—"} · 🔒 {s.ditutup_oleh || "—"}
+                      <Ikon i={LockOpenIcon} /> {s.dibuka_oleh || "—"} · <Ikon i={LockIcon} /> {s.ditutup_oleh || "—"}
                     </div>
                     <div className="text-xs text-stone-400">
                       {s.jumlah_transaksi}× · tunai {formatRupiah(s.penjualan_tunai ?? 0)}
@@ -428,7 +430,7 @@ function RiwayatCabangModal({
                     {/* selisih yang belum diputuskan owner — biar tak terlewat */}
                     {s.status_selisih === "menunggu" && (
                       <div className="mt-0.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                        ⏳ Perlu ACC
+                        <Ikon i={HourglassIcon} /> Perlu ACC
                       </div>
                     )}
                     <div className="mt-0.5 text-xs font-medium text-orange-600">Detail ›</div>
@@ -460,7 +462,7 @@ export function OperasionalPage() {
 
   return (
     <div className="max-w-4xl">
-      <PageTitle>🕐 Operasional Cabang</PageTitle>
+      <PageTitle><Ikon i={ClockIcon} /> Operasional Cabang</PageTitle>
       <p className="mb-4 text-sm text-stone-500">
         Pantau status kasir tiap cabang, penjualan hari ini, dan jam operasional. Sistem menandai
         cabang yang <b>telat buka</b> atau <b>lupa tutup</b> kasir. Buka/tutup kasir tetap dilakukan

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { BahanDto } from "@kakarut/shared";
 import { formatAngka } from "../lib/format";
 import { inputClass } from "./ui";
+import { FactoryIcon, ShoppingCartIcon, type LucideIcon } from "lucide-react";
+import { Ikon } from "./Ikon";
 
 interface BahanPickerProps {
   /** pilihan bahan (pemanggil boleh pra-filter, mis. resep = beli saja) */
@@ -68,11 +70,11 @@ export function BahanPicker({
     setCari("");
   };
 
-  const grup = (judul: string, ikon: string, list: BahanDto[]) =>
+  const grup = (judul: string, ikon: LucideIcon, list: BahanDto[]) =>
     list.length === 0 ? null : (
       <div>
         <div className="bg-stone-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-stone-500">
-          {ikon} {judul} ({list.length})
+          <Ikon i={ikon} /> {judul} ({list.length})
         </div>
         {list.map((b) => (
           <button
@@ -127,8 +129,8 @@ export function BahanPicker({
               aria-label="Cari bahan"
             />
           </div>
-          {grup("Produksi sendiri", "🏭", produksi)}
-          {grup("Bahan baku", "🛒", bakuBeli)}
+          {grup("Produksi sendiri", FactoryIcon, produksi)}
+          {grup("Bahan baku", ShoppingCartIcon, bakuBeli)}
           {!adaHasil && (
             <div className="px-3 py-4 text-center text-sm text-stone-400">
               Tidak ada bahan yang cocok.

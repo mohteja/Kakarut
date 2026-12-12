@@ -94,7 +94,7 @@ test("spanduk pemotongan: layar mengatakan daftarnya terpotong — tiga bentuk, 
   // ── 1. /transfer-stok — TransferStokDaftar.rows_terpotong ────────────────
   const spandukTransfer = page.getByText(/Masih ada transfer yang lebih lama/);
   // Penanda "riwayatnya selesai dimuat": salah satu dari dua cabang pasca-muat.
-  const riwayatSiap = page.getByText(/Belum ada transfer stok\.|🔄 Transfer/).first();
+  const riwayatSiap = page.getByText(/Belum ada transfer stok\./).or(page.getByTestId("kartu-transfer")).first();
   await page.goto("/transfer-stok");
   await tanpaSpanduk(riwayatSiap, spandukTransfer, "belum dipaksa, spanduknya sudah muncul");
 

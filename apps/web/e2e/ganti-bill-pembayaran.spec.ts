@@ -43,7 +43,7 @@ test("ganti open bill membersihkan voucher, poin, dan alokasi pembayaran tamu se
     await page.getByPlaceholder("Rp 0").first().fill("1000");
     await page.getByRole("button", { name: "Tutup", exact: true }).click();
     await page.getByRole("button", { name: new RegExp(nama[1]) }).click();
-    await expect(page.getByPlaceholder("👤 Nama konsumen")).toHaveValue(nama[1]);
+    await expect(page.getByPlaceholder("Nama konsumen")).toHaveValue(nama[1]);
     await lanjut.click();
     await expect(page.getByLabel("Kode voucher")).toHaveValue("");
     await expect(page.getByLabel("Tukar poin member")).toHaveValue("");

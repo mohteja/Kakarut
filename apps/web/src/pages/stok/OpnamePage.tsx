@@ -15,6 +15,8 @@ import { useBranch, useCabangData } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatTanggal, hariIniWIB } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
+import { Ikon } from "../../components/Ikon";
+import { CameraIcon, CircleCheckIcon, HistoryIcon, PackageIcon, TriangleAlertIcon, UserRoundIcon } from "lucide-react";
 
 /**
  * Stock opname bahan baku — alur bertahap:
@@ -318,7 +320,7 @@ export function OpnamePage() {
           </div>
         </div>
         <Link to="/stok/opname/riwayat" className={`${btnSecondary} shrink-0`}>
-          🕑
+          <Ikon i={HistoryIcon} label="Riwayat" />
         </Link>
       </header>
 
@@ -412,7 +414,7 @@ export function OpnamePage() {
             </div>
             {petugasBucket !== null && (
               <div className="text-xs text-stone-500">
-                👤 Petugas opname:{" "}
+                <Ikon i={UserRoundIcon} /> Petugas opname:{" "}
                 {petugasBucket.length === 0 ? (
                   <span className="text-stone-400">semua boleh (belum diatur)</span>
                 ) : (
@@ -440,7 +442,7 @@ export function OpnamePage() {
                       <div className="truncate font-semibold text-stone-800">{s.nama}</div>
                       {perluDihitung.has(s.ingredient_id) && (
                         <div className="text-xs font-semibold text-red-700" data-testid="perlu-dihitung">
-                          ⚠ Tidak ada di SO Harian — perlu dihitung
+                          <Ikon i={TriangleAlertIcon} /> Tidak ada di SO Harian — perlu dihitung
                         </div>
                       )}
                       {/* saldo sistem SENGAJA tidak ditampilkan saat pilih produk —
@@ -559,7 +561,7 @@ export function OpnamePage() {
                               })
                             }
                             tujuan="bukti"
-                            placeholder="📷"
+                            placeholder={CameraIcon}
                           />
                         </div>
                         <input
@@ -673,7 +675,7 @@ export function OpnamePage() {
       {hasil && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center">
-            <div className="text-4xl">✅</div>
+            <div className="text-4xl"><Ikon i={CircleCheckIcon} className="text-green-600" /></div>
             <h2 className="mt-2 text-lg font-bold text-stone-800">Opname Tersimpan</h2>
             {nomorSesi && (
               <div className="mt-1 inline-block rounded-md bg-orange-100 px-2 py-0.5 font-mono text-sm font-bold text-orange-800">
@@ -757,11 +759,11 @@ function LokasiCard({
       className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4 text-left transition hover:border-orange-400 hover:bg-orange-50"
     >
       <div className="min-w-0">
-        <div className="truncate text-base font-bold text-stone-800">📦 {nama}</div>
+        <div className="truncate text-base font-bold text-stone-800"><Ikon i={PackageIcon} /> {nama}</div>
         <div className="text-sm text-stone-500">{jumlah} bahan</div>
         {catatan && <div className="text-xs text-stone-400">{catatan}</div>}
         {petugas.length > 0 && (
-          <div className="mt-0.5 truncate text-xs text-stone-400">👤 {petugas.join(", ")}</div>
+          <div className="mt-0.5 truncate text-xs text-stone-400"><Ikon i={UserRoundIcon} /> {petugas.join(", ")}</div>
         )}
       </div>
       <span className="shrink-0 text-2xl text-stone-300">›</span>

@@ -225,8 +225,8 @@ export function RefundPanel({
           <div className="mt-1 grid grid-cols-2 gap-2">
             {(
               [
-                ["tunai", "💵 Tunai dari laci"],
-                [data.sale.metodeBayar, data.sale.metodeBayar === "qris" ? "📱 QRIS balik" : "🏦 Transfer balik"],
+                ["tunai", "Tunai dari laci"],
+                [data.sale.metodeBayar, data.sale.metodeBayar === "qris" ? "QRIS balik" : "Transfer balik"],
               ] as const
             ).map(([m, label]) => (
               <button

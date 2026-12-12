@@ -79,7 +79,7 @@ describe("shift aktif: gagal dibaca dikatakan apa adanya", () => {
     // Tombolnya hanya boleh hidup di cabang `!aktif` yang SUDAH dipastikan
     // bukan galat — jadi ia harus berada sesudah percabangan gagal.
     const iGagal = KODE.indexOf("{gagalAktif ? (");
-    const iTombol = KODE.indexOf("🔓 Buka Kasir");
+    const iTombol = KODE.indexOf("<Ikon i={LockOpenIcon} /> Buka Kasir");
     expect(iTombol).toBeGreaterThan(iGagal);
   });
 

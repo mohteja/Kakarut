@@ -6,6 +6,8 @@ import { ErrorText, Modal, SpinnerAtauGalat, btnPrimary, btnSecondary, inputClas
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 import { formatRupiah, formatTanggalRingkas, formatWaktu } from "../lib/format";
+import { Ikon } from "./Ikon";
+import { CircleCheckIcon, HourglassIcon, LockIcon, LockKeyholeIcon, LockOpenIcon, MapPinIcon, NotebookPenIcon, XIcon } from "lucide-react";
 
 /** Label + warna selisih kas (fisik − seharusnya). */
 function selisihInfo(selisih: number | null) {
@@ -91,21 +93,21 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
               </span>
             )}
             {data.branch_nama && (
-              <span className="text-sm font-medium text-stone-600">📍 {data.branch_nama}</span>
+              <span className="text-sm font-medium text-stone-600"><Ikon i={MapPinIcon} /> {data.branch_nama}</span>
             )}
           </div>
 
           {/* Siapa buka & tutup */}
           <div className="grid gap-2 sm:grid-cols-2">
             <div className="rounded-lg border border-stone-200 p-3">
-              <div className="text-xs text-stone-500">🔓 Dibuka oleh</div>
+              <div className="text-xs text-stone-500"><Ikon i={LockOpenIcon} /> Dibuka oleh</div>
               <div className="font-semibold text-stone-800">{data.dibuka_oleh || "—"}</div>
               <div className="text-xs text-stone-500">
                 {formatTanggalRingkas(data.dibuka_pada)} · {formatWaktu(data.dibuka_pada)}
               </div>
             </div>
             <div className="rounded-lg border border-stone-200 p-3">
-              <div className="text-xs text-stone-500">🔒 Ditutup oleh</div>
+              <div className="text-xs text-stone-500"><Ikon i={LockIcon} /> Ditutup oleh</div>
               <div className="font-semibold text-stone-800">{data.ditutup_oleh || "—"}</div>
               <div className="text-xs text-stone-500">
                 {data.ditutup_pada
@@ -140,13 +142,13 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
           )}
           {data.catatan && (
             <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              📝 {data.catatan}
+              <Ikon i={NotebookPenIcon} /> {data.catatan}
             </div>
           )}
 
           {data.hitungan_dikunci_pada && (
             <div className="text-xs text-stone-500">
-              🔐 Hitungan dikunci {formatWaktu(data.hitungan_dikunci_pada)} — nominal fisik
+              <Ikon i={LockKeyholeIcon} /> Hitungan dikunci {formatWaktu(data.hitungan_dikunci_pada)} — nominal fisik
               ditetapkan sebelum kas seharusnya terlihat.
             </div>
           )}
@@ -155,7 +157,7 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
           {data.status_selisih === "menunggu" && (
             <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
               <div className="text-sm font-semibold text-amber-900">
-                ⏳ Selisih kas menunggu keputusan
+                <Ikon i={HourglassIcon} /> Selisih kas menunggu keputusan
               </div>
               {data.selisih_alasan && (
                 <div className="text-sm text-amber-800">
@@ -177,14 +179,14 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
                       disabled={putuskan.isPending}
                       className={btnPrimary}
                     >
-                      ✅ Terima selisih
+                      <Ikon i={CircleCheckIcon} /> Terima selisih
                     </button>
                     <button
                       onClick={() => putuskan.mutate("ditolak")}
                       disabled={putuskan.isPending}
                       className={btnSecondary}
                     >
-                      ✖ Tolak
+                      <Ikon i={XIcon} /> Tolak
                     </button>
                   </div>
                 </>
@@ -197,7 +199,7 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
           )}
           {data.status_selisih === "disetujui" && (
             <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
-              ✅ Selisih <b>diterima</b>
+              <Ikon i={CircleCheckIcon} /> Selisih <b>diterima</b>
               {data.selisih_disetujui_oleh ? ` oleh ${data.selisih_disetujui_oleh}` : ""}
               {data.selisih_diputus_pada
                 ? ` · ${formatTanggalRingkas(data.selisih_diputus_pada)}`
@@ -206,7 +208,7 @@ export function ShiftDetailModal({ shiftId, onClose }: { shiftId: string | null;
           )}
           {data.status_selisih === "ditolak" && (
             <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
-              ✖ Selisih <b>ditolak</b>
+              <Ikon i={XIcon} /> Selisih <b>ditolak</b>
               {data.selisih_disetujui_oleh ? ` oleh ${data.selisih_disetujui_oleh}` : ""}
               {data.alasan_tolak ? ` — ${data.alasan_tolak}` : ""}
               <div className="mt-1 text-xs text-red-700">

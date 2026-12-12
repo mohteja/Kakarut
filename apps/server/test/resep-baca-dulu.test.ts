@@ -58,7 +58,7 @@ describe("dua bendera, dan yang mana menjaga apa", () => {
 
   it("tombol Edit hanya untuk yang berhak, dan hanya saat terkunci", () => {
     expect(HAL).toContain("{bolehUbah && !sedangUbah && (");
-    expect(HAL).toContain("✏️ Edit resep");
+    expect(HAL).toContain("<Ikon i={PencilIcon} /> Edit resep");
     // Simpan & Arsipkan pindah ke mode ubah — keduanya di blok yang sama.
     expect(HAL).toContain("{sedangUbah && (");
   });
@@ -125,7 +125,7 @@ describe("konfirmasi simpan HIDUP di mode yang benar", () => {
     const tanda = HAL.indexOf("✓ Tersimpan");
     expect(tanda).toBeGreaterThan(0);
     // Blok baca dikenali dari tombol Edit yang cuma ada di sana.
-    const bacaMulai = HAL.indexOf("✏️ Edit resep");
+    const bacaMulai = HAL.indexOf("<Ikon i={PencilIcon} /> Edit resep");
     const ubahMulai = HAL.indexOf('onClick={() => simpan.mutate()}');
     expect(bacaMulai).toBeGreaterThan(0);
     expect(ubahMulai).toBeGreaterThan(bacaMulai);

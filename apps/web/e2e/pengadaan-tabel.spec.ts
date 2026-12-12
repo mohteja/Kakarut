@@ -288,13 +288,13 @@ test("Permintaan Stok: bentuk tabel dirender, dan pilihannya bertahan sesudah mu
   await expect(page.getByRole("heading", { name: /Data Permintaan Stok/ })).toBeVisible();
 
   // Bawaannya KARTU — bentuk yang sudah ada sebelum tombol ini.
-  await expect(page.getByRole("button", { name: "🗂 Kartu" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Kartu", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(page.locator("table")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "☰ Tabel" }).click();
+  await page.getByRole("button", { name: "Tabel", exact: true }).click();
   await expect(page.locator("table thead th").first()).toBeVisible({ timeout: 10_000 });
   expect(await page.locator("table thead th").allTextContents()).toEqual([
     "Dokumen",
@@ -313,7 +313,7 @@ test("Permintaan Stok: bentuk tabel dirender, dan pilihannya bertahan sesudah mu
    * yang tak pernah dilaporkan siapa pun, sebab orangnya cuma mengklik lagi.
    */
   await page.reload();
-  await expect(page.getByRole("button", { name: "☰ Tabel" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Tabel", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
     { timeout: 10_000 },
@@ -362,7 +362,7 @@ test("Permintaan Stok: lencana jalur membuka HALAMAN DOKUMEN fakturnya", async (
   await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await page.goto("/permintaan-stok");
   await expect(page.getByRole("heading", { name: /Data Permintaan Stok/ })).toBeVisible();
-  await page.getByRole("button", { name: "☰ Tabel" }).click();
+  await page.getByRole("button", { name: "Tabel", exact: true }).click();
   await expect(page.locator("table tbody tr").first()).toBeVisible({ timeout: 10_000 });
 
   /*
@@ -413,7 +413,7 @@ test("Permintaan Stok: lencana jalur di bentuk KARTU juga membuka halaman dokume
   await page.goto("/permintaan-stok");
   await expect(page.getByRole("heading", { name: /Data Permintaan Stok/ })).toBeVisible();
   // Bawaannya kartu — tak ada tombol yang ditekan lebih dulu, dan itu premisnya.
-  await expect(page.getByRole("button", { name: "🗂 Kartu" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Kartu", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -464,13 +464,13 @@ test("Beli Perlengkapan: bentuk tabel dirender, dan pilihannya bertahan sesudah 
 
   // Bawaannya KARTU — bentuk yang sudah ada sebelum tombol ini, jadi tak ada
   // yang berubah bagi pemakai yang tak menyentuhnya.
-  await expect(page.getByRole("button", { name: "🗂 Kartu" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Kartu", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(page.locator("table")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "☰ Tabel" }).click();
+  await page.getByRole("button", { name: "Tabel", exact: true }).click();
   await expect(page.locator("table thead th").first()).toBeVisible({ timeout: 10_000 });
   expect(await page.locator("table thead th").allTextContents()).toEqual([
     "Dokumen",
@@ -487,7 +487,7 @@ test("Beli Perlengkapan: bentuk tabel dirender, dan pilihannya bertahan sesudah 
   // gagal diam-diam (aksesnya sendiri bisa melempar di peramban yang memblokir
   // penyimpanan), jadi "kode memanggil tulisLokal" bukan bukti apa pun.
   await page.reload();
-  await expect(page.getByRole("button", { name: "☰ Tabel" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Tabel", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
     { timeout: 10_000 },
@@ -509,7 +509,7 @@ test("Beli Perlengkapan: satu baris tabel = satu FAKTUR, dan ubinnya angka serve
 
   await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await page.goto("/perlengkapan/beli");
-  await page.getByRole("button", { name: "☰ Tabel" }).click();
+  await page.getByRole("button", { name: "Tabel", exact: true }).click();
   await expect(page.locator("table thead th").first()).toBeVisible({ timeout: 10_000 });
 
   /*
@@ -521,6 +521,6 @@ test("Beli Perlengkapan: satu baris tabel = satu FAKTUR, dan ubinnya angka serve
   expect(barisTabel).toBe(Math.min(data.total, 20));
 
   // UBIN dari `ringkas` server, bukan jumlahan baris yang kebetulan tampil.
-  const ubin = page.locator("text=🛒 Perlu diurus").locator("..");
+  const ubin = page.locator("text=Perlu diurus").locator("..");
   await expect(ubin).toContainText(`${data.ringkas.butuh_aksi} faktur`);
 });

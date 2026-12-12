@@ -158,7 +158,7 @@ test("papan Pesanan Masuk: owner lihat saja, tanpa tombol tanda", async ({ page,
   await page.getByTestId("kotak-pesanan").first().click();
   await expect(page.getByRole("button", { name: "Riwayat" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Pindahkan ke Selesai/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "✅ Selesai", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("sajian-selesai")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Kembalikan/ })).toHaveCount(0);
 });
 

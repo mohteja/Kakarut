@@ -67,7 +67,7 @@ test("penggajian: HRD atur gaji, buat periode, bonus, finalkan; karyawan melihat
   // 1) Atur gaji karyawan — bulanan Rp 3.000.000.
   await page.locator("aside nav").getByRole("link", { name: /Penggajian/ }).click();
   await expect(page).toHaveURL(/\/gaji$/);
-  await page.getByRole("link", { name: "⚙️ Setelan Gaji" }).click();
+  await page.getByRole("link", { name: "Setelan Gaji", exact: true }).click();
   const baris = page.getByTestId("baris-setelan-gaji").filter({ hasText: "Karyawan Gaji E2E" });
   await expect(baris).toContainText("Belum diatur");
   await baris.getByRole("button", { name: "Atur" }).click();
@@ -76,7 +76,7 @@ test("penggajian: HRD atur gaji, buat periode, bonus, finalkan; karyawan melihat
   await expect(baris).toContainText("Bulanan");
 
   // 2) Periode khusus satu hari (hari ini) — langsung dihitung server.
-  await page.getByRole("link", { name: "📅 Periode" }).click();
+  await page.getByRole("link", { name: "Periode", exact: true }).click();
   await page.getByLabel(/Periode khusus/).check();
   const hari = hariIniJakarta();
   await page.getByLabel("Mulai").fill(hari);

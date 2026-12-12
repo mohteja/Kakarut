@@ -4,6 +4,8 @@ import type { MejaKosongLogRow, MejaStatusDto } from "@kakarut/shared";
 import { Modal, Spinner, btnSecondary } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { ReceiptIcon } from "lucide-react";
 
 /**
  * Status okupansi meja — dipakai bersama oleh halaman Meja dan modal "Pilih
@@ -157,7 +159,7 @@ export function KosongkanMejaModal({
           </p>
           <div className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700">
             {meja.bill_terbuka > 0 && (
-              <div>🧾 {meja.bill_terbuka} pesanan belum dibayar</div>
+              <div><Ikon i={ReceiptIcon} /> {meja.bill_terbuka} pesanan belum dibayar</div>
             )}
             {!!meja.qr_menunggu_bayar && <div>{meja.qr_menunggu_bayar} pesanan QR menunggu pembayaran di kasir</div>}
             {meja.transaksi_aktif > 0 && (

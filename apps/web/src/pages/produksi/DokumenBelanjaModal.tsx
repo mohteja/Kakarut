@@ -6,6 +6,8 @@ import type { StokMasukRow } from "@kakarut/shared";
 import { badgeFaktur, labelTahapRingkas, type FakturGroup } from "./TambahStokPage";
 import { AreaCetak } from "../../components/AreaCetak";
 import { lolosHtml as esc } from "@kakarut/shared";
+import { Ikon } from "../../components/Ikon";
+import { BanknoteIcon, FactoryIcon, FileTextIcon, MapPinIcon, NotebookPenIcon, PackageIcon, PhoneIcon, PrinterIcon, ReceiptIcon, ShoppingCartIcon, StoreIcon, WrenchIcon } from "lucide-react";
 
 /** Stylesheet dokumen — DI-SCOPE ke `.dok` agar aman dipakai saat buat PDF. */
 const DOK_CSS = `.dok{font-family:system-ui,-apple-system,Arial,sans-serif;color:#111;max-width:640px;margin:0 auto;padding:0 4px;font-size:13px;line-height:1.45;background:#fff}
@@ -96,7 +98,7 @@ export function DokumenBelanjaModal({
       <div className={`border-b pb-2 ${cetak ? "border-black" : "border-stone-200"}`}>
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-base font-bold">🧾 {judul}</div>
+            <div className="text-base font-bold"><Ikon i={ReceiptIcon} /> {judul}</div>
             <div className={`text-xs ${cetak ? "" : "text-stone-500"}`}>
               {grup.noFaktur && <span className="font-mono">{grup.noFaktur} · </span>}
               {formatTanggalRingkas(grup.waktu)} · {formatWaktu(grup.waktu)}
@@ -111,9 +113,9 @@ export function DokumenBelanjaModal({
           )}
         </div>
         <div className={`mt-1 text-xs ${cetak ? "" : "text-stone-500"}`}>
-          {grup.cabang && <>🏪 {grup.cabang}</>}
-          {grup.dikerjakanOleh && <> · 🔧 pembelanja: {grup.dikerjakanOleh}</>}
-          {grup.catatan && <> · 📝 {grup.catatan}</>}
+          {grup.cabang && <><Ikon i={StoreIcon} /> {grup.cabang}</>}
+          {grup.dikerjakanOleh && <> · <Ikon i={WrenchIcon} /> pembelanja: {grup.dikerjakanOleh}</>}
+          {grup.catatan && <> · <Ikon i={NotebookPenIcon} /> {grup.catatan}</>}
         </div>
         {/* TUJUAN BARANG dibuat besar & mencolok agar tak salah kirim */}
         {grup.tujuanCabang && (
@@ -122,7 +124,7 @@ export function DokumenBelanjaModal({
               cetak ? "border-2 border-black" : "bg-purple-100 text-purple-900"
             }`}
           >
-            📦 Barang untuk: → {grup.tujuanCabang}
+            <Ikon i={PackageIcon} /> Barang untuk: → {grup.tujuanCabang}
             {campuran && (
               <div className={`text-xs font-semibold ${cetak ? "" : "text-purple-700"}`}>
                 {nKeCabang} bahan dikirim ke cabang · {nDiSini} bahan produksi tetap di{" "}
@@ -138,16 +140,16 @@ export function DokumenBelanjaModal({
         {grupSupplier.map((s, i) => (
           <div key={i}>
             <div className="text-sm font-bold">
-              {s.nama ? <>🏪 {s.nama}</> : "🛒 Tanpa supplier (bebas beli di mana)"}
+              {s.nama ? <><Ikon i={StoreIcon} /> {s.nama}</> : <><Ikon i={ShoppingCartIcon} /> Tanpa supplier (bebas beli di mana)</>}
               {s.telepon && (
                 <span className={`font-normal ${cetak ? "" : "text-stone-500"}`}>
                   {" "}
-                  · 📞 {s.telepon}
+                  · <Ikon i={PhoneIcon} /> {s.telepon}
                 </span>
               )}
             </div>
             {s.alamat && (
-              <div className={`text-xs ${cetak ? "" : "text-stone-500"}`}>📍 {s.alamat}</div>
+              <div className={`text-xs ${cetak ? "" : "text-stone-500"}`}><Ikon i={MapPinIcon} /> {s.alamat}</div>
             )}
             <table className="mt-1 w-full text-sm">
               <tbody className={`divide-y ${cetak ? "divide-stone-300" : "divide-stone-100"}`}>
@@ -168,7 +170,7 @@ export function DokumenBelanjaModal({
                                 : "bg-stone-200 text-stone-700"
                           }`}
                         >
-                          {r.tujuan_branch_id != null ? "📦 " : "🏭 "}
+                          {r.tujuan_branch_id != null ? <><Ikon i={PackageIcon} /> </> : <><Ikon i={FactoryIcon} /> </>}
                           {tujuanBaris(r)}
                         </span>
                       )}
@@ -208,7 +210,7 @@ export function DokumenBelanjaModal({
           <b>{formatRupiah(totalRab)}</b>
         </div>
         <div className="flex justify-between">
-          <span>💸 Dana cair</span>
+          <span><Ikon i={BanknoteIcon} /> Dana cair</span>
           <b className={cetak ? "" : "text-emerald-700"}>{formatRupiah(grup.danaCair)}</b>
         </div>
         {Math.abs(sisa) >= 0.5 && (
@@ -290,7 +292,7 @@ export function DokumenBelanjaModal({
 
   return (
     <>
-      <Modal open onClose={onClose} title={`📄 ${judul}`} lebar="max-w-xl">
+      <Modal open onClose={onClose} title={`${judul}`} lebar="max-w-xl">
         {isi(false)}
 
         <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -298,10 +300,10 @@ export function DokumenBelanjaModal({
             Tutup
           </button>
           <button onClick={() => window.print()} className={btnSecondary}>
-            🖨 Cetak ke printer
+            <Ikon i={PrinterIcon} /> Cetak ke printer
           </button>
           <button onClick={simpanPdf} disabled={pdfBusy} className={btnPrimary}>
-            {pdfBusy ? "Membuat PDF…" : "📄 Download PDF"}
+            {pdfBusy ? "Membuat PDF…" : <><Ikon i={FileTextIcon} /> Download PDF</>}
           </button>
         </div>
       </Modal>

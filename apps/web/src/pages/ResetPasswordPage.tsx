@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { btnPrimary, InputPassword } from "../components/ui";
 import { api } from "../lib/api";
+import { Ikon } from "../components/Ikon";
+import { CircleCheckIcon, LockKeyholeIcon } from "lucide-react";
 
 /** Atur ulang password dari tautan email (?token=...). */
 export function ResetPasswordPage() {
@@ -72,7 +74,7 @@ export function ResetPasswordPage() {
           ← Kembali ke beranda
         </Link>
         <div className="mb-6 text-center">
-          <div className="text-3xl">🔐</div>
+          <div className="text-3xl"><Ikon i={LockKeyholeIcon} /></div>
           <h1 className="mt-2 text-2xl font-bold text-stone-800">Atur Ulang Password</h1>
         </div>
 
@@ -88,7 +90,7 @@ export function ResetPasswordPage() {
         ) : done ? (
           <div className="space-y-4 text-center">
             <div className="rounded-lg bg-green-50 px-3 py-3 text-sm text-green-700">
-              ✅ Password berhasil diatur ulang. Silakan masuk dengan password baru.
+              <Ikon i={CircleCheckIcon} /> Password berhasil diatur ulang. Silakan masuk dengan password baru.
             </div>
             <Link to="/login" className={`${btnPrimary} block w-full text-center`}>
               Masuk

@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { SERVER_STATUS_EVENT } from "../lib/api";
+import { Ikon } from "./Ikon";
+import { SettingsIcon } from "lucide-react";
 
 /**
  * Overlay "server sedang diperbarui": muncul saat API tak terjangkau (mis.
@@ -48,7 +50,7 @@ export function ServerStatusOverlay() {
   if (!down) return null;
   return (
     <div className="fixed inset-0 z-[2000] flex flex-col items-center justify-center gap-3 bg-stone-900/85 p-6 text-center text-white backdrop-blur-sm">
-      <div className="text-5xl">⚙️</div>
+      <div className="text-5xl"><Ikon i={SettingsIcon} /></div>
       <div className="text-lg font-bold">Server sedang diperbarui</div>
       <p className="max-w-xs text-sm text-stone-300">
         Aplikasi sedang memasang versi terbaru atau koneksi terputus sesaat. Halaman akan otomatis

@@ -6,6 +6,8 @@ import { Modal, ErrorText, btnPrimary, btnSecondary, inputClass } from "../../co
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import type { FakturGroup } from "./TambahStokPage";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, SaveIcon } from "lucide-react";
 
 /**
  * LAPORAN HARGA — catat harga riil yang dibayar per bahan SETELAH belanja
@@ -102,13 +104,13 @@ export function LaporanHargaModal({
   const bergerak = (dampak?.bahan ?? []).filter((b) => b.acuan_baru !== b.acuan_lama);
 
   return (
-    <Modal open onClose={onClose} title="💰 Laporan Harga" lebar="max-w-lg">
+    <Modal open onClose={onClose} title="Laporan Harga" lebar="max-w-lg">
       <div className="space-y-3">
         <div className="rounded-lg border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-sm text-emerald-800">
           Catat <b>harga yang benar-benar dibayar</b> tiap bahan sesuai nota belanja — memperbarui
           harga acuan yang jadi dasar HPP resep &amp; laba-rugi, dan tercatat per lot di kartu
           persediaan. Setelah dilaporkan, faktur ini berstatus{" "}
-          <b>✅ Selesai</b>.
+          <b><Ikon i={CircleCheckIcon} /> Selesai</b>.
         </div>
         <div className="max-h-64 space-y-1.5 overflow-y-auto">
           {rows.map((r) => (
@@ -221,7 +223,7 @@ export function LaporanHargaModal({
             disabled={!adaIsi || salahKetik.length > 0 || simpan.isPending}
             className={btnPrimary}
           >
-            {simpan.isPending ? "Menyimpan…" : "💾 Simpan Laporan Harga"}
+            {simpan.isPending ? "Menyimpan…" : <><Ikon i={SaveIcon} /> Simpan Laporan Harga</>}
           </button>
         </div>
       </div>

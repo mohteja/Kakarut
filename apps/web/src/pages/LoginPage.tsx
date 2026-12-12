@@ -8,6 +8,8 @@ import { PESAN_KIRIM_ULANG } from "../lib/pesan-verifikasi";
 import { NILAI_SESI_BERAKHIR, PARAM_SESI, PESAN_SESI_BERAKHIR } from "../lib/pesan-sesi";
 import { SEBAB_LOGIN } from "@kakarut/shared";
 import { ApiError } from "../lib/api";
+import { Ikon } from "../components/Ikon";
+import { AlarmClockIcon, ReceiptIcon, ShirtIcon } from "lucide-react";
 
 export function LoginPage() {
   const { login, masukTamu, kirimUlangVerifikasi } = useAuth();
@@ -136,7 +138,7 @@ export function LoginPage() {
         </div>
         {sesiBerakhir && (
           <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            ⏰ {PESAN_SESI_BERAKHIR}
+            <Ikon i={AlarmClockIcon} /> {PESAN_SESI_BERAKHIR}
           </div>
         )}
         <form onSubmit={onSubmit} className="space-y-4">
@@ -247,7 +249,7 @@ export function LoginPage() {
               disabled={tamuLoading !== null}
               className="rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
             >
-              {tamuLoading === "owner" ? "Masuk…" : "👔 Tamu Owner"}
+              {tamuLoading === "owner" ? "Masuk…" : <><Ikon i={ShirtIcon} /> Tamu Owner</>}
             </button>
             <button
               type="button"
@@ -255,7 +257,7 @@ export function LoginPage() {
               disabled={tamuLoading !== null}
               className="rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
             >
-              {tamuLoading === "kasir" ? "Masuk…" : "🧾 Tamu Kasir"}
+              {tamuLoading === "kasir" ? "Masuk…" : <><Ikon i={ReceiptIcon} /> Tamu Kasir</>}
             </button>
           </div>
           <p className="mt-2 text-center text-xs text-stone-400">Data contoh bersama · absen tanpa lokasi</p>

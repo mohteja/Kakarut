@@ -30,6 +30,8 @@ import type { TahapNavState } from "./TahapPage";
 import { DokumenBelanjaModal } from "./DokumenBelanjaModal";
 import { DokumenKirimModal } from "./DokumenKirimModal";
 import { LaporanHargaModal } from "./LaporanHargaModal";
+import { Ikon } from "../../components/Ikon";
+import { BanIcon, BanknoteIcon, BookOpenIcon, CircleXIcon, ClipboardListIcon, CookingPotIcon, FileTextIcon, HourglassIcon, Link2Icon, PrinterIcon, ScrollTextIcon, StoreIcon, Trash2Icon, WalletIcon } from "lucide-react";
 
 
 /**
@@ -239,7 +241,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
       <div className={`border-b pb-2 ${cetak ? "border-black" : "border-stone-200"}`}>
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-base font-bold">📋 {judulDok}</div>
+            <div className="text-base font-bold"><Ikon i={ClipboardListIcon} /> {judulDok}</div>
             <div className={`text-xs ${cetak ? "" : "text-stone-500"}`}>
               {grup.nomor && <span className="font-mono">{grup.nomor} · </span>}
               {formatTanggalRingkas(grup.waktu)} · {formatWaktu(grup.waktu)}
@@ -266,7 +268,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
 
       {log && log.rows.length > 0 && (
         <div className={`mt-3 rounded-lg border p-2 ${cetak ? "border-black" : "border-stone-200"}`}>
-          <div className="mb-1 text-sm font-semibold">📜 Riwayat tahap</div>
+          <div className="mb-1 text-sm font-semibold"><Ikon i={ScrollTextIcon} /> Riwayat tahap</div>
           <ol className="space-y-0.5 text-sm">
             {log.rows.map((l) => (
               <li key={l.id} className="flex gap-2">
@@ -286,7 +288,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
 
       {dana && dana.rows.length > 0 && (
         <div className={`mt-3 rounded-lg border p-2 ${cetak ? "border-black" : "border-emerald-200"}`}>
-          <div className="mb-1 text-sm font-semibold">💸 Buku dana faktur</div>
+          <div className="mb-1 text-sm font-semibold"><Ikon i={BanknoteIcon} /> Buku dana faktur</div>
           <ul className="space-y-0.5 text-sm">
             {dana.rows.map((d) => (
               <li key={d.id} className="flex justify-between gap-2">
@@ -334,23 +336,23 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
                         to={`/resep?bahan=${r.ingredient_id}`}
                         className="ml-1.5 whitespace-nowrap text-xs font-medium text-orange-600 hover:underline"
                       >
-                        📖 resep
+                        <Ikon i={BookOpenIcon} /> resep
                       </Link>
                     )}
                     {ditolak && (
                       <span className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-700">
-                        ❌ ditolak
+                        <Ikon i={CircleXIcon} /> ditolak
                       </span>
                     )}
                     {tipe === "beli" && r.supplier_bahan && (
                       <div className={`mt-0.5 text-xs font-normal ${cetak ? "" : "text-stone-600"}`}>
-                        🏪 {r.supplier_bahan}
+                        <Ikon i={StoreIcon} /> {r.supplier_bahan}
                         {r.supplier_bahan_telepon && <span> · {r.supplier_bahan_telepon}</span>}
                       </div>
                     )}
                     {r.exp_date && (
                       <div className={`mt-0.5 text-[11px] font-normal ${cetak ? "" : "text-stone-500"}`}>
-                        ⏳ exp {formatTanggalRingkas(r.exp_date)}
+                        <Ikon i={HourglassIcon} /> exp {formatTanggalRingkas(r.exp_date)}
                       </div>
                     )}
                   </td>
@@ -363,7 +365,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
                     )}
                     {r.batch_teks && (
                       <div className={`text-xs font-semibold ${cetak ? "" : "text-orange-600"}`}>
-                        🍳 {r.batch_teks}
+                        <Ikon i={CookingPotIcon} /> {r.batch_teks}
                       </div>
                     )}
                   </td>
@@ -483,7 +485,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
     .filter((a) => URUTAN_TAHAP[a.ke] > tahapTerawal && !(isWorkOrderFaktur && a.ke === "dikonfirmasi"))
     .map((a) =>
       tipe === "beli" && adaTujuan && a.ke === "menunggu"
-        ? { ...a, label: "📦 Tiba di CK (semua barang di CK)" }
+        ? { ...a, label: "Tiba di CK (semua barang di CK)" }
         : a,
     );
 
@@ -496,13 +498,13 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
               ← {t.judul}
             </Link>
             <button onClick={salinTautan} className={btnSecondary}>
-              {tautanTersalin ? "✓ Tautan tersalin" : "🔗 Salin tautan"}
+              {tautanTersalin ? "✓ Tautan tersalin" : <><Ikon i={Link2Icon} /> Salin tautan</>}
             </button>
             <button onClick={() => window.print()} className={btnSecondary}>
-              🖨 Cetak
+              <Ikon i={PrinterIcon} /> Cetak
             </button>
             <button onClick={simpanPdf} disabled={pdfBusy} className={btnPrimary}>
-              {pdfBusy ? "Membuat PDF…" : "📄 Download PDF"}
+              {pdfBusy ? "Membuat PDF…" : <><Ikon i={FileTextIcon} /> Download PDF</>}
             </button>
           </div>
         }
@@ -537,7 +539,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
                 aria-label="Ubah tahap faktur dari detail"
                 className="cursor-pointer rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white hover:bg-orange-500"
               >
-                <option value="">➡ Ubah Tahap</option>
+                <option value="">Ubah Tahap</option>
                 {opsiTahap.map((a) => (
                   <option key={a.ke} value={a.ke}>
                     {a.label}
@@ -550,7 +552,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
                 onClick={() => setDokumen(true)}
                 className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:border-orange-400 hover:text-orange-700"
               >
-                📄{" "}
+                <Ikon i={FileTextIcon} />{" "}
                 {grup.rows.every((r) => r.status === "rencana" || r.status === "ditolak")
                   ? "Dokumen RAB"
                   : "Dokumen belanja"}
@@ -565,7 +567,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
                     : "border-emerald-500 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                 }`}
               >
-                💰 {sinyal.laporanSelesai ? "Ubah Laporan Harga" : "Laporan Harga"}
+                <Ikon i={WalletIcon} /> {sinyal.laporanSelesai ? "Ubah Laporan Harga" : "Laporan Harga"}
               </button>
             )}
             {sinyal.adaTerkirim && (
@@ -573,7 +575,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
                 onClick={() => setDokumenKirim(true)}
                 className="rounded-lg border border-purple-300 bg-white px-4 py-2 text-sm font-semibold text-purple-700 hover:border-purple-500"
               >
-                📄 Dokumen kirim
+                <Ikon i={FileTextIcon} /> Dokumen kirim
               </button>
             )}
             <button
@@ -582,7 +584,7 @@ export function FakturDetailPage({ tipe }: { tipe: JenisPengadaan }) {
                 dariPermintaan ? "bg-amber-600 hover:bg-amber-700" : "bg-red-600 hover:bg-red-700"
               }`}
             >
-              {dariPermintaan ? "🚫 Batalkan" : "🗑 Hapus"}
+              {dariPermintaan ? <><Ikon i={BanIcon} /> Batalkan</> : <><Ikon i={Trash2Icon} /> Hapus</>}
             </button>
           </div>
         </>

@@ -14,6 +14,8 @@ import {
 } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../lib/api";
+import { Ikon } from "../../components/Ikon";
+import { BookOpenIcon, CircleCheckIcon, MailIcon, PlaneIcon, PlugIcon } from "lucide-react";
 
 const DEFAULT_TEST_HTML = `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#1c1917;max-width:520px">
   <h2 style="margin:0 0 8px">Halo 👋</h2>
@@ -109,7 +111,7 @@ export function SmtpPage() {
 
   return (
     <div className="max-w-2xl">
-      <PageTitle>✉️ Pengaturan Email (SMTP)</PageTitle>
+      <PageTitle><Ikon i={MailIcon} /> Pengaturan Email (SMTP)</PageTitle>
       <p className="mb-4 text-sm text-stone-500">
         Konfigurasi server SMTP untuk email sistem (reset password &amp; undangan karyawan). Jika
         kosong, sistem memakai Resend (bila diatur di server) atau email tidak terkirim.
@@ -215,7 +217,7 @@ export function SmtpPage() {
           <ErrorText error={simpan.error} />
           {simpan.isSuccess && (
             <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-              ✅ Pengaturan tersimpan.
+              <Ikon i={CircleCheckIcon} /> Pengaturan tersimpan.
             </div>
           )}
           <div className="flex flex-wrap gap-2 pt-1">
@@ -228,12 +230,12 @@ export function SmtpPage() {
               disabled={testKoneksi.isPending}
               className={btnSecondary}
             >
-              {testKoneksi.isPending ? "Menguji…" : "🔌 Test Koneksi"}
+              {testKoneksi.isPending ? "Menguji…" : <><Ikon i={PlugIcon} /> Test Koneksi</>}
             </button>
           </div>
           {testKoneksi.isSuccess && (
             <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-              ✅ Koneksi SMTP berhasil.
+              <Ikon i={CircleCheckIcon} /> Koneksi SMTP berhasil.
             </div>
           )}
           <ErrorText error={testKoneksi.error} />
@@ -242,7 +244,7 @@ export function SmtpPage() {
 
       {/* Kirim test email — tujuan, subjek, & isi bisa diedit + pratinjau */}
       <Card className="mt-4 p-5">
-        <h2 className="mb-1 font-bold text-stone-800">✈ Kirim Test Email</h2>
+        <h2 className="mb-1 font-bold text-stone-800"><Ikon i={PlaneIcon} /> Kirim Test Email</h2>
         <p className="mb-3 text-sm text-stone-500">
           Tentukan tujuan, subjek, dan isi email. Pratinjau tampil di bawah — sunting isinya
           lalu kirim untuk memastikan email tampil sesuai harapan.
@@ -298,11 +300,11 @@ export function SmtpPage() {
             disabled={testEmail.isPending || !testTo.trim()}
             className={btnPrimary}
           >
-            {testEmail.isPending ? "Mengirim…" : "✈ Kirim Test Email"}
+            {testEmail.isPending ? "Mengirim…" : <><Ikon i={PlaneIcon} /> Kirim Test Email</>}
           </button>
           {testEmail.isSuccess && (
             <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-              ✅ Test email terkirim ke {testEmail.data.to} (via {testEmail.data.provider}).
+              <Ikon i={CircleCheckIcon} /> Test email terkirim ke {testEmail.data.to} (via {testEmail.data.provider}).
             </div>
           )}
           <ErrorText error={testEmail.error} />
@@ -311,7 +313,7 @@ export function SmtpPage() {
 
       {/* Panduan */}
       <Card className="mt-4 p-4">
-        <h2 className="mb-2 font-bold text-stone-800">📖 Panduan Konfigurasi</h2>
+        <h2 className="mb-2 font-bold text-stone-800"><Ikon i={BookOpenIcon} /> Panduan Konfigurasi</h2>
         <dl className="space-y-1.5 text-sm">
           {[
             ["Gmail", "smtp.gmail.com · Port 587 (STARTTLS) atau 465 (SSL) · pakai App Password"],

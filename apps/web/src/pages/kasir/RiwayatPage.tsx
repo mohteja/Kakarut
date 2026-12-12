@@ -9,11 +9,13 @@ import { api } from "../../lib/api";
 import { formatDurasi, formatRupiah, formatWaktu, hariIniWIB } from "../../lib/format";
 import { ReceiptModal, type SaleResult } from "./ReceiptModal";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { ReceiptIcon, ShoppingBagIcon, StoreIcon, TimerIcon, UserRoundIcon, UtensilsIcon, XIcon } from "lucide-react";
 
 const METODE_LABEL: Record<string, string> = {
-  tunai: "💵 Tunai",
-  qris: "📱 QRIS",
-  transfer: "🏦 Transfer",
+  tunai: "Tunai",
+  qris: "QRIS",
+  transfer: "Transfer",
 };
 
 /**
@@ -134,7 +136,7 @@ export function RiwayatPage() {
                       data-testid="lencana-dibatalkan"
                       title={r.batal_alasan ?? undefined}
                     >
-                      ✖ Dibatalkan
+                      <Ikon i={XIcon} /> Dibatalkan
                     </span>
                   )}
                 </div>
@@ -143,13 +145,13 @@ export function RiwayatPage() {
                 )}
                 <div className="truncate text-sm text-stone-500">
                   {formatWaktu(r.waktu)} · {r.jumlah_item} item
-                  {dariKantor && r.cabang && ` · 🏪 ${r.cabang}`}
+                  {dariKantor && r.cabang && <> · <Ikon i={StoreIcon} /> {r.cabang}</>}
                   {r.meja && ` · ${r.meja}`}
                   {r.kasir && ` · ${r.kasir}`}
                   {` · ${METODE_LABEL[r.metode] ?? r.metode}`}
                 </div>
                 {r.konsumen && (
-                  <div className="truncate text-xs font-medium text-orange-600">👤 {r.konsumen}</div>
+                  <div className="truncate text-xs font-medium text-orange-600"><Ikon i={UserRoundIcon} /> {r.konsumen}</div>
                 )}
                 {/*
                   Lama SELURUH pesanan rampung — dari sajian pertama masuk
@@ -167,7 +169,7 @@ export function RiwayatPage() {
                         : undefined
                     }
                   >
-                    ⏱ rampung {formatDurasi(r.pesanan_durasi_detik)}
+                    <Ikon i={TimerIcon} /> rampung {formatDurasi(r.pesanan_durasi_detik)}
                   </div>
                 )}
               </div>
@@ -192,7 +194,7 @@ export function RiwayatPage() {
                     if (campur) {
                       return (
                         <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-semibold text-purple-700">
-                          {r.item_takeaway} dari {r.jumlah_item} 🥡 dibungkus
+                          {r.item_takeaway} dari {r.jumlah_item} <Ikon i={ShoppingBagIcon} /> dibungkus
                         </span>
                       );
                     }
@@ -201,15 +203,15 @@ export function RiwayatPage() {
                     return (
                       <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-semibold text-purple-700">
                         {r.sajian_takeaway
-                          ? "disajikan 🥡 bawa pulang"
-                          : "disajikan 🍽 di tempat"}
+                          ? <>disajikan <Ikon i={ShoppingBagIcon} /> bawa pulang</>
+                          : <>disajikan <Ikon i={UtensilsIcon} /> di tempat</>}
                       </span>
                     );
                   })()}
                 </div>
                 <div className="text-right">
                   <div className="font-bold text-stone-800">{formatRupiah(r.total)}</div>
-                  <div className="text-xs text-orange-600">🧾 Struk</div>
+                  <div className="text-xs text-orange-600"><Ikon i={ReceiptIcon} /> Struk</div>
                 </div>
               </div>
             </button>

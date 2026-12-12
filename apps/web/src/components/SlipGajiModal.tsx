@@ -5,6 +5,8 @@ import { api } from "../lib/api";
 import { formatRupiah, formatTanggal } from "../lib/format";
 import { unduhPdf } from "../lib/pdf";
 import { ErrorText, Modal, SpinnerAtauGalat, btnPrimary } from "./ui";
+import { Ikon } from "./Ikon";
+import { ArrowDownIcon } from "lucide-react";
 
 /**
  * SLIP GAJI — satu tampilan untuk dua pintu:
@@ -67,7 +69,7 @@ export function SlipGajiModal({
           <ErrorText error={galatPdf} />
           <div className="mt-4 flex justify-end">
             <button type="button" onClick={pdf} disabled={memuatPdf} className={btnPrimary}>
-              {memuatPdf ? "Menyiapkan…" : "⬇ Unduh PDF"}
+              {memuatPdf ? "Menyiapkan…" : <><Ikon i={ArrowDownIcon} /> Unduh PDF</>}
             </button>
           </div>
         </div>

@@ -4,6 +4,8 @@ import type { JejakBahanDto, JejakBahanRow, JenisJejakBahan } from "@kakarut/sha
 import { ErrorText, Spinner } from "../../components/ui";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { BadgePlusIcon, CalculatorIcon, ClockIcon, NotebookPenIcon, TagIcon, type LucideIcon } from "lucide-react";
 
 /**
  * RIWAYAT RESEP & HARGA — panel di bawah resep, di kedua mode.
@@ -19,11 +21,11 @@ import { formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/forma
  * saat mengedit tak bisa dipakai untuk MEMUTUSKAN apakah perlu mengedit.
  */
 
-const LABEL_JENIS: Record<JenisJejakBahan, { ikon: string; teks: string; gaya: string }> = {
-  buat: { ikon: "🆕", teks: "Dibuat", gaya: "bg-stone-100 text-stone-600" },
-  resep: { ikon: "📝", teks: "Resep", gaya: "bg-blue-100 text-blue-700" },
-  harga_sendiri: { ikon: "🏷", teks: "Harga bahan ini", gaya: "bg-amber-100 text-amber-800" },
-  harga_bahan: { ikon: "🧮", teks: "Harga penyusun", gaya: "bg-violet-100 text-violet-700" },
+const LABEL_JENIS: Record<JenisJejakBahan, { ikon: LucideIcon | null; teks: string; gaya: string }> = {
+  buat: { ikon: BadgePlusIcon, teks: "Dibuat", gaya: "bg-stone-100 text-stone-600" },
+  resep: { ikon: NotebookPenIcon, teks: "Resep", gaya: "bg-blue-100 text-blue-700" },
+  harga_sendiri: { ikon: TagIcon, teks: "Harga bahan ini", gaya: "bg-amber-100 text-amber-800" },
+  harga_bahan: { ikon: CalculatorIcon, teks: "Harga penyusun", gaya: "bg-violet-100 text-violet-700" },
 };
 
 /**
@@ -50,7 +52,7 @@ function panah(lama: number | null, baru: number | null): string | null {
 
 function BarisJejak({ r }: { r: JejakBahanRow }) {
   const label = LABEL_JENIS[r.jenis] ?? {
-    ikon: "•",
+    ikon: null,
     teks: r.jenis,
     gaya: "bg-stone-100 text-stone-600",
   };
@@ -63,7 +65,7 @@ function BarisJejak({ r }: { r: JejakBahanRow }) {
     <li className="border-t border-stone-100 py-2 first:border-t-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500">
         <span className={`rounded px-1.5 py-0.5 font-medium ${label.gaya}`}>
-          {label.ikon} {label.teks}
+          {label.ikon ? <Ikon i={label.ikon} /> : "•"} {label.teks}
         </span>
         <span>
           {formatTanggalRingkas(r.created_at)} · {formatWaktu(r.created_at)}
@@ -123,7 +125,7 @@ export function RiwayatResepPanel({
         aria-expanded={buka}
         className="flex w-full items-center justify-between text-left text-sm font-semibold text-stone-700"
       >
-        <span>🕘 Riwayat resep &amp; harga</span>
+        <span><Ikon i={ClockIcon} /> Riwayat resep &amp; harga</span>
         <span className="text-xs font-normal text-stone-400">{buka ? "Sembunyikan" : "Lihat"}</span>
       </button>
       {buka && (

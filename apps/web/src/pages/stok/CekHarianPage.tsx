@@ -19,6 +19,8 @@ import { formatAngka, formatTanggal, formatTanggalJam } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
 import { Penjelasan } from "../../components/Penjelasan";
 import { Istilah } from "../../components/Istilah";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, CircleXIcon, HourglassIcon, MapPinIcon } from "lucide-react";
 
 /**
  * CEK STOK HARIAN — permintaan pemilik (2026-11-11): saat closing cukup
@@ -194,7 +196,7 @@ export function CekHarianPage() {
       </PageTitle>
       <CabangDataBar />
       <Penjelasan id="cek-harian" judul="Cara mengisi">
-        Lihat jumlah di sistem, lalu cukup tandai <b>✅ Ada</b> atau <b>❌ Tidak ada</b> — tanpa
+        Lihat jumlah di sistem, lalu cukup tandai <b><Ikon i={CircleCheckIcon} /> Ada</b> atau <b><Ikon i={CircleXIcon} /> Tidak ada</b> — tanpa
         menghitung. Bahan yang <b>tidak ada</b> boleh langsung diisi jumlahnya (opsional); kalau
         dikosongkan, bahan itu ditandai <b>perlu dihitung</b> di <b>SO Mingguan (hitung semua)</b>.
       </Penjelasan>
@@ -203,9 +205,9 @@ export function CekHarianPage() {
         <Card className="mb-3 space-y-1 p-3 text-sm" >
           <div data-testid="status-cek-harian">
             {status.sudah_cek_hari_ini ? (
-              <span className="font-semibold text-green-700">✅ Hari ini sudah dicek.</span>
+              <span className="font-semibold text-green-700"><Ikon i={CircleCheckIcon} /> Hari ini sudah dicek.</span>
             ) : (
-              <span className="font-semibold text-amber-700">⏳ Hari ini belum dicek.</span>
+              <span className="font-semibold text-amber-700"><Ikon i={HourglassIcon} /> Hari ini belum dicek.</span>
             )}
           </div>
           <div
@@ -234,7 +236,7 @@ export function CekHarianPage() {
       {hasil && (
         <Card className="mb-3 border-green-300 bg-green-50 p-3 text-sm text-green-800" >
           <div data-testid="hasil-cek-harian">
-            ✅ SO Harian tersimpan — {hasil.sesuai} ada, {hasil.tidak} tidak ada.
+            <Ikon i={CircleCheckIcon} /> SO Harian tersimpan — {hasil.sesuai} ada, {hasil.tidak} tidak ada.
             {hasil.ringkasan && hasil.ringkasan.lebih + hasil.ringkasan.kurang > 0 && (
               <> Selisihnya menunggu persetujuan owner/admin di Riwayat SO.</>
             )}
@@ -274,9 +276,9 @@ export function CekHarianPage() {
                     lengkap ? "border-green-300 bg-green-50" : "border-stone-200 bg-white"
                   }`}
                 >
-                  <div className="font-semibold text-stone-800">📍 {namaBucket(b)}</div>
+                  <div className="font-semibold text-stone-800"><Ikon i={MapPinIcon} /> {namaBucket(b)}</div>
                   <div className={`text-xs ${lengkap ? "font-semibold text-green-700" : "text-stone-500"}`}>
-                    {isi.length} bahan · {lengkap ? "✅ sudah dicek hari ini" : `${sudah}/${isi.length} dicek hari ini`}
+                    {isi.length} bahan · {lengkap ? <><Ikon i={CircleCheckIcon} /> sudah dicek hari ini</> : `${sudah}/${isi.length} dicek hari ini`}
                   </div>
                 </button>
               );
@@ -300,7 +302,7 @@ export function CekHarianPage() {
               ← Ganti tempat
             </button>
             <span className="font-semibold text-stone-700" data-testid="tempat-terpilih">
-              📍 {namaBucket(tempatPilih)}
+              <Ikon i={MapPinIcon} /> {namaBucket(tempatPilih)}
             </span>
           </div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -312,7 +314,7 @@ export function CekHarianPage() {
               }
               data-testid="tandai-semua-sesuai"
             >
-              ✅ Sisanya ada semua
+              <Ikon i={CircleCheckIcon} /> Sisanya ada semua
             </button>
             <span className="text-xs text-stone-500">
               {Object.keys(tanda).length}/{bahan.length} ditandai
@@ -343,7 +345,7 @@ export function CekHarianPage() {
                               t === "sesuai" ? "bg-green-600 text-white" : "bg-white text-stone-600 ring-1 ring-stone-300"
                             }`}
                           >
-                            ✅ Ada
+                            <Ikon i={CircleCheckIcon} /> Ada
                           </button>
                           <button
                             type="button"
@@ -352,7 +354,7 @@ export function CekHarianPage() {
                               t === "tidak" ? "bg-red-600 text-white" : "bg-white text-stone-600 ring-1 ring-stone-300"
                             }`}
                           >
-                            ❌ Tidak ada
+                            <Ikon i={CircleXIcon} /> Tidak ada
                           </button>
                         </div>
                         {t === "tidak" && (

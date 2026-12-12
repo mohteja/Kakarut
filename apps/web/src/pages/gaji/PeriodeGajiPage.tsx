@@ -5,6 +5,8 @@ import type { GajiPeriodeDetailDto, GajiPeriodeRow, GajiPeriodeStatus } from "@k
 import { Card, ErrorText, PageTitle, SpinnerAtauGalat, btnPrimary, btnSecondary, inputClass } from "../../components/ui";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggal } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { BanknoteIcon, CalendarIcon, SettingsIcon } from "lucide-react";
 
 export const LABEL_STATUS_GAJI: Record<GajiPeriodeStatus, { teks: string; kelas: string }> = {
   draft: { teks: "Draft", kelas: "bg-amber-100 text-amber-800" },
@@ -22,13 +24,13 @@ export function NavGaji() {
   return (
     <div className="flex flex-wrap gap-2">
       <Link to="/gaji" className={btnSecondary}>
-        📅 Periode
+        <Ikon i={CalendarIcon} /> Periode
       </Link>
       <Link to="/gaji/karyawan" className={btnSecondary}>
-        ⚙️ Setelan Gaji
+        <Ikon i={SettingsIcon} /> Setelan Gaji
       </Link>
       <Link to="/gaji/kasbon" className={btnSecondary}>
-        💸 Kasbon
+        <Ikon i={BanknoteIcon} /> Kasbon
       </Link>
     </div>
   );

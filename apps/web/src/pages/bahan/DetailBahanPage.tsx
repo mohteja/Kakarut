@@ -8,6 +8,8 @@ import { Card, ErrorText, PageTitle, Spinner, SpinnerAtauGalat, btnSecondary, td
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggal, hariIniWIB, zonaPerusahaan } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { BookTextIcon, BuildingIcon, FactoryIcon, HourglassIcon, NotebookPenIcon, PackageIcon, PencilIcon, ReceiptIcon, StoreIcon, Trash2Icon, TriangleAlertIcon, WalletIcon } from "lucide-react";
 
 const JENIS_BADGE: Record<MutasiJenis, { label: string; cls: string }> = {
   opname: { label: "Opname", cls: "bg-blue-100 text-blue-800" },
@@ -166,7 +168,7 @@ export function DetailBahanPage() {
               onClick={() => navigate(`/stok/kartu/${b.id}${branchSel ? `?branch_id=${branchSel}` : ""}`)}
               className={btnSecondary}
             >
-              📒 Kartu Stok
+              <Ikon i={BookTextIcon} /> Kartu Stok
             </button>
             {bolehUbah && (
               <>
@@ -178,7 +180,7 @@ export function DetailBahanPage() {
                   }
                   className="rounded-lg bg-stone-800 px-3 py-2 text-sm font-semibold text-white hover:bg-stone-700"
                 >
-                  ✏️ Ubah Produk
+                  <Ikon i={PencilIcon} /> Ubah Produk
                 </button>
                 <button
                   onClick={() => {
@@ -192,7 +194,7 @@ export function DetailBahanPage() {
                   disabled={hapus.isPending}
                   className="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                 >
-                  🗑 Hapus
+                  <Ikon i={Trash2Icon} /> Hapus
                 </button>
               </>
             )}
@@ -243,7 +245,7 @@ export function DetailBahanPage() {
             </span>
           )}
           {b.supplier_utama && (
-            <span className="text-xs text-stone-500">🏬 {b.supplier_utama}</span>
+            <span className="text-xs text-stone-500"><Ikon i={BuildingIcon} /> {b.supplier_utama}</span>
           )}
         </div>
 
@@ -280,7 +282,7 @@ export function DetailBahanPage() {
         {trackStok && (
           <div className="mt-4">
             <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">
-              📦 Stok per Cabang
+              <Ikon i={PackageIcon} /> Stok per Cabang
             </div>
             {chipsSaldo.length === 0 ? (
               <div className="text-sm text-stone-400">Belum ada stok di cabang mana pun.</div>
@@ -291,7 +293,7 @@ export function DetailBahanPage() {
                     key={c.branch_id}
                     className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-sm text-blue-800"
                   >
-                    {c.tipe === "central_kitchen" ? "🏭" : "🏪"} {c.nama}{" "}
+                    {c.tipe === "central_kitchen" ? <Ikon i={FactoryIcon} /> : <Ikon i={StoreIcon} />} {c.nama}{" "}
                     <b>
                       {formatAngka(c.saldo)} {b.satuan}
                     </b>
@@ -305,7 +307,7 @@ export function DetailBahanPage() {
 
       {/* Riwayat harga + catat harga acuan */}
       <Card className="mb-4 p-4">
-        <h2 className="mb-3 text-sm font-bold text-stone-700">💰 Riwayat Harga Pembelian</h2>
+        <h2 className="mb-3 text-sm font-bold text-stone-700"><Ikon i={WalletIcon} /> Riwayat Harga Pembelian</h2>
         <RiwayatHargaPanel
           endpoint={`/bahan/${b.id}`}
           satuan={b.satuan}
@@ -341,7 +343,7 @@ export function DetailBahanPage() {
           {/* Transaksi produk */}
           <Card className="mb-4 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-stone-700">🧾 Transaksi Produk</h2>
+              <h2 className="text-sm font-bold text-stone-700"><Ikon i={ReceiptIcon} /> Transaksi Produk</h2>
               <div className="flex flex-wrap gap-1.5">
                 {RENTANG.map((r) => (
                   <button
@@ -468,7 +470,7 @@ export function DetailBahanPage() {
           <Card className="mb-4 p-4">
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-bold text-stone-700">
-                ⏳ Kartu persediaan {fifo ? `— ${fifo.branch_nama}` : ""}
+                <Ikon i={HourglassIcon} /> Kartu persediaan {fifo ? `— ${fifo.branch_nama}` : ""}
               </h2>
               <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-800">
                 {rataRata ? "Biaya: Average Cost" : "Biaya: FIFO"}
@@ -494,7 +496,7 @@ export function DetailBahanPage() {
               <>
                 {fifo.defisit > 0 && (
                   <div className="mb-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-700">
-                    ⚠ Stok minus {formatAngka(fifo.defisit)} {b.satuan} — ada pemakaian yang belum
+                    <Ikon i={TriangleAlertIcon} /> Stok minus {formatAngka(fifo.defisit)} {b.satuan} — ada pemakaian yang belum
                     tertutup lot mana pun.
                   </div>
                 )}
@@ -562,7 +564,7 @@ export function DetailBahanPage() {
                               )}
                             </td>
                             <td className="whitespace-nowrap px-2 py-1.5 text-xs">
-                              {l.exp_date ? `⏳ ${formatTanggal(l.exp_date)}` : "—"}
+                              {l.exp_date ? <><Ikon i={HourglassIcon} /> {formatTanggal(l.exp_date)}</> : "—"}
                             </td>
                           </tr>
                         );
@@ -657,7 +659,7 @@ export function DetailBahanPage() {
 
       {b.catatan && (
         <Card className="mb-4 p-4 text-sm text-stone-600">
-          <span className="font-semibold">📝 Catatan:</span> {b.catatan}
+          <span className="font-semibold"><Ikon i={NotebookPenIcon} /> Catatan:</span> {b.catatan}
         </Card>
       )}
     </div>

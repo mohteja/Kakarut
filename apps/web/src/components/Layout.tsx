@@ -53,7 +53,7 @@ import {
   Wallet,
   Warehouse,
   Wrench,
-  X,
+  X, FlaskConicalIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -478,7 +478,7 @@ export function Layout() {
         <button
           onClick={() => setMenuOpen(true)}
           aria-label="Buka menu"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100"
         >
           <Ikon i={Menu} className="text-2xl" />
         </button>
@@ -1021,7 +1021,7 @@ export function Layout() {
             className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 print:hidden"
             data-testid="pita-tamu"
           >
-            🧪 <b>Akun demo bersama</b> — silakan coba bebas. Data dikembalikan seperti semula setiap malam;
+            <Ikon i={FlaskConicalIcon} /> <b>Akun demo bersama</b> — silakan coba bebas. Data dikembalikan seperti semula setiap malam;
             undang karyawan, ganti password, dan pengaturan perusahaan tidak tersedia. PIN refund owner
             demo: <b>123456</b>.
           </div>

@@ -84,7 +84,7 @@ export function SatuanSelect({
             {s.nama}
           </option>
         ))}
-        {!disabled && <option value={OPSI_TAMBAH}>➕ Tambah satuan…</option>}
+        {!disabled && <option value={OPSI_TAMBAH}>Tambah satuan…</option>}
       </select>
       {!disabled && (
         <button

@@ -15,6 +15,8 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
+import { Ikon } from "../../components/Ikon";
+import { ArrowDownIcon, ArrowUpIcon, Building2Icon, FactoryIcon, ReceiptIcon, StoreIcon, TriangleAlertIcon } from "lucide-react";
 
 /**
  * Medan `GET /company` yang halaman ini pakai — bentuknya milik kontrak
@@ -78,8 +80,8 @@ function KartuMode({ company }: { company: Company }) {
       <p className="text-sm text-stone-600">
         {isPro ? (
           <>
-            Mode <b>Pro</b> untuk usaha multi-lokasi: 🏭 Central Kitchen memproduksi &amp;
-            mengirim ke 🏪 cabang store, plus 🏢 Kantor sebagai lokasi kerja admin/finance.
+            Mode <b>Pro</b> untuk usaha multi-lokasi: <Ikon i={FactoryIcon} /> Central Kitchen memproduksi &amp;
+            mengirim ke <Ikon i={StoreIcon} /> cabang store, plus <Ikon i={Building2Icon} /> Kantor sebagai lokasi kerja admin/finance.
             Karyawan ditempatkan sesuai lokasi kerjanya dan menu bisa dibatasi per lokasi.
           </>
         ) : (
@@ -97,7 +99,7 @@ function KartuMode({ company }: { company: Company }) {
               disabled={cabangAktif > 1 || ubahMode.isPending}
               className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {ubahMode.isPending ? "Memproses…" : "⬇ Turun ke Lite"}
+              {ubahMode.isPending ? "Memproses…" : <><Ikon i={ArrowDownIcon} /> Turun ke Lite</>}
             </button>
             {cabangAktif > 1 && (
               <p className="mt-1 text-xs text-stone-500">
@@ -110,7 +112,7 @@ function KartuMode({ company }: { company: Company }) {
             <p className="text-sm text-amber-800">Upgrade ke Pro tidak tersedia di akun demo.</p>
           ) : (
           <button onClick={() => setKonfirmasiPro(true)} className={btnPrimary}>
-            ⬆ Upgrade ke Pro (multi-lokasi)
+            <Ikon i={ArrowUpIcon} /> Upgrade ke Pro (multi-lokasi)
           </button>
           )
         )
@@ -128,9 +130,9 @@ function KartuMode({ company }: { company: Company }) {
               pertama):
             </p>
             <ul className="mb-4 space-y-1 text-sm text-stone-700">
-              <li>🏭 <b>Central Kitchen</b> — memproses/produksi lalu mengirim ke store</li>
-              <li>🏪 <b>Cabang 2</b> — outlet penjualan kedua (dengan meja bawaan)</li>
-              <li>🏢 <b>Kantor</b> — lokasi kerja admin/finance (bukan tujuan kirim)</li>
+              <li><Ikon i={FactoryIcon} /> <b>Central Kitchen</b> — memproses/produksi lalu mengirim ke store</li>
+              <li><Ikon i={StoreIcon} /> <b>Cabang 2</b> — outlet penjualan kedua (dengan meja bawaan)</li>
+              <li><Ikon i={Building2Icon} /> <b>Kantor</b> — lokasi kerja admin/finance (bukan tujuan kirim)</li>
             </ul>
             <p className="mb-4 text-xs text-stone-500">
               Nama, alamat, dan status tiap lokasi bisa diubah kapan saja di menu Cabang.
@@ -315,12 +317,12 @@ export function PerusahaanPage() {
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium">Logo</label>
-          <ImageUpload value={logoUrl} onChange={setLogoUrl} tujuan="logo" placeholder="🏪" />
+          <ImageUpload value={logoUrl} onChange={setLogoUrl} tujuan="logo" placeholder={StoreIcon} />
         </div>
         {/* Pengaturan STRUK pindah ke halaman Cabang — struk memakai alamat/
             telepon & footer per cabang; di sini hanya identitas global. */}
         <p className="rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-500">
-          🧾 Pengaturan <b>struk</b> (footer &amp; alamat yang tercetak) kini diatur{" "}
+          <Ikon i={ReceiptIcon} /> Pengaturan <b>struk</b> (footer &amp; alamat yang tercetak) kini diatur{" "}
           <b>per cabang</b> di menu <b>Cabang</b> — alamat &amp; telepon di atas hanya
           identitas holding/global.
         </p>
@@ -390,7 +392,7 @@ export function PerusahaanPage() {
             dan menu yang memakainya akan langsung berhenti bisa dijual.
           */}
           <p className="mt-1 text-xs text-amber-700">
-            ⚠ Bahan yang saldonya <b>sudah minus</b> ikut ditolak. Beresi dulu lewat Stock Opname
+            <Ikon i={TriangleAlertIcon} /> Bahan yang saldonya <b>sudah minus</b> ikut ditolak. Beresi dulu lewat Stock Opname
             atau Penerimaan Barang sebelum menyalakan ini.
           </p>
           <p className="mt-1 text-xs text-stone-400">

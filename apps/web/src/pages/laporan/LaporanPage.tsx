@@ -11,11 +11,13 @@ import { formatAngka, formatRupiah, formatTanggal } from "../../lib/format";
 import { GrafikTransaksiPerJam } from "./GrafikTransaksiPerJam";
 import { LaporanTabs } from "./LaporanTabs";
 import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
+import { Ikon } from "../../components/Ikon";
+import { CupSodaIcon, SoupIcon } from "lucide-react";
 
 const METODE_LABEL: Record<string, string> = {
-  tunai: "💵 Tunai",
-  qris: "📱 QRIS",
-  transfer: "🏦 Transfer",
+  tunai: "Tunai",
+  qris: "QRIS",
+  transfer: "Transfer",
 };
 
 export function LaporanPage() {
@@ -188,7 +190,7 @@ export function LaporanPage() {
                   <Card key={j.jenis} className="p-4">
                     <div className="flex items-center justify-between" data-testid={`jenis-${j.jenis}`}>
                       <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-                        {j.jenis === "minuman" ? "🥤 Minuman" : "🍛 Makanan"}
+                        {j.jenis === "minuman" ? <><Ikon i={CupSodaIcon} /> Minuman</> : <><Ikon i={SoupIcon} /> Makanan</>}
                       </div>
                       <div className="text-xs font-semibold text-stone-500">{persen}%</div>
                     </div>
@@ -275,7 +277,7 @@ export function LaporanPage() {
                         saringJenis === j ? "bg-orange-600 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200"
                       }`}
                     >
-                      {j === "semua" ? "Semua" : j === "makanan" ? "🍛 Makanan" : "🥤 Minuman"}
+                      {j === "semua" ? "Semua" : j === "makanan" ? <><Ikon i={SoupIcon} /> Makanan</> : <><Ikon i={CupSodaIcon} /> Minuman</>}
                     </button>
                   ))}
                 </div>
@@ -293,7 +295,7 @@ export function LaporanPage() {
                     {itemTampil.map((it) => (
                       <tr key={`${it.jenis}:${it.menu_nama}`}>
                         <td className={`${tdClass} font-medium`}>
-                          {it.jenis === "minuman" ? "🥤" : "🍛"} {it.menu_nama}
+                          {it.jenis === "minuman" ? <Ikon i={CupSodaIcon} /> : <Ikon i={SoupIcon} />} {it.menu_nama}
                         </td>
                         <td className={`${tdClass} text-right`}>{formatAngka(it.qty)}</td>
                         <td className={`${tdClass} text-right`}>{formatRupiah(it.omzet)}</td>

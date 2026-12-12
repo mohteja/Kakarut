@@ -24,6 +24,8 @@ import {
   hariIniWIB,
 } from "../../lib/format";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { ArchiveIcon, CalendarDaysIcon, CheckIcon, PaperclipIcon, XIcon } from "lucide-react";
 
 /**
  * REKAP ABSEN BULANAN (owner/admin, di Kantor). Dua tab:
@@ -117,7 +119,7 @@ export function RekapAbsenPage() {
 
   return (
     <div>
-      <PageTitle>🗓 Rekap Absen</PageTitle>
+      <PageTitle><Ikon i={CalendarDaysIcon} /> Rekap Absen</PageTitle>
 
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-3">
         <div>
@@ -155,7 +157,7 @@ export function RekapAbsenPage() {
             className={inputClass}
           >
             <option value="aktif">Aktif</option>
-            <option value="arsip">🗄 Sudah keluar (arsip)</option>
+            <option value="arsip">Sudah keluar (arsip)</option>
             <option value="semua">Semua</option>
           </select>
         </div>
@@ -255,7 +257,7 @@ export function RekapAbsenPage() {
                         }`}
                       >
                         <span className="block truncate">
-                          {r.arsip_pada && "🗄 "}
+                          {r.arsip_pada && <><Ikon i={ArchiveIcon} /> </>}
                           {r.nama}
                           {r.cabang && (
                             <span className="ml-1 text-xs font-normal text-stone-400">
@@ -394,7 +396,7 @@ export function RekapAbsenPage() {
                         rel="noreferrer"
                         className="ml-2 font-medium text-orange-600 hover:underline"
                       >
-                        📎 lampiran
+                        <Ikon i={PaperclipIcon} /> lampiran
                       </a>
                     )}
                     {p.status === "ditolak" && p.alasan_tolak && (
@@ -418,13 +420,13 @@ export function RekapAbsenPage() {
                         disabled={putuskan.isPending}
                         className="text-sm font-medium text-green-600 hover:underline"
                       >
-                        ✔ Setujui
+                        <Ikon i={CheckIcon} /> Setujui
                       </button>
                       <button
                         onClick={() => setTolak({ id: p.id, nama: p.nama, alasan: "" })}
                         className="ml-3 text-sm font-medium text-stone-400 hover:text-red-600 hover:underline"
                       >
-                        ✖ Tolak
+                        <Ikon i={XIcon} /> Tolak
                       </button>
                     </>
                   ) : (

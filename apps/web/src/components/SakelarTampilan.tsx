@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { LucideIcon } from "lucide-react";
+import { Ikon } from "./Ikon";
 import { bacaLokal, tulisLokal } from "../lib/simpanan";
 
 /**
@@ -21,11 +23,16 @@ import { bacaLokal, tulisLokal } from "../lib/simpanan";
  * sakelar berada di dalam form — tapi yang berikutnya bisa, dan cacat itu tak
  * meninggalkan gejala selain "kenapa halamannya reload".
  *
- * Yang TIDAK dibagi: kata-kata labelnya. Menu & Resep memakai "🔳 Ikon" /
- * "☰ Daftar"; Permintaan Stok memakai "🗂 Kartu" / "☰ Tabel", sebab yang
+ * Yang TIDAK dibagi: kata-kata labelnya. Menu & Resep memakai "Ikon" /
+ * "Daftar"; Permintaan Stok memakai "Kartu" / "Tabel", sebab yang
  * ditawarkan memang bukan hal yang sama — kartu permintaan bukan ikon, dan
  * daftarnya memang tabel. Memaksakan satu kosakata untuk tiga layar akan
  * menamai salah satu dengan kata yang tak dipakai orang di layar itu.
+ *
+ * Gambar di depan label dikirim lewat `ikon` (ikon garis), BUKAN ditempel ke
+ * teks labelnya sebagai emoji: emoji digambar perangkatnya (🔳 tampil sebagai
+ * kotak kosong di sebagian ponsel), dan ikut terbaca oleh pembaca layar.
+ * `aria-hidden` pada ikonnya membuat nama tombolnya tinggal kata labelnya.
  */
 export function SakelarTampilan<T extends string>({
   nilai,
@@ -36,7 +43,7 @@ export function SakelarTampilan<T extends string>({
   nilai: T;
   atur: (v: T) => void;
   /** Dua tombol; urutannya urutan tampil. */
-  opsi: readonly { nilai: T; label: string }[];
+  opsi: readonly { nilai: T; label: string; ikon?: LucideIcon }[];
   /** Kelas pembungkus tambahan (mis. `ml-auto` untuk mendorong ke kanan). */
   kelas?: string;
 }) {
@@ -56,6 +63,7 @@ export function SakelarTampilan<T extends string>({
               : "bg-white text-stone-600 hover:bg-stone-50"
           }`}
         >
+          {o.ikon && <Ikon i={o.ikon} className="mr-1" />}
           {o.label}
         </button>
       ))}

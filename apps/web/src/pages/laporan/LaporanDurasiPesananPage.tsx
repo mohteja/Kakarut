@@ -9,6 +9,8 @@ import { api } from "../../lib/api";
 import { formatDurasi, formatTanggal, formatWaktu } from "../../lib/format";
 import { LaporanTabs } from "./LaporanTabs";
 import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
+import { Ikon } from "../../components/Ikon";
+import { TimerIcon, TriangleAlertIcon } from "lucide-react";
 
 /**
  * LAMA PENGERJAAN PESANAN — rata-rata per menu + riwayat penyelesaiannya.
@@ -97,7 +99,7 @@ export function LaporanDurasiPesananPage() {
             <Card className="p-4">
               <div className="text-xs font-medium text-stone-500">Rata-rata seluruh sajian</div>
               <div className="mt-1 text-2xl font-bold text-stone-800">
-                ⏱ {formatDurasi(lap.rata_detik)}
+                <Ikon i={TimerIcon} /> {formatDurasi(lap.rata_detik)}
               </div>
             </Card>
             <Card className="p-4">
@@ -175,7 +177,7 @@ export function LaporanDurasiPesananPage() {
                         }`}
                       >
                         {formatDurasi(m.median_detik)}
-                        {m.lewat_target && " ⚠"}
+                        {m.lewat_target && <> <Ikon i={TriangleAlertIcon} className="text-amber-500" /></>}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums text-stone-500">
                         {m.target_detik == null ? (

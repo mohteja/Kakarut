@@ -27,7 +27,7 @@ test("SO Harian: ada / tidak ada tanpa jumlah → tersimpan; yang tidak ada jadi
 
   // Satu bahan TIDAK ADA tanpa jumlah → tetap bisa disimpan (SO Harian =
   // spot check, 2026-12-02), dengan keterangan "perlu dihitung".
-  await baris.first().getByRole("button", { name: "❌ Tidak ada" }).click();
+  await baris.first().getByRole("button", { name: "Tidak ada", exact: true }).click();
   await page.getByTestId("tandai-semua-sesuai").click();
   const simpan = page.getByRole("button", { name: "Simpan SO Harian" });
   await expect(simpan).toBeEnabled();
@@ -48,7 +48,7 @@ test("SO Harian: ada / tidak ada tanpa jumlah → tersimpan; yang tidak ada jadi
   );
   // Rapikan: semua ada lagi, supaya uji lain melihat keadaan bersih.
   await page.getByTestId("tempat-harian").filter({ hasText: "Semua tempat" }).click();
-  await baris.first().getByRole("button", { name: "✅ Ada" }).click();
+  await baris.first().getByRole("button", { name: "Ada", exact: true }).click();
   await page.getByTestId("tandai-semua-sesuai").click();
   await simpan.click();
   await expect(page.getByTestId("hasil-cek-harian")).toContainText("0 tidak ada");

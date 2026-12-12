@@ -6,12 +6,12 @@ import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggal } from "../../lib/format";
 
 const LABEL_TIPE: Record<string, string> = {
-  masuk: "📦 Masuk",
-  pakai: "✂️ Pakai",
-  auto: "⏱ Otomatis",
-  koreksi: "🧮 Koreksi",
-  kirim: "🚚 Kirim",
-  terima: "📥 Terima",
+  masuk: "Masuk",
+  pakai: "Pakai",
+  auto: "Otomatis",
+  koreksi: "Koreksi",
+  kirim: "Kirim",
+  terima: "Terima",
 };
 
 /** Kartu (riwayat mutasi) satu perlengkapan per cabang per rentang tanggal. */
@@ -37,7 +37,7 @@ export function KartuPerlengkapanModal({
   });
 
   return (
-    <Modal open onClose={onClose} title={`📒 Kartu — ${item.nama}`} lebar="max-w-2xl">
+    <Modal open onClose={onClose} title={`Kartu — ${item.nama}`} lebar="max-w-2xl">
       <div className="mb-3 flex flex-wrap items-end gap-2 text-sm">
         <label className="block">
           Dari

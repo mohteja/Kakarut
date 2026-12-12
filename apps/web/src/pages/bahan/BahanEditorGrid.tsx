@@ -4,6 +4,8 @@ import { angkaDari } from "@kakarut/shared";
 import { hargaPerUnit } from "@kakarut/shared";
 import { SatuanSelect } from "../../components/SatuanSelect";
 import { formatAngka } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { FlaskConicalIcon, ShoppingBagIcon, ShoppingCartIcon } from "lucide-react";
 
 /**
  * Satu baris editor bahan baku (nilai numerik sebagai string sampai disimpan).
@@ -368,7 +370,7 @@ export function BahanEditorGrid({
 
                 <fieldset className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2">
                   <legend className="px-1 text-[11px] font-bold uppercase tracking-wide text-emerald-700">
-                    🛒 Belanja (RAB)
+                    <Ikon i={ShoppingCartIcon} /> Belanja (RAB)
                   </legend>
                   <div className="grid grid-cols-2 gap-3">
                     <FieldHp label="Satuan beli">{fSatuanBeli(b, i, "w-full")}</FieldHp>
@@ -378,7 +380,7 @@ export function BahanEditorGrid({
 
                 <fieldset className="rounded-lg border border-sky-200 bg-sky-50/40 p-2">
                   <legend className="px-1 text-[11px] font-bold uppercase tracking-wide text-sky-700">
-                    🧪 Aturan resep
+                    <Ikon i={FlaskConicalIcon} /> Aturan resep
                   </legend>
                   <div className="space-y-3">
                     <FieldHp label="Satuan resep">{fSatuanResep(b, i, "w-full")}</FieldHp>
@@ -405,7 +407,7 @@ export function BahanEditorGrid({
                     {fLacak(b, i)} Lacak stok
                   </label>
                   <label className="flex items-center gap-2">
-                    {fKemasan(b, i)} 🥡 Kemasan TA
+                    {fKemasan(b, i)} <Ikon i={ShoppingBagIcon} /> Kemasan TA
                   </label>
                 </div>
 
@@ -426,8 +428,8 @@ export function BahanEditorGrid({
               {showJenis && (
                 <th className={thCell} rowSpan={2}>Jenis</th>
               )}
-              <th className={thGrupBelanja} colSpan={2}>🛒 Belanja (RAB)</th>
-              <th className={thGrupResep} colSpan={3}>🧪 Aturan resep</th>
+              <th className={thGrupBelanja} colSpan={2}><Ikon i={ShoppingCartIcon} /> Belanja (RAB)</th>
+              <th className={thGrupResep} colSpan={3}><Ikon i={FlaskConicalIcon} /> Aturan resep</th>
               <th className={`${thCell} ${sepKiri}`} rowSpan={2}>Kategori</th>
               <th className={`${thCell} text-center`} rowSpan={2}>Ecer</th>
               <th className={`${thCell} text-center`} rowSpan={2}>Lacak</th>
@@ -436,7 +438,7 @@ export function BahanEditorGrid({
                 rowSpan={2}
                 title="Kemasan take away (dus/box/plastik) — dihitung hanya saat pesanan bawa pulang, dilewati saat makan di tempat"
               >
-                🥡 Kemasan TA
+                <Ikon i={ShoppingBagIcon} /> Kemasan TA
               </th>
               <th className={thCell} rowSpan={2}>Stok min</th>
               <th className={thCell} rowSpan={2}>Min beli</th>

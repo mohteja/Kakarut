@@ -14,6 +14,8 @@ import { useBranch, type Cabang } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { useCompanyMode } from "../../lib/useCompanyMode";
 import { Link } from "react-router-dom";
+import { Ikon } from "../../components/Ikon";
+import { ArrowUpIcon, Building2Icon, FactoryIcon, MapIcon, MapPinIcon, ReceiptIcon, StoreIcon, TargetIcon } from "lucide-react";
 
 interface FormState {
   id?: string;
@@ -103,13 +105,13 @@ export function CabangPage() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 px-4 py-3 text-sm text-stone-600">
           <span>
             Mode <b>Lite</b> dibatasi 1 cabang — atur alamat &amp; titik absen di sini
-            (struk ada di Pengaturan Printer). Butuh 🏭 Central Kitchen, cabang lain, atau 🏢 Kantor?
+            (struk ada di Pengaturan Printer). Butuh <Ikon i={FactoryIcon} /> Central Kitchen, cabang lain, atau <Ikon i={Building2Icon} /> Kantor?
           </span>
           <Link
             to="/pengaturan/perusahaan"
             className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-700"
           >
-            ⬆ Upgrade ke Pro
+            <Ikon i={ArrowUpIcon} /> Upgrade ke Pro
           </Link>
         </div>
       )}
@@ -137,10 +139,10 @@ export function CabangPage() {
                   }`}
                 >
                   {b.tipe === "central_kitchen"
-                    ? "🏭 Central Kitchen"
+                    ? <><Ikon i={FactoryIcon} /> Central Kitchen</>
                     : b.tipe === "kantor"
-                      ? "🏢 Kantor"
-                      : "🏪 Store"}
+                      ? <><Ikon i={Building2Icon} /> Kantor</>
+                      : <><Ikon i={StoreIcon} /> Store</>}
                 </span>
               </>
             ),
@@ -151,7 +153,7 @@ export function CabangPage() {
             sel: (b) =>
               b.tipe === "store" && b.central_kitchen_id ? (
                 <span className="whitespace-nowrap text-sm text-stone-600">
-                  🏭 {namaCk.get(b.central_kitchen_id) ?? "?"}
+                  <Ikon i={FactoryIcon} /> {namaCk.get(b.central_kitchen_id) ?? "?"}
                 </span>
               ) : (
                 <span className="text-stone-300">—</span>
@@ -243,12 +245,12 @@ export function CabangPage() {
                 }
                 className={inputClass}
               >
-                <option value="store">🏪 Store — outlet penjualan</option>
+                <option value="store">Store — outlet penjualan</option>
                 <option value="central_kitchen">
-                  🏭 Central Kitchen — memproses/produksi lalu mengirim ke store
+                  Central Kitchen — memproses/produksi lalu mengirim ke store
                 </option>
                 <option value="kantor">
-                  🏢 Kantor — lokasi kerja admin/finance (bukan tujuan kirim)
+                  Kantor — lokasi kerja admin/finance (bukan tujuan kirim)
                 </option>
               </select>
               <p className="mt-1 text-xs text-stone-400">
@@ -274,7 +276,7 @@ export function CabangPage() {
                   {daftarCk.length > 1 && <option value="">— pilih CK pemasok —</option>}
                   {daftarCk.map((ck) => (
                     <option key={ck.id} value={ck.id}>
-                      🏭 {ck.nama}
+                      {ck.nama}
                     </option>
                   ))}
                 </select>
@@ -287,7 +289,7 @@ export function CabangPage() {
             {/* Struk pindah ke Pengaturan Printer (di cabang masing-masing) */}
             {form.tipe !== "kantor" && (
               <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-500">
-                🧾 Pengaturan <b>struk</b> (footer &amp; tampil alamat) kini diatur di{" "}
+                <Ikon i={ReceiptIcon} /> Pengaturan <b>struk</b> (footer &amp; tampil alamat) kini diatur di{" "}
                 <Link to="/pengaturan/printer" className="font-medium text-orange-600 hover:underline">
                   Pengaturan Printer
                 </Link>{" "}
@@ -297,7 +299,7 @@ export function CabangPage() {
             {/* Titik maps + radius absen — berlaku semua tipe (kantor pun absen) */}
             <div className="rounded-lg border border-stone-200 p-3">
               <div className="mb-2 flex items-center justify-between">
-                <div className="text-sm font-semibold text-stone-700">📍 Lokasi &amp; radius absen</div>
+                <div className="text-sm font-semibold text-stone-700"><Ikon i={MapPinIcon} /> Lokasi &amp; radius absen</div>
                 <button
                   type="button"
                   onClick={() => {
@@ -318,11 +320,11 @@ export function CabangPage() {
                   }}
                   className="rounded-lg border border-stone-300 px-2 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
                 >
-                  🎯 Pakai lokasi saya
+                  <Ikon i={TargetIcon} /> Pakai lokasi saya
                 </button>
               </div>
               <p className="mb-2 text-xs text-stone-500">
-                Klik di peta atau geser 📍 untuk menaruh titik cabang. Lingkaran = radius absen.
+                Klik di peta atau geser <Ikon i={MapPinIcon} /> untuk menaruh titik cabang. Lingkaran = radius absen.
               </p>
               <MapPicker
                 lat={form.latitude ? Number(form.latitude) : null}
@@ -374,7 +376,7 @@ export function CabangPage() {
                   rel="noreferrer"
                   className="mt-1 inline-block text-xs font-medium text-orange-600 hover:underline"
                 >
-                  🗺 Cek titik di Google Maps
+                  <Ikon i={MapIcon} /> Cek titik di Google Maps
                 </a>
               )}
               <p className="mt-1 text-xs text-stone-400">

@@ -9,6 +9,8 @@ import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggal } from "../../lib/format";
 import { LaporanTabs } from "./LaporanTabs";
 import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
+import { Ikon } from "../../components/Ikon";
+import { PackageIcon } from "lucide-react";
 
 const MEDALI = ["🥇", "🥈", "🥉"];
 
@@ -137,7 +139,7 @@ export function LaporanMenuLarisPage() {
                         {m.kategori && <div className="text-xs text-stone-400">{m.kategori}</div>}
                         {m.isi_paket && (
                           <div className="text-xs text-stone-500" data-testid="isi-paket">
-                            📦 Isi paket: {m.isi_paket}
+                            <Ikon i={PackageIcon} /> Isi paket: {m.isi_paket}
                           </div>
                         )}
                       </div>

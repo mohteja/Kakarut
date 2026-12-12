@@ -135,7 +135,7 @@ describe("BatasGalat: pemulihan berbeda untuk sebab yang berbeda", () => {
   });
 
   it("layarnya tak pernah kosong — selalu ada jalan keluar yang bisa ditekan", () => {
-    expect(BATAS).toContain("🔄 Muat ulang halaman");
+    expect(BATAS).toContain("<Ikon i={RefreshCwIcon} /> Muat ulang halaman");
     expect(BATAS).toContain("Kembali ke beranda");
   });
 

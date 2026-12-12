@@ -107,7 +107,7 @@ describe("gerbang: tiga keadaan, bukan dua", () => {
 
   it("jalur 'memang belum absen' tetap utuh — ini bukan penghapusan syarat", () => {
     expect(KODE).toContain("Anda belum absen masuk");
-    expect(KODE).toContain("🖐 Absen Sekarang");
+    expect(KODE).toContain("<Ikon i={HandIcon} /> Absen Sekarang");
   });
 });
 

@@ -28,6 +28,8 @@ import { api } from "../../lib/api";
 import { formatTanggalRingkas, formatWaktu } from "../../lib/format";
 import { useCompanyMode } from "../../lib/useCompanyMode";
 import { AreaCetak } from "../../components/AreaCetak";
+import { Ikon } from "../../components/Ikon";
+import { ArchiveIcon, Building2Icon, FactoryIcon, PrinterIcon, SendIcon, ShoppingCartIcon, StoreIcon } from "lucide-react";
 
 interface FormState {
   /** terisi = mode ubah (PATCH); kosong = tambah karyawan baru */
@@ -168,7 +170,7 @@ function TempatSOModal({ karyawan, onClose }: { karyawan: KaryawanRow; onClose: 
   }
 
   return (
-    <Modal open onClose={onClose} title={`🗃 Tempat SO — ${karyawan.nama}`}>
+    <Modal open onClose={onClose} title={`Tempat SO — ${karyawan.nama}`}>
       <div className="space-y-3">
         <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
           Pilih tempat penyimpanan di <b>{karyawan.cabang ?? "cabang"}</b> yang jadi tugas stock
@@ -387,7 +389,7 @@ export function KaryawanPage() {
               }
               className={btnSecondary}
             >
-              📨 Undang
+              <Ikon i={SendIcon} /> Undang
             </button>
             <button
               onClick={() =>
@@ -441,7 +443,7 @@ export function KaryawanPage() {
             tab === "arsip" ? "bg-orange-600 text-white" : "bg-white text-stone-600 hover:bg-stone-100"
           }`}
         >
-          🗄 Arsip ({arsipGagal ? "!" : arsip.length})
+          <Ikon i={ArchiveIcon} /> Arsip ({arsipGagal ? "!" : arsip.length})
         </button>
       </div>
 
@@ -470,7 +472,7 @@ export function KaryawanPage() {
               sel: (k) => (
                 <AksiMenu
                   items={[
-                    { label: "🗒 Aktivitas", onClick: () => setAktivitasFor(k) },
+                    { label: "Aktivitas", onClick: () => setAktivitasFor(k) },
                     {
                       label: "↩ Pulihkan (aktifkan)",
                       warna: "text-green-600",
@@ -519,13 +521,13 @@ export function KaryawanPage() {
                   )}
                   <AksiMenu
                     items={[
-                      { label: "🗒 Aktivitas", onClick: () => setAktivitasFor(k) },
+                      { label: "Aktivitas", onClick: () => setAktivitasFor(k) },
                       // Tempat SO hanya untuk peran terikat cabang (kasir/tim)
                       ...(WAJIB_CABANG.has(k.role)
-                        ? [{ label: "🗃 Tempat SO", onClick: () => setTempatFor(k) }]
+                        ? [{ label: "Tempat SO", onClick: () => setTempatFor(k) }]
                         : []),
                       {
-                        label: "✏️ Ubah",
+                        label: "Ubah",
                         onClick: () =>
                           setForm({
                             id: k.user_id,
@@ -539,7 +541,7 @@ export function KaryawanPage() {
                           }),
                       },
                       {
-                        label: "🗄 Arsipkan (nonaktif)",
+                        label: "Arsipkan (nonaktif)",
                         warna: "text-red-600",
                         onClick: () => {
                           if (
@@ -563,7 +565,7 @@ export function KaryawanPage() {
       <ErrorText error={undanganGagal} />
       {tab === "aktif" && undangan.length > 0 && (
         <Card className="mt-4 p-4">
-          <h2 className="mb-1 font-bold text-stone-800">📨 Undangan Tertunda ({undangan.length})</h2>
+          <h2 className="mb-1 font-bold text-stone-800"><Ikon i={SendIcon} /> Undangan Tertunda ({undangan.length})</h2>
           <p className="mb-3 text-sm text-stone-500">
             Menunggu orang ini mendaftar / menerima undangan. Saat diterima, ia otomatis jadi
             karyawan.
@@ -578,7 +580,7 @@ export function KaryawanPage() {
                   <div className="truncate text-sm font-medium text-stone-800">{u.email}</div>
                   <div className="text-xs text-stone-500">
                     {labelRole[u.role]}
-                    {u.cabang_nama ? ` · 🏪 ${u.cabang_nama}` : ""} ·{" "}
+                    {u.cabang_nama ? <> · <Ikon i={StoreIcon} /> {u.cabang_nama}</> : ""} ·{" "}
                     {formatTanggalRingkas(u.diundang_pada)}
                   </div>
                 </div>
@@ -826,7 +828,7 @@ export function KaryawanPage() {
                   {lintasCabang(form.role) && kantorId ? (
                     // Admin selalu di Kantor — lokasi terkunci, bukan dropdown.
                     <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-700">
-                      🏢 Kantor
+                      <Ikon i={Building2Icon} /> Kantor
                     </div>
                   ) : (
                     <select
@@ -907,7 +909,7 @@ export function KaryawanPage() {
                 Tutup
               </button>
               <button onClick={() => window.print()} disabled={!qrUrl} className={btnPrimary}>
-                🖨 Cetak QR
+                <Ikon i={PrinterIcon} /> Cetak QR
               </button>
             </div>
           </div>
@@ -923,7 +925,7 @@ export function KaryawanPage() {
       <Modal
         open={aktivitasFor !== null}
         onClose={() => setAktivitasFor(null)}
-        title={`🗒 Aktivitas — ${aktivitasFor?.nama ?? ""}`}
+        title={`Aktivitas — ${aktivitasFor?.nama ?? ""}`}
       >
         {aktivitasGagal ? (
           <ErrorText error={aktivitasGagal} />
@@ -932,7 +934,7 @@ export function KaryawanPage() {
             {aktivitas.rows.map((a) => (
               <li key={a.id} className="rounded-lg border border-stone-100 px-2.5 py-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span>{a.jalur === "beli" ? "🛒" : "🏭"}</span>
+                  <span>{a.jalur === "beli" ? <Ikon i={ShoppingCartIcon} /> : <Ikon i={FactoryIcon} />}</span>
                   <span className="font-medium text-stone-700">{a.aksi}</span>
                   <span className="ml-auto shrink-0 font-mono text-[11px] text-stone-400">
                     {formatTanggalRingkas(a.waktu)} {formatWaktu(a.waktu)}

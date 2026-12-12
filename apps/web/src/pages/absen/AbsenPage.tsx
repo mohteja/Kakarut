@@ -8,6 +8,8 @@ import { useBranch, type Cabang } from "../../context/BranchContext";
 import { PengajuanCutiSection } from "../../components/PengajuanCutiSection";
 import { api } from "../../lib/api";
 import { formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { BanIcon, CameraIcon, CircleCheckIcon, HandIcon, MapPinIcon, UserRoundIcon } from "lucide-react";
 
 /**
  * Koordinat perangkat (GPS) — untuk validasi radius absen di server. null bila
@@ -83,29 +85,29 @@ function RadiusPanel({ branch }: { branch?: Cabang }) {
   if (s.mode === "off")
     return box(
       "bg-stone-50 text-stone-500",
-      <>📍 {nama}: titik lokasi belum diatur — absen diterima tanpa batas lokasi.</>,
+      <><Ikon i={MapPinIcon} /> {nama}: titik lokasi belum diatur — absen diterima tanpa batas lokasi.</>,
     );
   if (s.mode === "denied")
     return box(
       "bg-amber-50 text-amber-800",
       <>
-        📍 <b>GPS belum aktif/diizinkan.</b> Izinkan akses lokasi di perangkat — absen di{" "}
+        <Ikon i={MapPinIcon} /> <b>GPS belum aktif/diizinkan.</b> Izinkan akses lokasi di perangkat — absen di{" "}
         {nama} dibatasi radius <b>{s.radius} m</b>.
       </>,
     );
   if (s.mode === "pending")
-    return box("bg-blue-50 text-blue-800", <>📍 Membaca lokasi… (radius {s.radius} m di {nama})</>);
+    return box("bg-blue-50 text-blue-800", <><Ikon i={MapPinIcon} /> Membaca lokasi… (radius {s.radius} m di {nama})</>);
   if (s.mode === "in")
     return box(
       "bg-green-50 font-medium text-green-800 ring-1 ring-green-200",
       <>
-        ✅ Dalam radius {nama} — jarak <b>{s.jarak} m</b> (maks {s.radius} m). Siap absen.
+        <Ikon i={CircleCheckIcon} /> Dalam radius {nama} — jarak <b>{s.jarak} m</b> (maks {s.radius} m). Siap absen.
       </>,
     );
   return box(
     "bg-red-50 font-medium text-red-700 ring-1 ring-red-200",
     <>
-      🚫 Di luar radius {nama} — jarak <b>{s.jarak} m</b> (maks {s.radius} m). Dekati lokasi
+      <Ikon i={BanIcon} /> Di luar radius {nama} — jarak <b>{s.jarak} m</b> (maks {s.radius} m). Dekati lokasi
       cabang dulu.
     </>,
   );
@@ -303,7 +305,7 @@ export function AbsenPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageTitle>🖐 Absen Karyawan</PageTitle>
+      <PageTitle><Ikon i={HandIcon} /> Absen Karyawan</PageTitle>
 
       {/* Deteksi radius cabang — untuk tim maupun kasir */}
       <RadiusPanel branch={branch} />
@@ -315,7 +317,7 @@ export function AbsenPage() {
             masuk ? "bg-green-50 ring-1 ring-green-200" : "bg-blue-50 ring-1 ring-blue-200"
           }`}
         >
-          <div className="text-4xl">{masuk ? "✅" : "👋"}</div>
+          <div className="text-4xl">{masuk ? <Ikon i={CircleCheckIcon} className="text-green-600" /> : "👋"}</div>
           <div className="mt-1 text-xl font-bold text-stone-800">
             {masuk ? "Selamat datang" : "Sampai jumpa"}, {hasil.nama}!
           </div>
@@ -391,7 +393,7 @@ export function AbsenPage() {
               disabled={absen.isPending}
               className={btnPrimary}
             >
-              {absen.isPending ? "Memproses…" : "📸 Ambil Foto & Absen"}
+              {absen.isPending ? "Memproses…" : <><Ikon i={CameraIcon} /> Ambil Foto & Absen</>}
             </button>
           </div>
         ) : (
@@ -421,7 +423,7 @@ export function AbsenPage() {
             disabled={absen.isPending}
             className={`${btnPrimary} mt-3 w-full py-3 text-base`}
           >
-            📸 Absen Sekarang (swafoto)
+            <Ikon i={CameraIcon} /> Absen Sekarang (swafoto)
           </button>
         </Card>
       )}
@@ -430,7 +432,7 @@ export function AbsenPage() {
       {mode === "idle" && bisaStasiun && (
         <Card className="p-5">
           <div className="mb-3 text-sm font-semibold text-stone-700">
-            🧑‍💼 Stasiun pindai karyawan
+            <Ikon i={UserRoundIcon} /> Stasiun pindai karyawan
           </div>
           <form onSubmit={onSubmitKode} className="space-y-3">
             <input
@@ -443,14 +445,14 @@ export function AbsenPage() {
               autoComplete="off"
             />
             <p className="text-center text-xs text-stone-400">
-              📸 Absen wajib disertai foto sebagai bukti kehadiran.
+              <Ikon i={CameraIcon} /> Absen wajib disertai foto sebagai bukti kehadiran.
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => void startCamera("scan")} className={btnSecondary}>
-                📷 Scan QR
+                <Ikon i={CameraIcon} /> Scan QR
               </button>
               <button type="submit" disabled={!kode.trim() || absen.isPending} className={btnPrimary}>
-                📸 Foto & Absen
+                <Ikon i={CameraIcon} /> Foto & Absen
               </button>
             </div>
           </form>

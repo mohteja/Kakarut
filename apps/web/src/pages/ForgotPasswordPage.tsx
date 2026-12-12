@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { btnPrimary, inputClass } from "../components/ui";
 import { api } from "../lib/api";
 import { PESAN_LUPA } from "../lib/pesan-verifikasi";
+import { Ikon } from "../components/Ikon";
+import { KeyRoundIcon, MailIcon } from "lucide-react";
 
 /**
  * Lupa password: minta email → server kirim tautan reset (bila terdaftar).
@@ -44,7 +46,7 @@ export function ForgotPasswordPage() {
           ← Kembali ke beranda
         </Link>
         <div className="mb-6 text-center">
-          <div className="text-3xl">🔑</div>
+          <div className="text-3xl"><Ikon i={KeyRoundIcon} /></div>
           <h1 className="mt-2 text-2xl font-bold text-stone-800">Lupa Password</h1>
           <p className="text-sm text-stone-500">Kirim tautan atur ulang ke email Anda</p>
         </div>
@@ -52,7 +54,7 @@ export function ForgotPasswordPage() {
         {sent ? (
           <div className="space-y-4">
             <div className="rounded-lg bg-green-50 px-3 py-3 text-sm text-green-700">
-              📧 <b>{email}</b> — {PESAN_LUPA}
+              <Ikon i={MailIcon} /> <b>{email}</b> — {PESAN_LUPA}
             </div>
             {devUrl && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">

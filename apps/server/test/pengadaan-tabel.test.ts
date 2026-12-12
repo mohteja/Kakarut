@@ -288,8 +288,8 @@ describe("tombol yang keluar dari baris punya rumah baru", () => {
     // Ubah Tahap & Kirim: menunda keduanya mahal — kiriman yang menunggu di CK
     // adalah stok yang tak bisa dipakai siapa pun.
     const b = badanKolom();
-    expect(b).toContain("➡ Ubah Tahap");
-    expect(b).toContain("🚚 Kirim");
+    expect(b).toContain('<option value="">Ubah Tahap</option>');
+    expect(b).toContain("<Ikon i={TruckIcon} /> Kirim");
     expect(b).toContain('aria-label="Ubah tahap faktur"');
   });
 });

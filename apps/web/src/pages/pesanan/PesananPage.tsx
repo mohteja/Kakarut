@@ -39,6 +39,8 @@ import {
   hariIniWIB,
 } from "../../lib/format";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { BanIcon, BellIcon, CircleCheckIcon, EyeIcon, HourglassIcon, MapIcon, NotebookPenIcon, ShoppingBagIcon, SirenIcon, TimerIcon, UserRoundIcon, UtensilsIcon, XIcon } from "lucide-react";
 
 /**
  * Saringan papan GRID (permintaan pemilik 2026-11-08: kanban tiga kolom
@@ -47,16 +49,16 @@ import { Penjelasan } from "../../components/Penjelasan";
  */
 type Saringan = PesananStatus | "semua";
 const SARINGAN: { nilai: Saringan; judul: string }[] = [
-  { nilai: "dikerjakan", judul: "🔥 Dikerjakan" },
-  { nilai: "selesai", judul: "✅ Selesai" },
-  { nilai: "batal", judul: "✖ Batal" },
+  { nilai: "dikerjakan", judul: "Dikerjakan" },
+  { nilai: "selesai", judul: "Selesai" },
+  { nilai: "batal", judul: "Batal" },
   { nilai: "semua", judul: "Semua" },
 ];
 
 
 const LABEL_JENIS: Record<JenisMenu, string> = {
-  makanan: "🍛 Makanan",
-  minuman: "🥤 Minuman",
+  makanan: "Makanan",
+  minuman: "Minuman",
 };
 
 const CHIP_BARIS: Record<PesananStatus, string> = {
@@ -65,9 +67,9 @@ const CHIP_BARIS: Record<PesananStatus, string> = {
   batal: "bg-stone-200 text-stone-500",
 };
 const LABEL_BARIS: Record<PesananStatus, string> = {
-  dikerjakan: "🔥 Dikerjakan",
-  selesai: "✅ Selesai",
-  batal: "✖ Batal",
+  dikerjakan: "Dikerjakan",
+  selesai: "Selesai",
+  batal: "Batal",
 };
 
 /** Selisih jam pesanan → sekarang, dibulatkan ke menit. */
@@ -90,7 +92,7 @@ function lamaMenunggu(iso: string): string {
  */
 function judulPesanan(p: Pick<PesananRow, "nomor" | "meja" | "nomor_antrean">): string {
   const ta = labelAntrean(p.nomor_antrean);
-  return ta ? `🥡 ${ta}` : (p.nomor ?? p.meja ?? "Pesanan");
+  return ta ? `${ta}` : (p.nomor ?? p.meja ?? "Pesanan");
 }
 
 function RiwayatModal({
@@ -225,7 +227,7 @@ function BarisPesanan({
           {(it.addons ?? []).length > 0 && (
             <div className="text-xs font-semibold text-orange-700">+ {ringkasAddon(it.addons)}</div>
           )}
-          {it.catatan && <div className="text-xs italic text-orange-600">📝 {it.catatan}</div>}
+          {it.catatan && <div className="text-xs italic text-orange-600"><Ikon i={NotebookPenIcon} /> {it.catatan}</div>}
         </div>
         <span
           className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHIP_BARIS[it.status]}`}
@@ -235,16 +237,17 @@ function BarisPesanan({
       </div>
       {lihatSaja ? (
         <div className="mt-1 text-[11px] font-semibold text-stone-500">
-          {it.sajian_takeaway ? "🥡 Bawa pulang" : "🍽 Di tempat"}
+          {it.sajian_takeaway ? <><Ikon i={ShoppingBagIcon} /> Bawa pulang</> : <><Ikon i={UtensilsIcon} /> Di tempat</>}
         </div>
       ) : (
       <div className="mt-1 flex flex-wrap items-center gap-1">
         {it.status !== "selesai" && (
           <button
             onClick={() => onStatus("selesai")}
+            data-testid="sajian-selesai"
             className="rounded-md bg-green-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-green-700"
           >
-            ✅ Selesai
+            <Ikon i={CircleCheckIcon} /> Selesai
           </button>
         )}
         {/*
@@ -269,7 +272,7 @@ function BarisPesanan({
             title="Batalkan sajian ini — alasan & PIN owner/admin"
             className="rounded-md bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100"
           >
-            🚫 Batalkan
+            <Ikon i={BanIcon} /> Batalkan
           </button>
         )}
         {it.status !== "dikerjakan" && (
@@ -296,7 +299,7 @@ function BarisPesanan({
               : "bg-blue-50 text-blue-700 hover:bg-blue-100"
           }`}
         >
-          {it.sajian_takeaway ? "🥡 Bawa pulang" : "🍽 Di tempat"}
+          {it.sajian_takeaway ? <><Ikon i={ShoppingBagIcon} /> Bawa pulang</> : <><Ikon i={UtensilsIcon} /> Di tempat</>}
         </button>
       </div>
       )}
@@ -313,7 +316,7 @@ function BarisPesanan({
             className="font-semibold text-stone-500"
             title={`Masuk ${formatWaktu(it.masuk_pada)}`}
           >
-            ⏱ {formatDurasi(it.durasi_detik)}
+            <Ikon i={TimerIcon} /> {formatDurasi(it.durasi_detik)}
           </span>
         ) : (
           it.status === "dikerjakan" && <span>masuk {formatWaktu(it.masuk_pada)}</span>
@@ -406,7 +409,7 @@ function KotakPesanan({
       <div className="flex w-full items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="break-words font-bold leading-tight text-stone-800">{judul}</div>
-          {siapa && <div className="truncate text-xs font-medium text-orange-600">👤 {siapa}</div>}
+          {siapa && <div className="truncate text-xs font-medium text-orange-600"><Ikon i={UserRoundIcon} /> {siapa}</div>}
           <div className="text-[11px] text-stone-500">
             {formatWaktu(p.waktu)}
             {perluDitagih ? " · belum dibayar" : ""}
@@ -424,12 +427,12 @@ function KotakPesanan({
           }`}
         >
           {batal
-            ? "✖ batal"
+            ? <><Ikon i={XIcon} /> batal</>
             : selesai
-              ? "✅ selesai"
+              ? <><Ikon i={CircleCheckIcon} /> selesai</>
               : lama
-                ? `🚨 ${menitTunggu} mnt`
-                : `⏱ ${menitTunggu ?? 0} mnt`}
+                ? <><Ikon i={SirenIcon} /> {menitTunggu} mnt</>
+                : <><Ikon i={TimerIcon} /> {menitTunggu ?? 0} mnt</>}
         </span>
       </div>
       <div className="grid w-full grid-cols-2 gap-1.5">
@@ -442,7 +445,7 @@ function KotakPesanan({
             key={it.id}
             className={`truncate ${it.status === "selesai" ? "text-stone-400 line-through" : "text-stone-700"}`}
           >
-            {it.status === "selesai" ? "✓" : "⏳"} {it.qty}× {it.nama}
+            {it.status === "selesai" ? "✓" : <Ikon i={HourglassIcon} />} {it.qty}× {it.nama}
           </li>
         ))}
         {urut.length > 3 && <li className="text-stone-400">+{urut.length - 3} menu lainnya</li>}
@@ -497,7 +500,7 @@ function KartuPesanan({
             {p.meja && p.nomor ? ` · ${p.meja}` : ""}
           </div>
           {p.customer && (
-            <div className="truncate text-xs font-medium text-orange-600">👤 {p.customer}</div>
+            <div className="truncate text-xs font-medium text-orange-600"><Ikon i={UserRoundIcon} /> {p.customer}</div>
           )}
         </div>
         <div className="shrink-0 text-right">
@@ -522,7 +525,7 @@ function KartuPesanan({
         )}
         {p.sajian_takeaway && (
           <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
-            🥡 Semua bawa pulang
+            <Ikon i={ShoppingBagIcon} /> Semua bawa pulang
           </span>
         )}
         {bedaDariNota && (
@@ -563,7 +566,7 @@ function KartuPesanan({
       )}
       {p.catatan && (
         <div className="mt-2 rounded-lg bg-orange-50 px-2 py-1 text-xs text-orange-800">
-          📝 {p.catatan}
+          <Ikon i={NotebookPenIcon} /> {p.catatan}
         </div>
       )}
 
@@ -584,7 +587,7 @@ function KartuPesanan({
             title="Tandai semua sajian yang masih dikerjakan sebagai selesai (yang batal tetap batal)"
             className="rounded-lg bg-green-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-green-700"
           >
-            ✅ Pindahkan ke Selesai
+            <Ikon i={CircleCheckIcon} /> Pindahkan ke Selesai
           </button>
         )}
         <button
@@ -596,7 +599,7 @@ function KartuPesanan({
       </div>
       {p.durasi_detik != null && (
         <div className="mt-1.5 text-[11px] font-semibold text-emerald-700">
-          ⏱ Rampung dalam {formatDurasi(p.durasi_detik)}
+          <Ikon i={TimerIcon} /> Rampung dalam {formatDurasi(p.durasi_detik)}
         </div>
       )}
       {p.status_oleh && p.status_pada && (
@@ -943,7 +946,7 @@ export function PesananPage() {
           className="mb-3 rounded-lg border border-stone-200 bg-stone-50 px-4 py-2 text-sm text-stone-700"
           data-testid="pesanan-lihat-saja"
         >
-          👀 <b>Mode pantau.</b> Owner dan admin hanya melihat papan ini — pesanan ditandai
+          <Ikon i={EyeIcon} /> <b>Mode pantau.</b> Owner dan admin hanya melihat papan ini — pesanan ditandai
           selesai oleh kasir atau dapur.
         </div>
       )}
@@ -995,14 +998,14 @@ export function PesananPage() {
             data-testid="tombol-aktifkan-suara"
             className="rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white"
           >
-            🔔 Ketuk untuk mengaktifkan suara alarm
+            <Ikon i={BellIcon} /> Ketuk untuk mengaktifkan suara alarm
           </button>
         ) : (
           <span
             data-testid="suara-alarm-aktif"
             className="rounded-full bg-stone-800 px-3 py-1.5 text-xs font-semibold text-white"
           >
-            🔔 Suara alarm selalu aktif
+            <Ikon i={BellIcon} /> Suara alarm selalu aktif
           </span>
         )}
         <span className="text-xs text-stone-500">
@@ -1014,7 +1017,7 @@ export function PesananPage() {
           className="kedip-alarm mb-3 rounded-lg border-2 px-3 py-2 text-sm font-semibold text-red-800"
           data-testid="spanduk-terlambat"
         >
-          🚨 {terlambat.length} pesanan lewat {TENGGAT_PESANAN_MENIT} menit — segera selesaikan:{" "}
+          <Ikon i={SirenIcon} className="text-red-600" /> {terlambat.length} pesanan lewat {TENGGAT_PESANAN_MENIT} menit — segera selesaikan:{" "}
           {/* Yang PALING LAMA menunggu disebut lebih dulu, dan hanya beberapa:
               spanduk yang menulis seratus nomor mendorong papannya keluar
               layar — justru saat papan itu paling dibutuhkan. Sisanya tetap
@@ -1125,7 +1128,7 @@ export function PesananPage() {
                   tampilan === t ? "bg-stone-800 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200"
                 }`}
               >
-                {t === "denah" ? "🗺️ Denah" : "▦ Grid"}
+                {t === "denah" ? <><Ikon i={MapIcon} /> Denah</> : "▦ Grid"}
               </button>
             ))}
           </div>

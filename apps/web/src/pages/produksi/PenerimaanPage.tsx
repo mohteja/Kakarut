@@ -26,6 +26,8 @@ import { api } from "../../lib/api";
 import { galatTerbaru } from "../../lib/galat";
 import { KUNCI_ANOMALI, useKirimanMenggantung } from "../../lib/menggantung";
 import { formatAngka, formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CheckIcon, CircleXIcon, FactoryIcon, ScaleIcon, ScrollTextIcon, ShoppingCartIcon, StoreIcon, TriangleAlertIcon, TruckIcon } from "lucide-react";
 
 
 interface KirimanGroup {
@@ -224,7 +226,7 @@ export function PenerimaanPage() {
         <PageTitle>Penerimaan Barang</PageTitle>
         <Card className="border-amber-300 bg-amber-50 p-4">
           <div className="text-sm font-bold text-amber-900">
-            ⚠ Daftar kiriman <b>tidak terbaca</b>
+            <Ikon i={TriangleAlertIcon} /> Daftar kiriman <b>tidak terbaca</b>
           </div>
           <ErrorText error={gagalMuat} />
           <div className="mt-1 text-sm text-amber-900">
@@ -257,7 +259,7 @@ export function PenerimaanPage() {
       <PanelMenggantung />
 
       <h2 className="mb-2 text-lg font-semibold text-stone-700">
-        🚚 Menunggu penerimaan{" "}
+        <Ikon i={TruckIcon} /> Menunggu penerimaan{" "}
         <span className="text-sm font-normal text-stone-400">({dikirim.length})</span>
       </h2>
       {dikirim.length === 0 ? (
@@ -284,12 +286,12 @@ export function PenerimaanPage() {
                     )}
                     <span className="text-stone-500">
                       {g.jalur === "produksi"
-                        ? "🏭 Dari Central Kitchen"
-                        : (g.supplier ?? "🛒 Tanpa supplier")}
+                        ? <><Ikon i={FactoryIcon} /> Dari Central Kitchen</>
+                        : (g.supplier ?? <><Ikon i={ShoppingCartIcon} /> Tanpa supplier</>)}
                     </span>
                     {dariKantor && g.cabang && (
                       <span className="rounded bg-stone-100 px-1.5 py-0.5 text-xs font-medium text-stone-600">
-                        🏪 {g.cabang}
+                        <Ikon i={StoreIcon} /> {g.cabang}
                       </span>
                     )}
                     {g.noFaktur && (
@@ -300,7 +302,7 @@ export function PenerimaanPage() {
                     {g.catatan && <span className="text-xs text-stone-400">· {g.catatan}</span>}
                   </div>
                   <span className="rounded-full bg-yellow-100 px-2 py-0.5 text-xs font-semibold text-yellow-800">
-                    🚚 Dikirim
+                    <Ikon i={TruckIcon} /> Dikirim
                   </span>
                 </div>
                 <table className="w-full">
@@ -360,7 +362,7 @@ export function PenerimaanPage() {
                         disabled={tolak.isPending}
                         className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
                       >
-                        ❌ Tolak Kiriman
+                        <Ikon i={CircleXIcon} /> Tolak Kiriman
                       </button>
                       <button onClick={() => setTolakKey(null)} className={btnSecondary}>
                         Batal
@@ -409,7 +411,7 @@ export function PenerimaanPage() {
                         disabled={terima.isPending}
                         className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50"
                       >
-                        ✔ Terima Semua
+                        <Ikon i={CheckIcon} /> Terima Semua
                       </button>
                       <button
                         onClick={() => {
@@ -440,7 +442,7 @@ export function PenerimaanPage() {
                         }}
                         className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
                       >
-                        ⚖ Terima Sebagian
+                        <Ikon i={ScaleIcon} /> Terima Sebagian
                       </button>
                       <button
                         onClick={() => {
@@ -450,7 +452,7 @@ export function PenerimaanPage() {
                         }}
                         className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
                       >
-                        ❌ Tolak
+                        <Ikon i={CircleXIcon} /> Tolak
                       </button>
                     </>
                   )}
@@ -468,7 +470,7 @@ export function PenerimaanPage() {
       )}
 
       <h2 className="mb-2 text-lg font-semibold text-stone-700">
-        ❌ Ditolak <span className="text-sm font-normal text-stone-400">({ditolak.length})</span>
+        <Ikon i={CircleXIcon} /> Ditolak <span className="text-sm font-normal text-stone-400">({ditolak.length})</span>
       </h2>
       {ditolak.length === 0 ? (
         <Card className="p-6 text-center text-sm text-stone-400">
@@ -495,7 +497,7 @@ export function PenerimaanPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
-                    ❌ Ditolak
+                    <Ikon i={CircleXIcon} /> Ditolak
                   </span>
                   <button
                     onClick={() => batalTolak.mutate(g.fakturId!)}
@@ -528,9 +530,9 @@ export function PenerimaanPage() {
 }
 
 const HASIL_BADGE = {
-  diterima: { label: "✅ Diterima", cls: "bg-green-100 text-green-800" },
-  sebagian: { label: "📦 Diterima sebagian", cls: "bg-amber-100 text-amber-800" },
-  ditolak: { label: "❌ Ditolak", cls: "bg-red-100 text-red-800" },
+  diterima: { label: "Diterima", cls: "bg-green-100 text-green-800" },
+  sebagian: { label: "Diterima sebagian", cls: "bg-amber-100 text-amber-800" },
+  ditolak: { label: "Ditolak", cls: "bg-red-100 text-red-800" },
 } as const;
 
 /**
@@ -591,7 +593,7 @@ function RiwayatPenerimaan() {
   return (
     <>
       <h2 className="mb-2 mt-8 text-lg font-semibold text-stone-700">
-        📜 Riwayat penerimaan{" "}
+        <Ikon i={ScrollTextIcon} /> Riwayat penerimaan{" "}
         <span className="text-sm font-normal text-stone-400">({total})</span>
       </h2>
       {isLoading ? (
@@ -603,7 +605,7 @@ function RiwayatPenerimaan() {
            sembuh sendiri. */
         <Card className="border-amber-300 bg-amber-50 p-4">
           <div className="text-sm font-bold text-amber-900">
-            ⚠ Riwayat penerimaan <b>tidak terbaca</b>
+            <Ikon i={TriangleAlertIcon} /> Riwayat penerimaan <b>tidak terbaca</b>
           </div>
           <ErrorText error={gagalRiwayat} />
         </Card>
@@ -642,8 +644,8 @@ function RiwayatPenerimaan() {
                       )}
                       <span className="text-stone-500">
                         {r.jalur === "produksi"
-                          ? "🏭 Dari Central Kitchen"
-                          : (r.supplier ?? "🛒 Tanpa supplier")}
+                          ? <><Ikon i={FactoryIcon} /> Dari Central Kitchen</>
+                          : (r.supplier ?? <><Ikon i={ShoppingCartIcon} /> Tanpa supplier</>)}
                       </span>
                     </div>
                     <div className="mt-0.5 text-xs text-stone-500">
@@ -651,7 +653,7 @@ function RiwayatPenerimaan() {
                       {r.oleh && <> · diterima oleh {r.oleh}</>}
                       {/* nama cabang hanya perlu saat bekerja dari Kantor —
                           orang di cabangnya sendiri sudah tahu di mana ia berdiri */}
-                      {dariKantor && r.cabang && <> · 🏪 {r.cabang}</>}
+                      {dariKantor && r.cabang && <> · <Ikon i={StoreIcon} /> {r.cabang}</>}
                       {r.alasan_tolak && (
                         <> · <span className="text-red-600">{r.alasan_tolak}</span></>
                       )}
@@ -774,7 +776,7 @@ function PanelMenggantung() {
     <Card className="mb-6 overflow-hidden border-red-300 bg-red-50/40">
       <div className="border-b border-red-200 px-4 py-3">
         <div className="font-semibold text-red-800">
-          ⚠️ {jumlah} kiriman tidak sampai — stok tidak pernah masuk
+          <Ikon i={TriangleAlertIcon} className="text-amber-500" /> {jumlah} kiriman tidak sampai — stok tidak pernah masuk
         </div>
         <p className="mt-1 text-sm text-red-700">
           Barang ini <b>sudah dikirim</b> menurut fakturnya, tapi tak pernah muncul di layar
@@ -814,7 +816,7 @@ function PanelMenggantung() {
               </span>
             )}
             <span className="text-xs text-stone-500">
-              {r.tipe === "produksi" ? "🏭" : "🛒"} {r.dikirim_dari ?? "?"} →{" "}
+              {r.tipe === "produksi" ? <Ikon i={FactoryIcon} /> : <Ikon i={ShoppingCartIcon} />} {r.dikirim_dari ?? "?"} →{" "}
               {r.posisi_sekarang ?? "?"}
             </span>
             <span className="ml-auto text-xs text-red-700">

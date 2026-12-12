@@ -24,12 +24,14 @@ import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import { SupplierBahanModal } from "../bahan/SupplierBahanModal";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { ArchiveIcon, HandIcon, PackageIcon, PencilIcon, PlusIcon, PuzzleIcon, StoreIcon, TargetIcon, TimerIcon, Trash2Icon, TriangleAlertIcon, WrenchIcon } from "lucide-react";
 
 /** Label aturan konsumsi: "⏱ 1 / hari", "✋ manual (stock opname)", "(nonaktif)". */
 function labelAturan(a: PerlengkapanAturanDto, satuan: string): string {
-  if (a.metode === "manual") return "✋ manual (stock opname)";
+  if (a.metode === "manual") return "manual (stock opname)";
   const per = a.per_hari === 1 ? "hari" : `${a.per_hari} hari`;
-  const teks = `⏱ ${formatAngka(a.qty)} ${satuan} / ${per}`;
+  const teks = `${formatAngka(a.qty)} ${satuan} / ${per}`;
   return a.aktif ? teks : `${teks} (nonaktif)`;
 }
 
@@ -82,11 +84,11 @@ export function PerlengkapanPage() {
       <PageTitle
         aksi={
           <button onClick={() => setModal({ jenis: "item", item: null })} className={btnPrimary}>
-            ➕ Tambah Perlengkapan
+            <Ikon i={PlusIcon} /> Tambah Perlengkapan
           </button>
         }
       >
-        🧰 Perlengkapan
+        <Ikon i={WrenchIcon} /> Perlengkapan
       </PageTitle>
       <Penjelasan id="perlengkapan">
         Master barang <b>non bahan baku</b> (sendok, spons, sabun…) berlaku se-perusahaan —
@@ -111,7 +113,7 @@ export function PerlengkapanPage() {
         <Card className="p-8 text-center text-sm text-stone-400">
           {cari
             ? "Tidak ada perlengkapan yang cocok."
-            : "Belum ada perlengkapan. Tambahkan lewat “➕ Tambah Perlengkapan”."}
+            : <>Belum ada perlengkapan. Tambahkan lewat “<Ikon i={PlusIcon} /> Tambah Perlengkapan”.</>}
         </Card>
       ) : (
         <TabelResponsif
@@ -142,14 +144,14 @@ export function PerlengkapanPage() {
                           : "Harus utuh per kemasan — tidak dijual eceran"
                       }
                     >
-                      {r.boleh_eceran ? "🧩 boleh ecer" : "📦 utuh kemasan"}
+                      {r.boleh_eceran ? <><Ikon i={PuzzleIcon} /> boleh ecer</> : <><Ikon i={PackageIcon} /> utuh kemasan</>}
                     </span>
                     {r.dilacak && (
                       <span
                         className="rounded bg-orange-100 px-1.5 py-0.5 font-semibold text-orange-800"
                         title="Konsumsi item ini dipantau — wajib punya aturan konsumsi"
                       >
-                        🎯 dilacak
+                        <Ikon i={TargetIcon} /> dilacak
                       </span>
                     )}
                     {r.rak_lokasi.map((rl) => (
@@ -158,7 +160,7 @@ export function PerlengkapanPage() {
                         className="rounded bg-stone-100 px-1.5 py-0.5 text-stone-600"
                         title={`Disimpan di ${rl.branch_nama} — atur di Tempat Penyimpanan`}
                       >
-                        🗄 {rl.branch_nama} · {rl.rak_nama}
+                        <Ikon i={ArchiveIcon} /> {rl.branch_nama} · {rl.rak_nama}
                       </span>
                     ))}
                     {r.catatan && <span className="text-stone-400">{r.catatan}</span>}
@@ -217,7 +219,7 @@ export function PerlengkapanPage() {
                         key={l.branch_id}
                         className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-700"
                       >
-                        🏪 {l.branch_nama}
+                        <Ikon i={StoreIcon} /> {l.branch_nama}
                       </span>
                     ))}
                   </div>
@@ -243,7 +245,7 @@ export function PerlengkapanPage() {
                     className="rounded-lg bg-red-50 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
                     title="Item dilacak wajib punya aturan konsumsi — klik untuk mengatur"
                   >
-                    ⚠ wajib aturan — belum diatur
+                    <Ikon i={TriangleAlertIcon} /> wajib aturan — belum diatur
                   </button>
                 ) : (
                   <span className="text-xs text-stone-400">belum diatur</span>
@@ -258,13 +260,13 @@ export function PerlengkapanPage() {
                     onClick={() => setModal({ jenis: "aturan", item: r })}
                     className="rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                   >
-                    ⏱ Aturan
+                    <Ikon i={TimerIcon} /> Aturan
                   </button>
                   <button
                     onClick={() => setModal({ jenis: "item", item: r })}
                     className="rounded-lg border border-stone-300 px-3 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
                   >
-                    ✏️ Ubah
+                    <Ikon i={PencilIcon} /> Ubah
                   </button>
                   <button
                     onClick={() => {
@@ -273,7 +275,7 @@ export function PerlengkapanPage() {
                     }}
                     className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
                   >
-                    🗑
+                    <Ikon i={Trash2Icon} label="Hapus" />
                   </button>
                 </span>
               ),
@@ -445,7 +447,7 @@ function ItemModal({
           </label>
         </div>
         <div className="rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-500">
-          🗄 <b>Rak simpan</b> diatur di menu <b>Tempat Penyimpanan</b> (per cabang, sama seperti
+          <Ikon i={ArchiveIcon} /> <b>Rak simpan</b> diatur di menu <b>Tempat Penyimpanan</b> (per cabang, sama seperti
           bahan baku). Lokasi penyimpanan item ini tampil di kolom daftar Perlengkapan.
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -634,9 +636,9 @@ function AturanForm({
             className="mt-0.5"
           />
           <span>
-            <b>✋ Manual — dari stock opname</b>
+            <b><Ikon i={HandIcon} /> Manual — dari stock opname</b>
             <span className="block text-xs text-stone-500">
-              Pemakaian dihitung saat <b>🧰 Opname Perlengkapan</b> (halaman Stok) — tanpa
+              Pemakaian dihitung saat <b><Ikon i={WrenchIcon} /> Opname Perlengkapan</b> (halaman Stok) — tanpa
               potongan harian otomatis.
             </span>
           </span>
@@ -654,7 +656,7 @@ function AturanForm({
             className="mt-0.5"
           />
           <span>
-            <b>⏱ Otomatis — terjadwal</b>
+            <b><Ikon i={TimerIcon} /> Otomatis — terjadwal</b>
             <span className="block text-xs text-stone-500">
               Stok berkurang otomatis: terpakai sejumlah tertentu setiap beberapa hari.
             </span>

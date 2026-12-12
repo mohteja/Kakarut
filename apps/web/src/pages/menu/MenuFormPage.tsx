@@ -40,6 +40,8 @@ import {
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import { useCompanyMode } from "../../lib/useCompanyMode";
+import { Ikon } from "../../components/Ikon";
+import { ClipboardListIcon, MapPinIcon, ShoppingBagIcon } from "lucide-react";
 
 interface KomponenForm {
   ingredient_id: string;
@@ -388,7 +390,7 @@ export function MenuFormPage() {
                   disabled={komponen.length === 0}
                   className="rounded-lg border border-stone-300 px-2 py-1 text-xs text-stone-600 hover:bg-stone-50 disabled:opacity-40"
                 >
-                  📋 Ambil dari resep
+                  <Ikon i={ClipboardListIcon} /> Ambil dari resep
                 </button>
               </div>
               <textarea
@@ -530,7 +532,7 @@ export function MenuFormPage() {
             Kantor bukan lokasi penjualan → tidak ditawarkan. */}
         {isPro && opsiLokasiMenu(cabang).length > 0 && (
           <Card className="space-y-3 p-4">
-            <div className="text-sm font-semibold text-stone-700">📍 Tampil di lokasi</div>
+            <div className="text-sm font-semibold text-stone-700"><Ikon i={MapPinIcon} /> Tampil di lokasi</div>
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -690,10 +692,10 @@ export function MenuFormPage() {
           </div>
           {perluKemasan && (
             <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-              🥡 <b>Semua menu bisa dijual bawa pulang.</b> Menu ini belum punya bahan{" "}
+              <Ikon i={ShoppingBagIcon} /> <b>Semua menu bisa dijual bawa pulang.</b> Menu ini belum punya bahan{" "}
               <b>Kemasan TA</b>, jadi HPP bawa pulang sama dengan HPP dine-in — biaya dus/box
               tidak pernah masuk laba-rugi dan stok kemasan tidak berkurang saat pesanan
-              dibawa pulang. Tandai bahan kemasannya dengan centang <b>🥡 Kemasan TA</b> di{" "}
+              dibawa pulang. Tandai bahan kemasannya dengan centang <b><Ikon i={ShoppingBagIcon} /> Kemasan TA</b> di{" "}
               <Link to="/bahan" className="font-medium text-orange-600 hover:underline">
                 Bahan Baku
               </Link>
@@ -756,7 +758,7 @@ export function MenuFormPage() {
             </div>
           </div>
           <p className="mt-2 text-xs text-stone-500">
-            Selisih <b>bawa pulang</b> vs <b>dine-in</b> = bahan bertanda 🥡 Kemasan TA (dihitung
+            Selisih <b>bawa pulang</b> vs <b>dine-in</b> = bahan bertanda <Ikon i={ShoppingBagIcon} /> Kemasan TA (dihitung
             penuh saat bawa pulang, dilewati saat makan di tempat) + separuh takaran bahan
             pelengkap. Selisih Rp 0 berarti menu ini belum punya kemasan take away.
           </p>
@@ -831,7 +833,7 @@ export function MenuFormPage() {
         <div className="space-y-4 text-sm text-stone-700">
           <p>
             <b>Semua menu bisa dijual bawa pulang.</b> Resep menu{" "}
-            <b>{nama || "ini"}</b> belum memuat bahan bertanda <b>🥡 Kemasan TA</b>.
+            <b>{nama || "ini"}</b> belum memuat bahan bertanda <b><Ikon i={ShoppingBagIcon} /> Kemasan TA</b>.
           </p>
           <ul className="list-disc space-y-1 pl-5 text-stone-600">
             <li>
@@ -841,7 +843,7 @@ export function MenuFormPage() {
             <li>Stok kemasan tidak berkurang saat pesanan ini dibawa pulang.</li>
           </ul>
           <p className="text-stone-500">
-            Tandai bahan kemasannya dengan centang <b>🥡 Kemasan TA</b> di halaman Bahan Baku,
+            Tandai bahan kemasannya dengan centang <b><Ikon i={ShoppingBagIcon} /> Kemasan TA</b> di halaman Bahan Baku,
             lalu tambahkan ke resep menu ini.
           </p>
           <div className="flex flex-wrap gap-2">

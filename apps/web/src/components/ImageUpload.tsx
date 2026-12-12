@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { api } from "../lib/api";
 import { btnSecondary } from "./ui";
 import { alasanTolak } from "../lib/unggah";
+import { Ikon } from "./Ikon";
+import { CameraIcon, ImageIcon, RefreshCwIcon, type LucideIcon } from "lucide-react";
 
 /**
  * Kirim satu gambar ke `POST /upload?tujuan=…` dan pulangkan URL-nya. Satu
@@ -32,13 +34,18 @@ export function ImageUpload({
   value,
   onChange,
   tujuan,
-  placeholder = "🖼",
+  placeholder = ImageIcon,
   compact = false,
 }: {
   value: string | null;
   onChange: (url: string | null) => void;
   tujuan: TujuanUnggah;
-  placeholder?: string;
+  /**
+   * Isi kotak kosong (sebelum ada foto): ikon garis, atau teks/lambang apa
+   * adanya — form menu memakai lambang "foto belum ada" yang sama dengan
+   * kartu kasir (`IKON_MENU_KOSONG`).
+   */
+  placeholder?: LucideIcon | string;
   compact?: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -100,8 +107,10 @@ export function ImageUpload({
             <span className="text-[10px] text-stone-400">…</span>
           ) : value ? (
             <img src={value} alt="bukti" className="h-full w-full object-cover" />
-          ) : (
+          ) : typeof placeholder === "string" ? (
             <span className="text-stone-300">{placeholder}</span>
+          ) : (
+            <Ikon i={placeholder} className="text-stone-300" />
           )}
         </button>
         {value && !uploading && (
@@ -134,8 +143,10 @@ export function ImageUpload({
             <span className="text-xs text-stone-400">Unggah…</span>
           ) : value ? (
             <img src={value} alt="preview" className="h-full w-full object-cover" />
-          ) : (
+          ) : typeof placeholder === "string" ? (
             <span className="text-stone-300">{placeholder}</span>
+          ) : (
+            <Ikon i={placeholder} className="text-stone-300" />
           )}
         </button>
         <div className="space-y-1">
@@ -146,7 +157,7 @@ export function ImageUpload({
               disabled={uploading}
               className={btnSecondary}
             >
-              {uploading ? "Mengunggah…" : value ? "🔄 Ganti Foto" : "📷 Pilih Foto"}
+              {uploading ? "Mengunggah…" : value ? <><Ikon i={RefreshCwIcon} /> Ganti Foto</> : <><Ikon i={CameraIcon} /> Pilih Foto</>}
             </button>
             {value && !uploading && (
               <button

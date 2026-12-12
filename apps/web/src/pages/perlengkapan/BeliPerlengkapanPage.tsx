@@ -28,6 +28,8 @@ import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggalJam } from "../../lib/format";
 import { AreaCetak } from "../../components/AreaCetak";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { BrushCleaningIcon, BuildingIcon, CircleCheckIcon, FileTextIcon, LayoutGridIcon, ListIcon, NotebookPenIcon, PackageIcon, PlusIcon, PrinterIcon, ShoppingCartIcon, StoreIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 
 /**
  * Satu FAKTUR beli perlengkapan (BP-) = kumpulan baris satu submit — tampilan
@@ -199,12 +201,12 @@ export function BeliPerlengkapanPage() {
         aksi={
           isManajemen ? (
             <button onClick={() => setBuatOpen(true)} className={btnPrimary}>
-              ➕ Beli Perlengkapan
+              <Ikon i={PlusIcon} /> Beli Perlengkapan
             </button>
           ) : undefined
         }
       >
-        🛒 Beli Perlengkapan
+        <Ikon i={ShoppingCartIcon} /> Beli Perlengkapan
       </PageTitle>
       <Penjelasan id="beli-perlengkapan">
         Faktur beli perlengkapan <b>ke Central Kitchen</b> — satu faktur bisa berisi{" "}
@@ -229,19 +231,19 @@ export function BeliPerlengkapanPage() {
       {!gagalMuat && daftar?.ringkas && total > 0 && (
         <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           <StatCard
-            label="🛒 Perlu diurus"
+            label="Perlu diurus"
             value={`${formatAngka(daftar.ringkas.butuh_aksi)} faktur`}
             sub="menunggu, diproses, sebagian tiba"
             warna="text-amber-700"
           />
           <StatCard
-            label="📦 Tiba di CK"
+            label="Tiba di CK"
             value={`${formatAngka(daftar.ringkas.tiba)} faktur`}
             sub="seluruh barangnya masuk stok"
             warna="text-blue-700"
           />
           <StatCard
-            label="❌ Dibatalkan"
+            label="Dibatalkan"
             value={`${formatAngka(daftar.ringkas.batal)} faktur`}
             sub="seluruh barisnya batal"
           />
@@ -261,8 +263,8 @@ export function BeliPerlengkapanPage() {
           nilai={tampilan}
           atur={setTampilan}
           opsi={[
-            { nilai: "kartu", label: "🗂 Kartu" },
-            { nilai: "tabel", label: "☰ Tabel" },
+            { nilai: "kartu", label: "Kartu", ikon: LayoutGridIcon },
+            { nilai: "tabel", label: "Tabel", ikon: ListIcon },
           ]}
         />
       </div>
@@ -300,7 +302,7 @@ export function BeliPerlengkapanPage() {
                   }}
                   className="rounded-lg px-2 py-0.5 text-xs font-medium text-red-500 hover:bg-red-50"
                 >
-                  🧹 Batalkan semua
+                  <Ikon i={BrushCleaningIcon} /> Batalkan semua
                 </button>
               )}
             </div>
@@ -357,15 +359,15 @@ export function BeliPerlengkapanPage() {
                 {/* BADGE CABANG TUJUAN — langsung nama cabangnya (tanpa rute CK) */}
                 {g.tujuanNama ? (
                   <span className="whitespace-nowrap rounded-md bg-purple-100 px-2 py-0.5 text-sm font-bold text-purple-800">
-                    📦 {g.tujuanNama}
+                    <Ikon i={PackageIcon} /> {g.tujuanNama}
                   </span>
                 ) : (
-                  <span className="text-xs text-stone-500">🏪 {g.ckNama} (stok CK)</span>
+                  <span className="text-xs text-stone-500"><Ikon i={StoreIcon} /> {g.ckNama} (stok CK)</span>
                 )}
                 <BeliStatusBadge status={g.status} />
                 {/* pemroses belanja — tercatat saat Diproses */}
                 {g.diprosesOleh && (
-                  <span className="text-xs font-medium text-stone-600">🔧 {g.diprosesOleh}</span>
+                  <span className="text-xs font-medium text-stone-600"><Ikon i={WrenchIcon} /> {g.diprosesOleh}</span>
                 )}
                 <span className="ml-auto text-xs text-stone-400">
                   {/* Bertanggal — tabelnya (kolom-beli-perlengkapan) sudah
@@ -383,7 +385,7 @@ export function BeliPerlengkapanPage() {
                     {utama.nama}
                     {utama.supplier_utama && (
                       <span className="ml-2 text-xs font-normal text-stone-400">
-                        🏬 {utama.supplier_utama}
+                        <Ikon i={BuildingIcon} /> {utama.supplier_utama}
                       </span>
                     )}
                   </div>
@@ -416,7 +418,7 @@ export function BeliPerlengkapanPage() {
                           }}
                           className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
                         >
-                          📄 Dokumen RAB
+                          <Ikon i={FileTextIcon} /> Dokumen RAB
                         </button>
                         {/* Ubah Tahap — dropdown seperti Beli Bahan Baku */}
                         <select
@@ -437,13 +439,13 @@ export function BeliPerlengkapanPage() {
                           className="rounded-lg bg-orange-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-orange-700"
                         >
                           <option value="" disabled>
-                            ➡ Ubah Tahap
+                            Ubah Tahap
                           </option>
                           {g.status === "menunggu" && g.fakturId && (
-                            <option value="diproses">🛒 Diproses (dibelanjakan)</option>
+                            <option value="diproses">Diproses (dibelanjakan)</option>
                           )}
-                          <option value="tiba">📦 Tiba di CK</option>
-                          <option value="batal">❌ Batalkan</option>
+                          <option value="tiba">Tiba di CK</option>
+                          <option value="batal">Batalkan</option>
                         </select>
                       </>
                     )}
@@ -462,7 +464,7 @@ export function BeliPerlengkapanPage() {
                         disabled={hapus.isPending}
                         className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                       >
-                        🗑 Hapus
+                        <Ikon i={Trash2Icon} /> Hapus
                       </button>
                     )}
                   </div>
@@ -570,7 +572,7 @@ function DetailBeliPerlengkapanModal({
           )}
           <dt className="text-stone-400">Tujuan</dt>
           <dd className="col-span-2">
-            {g.tujuanNama ? `📦 ${g.tujuanNama}` : `🏪 ${g.ckNama} (stok CK)`}
+            {g.tujuanNama ? <><Ikon i={PackageIcon} /> {g.tujuanNama}</> : <><Ikon i={StoreIcon} /> {g.ckNama} (stok CK)</>}
           </dd>
           <dt className="text-stone-400">Status</dt>
           <dd className="col-span-2">
@@ -603,7 +605,7 @@ function DetailBeliPerlengkapanModal({
               <div key={i} className="overflow-hidden rounded-lg border border-stone-200">
                 <div className="flex items-center justify-between border-b border-stone-100 bg-stone-50 px-3 py-1.5 text-sm font-semibold text-stone-700">
                   <span>
-                    {s.nama ? `🏬 ${s.nama}` : "🛒 Tanpa tempat beli (bebas beli di mana)"}
+                    {s.nama ? <><Ikon i={BuildingIcon} /> {s.nama}</> : <><Ikon i={ShoppingCartIcon} /> Tanpa tempat beli (bebas beli di mana)</>}
                   </span>
                   {subtotal > 0 && (
                     <span className="text-xs font-medium text-stone-500">
@@ -668,8 +670,8 @@ function DetailBeliPerlengkapanModal({
 export function BeliStatusBadge({ status }: { status: StatusFakturBP }) {
   const map = {
     menunggu: { teks: "RAB (Menunggu dibeli)", cls: "bg-amber-100 text-amber-800" },
-    diproses: { teks: "🛒 Diproses", cls: "bg-sky-100 text-sky-800" },
-    sebagian: { teks: "📦 Sebagian tiba", cls: "bg-teal-100 text-teal-800" },
+    diproses: { teks: "Diproses", cls: "bg-sky-100 text-sky-800" },
+    sebagian: { teks: "Sebagian tiba", cls: "bg-teal-100 text-teal-800" },
     tiba: { teks: "Tiba di CK ✓", cls: "bg-blue-100 text-blue-800" },
     batal: { teks: "Dibatalkan", cls: "bg-stone-100 text-stone-500" },
   }[status];
@@ -699,14 +701,14 @@ function DokumenRabPerlengkapanModal({
   const isi = (cetak: boolean) => (
     <div className={cetak ? "text-black" : ""}>
       <div className={`border-b pb-2 ${cetak ? "border-black" : "border-stone-200"}`}>
-        <div className="text-base font-bold">📄 Dokumen RAB — Beli Perlengkapan</div>
+        <div className="text-base font-bold"><Ikon i={FileTextIcon} /> Dokumen RAB — Beli Perlengkapan</div>
         <div className={`text-xs ${cetak ? "" : "text-stone-500"}`}>
           {faktur.nomor && <span className="font-mono">{faktur.nomor} · </span>}
           {/* Kepala dokumen yang DICETAK — kertas RAB tanpa tanggal tak bisa
               diarsipkan, dan "18.42" saja tak menjawab RAB yang mana. */}
           {formatTanggalJam(faktur.waktu)}
           {faktur.oleh && <> · dibuat {faktur.oleh}</>}
-          {faktur.catatan && <> · 📝 {faktur.catatan}</>}
+          {faktur.catatan && <> · <Ikon i={NotebookPenIcon} /> {faktur.catatan}</>}
         </div>
         <div
           className={`mt-2 rounded-lg px-3 py-2 text-sm font-bold ${
@@ -714,8 +716,8 @@ function DokumenRabPerlengkapanModal({
           }`}
         >
           {faktur.tujuanNama
-            ? `📦 Untuk cabang: ${faktur.tujuanNama} (lewat ${faktur.ckNama})`
-            : `🏪 Stok ${faktur.ckNama}`}
+            ? <><Ikon i={PackageIcon} /> Untuk cabang: {faktur.tujuanNama} (lewat {faktur.ckNama})</>
+            : <><Ikon i={StoreIcon} /> Stok {faktur.ckNama}</>}
         </div>
       </div>
       <table className="mt-2 w-full text-sm">
@@ -753,14 +755,14 @@ function DokumenRabPerlengkapanModal({
 
   return (
     <>
-      <Modal open onClose={onClose} title="📄 Dokumen RAB" lebar="max-w-xl">
+      <Modal open onClose={onClose} title="Dokumen RAB" lebar="max-w-xl">
         {isi(false)}
         <div className="mt-4 flex justify-end gap-2">
           <button onClick={onClose} className={btnSecondary}>
             Tutup
           </button>
           <button onClick={() => window.print()} className={btnPrimary}>
-            🖨 Cetak dokumen
+            <Ikon i={PrinterIcon} /> Cetak dokumen
           </button>
         </div>
       </Modal>
@@ -935,7 +937,7 @@ function TibaFakturModal({ faktur, onClose }: { faktur: FakturBeli; onClose: () 
             disabled={simpan.isPending || adaInvalid || hargaSalahKetik.length > 0}
             className={btnPrimary}
           >
-            {simpan.isPending ? "Menyimpan…" : "✅ Tiba & Kirim"}
+            {simpan.isPending ? "Menyimpan…" : <><Ikon i={CircleCheckIcon} /> Tiba & Kirim</>}
           </button>
         </div>
       </div>
@@ -1087,7 +1089,7 @@ function BuatBeliModal({ onClose }: { onClose: () => void }) {
             onClick={() => setBaris((prev) => [...prev, { supplyId: "", qty: "", harga: "" }])}
             className="text-xs font-medium text-orange-600 hover:underline"
           >
-            ➕ Tambah item
+            <Ikon i={PlusIcon} /> Tambah item
           </button>
         </div>
         {ckList.length > 1 && (

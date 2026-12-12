@@ -28,6 +28,8 @@ import { labelCabang, useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, FactoryIcon, LightbulbIcon, PlusIcon, ReceiptIcon, ShoppingBasketIcon, ShoppingCartIcon, StoreIcon, TimerIcon, TruckIcon, WrenchIcon, type LucideIcon } from "lucide-react";
 
 /**
  * Pemilih pelaksana: butuh EMPAT dari sembilan medan `GET /karyawan`. `Pick`
@@ -47,7 +49,7 @@ function KelompokAksi({
   subtotal,
   children,
 }: {
-  ikon: string;
+  ikon: LucideIcon;
   judul: string;
   jumlah: number;
   subtotal?: number;
@@ -58,7 +60,7 @@ function KelompokAksi({
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <span className="text-sm font-extrabold uppercase tracking-wide text-stone-700">
-          {ikon} {judul}
+          <Ikon i={ikon} /> {judul}
         </span>
         <span className="text-xs font-semibold text-stone-500">
           {jumlah} bahan
@@ -109,7 +111,7 @@ function BagianKurang({
           {maxLead > 0 && (
             <span title={`Lead time terpanjang ${maxLead} hari — siapkan jauh-jauh hari`}>
               {" "}
-              · ⏱ paling lama {maxLead} hr
+              · <Ikon i={TimerIcon} /> paling lama {maxLead} hr
             </span>
           )}
         </span>
@@ -136,7 +138,7 @@ function BagianKurang({
                       className="ml-1.5 whitespace-nowrap rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800"
                       title={`Lead time ${b.lead_time_hari} hari — siapkan jauh-jauh hari (H-${b.lead_time_hari})`}
                     >
-                      ⏱ siapkan H-{b.lead_time_hari}
+                      <Ikon i={TimerIcon} /> siapkan H-{b.lead_time_hari}
                     </span>
                   )}
                   {b.untuk && (
@@ -152,7 +154,7 @@ function BagianKurang({
                   {formatAngka(b.saldo)}
                   {!kirim && b.kirim_ck > 0 && (
                     <div className="text-[11px] font-normal text-emerald-600">
-                      🚚 {formatAngka(b.kirim_ck)} dari CK
+                      <Ikon i={TruckIcon} /> {formatAngka(b.kirim_ck)} dari CK
                     </div>
                   )}
                 </td>
@@ -483,7 +485,7 @@ export function TambahStokDariMenuPage() {
           </Link>
         }
       >
-        ➕ Permintaan Tambah Stok
+        <Ikon i={PlusIcon} /> Permintaan Tambah Stok
       </PageTitle>
       <p className="mb-2 max-w-3xl text-sm text-stone-500">
         Tentukan <b>cabang tujuan</b> + <b>target porsi</b> tiap menu. Sistem menghitung kebutuhan
@@ -496,11 +498,11 @@ export function TambahStokDariMenuPage() {
         tercatat otomatis saat faktur mulai diproses. Semua tercatat di riwayat.
       </p>
       <p className="mb-4 max-w-3xl rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-        💡 Angka <b>Saldo</b> = stok CABANG saja (cocok dengan Kartu Stok). Bila stok jadi sudah
-        <b> ada di Central Kitchen</b>, kekurangan cabang dipenuhi lewat <b>🚚 Kirim dari stok CK</b>
+        <Ikon i={LightbulbIcon} /> Angka <b>Saldo</b> = stok CABANG saja (cocok dengan Kartu Stok). Bila stok jadi sudah
+        <b> ada di Central Kitchen</b>, kekurangan cabang dipenuhi lewat <b><Ikon i={TruckIcon} /> Kirim dari stok CK</b>
         {" "}(transfer, tanpa produksi baru) — stok CK berkurang, stok cabang bertambah setelah{" "}
         <b>diterima</b>. Sisa yang belum ada di CK <b>diproduksi dulu ke stok CK</b> — setelah jadi,
-        kirim ke cabang lewat 🚚 <b>Kirim dari stok CK</b> (CK bisa menyimpan stok).
+        kirim ke cabang lewat <Ikon i={TruckIcon} /> <b>Kirim dari stok CK</b> (CK bisa menyimpan stok).
       </p>
 
       {/* Cabang tujuan + Central Kitchen pelaksana */}
@@ -532,7 +534,7 @@ export function TambahStokDariMenuPage() {
             <div
               className={`rounded-lg border px-3 py-2 text-sm ${workOrder ? "border-purple-200 bg-purple-50 text-purple-800" : "border-stone-200 bg-stone-50 text-stone-500"}`}
             >
-              {workOrder ? `🏭 ${ck!.nama}` : "Produksi di cabang ini (tak ada Central Kitchen pemasok)"}
+              {workOrder ? <><Ikon i={FactoryIcon} /> {ck!.nama}</> : "Produksi di cabang ini (tak ada Central Kitchen pemasok)"}
             </div>
           </div>
         </div>
@@ -562,7 +564,7 @@ export function TambahStokDariMenuPage() {
           <input
             value={cari}
             onChange={(e) => setCari(e.target.value)}
-            placeholder="🔍 Cari menu / kode…"
+            placeholder="Cari menu / kode…"
             className={`${inputClass} mb-2`}
           />
           <div className="max-h-[28rem] divide-y divide-stone-100 overflow-y-auto">
@@ -651,7 +653,7 @@ export function TambahStokDariMenuPage() {
                   <div className="rounded-lg border border-stone-200 bg-white p-2">
                     <div className="text-xs text-stone-500">Rincian aksi</div>
                     <div className="text-sm font-bold text-stone-800">
-                      🚚 {p.jumlah_kirim} · 🏭 {p.jumlah_produksi} · 🛒 {p.jumlah_beli} · 🧺{" "}
+                      <Ikon i={TruckIcon} /> {p.jumlah_kirim} · <Ikon i={FactoryIcon} /> {p.jumlah_produksi} · <Ikon i={ShoppingCartIcon} /> {p.jumlah_beli} · <Ikon i={ShoppingBasketIcon} />{" "}
                       {p.jumlah_beli_produksi}
                     </div>
                   </div>
@@ -660,7 +662,7 @@ export function TambahStokDariMenuPage() {
                     di dalamnya per TUJUAN — tiap sub jadi faktur/kiriman sendiri. */}
                 <div className="space-y-4">
                   <KelompokAksi
-                    ikon="🚚"
+                    ikon={TruckIcon}
                     judul="Dikirim"
                     jumlah={kurangKirim.length}
                   >
@@ -671,7 +673,7 @@ export function TambahStokDariMenuPage() {
                     />
                   </KelompokAksi>
                   <KelompokAksi
-                    ikon="🏭"
+                    ikon={FactoryIcon}
                     judul="Diproduksi"
                     jumlah={kurangProduksi.length + kurangProduksiCabang.length}
                   >
@@ -687,7 +689,7 @@ export function TambahStokDariMenuPage() {
                     />
                   </KelompokAksi>
                   <KelompokAksi
-                    ikon="🛒"
+                    ikon={ShoppingCartIcon}
                     judul="Dibeli"
                     jumlah={
                       kurangBeli.length + beliProduksiCk.length + beliProduksiCabang.length
@@ -715,13 +717,13 @@ export function TambahStokDariMenuPage() {
                   </KelompokAksi>
                   {!adaKurang && (
                     <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-                      ✅ Stok semua bahan masih cukup untuk rencana ini.
+                      <Ikon i={CircleCheckIcon} /> Stok semua bahan masih cukup untuk rencana ini.
                     </div>
                   )}
                   {bahanCukup.length > 0 && (
                     <details className="rounded-lg border border-stone-200">
                       <summary className="cursor-pointer select-none px-3 py-1.5 text-sm font-medium text-stone-500">
-                        ✅ Stok masih cukup ({bahanCukup.length} bahan)
+                        <Ikon i={CircleCheckIcon} /> Stok masih cukup ({bahanCukup.length} bahan)
                       </summary>
                       <ul className="max-h-40 divide-y divide-stone-100 overflow-y-auto border-t border-stone-100 text-xs text-stone-500">
                         {bahanCukup.map((b) => (
@@ -751,7 +753,7 @@ export function TambahStokDariMenuPage() {
                 {/* stok bahan cukup tapi ada perlengkapan yang diminta */}
                 {items.length > 0 && !adaKurang && (
                   <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-                    ✅ Stok bahan baku masih cukup — hanya perlengkapan yang diminta.
+                    <Ikon i={CircleCheckIcon} /> Stok bahan baku masih cukup — hanya perlengkapan yang diminta.
                   </div>
                 )}
                 {/* ---- Bagian bahan baku (bila ada kekurangan) ---- */}
@@ -761,9 +763,9 @@ export function TambahStokDariMenuPage() {
                         Produksi di tempat (tanpa CK): pilih pelaksana di sini. */}
                     {workOrder && p.jumlah_produksi > 0 && (
                       <div className="rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-sm text-purple-800">
-                        🏭 Produksi dikerjakan <b>{ck!.nama}</b> — pelaksana ditugaskan karyawan CK
+                        <Ikon i={FactoryIcon} /> Produksi dikerjakan <b>{ck!.nama}</b> — pelaksana ditugaskan karyawan CK
                         saat mulai memproses. Hasilnya <b>masuk stok CK</b> dulu; kirim ke cabang
-                        lewat 🚚 <b>Kirim dari stok CK</b> setelah jadi.
+                        lewat <Ikon i={TruckIcon} /> <b>Kirim dari stok CK</b> setelah jadi.
                       </div>
                     )}
                     {!workOrder && p.jumlah_produksi > 0 && (
@@ -800,7 +802,7 @@ export function TambahStokDariMenuPage() {
                       <div className="space-y-1 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-600">
                         {p.jumlah_beli > 0 && (
                           <div>
-                            🛒 Beli produk jadi —{" "}
+                            <Ikon i={ShoppingCartIcon} /> Beli produk jadi —{" "}
                             {workOrder && store
                               ? `diproses CK → dikirim ke ${store.nama}, terima di Penerimaan cabang.`
                               : "diproses & diterima di cabang ini."}
@@ -808,7 +810,7 @@ export function TambahStokDariMenuPage() {
                         )}
                         {p.jumlah_beli_produksi > 0 && (
                           <div>
-                            🧺 Belanja bahan produksi — disimpan di{" "}
+                            <Ikon i={ShoppingBasketIcon} /> Belanja bahan produksi — disimpan di{" "}
                             <b>{workOrder ? ck!.nama : "cabang ini"}</b> (dipakai untuk produksi).
                           </div>
                         )}
@@ -852,7 +854,7 @@ export function TambahStokDariMenuPage() {
                       />
                     </span>
                     <span>
-                      🧰 <b>Sekalian minta {perlengkapanKurang.length} perlengkapan</b> yang saldo ≤
+                      <Ikon i={WrenchIcon} /> <b>Sekalian minta {perlengkapanKurang.length} perlengkapan</b> yang saldo ≤
                       stok minimum di {store?.nama ?? "cabang"} — kiriman <b>KP-</b> otomatis dari
                       stok CK, sisanya dilaporkan perlu dibeli di CK.
                     </span>
@@ -865,7 +867,7 @@ export function TambahStokDariMenuPage() {
                 >
                   {adaKurang && previewBasi
                     ? "Menghitung ulang…"
-                    : `🧾 Tinjau Permintaan (${labelBagian})`}
+                    : <><Ikon i={ReceiptIcon} /> Tinjau Permintaan ({labelBagian})</>}
                 </button>
                 {adaKurang && butuhPelaksana && (
                   <div className="text-center text-xs text-amber-600">
@@ -883,7 +885,7 @@ export function TambahStokDariMenuPage() {
         <Modal
           open
           onClose={() => setKonfirmasi(false)}
-          title="🧾 Tinjau Permintaan"
+          title="Tinjau Permintaan"
           lebar="max-w-2xl"
         >
           <div className="space-y-3">
@@ -895,12 +897,12 @@ export function TambahStokDariMenuPage() {
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm">
                 <div className="text-xs text-stone-500">Cabang tujuan</div>
-                <div className="font-semibold text-stone-800">🏪 {store?.nama ?? "—"}</div>
+                <div className="font-semibold text-stone-800"><Ikon i={StoreIcon} /> {store?.nama ?? "—"}</div>
               </div>
               <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm">
                 <div className="text-xs text-stone-500">Diproduksi oleh</div>
                 <div className="font-semibold text-stone-800">
-                  {workOrder ? `🏭 ${ck!.nama}` : "Produksi di cabang ini"}
+                  {workOrder ? <><Ikon i={FactoryIcon} /> {ck!.nama}</> : "Produksi di cabang ini"}
                 </div>
               </div>
             </div>
@@ -924,7 +926,7 @@ export function TambahStokDariMenuPage() {
                   <div className="rounded-lg border border-stone-200 bg-white p-2">
                     <div className="text-xs text-stone-500">Rincian aksi</div>
                     <div className="text-sm font-bold text-stone-800">
-                      🚚 {p.jumlah_kirim} · 🏭 {p.jumlah_produksi} · 🛒 {p.jumlah_beli} · 🧺{" "}
+                      <Ikon i={TruckIcon} /> {p.jumlah_kirim} · <Ikon i={FactoryIcon} /> {p.jumlah_produksi} · <Ikon i={ShoppingCartIcon} /> {p.jumlah_beli} · <Ikon i={ShoppingBasketIcon} />{" "}
                       {p.jumlah_beli_produksi}
                     </div>
                   </div>
@@ -945,32 +947,32 @@ export function TambahStokDariMenuPage() {
                 <div className="max-h-[45vh] space-y-3 overflow-y-auto">
                   <BagianKurang
                     tipe="kirim"
-                    judul={`🚚 Dikirim — dari stok CK ke ${store?.nama ?? "cabang"}`}
+                    judul={`Dikirim — dari stok CK ke ${store?.nama ?? "cabang"}`}
                     rows={kurangKirim}
                   />
                   <BagianKurang
                     tipe="produksi"
-                    judul={`🏭 Diproduksi di CK → dikirim ke ${store?.nama ?? "cabang"}`}
+                    judul={`Diproduksi di CK → dikirim ke ${store?.nama ?? "cabang"}`}
                     rows={kurangProduksi}
                   />
                   <BagianKurang
                     tipe="produksi_cabang"
-                    judul={`🏪 Diproduksi di cabang ${store?.nama ?? ""} (kitchen/bar)`}
+                    judul={`Diproduksi di cabang ${store?.nama ?? ""} (kitchen/bar)`}
                     rows={kurangProduksiCabang}
                   />
                   <BagianKurang
                     tipe="beli"
-                    judul="🛒 Dibeli — produk jadi"
+                    judul="Dibeli — produk jadi"
                     rows={kurangBeli}
                   />
                   <BagianKurang
                     tipe="beli_produksi"
-                    judul="🧺 Dibeli — bahan mentah utk produksi di CK"
+                    judul="Dibeli — bahan mentah utk produksi di CK"
                     rows={beliProduksiCk}
                   />
                   <BagianKurang
                     tipe="beli_produksi"
-                    judul={`🧺 Dibeli — bahan mentah dikirim ke ${store?.nama ?? "cabang"} (kitchen/bar)`}
+                    judul={`Dibeli — bahan mentah dikirim ke ${store?.nama ?? "cabang"} (kitchen/bar)`}
                     rows={beliProduksiCabang}
                   />
                 </div>
@@ -978,7 +980,7 @@ export function TambahStokDariMenuPage() {
             ) : (
               items.length > 0 && (
                 <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-                  ✅ Stok bahan baku masih cukup — tidak ada faktur bahan yang dibuat.
+                  <Ikon i={CircleCheckIcon} /> Stok bahan baku masih cukup — tidak ada faktur bahan yang dibuat.
                 </div>
               )
             )}
@@ -986,7 +988,7 @@ export function TambahStokDariMenuPage() {
             {/* perlengkapan */}
             {mintaPerlengkapan && (
               <div className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-900">
-                🧰 <b>{perlengkapanKurang.length} perlengkapan</b> (saldo ≤ minimum) akan diminta —
+                <Ikon i={WrenchIcon} /> <b>{perlengkapanKurang.length} perlengkapan</b> (saldo ≤ minimum) akan diminta —
                 kiriman <b>KP-</b> otomatis dari stok CK, sisanya dilaporkan perlu dibeli di CK:
                 <div className="mt-1 flex flex-wrap gap-1">
                   {perlengkapanKurang.map((r) => (
@@ -1015,7 +1017,7 @@ export function TambahStokDariMenuPage() {
                 disabled={buat.isPending}
                 className={btnPrimary}
               >
-                {buat.isPending ? "Membuat permintaan…" : "✅ Buat Permintaan"}
+                {buat.isPending ? "Membuat permintaan…" : <><Ikon i={CircleCheckIcon} /> Buat Permintaan</>}
               </button>
             </div>
           </div>
@@ -1027,7 +1029,7 @@ export function TambahStokDariMenuPage() {
         <Modal
           open
           onClose={() => navigate("/permintaan-stok")}
-          title="🧰 Perlengkapan diminta"
+          title="Perlengkapan diminta"
           lebar="max-w-lg"
         >
           <div className="space-y-3">
@@ -1039,7 +1041,7 @@ export function TambahStokDariMenuPage() {
             {hasilPerlengkapan.dibuat.length > 0 && (
               <div>
                 <div className="mb-1 text-xs font-semibold uppercase text-stone-500">
-                  🚚 Dikirim dari CK
+                  <Ikon i={TruckIcon} /> Dikirim dari CK
                 </div>
                 <div className="divide-y divide-stone-100 rounded-lg border border-stone-200">
                   {hasilPerlengkapan.dibuat.map((d) => (
@@ -1064,7 +1066,7 @@ export function TambahStokDariMenuPage() {
             {hasilPerlengkapan.beli_dibuat.length > 0 && (
               <div>
                 <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase text-amber-700">
-                  🛒 Satu faktur beli ke CK
+                  <Ikon i={ShoppingCartIcon} /> Satu faktur beli ke CK
                   {hasilPerlengkapan.beli_faktur?.nomor && (
                     <span className="rounded bg-amber-200 px-1.5 py-0.5 font-mono text-xs font-bold normal-case text-amber-900">
                       {hasilPerlengkapan.beli_faktur.nomor}

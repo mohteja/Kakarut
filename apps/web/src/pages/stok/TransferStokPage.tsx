@@ -22,6 +22,8 @@ import { api } from "../../lib/api";
 import { formatAngka, formatTanggalRingkas, formatWaktu } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { DownloadIcon, EyeIcon, FactoryIcon, PackageIcon, RefreshCwIcon, ShoppingCartIcon, TriangleAlertIcon, TruckIcon } from "lucide-react";
 
 /** Satu baris bahan pada form transfer (qty sebagai teks agar input bebas). */
 interface BarisTransfer {
@@ -39,18 +41,18 @@ function BadgeJenis({ pengadaan }: { pengadaan: "beli" | "produksi" }) {
           : "bg-sky-100 text-sky-800"
       }`}
     >
-      {pengadaan === "produksi" ? "🏭 Produksi" : "🛒 Beli"}
+      {pengadaan === "produksi" ? <><Ikon i={FactoryIcon} /> Produksi</> : <><Ikon i={ShoppingCartIcon} /> Beli</>}
     </span>
   );
 }
 
 const BADGE_STATUS: Record<string, { label: string; cls: string }> = {
-  menunggu: { label: "🚚 Dalam perjalanan", cls: "bg-yellow-100 text-yellow-800" },
-  dikonfirmasi: { label: "✅ Diterima", cls: "bg-green-100 text-green-800" },
-  ditolak: { label: "❌ Ditolak", cls: "bg-red-100 text-red-700" },
-  sebagian: { label: "📦 Diterima sebagian", cls: "bg-green-100 text-green-800" },
-  rencana: { label: "📋 Draf", cls: "bg-stone-100 text-stone-600" },
-  dikerjakan: { label: "🔨 Diproses", cls: "bg-blue-100 text-blue-800" },
+  menunggu: { label: "Dalam perjalanan", cls: "bg-yellow-100 text-yellow-800" },
+  dikonfirmasi: { label: "Diterima", cls: "bg-green-100 text-green-800" },
+  ditolak: { label: "Ditolak", cls: "bg-red-100 text-red-700" },
+  sebagian: { label: "Diterima sebagian", cls: "bg-green-100 text-green-800" },
+  rencana: { label: "Draf", cls: "bg-stone-100 text-stone-600" },
+  dikerjakan: { label: "Diproses", cls: "bg-blue-100 text-blue-800" },
 };
 
 /**
@@ -298,20 +300,20 @@ export function TransferStokPage() {
 
   return (
     <div>
-      <PageTitle>🔄 Transfer Stok</PageTitle>
+      <PageTitle><Ikon i={RefreshCwIcon} /> Transfer Stok</PageTitle>
       <Penjelasan id="transfer-stok" className="mb-4">
         Memindahkan <b>stok yang sudah ada</b> dari <b>Central Kitchen</b> ke cabang.
         Dipakai mis. saat barang kiriman <b>rusak di jalan</b> lalu perlu dikirim ulang.
-        Kiriman muncul di <b>📥 Penerimaan Barang</b> cabang tujuan; <b>stok CK berkurang
-        saat kiriman diterima</b>. Terpisah dari <b>🚚 Kirim dari stok CK</b> pada
+        Kiriman muncul di <b><Ikon i={DownloadIcon} /> Penerimaan Barang</b> cabang tujuan; <b>stok CK berkurang
+        saat kiriman diterima</b>. Terpisah dari <b><Ikon i={TruckIcon} /> Kirim dari stok CK</b> pada
         Permintaan Stok (jalur rencana menu) — keduanya tetap bisa dipakai.
       </Penjelasan>
 
       {!bolehKirim && (
         <div className="mb-4 rounded-lg bg-stone-100 px-4 py-2 text-sm text-stone-700">
-          👀 <b>Tampilan pantauan.</b> Pengiriman transfer stok hanya dilakukan dari{" "}
+          <Ikon i={EyeIcon} /> <b>Tampilan pantauan.</b> Pengiriman transfer stok hanya dilakukan dari{" "}
           <b>Central Kitchen</b>. Di halaman ini Anda melihat kiriman yang menyangkut
-          cabang Anda — terima barangnya di <b>📥 Penerimaan Barang</b>.
+          cabang Anda — terima barangnya di <b><Ikon i={DownloadIcon} /> Penerimaan Barang</b>.
         </div>
       )}
 
@@ -328,7 +330,7 @@ export function TransferStokPage() {
               <label className="mb-1 block text-sm font-medium">Dari lokasi (asal)</label>
               {terkunci ? (
                 <div className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-700">
-                  📦 {namaCabang(asalId)}
+                  <Ikon i={PackageIcon} /> {namaCabang(asalId)}
                 </div>
               ) : (
                 <select
@@ -344,7 +346,7 @@ export function TransferStokPage() {
                   {/* hanya Central Kitchen — cabang tidak boleh jadi pengirim */}
                   {daftarCk.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.tipe === "central_kitchen" ? "🏭 " : "🏪 "}
+                      {b.tipe === "central_kitchen" ? "" : ""}
                       {b.nama}
                     </option>
                   ))}
@@ -365,7 +367,7 @@ export function TransferStokPage() {
                   .filter((b) => b.id !== asalId)
                   .map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.tipe === "central_kitchen" ? "🏭 " : "🏪 "}
+                      {b.tipe === "central_kitchen" ? "" : ""}
                       {b.nama}
                     </option>
                   ))}
@@ -406,7 +408,7 @@ export function TransferStokPage() {
                 >
                   <option value="">— pilih bahan —</option>
                   {bahanBeli.length > 0 && (
-                    <optgroup label="🛒 Bahan beli">
+                    <optgroup label="Bahan beli">
                       {opsi(bahanBeli).map((r) => (
                         <option key={r.ingredient_id} value={r.ingredient_id}>
                           {r.nama} — {r.tersedia_teks}
@@ -415,7 +417,7 @@ export function TransferStokPage() {
                     </optgroup>
                   )}
                   {bahanProduksi.length > 0 && (
-                    <optgroup label="🏭 Bahan produksi">
+                    <optgroup label="Bahan produksi">
                       {opsi(bahanProduksi).map((r) => (
                         <option key={r.ingredient_id} value={r.ingredient_id}>
                           {r.nama} — {r.tersedia_teks}
@@ -601,7 +603,7 @@ export function TransferStokPage() {
             */
             <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2">
               <div className="text-sm font-semibold text-amber-900">
-                ⚠ Stok {namaCabang(asalId)} <b>tidak terbaca</b>
+                <Ikon i={TriangleAlertIcon} /> Stok {namaCabang(asalId)} <b>tidak terbaca</b>
               </div>
               <ErrorText error={gagalSaldo} />
               <div className="text-sm text-amber-900">
@@ -657,7 +659,7 @@ export function TransferStokPage() {
               disabled={!bisaKirim || kirim.isPending}
               className={`${btnPrimary} w-full whitespace-nowrap sm:w-auto`}
             >
-              {kirim.isPending ? "Mengirim…" : "🔄 Kirim Transfer"}
+              {kirim.isPending ? "Mengirim…" : <><Ikon i={RefreshCwIcon} /> Kirim Transfer</>}
             </button>
             {!bisaKirim && sebabTakBisaKirim && (
               <span className="text-sm font-medium text-amber-700" data-testid="sebab-tak-bisa-kirim">
@@ -698,7 +700,7 @@ export function TransferStokPage() {
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-100 px-3 py-2.5 sm:px-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="font-bold text-stone-800">🔄 Transfer</span>
+                      <span data-testid="kartu-transfer" className="font-bold text-stone-800"><Ikon i={RefreshCwIcon} /> Transfer</span>
                       {f.nomor && (
                         <span className="rounded-md bg-orange-100 px-1.5 py-0.5 font-mono text-xs font-bold text-orange-800">
                           {f.nomor}

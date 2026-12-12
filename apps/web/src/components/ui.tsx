@@ -1,5 +1,7 @@
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import type { StokStatus } from "@kakarut/shared";
+import { Ikon } from "./Ikon";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 
 export function PageTitle({ children, aksi }: { children: ReactNode; aksi?: ReactNode }) {
   // `flex-wrap`: di layar HP judul + tombol aksi tidak muat sebaris, dan tanpa
@@ -262,7 +264,7 @@ export function InputPassword({
         title={lihat ? "Sembunyikan password" : "Tampilkan password"}
         className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-stone-400 hover:text-stone-600"
       >
-        {lihat ? "🙈" : "👁"}
+        {lihat ? <Ikon i={EyeOffIcon} /> : <Ikon i={EyeIcon} />}
       </button>
     </div>
   );

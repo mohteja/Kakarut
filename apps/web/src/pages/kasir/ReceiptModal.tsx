@@ -27,6 +27,8 @@ import { RefundPanel } from "./RefundPanel";
 import { BatalPanel } from "./BatalPanel";
 import { teksAlasanBatal } from "@kakarut/shared";
 import { AreaCetak } from "../../components/AreaCetak";
+import { Ikon } from "../../components/Ikon";
+import { PrinterIcon, ReceiptIcon, Trash2Icon, UtensilsIcon, XIcon } from "lucide-react";
 
 /**
  * Bentuk struk milik KONTRAK (`SaleResult`, Lampiran A) — satu bentuk untuk
@@ -455,7 +457,7 @@ export function ReceiptModal({
               disabled={printing}
               className={`${btnPrimary} flex-1`}
             >
-              {printing ? "Mencetak…" : "🧾 Cetak Thermal"}
+              {printing ? "Mencetak…" : <><Ikon i={ReceiptIcon} /> Cetak Thermal</>}
             </button>
           )}
           {isThermal && (
@@ -465,7 +467,7 @@ export function ReceiptModal({
               className={`${btnSecondary} flex-1`}
               title="Menu & jumlah saja, tanpa harga — untuk dapur atau meja tamu"
             >
-              {printing ? "Mencetak…" : "🍽 Cetak Pesanan"}
+              {printing ? "Mencetak…" : <><Ikon i={UtensilsIcon} /> Cetak Pesanan</>}
             </button>
           )}
           <button
@@ -475,7 +477,7 @@ export function ReceiptModal({
             }}
             className={`${btnSecondary} flex-1`}
           >
-            🖨 Cetak Browser
+            <Ikon i={PrinterIcon} /> Cetak Browser
           </button>
           <button
             onClick={onClose}
@@ -493,7 +495,7 @@ export function ReceiptModal({
             className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-center text-sm font-semibold text-red-800 print:hidden"
             data-testid="tanda-dibatalkan"
           >
-            ✖ DIBATALKAN — {teksAlasanBatal(data.sale.batalKategori, data.sale.batalCatatan)}
+            <Ikon i={XIcon} /> DIBATALKAN — {teksAlasanBatal(data.sale.batalKategori, data.sale.batalCatatan)}
           </div>
         )}
         {onRefunded && !dibatalkan && !modeRefund && !modeHapus && !modeBatal && (
@@ -523,7 +525,7 @@ export function ReceiptModal({
             data-testid="tombol-batalkan-transaksi"
             className="mt-2 w-full text-center text-xs font-semibold text-red-700 hover:underline print:hidden"
           >
-            ✖ Batalkan transaksi (void)
+            <Ikon i={XIcon} /> Batalkan transaksi (void)
           </button>
         )}
         {onRefunded && modeBatal && (
@@ -542,7 +544,7 @@ export function ReceiptModal({
             onClick={() => setModeHapus(true)}
             className="mt-2 w-full text-center text-xs font-medium text-red-600 hover:underline print:hidden"
           >
-            🗑 Hapus transaksi (Tempat Sampah)
+            <Ikon i={Trash2Icon} /> Hapus transaksi (Tempat Sampah)
           </button>
         )}
         {onDeleted && modeHapus && (

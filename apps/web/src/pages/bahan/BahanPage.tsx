@@ -12,7 +12,7 @@ import {
 } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
 import { MenuLainnya } from "../../components/MenuLainnya";
-import { Download, Tags, Upload } from "lucide-react";
+import { Download, Tags, Upload, DownloadIcon, FactoryIcon, PencilIcon, StoreIcon, Trash2Icon } from "lucide-react";
 import { KategoriManagerModal } from "../../components/KategoriManagerModal";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../lib/api";
@@ -21,6 +21,7 @@ import { unduhCsv } from "../../lib/unduh";
 import { formatAngka, formatRupiah } from "../../lib/format";
 import { ImporBahanModal } from "./ImporBahanModal";
 import { SupplierBahanModal } from "./SupplierBahanModal";
+import { Ikon } from "../../components/Ikon";
 
 export function BahanPage() {
   const queryClient = useQueryClient();
@@ -249,7 +250,7 @@ export function BahanPage() {
               onClick={() => navigate(`/bahan/ubah?ids=${idsBeliTerpilih.join(",")}`)}
               className={btnPrimary}
             >
-              ✏ Ubah terpilih ({idsBeliTerpilih.length})
+              <Ikon i={PencilIcon} /> Ubah terpilih ({idsBeliTerpilih.length})
             </button>
           )}
           {adaProduksiTerpilih && (
@@ -267,7 +268,7 @@ export function BahanPage() {
             disabled={hapusBanyak.isPending}
             className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
           >
-            {hapusBanyak.isPending ? "Menghapus…" : `🗑 Hapus terpilih (${pilih.size})`}
+            {hapusBanyak.isPending ? "Menghapus…" : <><Ikon i={Trash2Icon} /> Hapus terpilih ({pilih.size})</>}
           </button>
           <button
             onClick={() => {
@@ -321,7 +322,7 @@ export function BahanPage() {
                   </button>{" "}
                   atau{" "}
                   <button onClick={() => setImporCsv(true)} className="font-medium text-orange-600 hover:underline">
-                    📥 Impor CSV
+                    <Ikon i={DownloadIcon} /> Impor CSV
                   </button>
                   .
                 </>
@@ -491,7 +492,7 @@ export function BahanPage() {
                       title={`${r.branch_nama} — ${r.rak_nama} (atur di Tempat Penyimpanan)`}
                       className="whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800"
                     >
-                      {r.branch_tipe === "central_kitchen" ? "🏭" : "🏪"} {r.branch_nama} ·{" "}
+                      {r.branch_tipe === "central_kitchen" ? <Ikon i={FactoryIcon} /> : <Ikon i={StoreIcon} />} {r.branch_nama} ·{" "}
                       {r.rak_nama}
                     </span>
                   ))}

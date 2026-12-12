@@ -24,6 +24,8 @@ import { unduhCsv } from "../../lib/unduh";
 import { buatCsvVoidRefund } from "../../lib/voidRefundCsv";
 import { LaporanTabs } from "./LaporanTabs";
 import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
+import { Ikon } from "../../components/Ikon";
+import { ArrowDownIcon, BanIcon, CheckIcon, XIcon } from "lucide-react";
 
 /**
  * LAPORAN VOID & REFUND (permintaan pemilik 2026-12-03) — setiap pengembalian
@@ -122,7 +124,7 @@ export function LaporanVoidRefundPage() {
             }
             className={btnSecondary}
           >
-            ⬇ Unduh CSV
+            <Ikon i={ArrowDownIcon} /> Unduh CSV
           </button>
         )}
       </Card>
@@ -229,9 +231,9 @@ export function LaporanVoidRefundPage() {
                           }`}
                         >
                           {r.jenis === "void"
-                            ? "✖ Void"
+                            ? <><Ikon i={XIcon} /> Void</>
                             : r.jenis === "batal_pesanan"
-                              ? "🚫 Batal pesanan"
+                              ? <><Ikon i={BanIcon} /> Batal pesanan</>
                               : "↩ Refund"}
                         </span>
                       </td>
@@ -251,7 +253,7 @@ export function LaporanVoidRefundPage() {
                         {r.oleh ?? "—"}
                         {r.disetujui_oleh && (
                           <div className="text-[11px] text-stone-500">
-                            ✔ PIN {r.disetujui_oleh}
+                            <Ikon i={CheckIcon} /> PIN {r.disetujui_oleh}
                           </div>
                         )}
                       </td>

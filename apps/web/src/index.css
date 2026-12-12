@@ -165,3 +165,38 @@
 .kedip-alarm {
   animation: kedip-alarm 1s infinite;
 }
+
+/*
+ * SASARAN SENTUH DI HP — layar kasir.
+ *
+ * Diukur 2026-12-12 di 390×844: dari ±150 tombol/isian layar kasir, 40-an
+ * tingginya di bawah 44px — tombol −/+ jumlah 28px, isian catatan 26px, chip
+ * kategori 32px, pil "Kosongkan" 24px. Kasir menekannya puluhan kali per jam
+ * dengan ibu jari, sering sambil memegang uang; sasaran sekecil itu berarti
+ * salah tekan. 44px adalah batas bawah yang dipakai pedoman iOS/Android.
+ *
+ * SATU aturan, bukan `min-h-11` yang ditabur ke tiap tombol: tombol kasir yang
+ * ditambahkan bulan depan ikut terjaga tanpa ada yang perlu mengingatnya.
+ * Hanya di bawah 48rem (titik henti `md`) — di tablet/desktop tampilan rapat
+ * kasir tak berubah sepiksel pun.
+ *
+ * `min-height` (bukan `height`) supaya tombol yang memang lebih tinggi tak
+ * dipendekkan. Sengaja di LUAR `@layer`: aturan tanpa lapis mengalahkan utilitas
+ * Tailwind (`h-7`, `py-0.5`), dan memang itu yang diinginkan di sini.
+ * Tautan (`<a>`) tak ikut aturan ini — ia inline, jadi `min-height` tak
+ * berlaku; tautan di layar kasir diberi kelas `max-md:min-h-11` satu per satu.
+ */
+@media (width < 48rem) {
+  .sentuh-hp
+    :is(
+      button,
+      select,
+      textarea,
+      input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [type="range"])
+    ) {
+    min-height: 44px;
+  }
+  .sentuh-hp button {
+    min-width: 44px;
+  }
+}

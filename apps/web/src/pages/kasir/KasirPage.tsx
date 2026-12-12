@@ -54,6 +54,8 @@ import {
   labelStatus,
   useMejaStatus,
 } from "../pengaturan/MejaStatusPanel";
+import { Ikon } from "../../components/Ikon";
+import { BanIcon, BanknoteIcon, ClipboardListIcon, ClockIcon, HandIcon, ImageIcon, LandmarkIcon, LockIcon, LockOpenIcon, ReceiptIcon, SaveIcon, SettingsIcon, ShoppingBagIcon, SmartphoneIcon, Trash2Icon, TriangleAlertIcon, TypeIcon, UserRoundIcon, UtensilsIcon } from "lucide-react";
 
 /**
  * `MenuDto` darurat dari snapshot baris bill — dipakai HANYA saat katalog tak
@@ -1198,7 +1200,7 @@ export function KasirPage() {
 
   return (
     // `pb-24` di HP: ruang untuk bilah keranjang yang menempel di bawah layar.
-    <div className="flex flex-col gap-4 pb-24 md:h-[calc(100vh-3rem)] md:pb-0">
+    <div className="sentuh-hp flex flex-col gap-4 pb-24 md:h-[calc(100vh-3rem)] md:pb-0">
       <CabangDataBar />
       <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
       {/* Katalog — layar utama pada mobile, kiri pada desktop */}
@@ -1212,7 +1214,7 @@ export function KasirPage() {
             if (e.target.value) setAktifKategori(null);
           }}
           disabled={perluPilihMeja}
-          placeholder={perluPilihMeja ? "🔍 Pilih meja dulu…" : "🔍 Cari menu / kode…"}
+          placeholder={perluPilihMeja ? "Pilih meja dulu…" : "Cari menu / kode…"}
           className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400"
         />
         {/* Toggle tampilan: foto (thumbnail) / kode (ringkas per kategori) */}
@@ -1227,7 +1229,7 @@ export function KasirPage() {
                   : "bg-white text-stone-600 hover:bg-stone-50"
               }`}
             >
-              🖼 Foto
+              <Ikon i={ImageIcon} /> Foto
             </button>
             <button
               type="button"
@@ -1238,7 +1240,7 @@ export function KasirPage() {
                   : "bg-white text-stone-600 hover:bg-stone-50"
               }`}
             >
-              🔤 Kode
+              <Ikon i={TypeIcon} /> Kode
             </button>
           </div>
         </div>
@@ -1284,7 +1286,7 @@ export function KasirPage() {
         {/* Tanpa ini, hilangnya badge Habis/Sisa terbaca sebagai "semua aman". */}
         {!perluPilihMeja && gagalSisa && (
           <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            ⚠ Sisa porsi tidak terbaca — badge <b>Habis</b> dan <b>Sisa N</b> tidak muncul di
+            <Ikon i={TriangleAlertIcon} /> Sisa porsi tidak terbaca — badge <b>Habis</b> dan <b>Sisa N</b> tidak muncul di
             menu mana pun, dan peringatan pesanan melebihi stok tidak akan tampil. Menu yang
             bahannya sudah habis tetap terlihat normal; tanyakan dapur sebelum menerima pesanan.
           </div>
@@ -1292,14 +1294,14 @@ export function KasirPage() {
 
         {perluPilihMeja ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-stone-300 bg-stone-50 px-6 py-12 text-center md:flex-1">
-            <div className="text-4xl">🍽</div>
+            <div className="text-4xl"><Ikon i={UtensilsIcon} /></div>
             <div className="text-base font-bold text-stone-700">Pilih meja dulu</div>
             <p className="max-w-xs text-sm text-stone-500">
               Menu terbuka setelah mejanya dipilih. Untuk pesanan bawa pulang, pilih{" "}
               <b>Kasir &amp; Take Away</b>.
             </p>
             <button onClick={() => setMejaModalOpen(true)} className={`${btnPrimary} mt-1`}>
-              🍽 Pilih meja
+              <Ikon i={UtensilsIcon} /> Pilih meja
             </button>
           </div>
         ) : tampilan === "foto" ? (
@@ -1376,20 +1378,20 @@ export function KasirPage() {
           </button>
         </div>
         <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline gap-2 max-md:items-center">
             <h2 className="text-lg font-bold text-stone-800">Keranjang</h2>
             <Link
               to="/kasir/riwayat"
-              className="text-xs font-medium text-orange-600 hover:underline"
+              className="text-xs font-medium text-orange-600 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:gap-1"
             >
-              🕘 Riwayat
+              <Ikon i={ClockIcon} /> Riwayat
             </Link>
           </div>
           <Link
             to="/pengaturan/meja"
-            className="text-xs font-medium text-stone-400 hover:text-orange-600 hover:underline"
+            className="text-xs font-medium text-stone-400 hover:text-orange-600 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:gap-1"
           >
-            ⚙ Atur meja
+            <Ikon i={SettingsIcon} /> Atur meja
           </Link>
         </div>
 
@@ -1399,7 +1401,7 @@ export function KasirPage() {
             className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800"
           >
             <span>
-              🥡 Take away <b>{antreanBaru}</b> tersimpan — sebutkan nomor ini ke pembeli.
+              <Ikon i={ShoppingBagIcon} /> Take away <b>{antreanBaru}</b> tersimpan — sebutkan nomor ini ke pembeli.
             </span>
             <button type="button" onClick={() => setAntreanBaru(null)} className="text-green-700" aria-label="Tutup">
               ✕
@@ -1410,7 +1412,7 @@ export function KasirPage() {
         {openBills.length > 0 && (
           <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-2">
             <div className="mb-1 px-1 text-xs font-semibold text-amber-800">
-              📋 Open Bill ({openBills.length}) — ketuk untuk buka
+              <Ikon i={ClipboardListIcon} /> Open Bill ({openBills.length}) — ketuk untuk buka
             </div>
             <div className="flex flex-wrap gap-1.5">
               {openBills.map((b) => (
@@ -1425,7 +1427,7 @@ export function KasirPage() {
                 >
                   <span className="font-semibold">
                     {b.nomor_antrean != null
-                      ? `🥡 ${labelAntrean(b.nomor_antrean)}${b.customer_nama ? ` · ${b.customer_nama}` : ""}`
+                      ? <><Ikon i={ShoppingBagIcon} /> {labelAntrean(b.nomor_antrean)}{b.customer_nama ? ` · ${b.customer_nama}` : ""}</>
                       : b.meja_label || b.customer_nama || "Bill"}
                   </span>
                   <span className="ml-1 opacity-80">· {b.jumlah_item} item</span>
@@ -1488,7 +1490,7 @@ export function KasirPage() {
             <span className="block text-xs text-stone-500">Meja</span>
             {mejaTerpilih ? (
               <span className="font-semibold text-stone-800">
-                {mejaTerpilih.tipe === "takeaway" ? `🥡 ${mejaTerpilih.nama}` : mejaTerpilih.nama}
+                {mejaTerpilih.tipe === "takeaway" ? <><Ikon i={ShoppingBagIcon} /> {mejaTerpilih.nama}</> : mejaTerpilih.nama}
                 <span
                   className={`ml-2 text-xs font-medium ${dineIn ? "text-blue-600" : "text-amber-600"}`}
                 >
@@ -1555,7 +1557,7 @@ export function KasirPage() {
                 setMemberOpen(true);
               }}
               onBlur={() => setTimeout(() => setMemberOpen(false), 150)}
-              placeholder="👤 Nama konsumen"
+              placeholder="Nama konsumen"
               autoComplete="off"
               className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
             />
@@ -1573,7 +1575,7 @@ export function KasirPage() {
               }}
               onBlur={() => setTimeout(() => setMemberOpen(false), 150)}
               inputMode="tel"
-              placeholder="📱 No. WhatsApp"
+              placeholder="No. WhatsApp"
               autoComplete="off"
               className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
             />
@@ -1611,7 +1613,7 @@ export function KasirPage() {
         {editingBillId && cart.some((l) => l.billItemId) && (
           <div className="mb-2 rounded-lg border border-stone-200 bg-stone-50 px-2 py-1.5 text-[11px] leading-snug text-stone-600">
             <b className="text-emerald-800">✓ Sudah masuk pesanan</b> = sudah tayang di papan
-            dapur, jadi tak bisa dihapus dari sini — batalkan lewat <b>Papan Pesanan</b> (🚫
+            dapur, jadi tak bisa dihapus dari sini — batalkan lewat <b>Papan Pesanan</b> (<Ikon i={BanIcon} />{" "}
             Batalkan, dengan alasan &amp; PIN owner/admin) supaya ada jejaknya. <b className="text-orange-800">Baru</b> = tambahan yang belum
             disimpan.
           </div>
@@ -1697,7 +1699,7 @@ export function KasirPage() {
                         className="text-[11px] text-amber-700"
                         title={`Harga menu sekarang ${formatRupiah(l.menu.harga_jual + hargaAddon(l.addons))}`}
                       >
-                        🔒 harga saat dipesan (kini {formatRupiah(l.menu.harga_jual + hargaAddon(l.addons))})
+                        <Ikon i={LockIcon} /> harga saat dipesan (kini {formatRupiah(l.menu.harga_jual + hargaAddon(l.addons))})
                       </div>
                     )}
                   </div>
@@ -1714,7 +1716,7 @@ export function KasirPage() {
                 <div className="mt-2 flex items-center justify-between">
                   <button
                     onClick={() => { if (!batal) toggleLineDineIn(l.key); }}
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium max-md:px-3.5 ${
                       efektifDineIn
                         ? "bg-blue-100 text-blue-700"
                         : "bg-stone-100 text-stone-600"
@@ -1762,7 +1764,7 @@ export function KasirPage() {
                   if (sisa == null || l.qty <= sisa) return null;
                   return (
                     <div className="mt-1 rounded bg-red-50 px-2 py-1 text-xs font-semibold text-red-600">
-                      ⚠ {sisa <= 0 ? "Stok habis" : `Stok hanya sisa ${sisa}`} — pesanan {l.qty}
+                      <Ikon i={TriangleAlertIcon} className="text-amber-500" /> {sisa <= 0 ? "Stok habis" : `Stok hanya sisa ${sisa}`} — pesanan {l.qty}
                     </div>
                   );
                 })()}
@@ -1796,7 +1798,7 @@ export function KasirPage() {
             >
               {cekStok.akan_ditolak ? (
                 <>
-                  <b>⚠ Pesanan ini akan DITOLAK saat Bayar.</b> {cekStok.pesan}
+                  <b><Ikon i={TriangleAlertIcon} /> Pesanan ini akan DITOLAK saat Bayar.</b> {cekStok.pesan}
                   <div className="mt-1">
                     Kurangi jumlahnya, atau minta pemilik mematikan setelan “Tolak pesanan yang
                     melebihi stok”.
@@ -1804,7 +1806,7 @@ export function KasirPage() {
                 </>
               ) : (
                 <>
-                  ⚠ Keranjang ini membuat stok minus: {cekStok.pesan}
+                  <Ikon i={TriangleAlertIcon} /> Keranjang ini membuat stok minus: {cekStok.pesan}
                   <div className="mt-1">
                     Pesanan tetap bisa diterima — setelan “Tolak pesanan yang melebihi stok”
                     sedang mati.
@@ -1820,7 +1822,7 @@ export function KasirPage() {
           */}
           {gagalCek && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              ⚠ Kecukupan stok keranjang tidak terbaca — peringatan “pesanan ini akan ditolak”
+              <Ikon i={TriangleAlertIcon} /> Kecukupan stok keranjang tidak terbaca — peringatan “pesanan ini akan ditolak”
               tidak akan muncul walau bahannya kurang. Tanyakan dapur sebelum menerima pesanan
               besar.
             </div>
@@ -1851,7 +1853,7 @@ export function KasirPage() {
               className={`${btnSecondary} w-full py-3`}
               title="Menu & jumlah saja, tanpa harga — untuk dapur atau meja tamu"
             >
-              {slipPending ? "Mencetak…" : "🍽 Cetak Pesanan (tanpa harga)"}
+              {slipPending ? "Mencetak…" : <><Ikon i={UtensilsIcon} /> Cetak Pesanan (tanpa harga)</>}
             </button>
           )}
           {/*
@@ -1873,7 +1875,7 @@ export function KasirPage() {
               className={`${btnSecondary} w-full py-3`}
               title="Tagihan berharga untuk diperiksa tamu — bukan bukti pembayaran"
             >
-              {bonPending ? "Mencetak…" : "🧾 Cetak Bon Tagihan (belum dibayar)"}
+              {bonPending ? "Mencetak…" : <><Ikon i={ReceiptIcon} /> Cetak Bon Tagihan (belum dibayar)</>}
             </button>
           )}
           {bonError && (
@@ -1894,7 +1896,7 @@ export function KasirPage() {
               disabled={cart.length === 0 || !mejaId || simpanBill.isPending}
               className={`${btnSecondary} py-3`}
             >
-              {simpanBill.isPending ? "Menyimpan…" : editingBillId ? "💾 Perbarui Bill" : "📋 Open Bill"}
+              {simpanBill.isPending ? "Menyimpan…" : editingBillId ? <><Ikon i={SaveIcon} /> Perbarui Bill</> : <><Ikon i={ClipboardListIcon} /> Open Bill</>}
             </button>
             <button
               onClick={() => {
@@ -1927,7 +1929,7 @@ export function KasirPage() {
             <span className="block truncate text-xs text-stone-500">
               {mejaTerpilih
                 ? mejaTerpilih.tipe === "takeaway"
-                  ? `🥡 ${mejaTerpilih.nama}`
+                  ? <><Ikon i={ShoppingBagIcon} /> {mejaTerpilih.nama}</>
                   : mejaTerpilih.nama
                 : "Meja belum dipilih"}
               {kanal !== "toko" && ` · ${LABEL_KANAL[kanal]}`}
@@ -1978,12 +1980,12 @@ export function KasirPage() {
             <div className="mb-3 text-sm text-stone-500">
               {mejaTerpilih
                 ? mejaTerpilih.tipe === "takeaway"
-                  ? `🥡 ${mejaTerpilih.nama}`
+                  ? <><Ikon i={ShoppingBagIcon} /> {mejaTerpilih.nama}</>
                   : mejaTerpilih.nama
                 : "Tanpa meja"}
               {" · "}
               {dineIn ? "Dine-in" : "Bawa pulang"}
-              {konsumenNama.trim() ? ` · 👤 ${konsumenNama.trim()}` : ""}
+              {konsumenNama.trim() ? <> · <Ikon i={UserRoundIcon} /> {konsumenNama.trim()}</> : ""}
               {` · ${cartTagih.reduce((a, l) => a + l.qty, 0)} item`}
             </div>
 
@@ -2185,7 +2187,7 @@ export function KasirPage() {
                         : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50"
                     }`}
                   >
-                    {m === "tunai" ? "💵 Tunai" : m === "qris" ? "📱 QRIS" : m === "transfer" ? "🏦 Transfer" : "Campuran"}
+                    {m === "tunai" ? <><Ikon i={BanknoteIcon} /> Tunai</> : m === "qris" ? <><Ikon i={SmartphoneIcon} /> QRIS</> : m === "transfer" ? <><Ikon i={LandmarkIcon} /> Transfer</> : "Campuran"}
                   </button>
                 ))}
               </div>
@@ -2288,7 +2290,7 @@ export function KasirPage() {
                       disabled={alokasiKurang || uangKurang || bayar.isPending}
                       className={`${btnPrimary} py-3`}
                     >
-                      {bayar.isPending ? "Menyimpan…" : "💾 Simpan & Cetak"}
+                      {bayar.isPending ? "Menyimpan…" : <><Ikon i={SaveIcon} /> Simpan & Cetak</>}
                     </button>
                   </div>
                 </>
@@ -2306,7 +2308,7 @@ export function KasirPage() {
       {kasirTutup && !struk && (
         <div className="fixed inset-y-0 right-0 left-0 z-20 flex items-center justify-center bg-black/60 p-4 md:left-56">
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-            <div className="mb-1 text-center text-4xl">🔒</div>
+            <div className="mb-1 text-center text-4xl"><Ikon i={LockIcon} /></div>
             <h2 className="text-center text-lg font-bold text-stone-800">Kasir Belum Dibuka</h2>
             <p className="mt-1 mb-4 text-center text-sm text-stone-500">
               Transaksi belum bisa dilakukan. Buka kasir dulu untuk mulai berjualan.
@@ -2353,9 +2355,9 @@ export function KasirPage() {
                 </div>
                 <Link
                   to="/absen"
-                  className={`${btnPrimary} mt-2 flex w-full items-center justify-center py-2.5`}
+                  className={`${btnPrimary} mt-2 flex w-full items-center justify-center gap-1.5 py-2.5`}
                 >
-                  🖐 Absen Sekarang
+                  <Ikon i={HandIcon} /> Absen Sekarang
                 </Link>
               </div>
             )}
@@ -2380,7 +2382,7 @@ export function KasirPage() {
               disabled={bukaKasir.isPending}
               className={`${btnPrimary} mt-3 w-full py-3`}
             >
-              {bukaKasir.isPending ? "Membuka…" : "🔓 Buka Kasir"}
+              {bukaKasir.isPending ? "Membuka…" : <><Ikon i={LockOpenIcon} /> Buka Kasir</>}
             </button>
             <Link
               to="/kasir/tutup"
@@ -2427,7 +2429,7 @@ export function KasirPage() {
                 <Link
                   to="/pengaturan/meja"
                   onClick={() => setMejaModalOpen(false)}
-                  className="font-medium text-orange-600 hover:underline"
+                  className="font-medium text-orange-600 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center"
                 >
                   Atur meja dulu →
                 </Link>
@@ -2496,7 +2498,7 @@ export function KasirPage() {
                           data-testid="meja-pilih"
                         >
                           <span className="break-words [overflow-wrap:anywhere]">
-                            {takeaway ? `🥡 ${m.nama}` : m.nama}
+                            {takeaway ? <><Ikon i={ShoppingBagIcon} /> {m.nama}</> : m.nama}
                           </span>
                           <span
                             className={`text-xs font-medium ${dipilih ? "text-white/80" : "opacity-80"}`}
@@ -2523,9 +2525,9 @@ export function KasirPage() {
                 <Link
                   to="/pengaturan/meja"
                   onClick={() => setMejaModalOpen(false)}
-                  className="block text-center text-xs text-stone-400 hover:text-orange-600 hover:underline"
+                  className="block text-center text-xs text-stone-400 hover:text-orange-600 hover:underline max-md:flex max-md:min-h-11 max-md:items-center max-md:justify-center max-md:gap-1"
                 >
-                  ⚙ Atur / tambah meja
+                  <Ikon i={SettingsIcon} /> Atur / tambah meja
                 </Link>
               </div>
             )}
@@ -2587,7 +2589,7 @@ export function KasirPage() {
               className="w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-3 text-left hover:bg-blue-100 disabled:opacity-50"
             >
               <span className="block text-sm font-bold text-blue-900">
-                🍽 Bawa pesanan ini ke meja baru
+                <Ikon i={UtensilsIcon} /> Bawa pesanan ini ke meja baru
               </span>
               <span className="block text-xs text-blue-700">
                 Salah pilih meja — keranjang ikut pindah, tak ada yang hilang.
@@ -2621,8 +2623,8 @@ export function KasirPage() {
                 {simpanBill.isPending
                   ? "Menyimpan…"
                   : editingBillId
-                    ? `💾 Simpan perubahan di ${mejaTerpilih?.nama ?? "meja ini"} dulu`
-                    : `💾 Simpan jadi Open Bill di ${mejaTerpilih?.nama ?? "meja ini"}`}
+                    ? <><Ikon i={SaveIcon} /> Simpan perubahan di {mejaTerpilih?.nama ?? "meja ini"} dulu</>
+                    : <><Ikon i={SaveIcon} /> Simpan jadi Open Bill di {mejaTerpilih?.nama ?? "meja ini"}</>}
               </span>
               <span className="block text-xs text-amber-700">
                 Pesanan ini tetap tertagih di meja lama, lalu keranjang bersih untuk meja baru.
@@ -2641,7 +2643,7 @@ export function KasirPage() {
               className="w-full rounded-lg border border-red-300 bg-red-50 px-3 py-3 text-left hover:bg-red-100 disabled:opacity-50"
             >
               <span className="block text-sm font-bold text-red-900">
-                {editingBillId ? "↩ Tinggalkan perubahan" : "🗑 Hapus pesanan ini"}
+                {editingBillId ? "↩ Tinggalkan perubahan" : <><Ikon i={Trash2Icon} /> Hapus pesanan ini</>}
               </span>
               <span className="block text-xs text-red-700">
                 {editingBillId
@@ -2689,7 +2691,7 @@ export function KasirPage() {
               className="w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-3 text-left hover:bg-blue-100 disabled:opacity-50"
             >
               <span className="block text-sm font-bold text-blue-900">
-                🍽 Tamu yang sama — tambah pesanan
+                <Ikon i={UtensilsIcon} /> Tamu yang sama — tambah pesanan
               </span>
               <span className="block text-xs text-blue-700">
                 Meja tetap terisi sejak tamu datang
@@ -2728,7 +2730,7 @@ export function KasirPage() {
           `meja_sudah_ada_bill`); modal ini cuma mendahului supaya kasir tak
           perlu menabrak galat dulu. */}
       {takeAwayOpen && (
-        <Modal open onClose={() => setTakeAwayOpen(false)} title="🧾 Kasir & Take Away">
+        <Modal open onClose={() => setTakeAwayOpen(false)} title="Kasir & Take Away">
           <p className="text-sm text-stone-600">
             Pesanan take away yang masih berjalan — pilih untuk menambah atau membayar, atau
             mulai pesanan take away baru (nomor antrean baru diberikan saat disimpan).
@@ -2755,7 +2757,7 @@ export function KasirPage() {
                   className="flex w-full items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-sm font-semibold text-amber-900 hover:bg-amber-100"
                 >
                   <span className="truncate">
-                    🥡 {labelAntrean(b.nomor_antrean) ?? "Take away"}
+                    <Ikon i={ShoppingBagIcon} /> {labelAntrean(b.nomor_antrean) ?? "Take away"}
                     {b.customer_nama ? ` · ${b.customer_nama}` : ""}
                     <span className="ml-1 font-normal opacity-70">· {b.jumlah_item} item</span>
                   </span>
@@ -2791,7 +2793,7 @@ export function KasirPage() {
                 className="flex w-full items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-sm font-semibold text-amber-900 hover:bg-amber-100"
               >
                 <span className="truncate">
-                  📋 {b.customer_nama || b.meja_label || "Bill"}
+                  <Ikon i={ClipboardListIcon} /> {b.customer_nama || b.meja_label || "Bill"}
                   <span className="ml-1 font-normal opacity-70">· {b.jumlah_item} item</span>
                 </span>
                 <span className="shrink-0 text-xs font-medium">Buka bill →</span>

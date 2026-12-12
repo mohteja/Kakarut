@@ -44,6 +44,8 @@ import { DokumenKirimModal } from "./DokumenKirimModal";
 import { LaporanHargaModal } from "./LaporanHargaModal";
 import type { TahapNavState } from "./TahapPage";
 import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { ArrowRightIcon, BanknoteIcon, ChartColumnIcon, CircleCheckIcon, ClipboardListIcon, CookingPotIcon, CupSodaIcon, DownloadIcon, FactoryIcon, PackageIcon, PenLineIcon, PinIcon, ShoppingCartIcon, TriangleAlertIcon, TruckIcon } from "lucide-react";
 
 
 export interface FakturGroup {
@@ -95,9 +97,9 @@ export interface FakturGroup {
 export type { StatusFaktur };
 export { belumSelesai, statusFaktur, URUTAN_TAHAP };
 
-const BADGE_SEBAGIAN = { label: "📦 Diterima sebagian", cls: "bg-green-100 text-green-800" };
+const BADGE_SEBAGIAN = { label: "Diterima sebagian", cls: "bg-green-100 text-green-800" };
 const BADGE_SELESAI_SEBAGIAN = {
-  label: "✅ Selesai sebagian",
+  label: "Selesai sebagian",
   cls: "bg-lime-100 text-lime-800",
 };
 
@@ -111,22 +113,22 @@ export function badgeFaktur(tipe: JenisPengadaan, status: StatusFaktur) {
 /** Badge tahap pipeline produksi. Produksi tak ber-RAB (bahan sudah dibeli di
  * Beli Bahan Baku) — tahap awal cukup "belum dikerjakan". */
 export const STATUS_PRODUKSI: Record<KonfirmasiStatus, { label: string; cls: string }> = {
-  rencana: { label: "📋 Belum dikerjakan", cls: "bg-stone-200 text-stone-700" },
-  dikerjakan: { label: "🔨 Sedang dikerjakan", cls: "bg-blue-100 text-blue-800" },
+  rencana: { label: "Belum dikerjakan", cls: "bg-stone-200 text-stone-700" },
+  dikerjakan: { label: "Sedang dikerjakan", cls: "bg-blue-100 text-blue-800" },
   // Netral-lokasi: produksi bisa di CK maupun di cabang (kitchen toko) —
   // hasil selalu masuk stok cabang pelaksana.
-  menunggu: { label: "✅ Selesai — masuk stok", cls: "bg-yellow-100 text-yellow-800" },
-  dikonfirmasi: { label: "📦 Masuk stok ✓", cls: "bg-green-100 text-green-800" },
-  ditolak: { label: "❌ Ditolak", cls: "bg-red-100 text-red-700" },
+  menunggu: { label: "Selesai — masuk stok", cls: "bg-yellow-100 text-yellow-800" },
+  dikonfirmasi: { label: "Masuk stok ✓", cls: "bg-green-100 text-green-800" },
+  ditolak: { label: "Ditolak", cls: "bg-red-100 text-red-700" },
 };
 
 /** Badge tahap pipeline pembelian: RAB → diproses → dikirim → diterima / ditolak. */
 export const STATUS_BELI: Record<KonfirmasiStatus, { label: string; cls: string }> = {
-  rencana: { label: "📋 RAB (Rencana beli)", cls: "bg-stone-200 text-stone-700" },
-  dikerjakan: { label: "🔄 Diproses", cls: "bg-blue-100 text-blue-800" },
-  menunggu: { label: "🚚 Dikirim — menunggu penerimaan", cls: "bg-yellow-100 text-yellow-800" },
-  dikonfirmasi: { label: "📦 Diterima ✓", cls: "bg-green-100 text-green-800" },
-  ditolak: { label: "❌ Ditolak penerima", cls: "bg-red-100 text-red-700" },
+  rencana: { label: "RAB (Rencana beli)", cls: "bg-stone-200 text-stone-700" },
+  dikerjakan: { label: "Diproses", cls: "bg-blue-100 text-blue-800" },
+  menunggu: { label: "Dikirim — menunggu penerimaan", cls: "bg-yellow-100 text-yellow-800" },
+  dikonfirmasi: { label: "Diterima ✓", cls: "bg-green-100 text-green-800" },
+  ditolak: { label: "Ditolak penerima", cls: "bg-red-100 text-red-700" },
 };
 
 /** Label ringkas tahap satu BARIS (dipakai saat faktur berisi campuran tahap). */
@@ -134,15 +136,15 @@ export function labelTahapRingkas(tipe: JenisPengadaan, s: KonfirmasiStatus) {
   const beli = tipe === "beli";
   switch (s) {
     case "rencana":
-      return beli ? "📋 RAB" : "📋 belum dikerjakan";
+      return beli ? "RAB" : "belum dikerjakan";
     case "dikerjakan":
-      return beli ? "🔄 diproses" : "🔨 dikerjakan";
+      return beli ? "diproses" : "dikerjakan";
     case "menunggu":
-      return beli ? "🚚 dikirim" : "✅ selesai";
+      return beli ? "dikirim" : "selesai";
     case "dikonfirmasi":
-      return beli ? "📦 diterima" : "📦 masuk stok";
+      return beli ? "diterima" : "masuk stok";
     case "ditolak":
-      return "❌ ditolak";
+      return "ditolak";
   }
 }
 
@@ -156,12 +158,12 @@ export type TahapTujuan = "dikerjakan" | "menunggu" | "dikonfirmasi";
  */
 export const AKSI_TAHAP: Record<JenisPengadaan, Array<{ ke: TahapTujuan; label: string }>> = {
   produksi: [
-    { ke: "dikerjakan", label: "🔨 Mulai dikerjakan" },
-    { ke: "menunggu", label: "✅ Selesai — masuk stok" },
+    { ke: "dikerjakan", label: "Mulai dikerjakan" },
+    { ke: "menunggu", label: "Selesai — masuk stok" },
   ],
   beli: [
-    { ke: "dikerjakan", label: "🔄 Diproses" },
-    { ke: "menunggu", label: "📦 Tiba di CK (masuk stok)" },
+    { ke: "dikerjakan", label: "Diproses" },
+    { ke: "menunggu", label: "Tiba di CK (masuk stok)" },
   ],
 };
 
@@ -230,7 +232,7 @@ export function sinyalFaktur(
     // belanja bertujuan cabang: "menunggu" = barang tiba/kumpul di CK
     .map((a) =>
       tipe === "beli" && adaTujuan && a.ke === "menunggu"
-        ? { ...a, label: "📦 Tiba di CK (semua barang di CK)" }
+        ? { ...a, label: "Tiba di CK (semua barang di CK)" }
         : a,
     );
   // Barang bertujuan cabang yang SIAP DIKIRIM dari CK: produksi
@@ -273,14 +275,14 @@ export function sinyalFaktur(
   // KIRIMAN (transfer stok) yang tahapnya soal pengiriman, bukan produksi
   const badgeDasar = g.kiriman
     ? g.status === "dikonfirmasi"
-      ? { label: "✅ Diterima cabang", cls: "bg-green-100 text-green-800" }
+      ? { label: "Diterima cabang", cls: "bg-green-100 text-green-800" }
       : g.status === "menunggu" && siapKirim
-        ? { label: "📦 Di CK — siap kirim ke cabang", cls: "bg-purple-100 text-purple-800" }
+        ? { label: "Di CK — siap kirim ke cabang", cls: "bg-purple-100 text-purple-800" }
         : g.status === "menunggu"
-          ? { label: "🚚 Dalam pengiriman", cls: "bg-blue-100 text-blue-800" }
+          ? { label: "Dalam pengiriman", cls: "bg-blue-100 text-blue-800" }
           : badgeFaktur(tipe, g.status)
     : tipe === "beli" && g.status === "menunggu" && siapKirim
-      ? { label: "📦 Di CK — siap kirim ke cabang", cls: "bg-purple-100 text-purple-800" }
+      ? { label: "Di CK — siap kirim ke cabang", cls: "bg-purple-100 text-purple-800" }
       : badgeFaktur(tipe, g.status);
   // KIRIMAN MENGGANTUNG: faktur ini berbunyi "Dikirim" tapi barangnya
   // tak pernah bisa diterima siapa pun, jadi stok cabang tak pernah
@@ -289,7 +291,7 @@ export function sinyalFaktur(
   // berminggu-minggu kemudian. Karena itu ia MENIMPA badge lain.
   const menggantung = g.fakturId != null && fakturBermasalah.has(g.fakturId);
   const badge = menggantung
-    ? { label: "⚠️ Tidak sampai — stok tidak masuk", cls: "bg-red-100 text-red-800" }
+    ? { label: "Tidak sampai — stok tidak masuk", cls: "bg-red-100 text-red-800" }
     : badgeDasar;
   // pelaksana/vendor utk header — SEMBUNYIKAN bila namanya sama dgn
   // pembuat faktur (sudah tampil di kolom Orang) agar tak muncul dobel.
@@ -298,18 +300,18 @@ export function sinyalFaktur(
     ? null
     : (g.dikerjakanOleh ?? g.supplier ?? (tipe === "produksi" ? "Produksi sendiri" : null));
   const pelaksanaHeader = g.kiriman
-    ? `🚚 Dari stok ${g.cabang ?? "CK"}`
+    ? `Dari stok ${g.cabang ?? "CK"}`
     : pelaksanaNama && pelaksanaNama !== g.dibuatOleh
-      ? `🔧 ${pelaksanaNama}`
+      ? `${pelaksanaNama}`
       : null;
   // TUJUAN pembelian/produksi: cabang tujuan (ungu 📦), untuk-cabang
   // permintaan (ungu 🎯), atau lokasi pembukuan/CK saat dari Kantor (teal 🏢).
   const tujuanBadge = g.tujuanCabang
-    ? { label: `📦 ${g.tujuanCabang}`, cls: "bg-purple-100 text-purple-800" }
+    ? { label: `${g.tujuanCabang}`, cls: "bg-purple-100 text-purple-800" }
     : g.untukCabang
-      ? { label: `🎯 untuk ${g.untukCabang}`, cls: "bg-purple-100 text-purple-800" }
+      ? { label: `untuk ${g.untukCabang}`, cls: "bg-purple-100 text-purple-800" }
       : dariKantor && g.cabang
-        ? { label: `🏢 ${g.cabang}`, cls: "bg-teal-100 text-teal-800" }
+        ? { label: `${g.cabang}`, cls: "bg-teal-100 text-teal-800" }
         : null;
   return {
     campuran,
@@ -364,7 +366,7 @@ export function kolomPengadaan(
       sel: (g) => (
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span className="font-bold text-stone-800">
-            {g.kiriman ? "🚚" : tipe === "produksi" ? "🏭" : "🛒"}
+            {g.kiriman ? <Ikon i={TruckIcon} /> : tipe === "produksi" ? <Ikon i={FactoryIcon} /> : <Ikon i={ShoppingCartIcon} />}
           </span>
           {g.nomor && (
             <span className="rounded-md bg-orange-100 px-1.5 py-0.5 font-mono text-xs font-bold text-orange-800">
@@ -376,7 +378,7 @@ export function kolomPengadaan(
               g.dariPermintaan ? "bg-indigo-100 text-indigo-800" : "bg-stone-100 text-stone-600"
             }`}
           >
-            {g.dariPermintaan ? `📋 ${g.permintaanNomor ?? "Permintaan"}` : "✍️ Langsung"}
+            {g.dariPermintaan ? <><Ikon i={ClipboardListIcon} /> {g.permintaanNomor ?? "Permintaan"}</> : <><Ikon i={PenLineIcon} /> Langsung</>}
           </span>
           {g.noFaktur && (
             <span className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-xs">
@@ -414,7 +416,7 @@ export function kolomPengadaan(
               {g.rows.length > 1 && <> · +{g.rows.length - 1} bahan lainnya</>}
               {s.campuran && s.sisaTugas > 0 && (
                 <span className="ml-1.5 whitespace-nowrap rounded-full bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-700">
-                  📌 sisa tugas: {s.sisaTugas}
+                  <Ikon i={PinIcon} /> sisa tugas: {s.sisaTugas}
                 </span>
               )}
             </div>
@@ -487,7 +489,7 @@ export function kolomPengadaan(
                         d === "bar" ? "bg-cyan-100 text-cyan-800" : "bg-amber-100 text-amber-800"
                       }`}
                     >
-                      {d === "bar" ? "🍹 Bar" : "🍳 Kitchen"}
+                      {d === "bar" ? <><Ikon i={CupSodaIcon} /> Bar</> : <><Ikon i={CookingPotIcon} /> Kitchen</>}
                     </span>
                   ))}
                 </div>
@@ -504,7 +506,7 @@ export function kolomPengadaan(
                 <div className="font-bold text-stone-800">{formatRupiah(g.totalHarga)}</div>
                 {g.danaCair > 0 && (
                   <div className="text-xs text-emerald-700">
-                    💸 cair {formatRupiah(g.danaCair)}
+                    <Ikon i={BanknoteIcon} /> cair {formatRupiah(g.danaCair)}
                   </div>
                 )}
               </div>
@@ -521,7 +523,7 @@ export function kolomPengadaan(
               tombol Terima, jadi nama ini juga buktinya */}
           {g.diterimaOleh && (
             <div className="text-emerald-700">
-              📥 {g.diterimaOleh}
+              <Ikon i={DownloadIcon} /> {g.diterimaOleh}
               {g.diterimaPada ? ` · ${formatWaktu(g.diterimaPada)}` : ""}
             </div>
           )}
@@ -544,7 +546,7 @@ export function kolomPengadaan(
                 disabled={opsi.kirimSedang}
                 className="whitespace-nowrap rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-purple-500 disabled:opacity-60"
               >
-                🚚 Kirim
+                <Ikon i={TruckIcon} /> Kirim
               </button>
             )}
             {s.siapKirimHasil && (
@@ -553,7 +555,7 @@ export function kolomPengadaan(
                 disabled={opsi.kirimHasilSedang}
                 className="whitespace-nowrap rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-purple-500 disabled:opacity-60"
               >
-                🚚 Kirim hasil
+                <Ikon i={TruckIcon} /> Kirim hasil
               </button>
             )}
             {g.fakturId && belumSelesai(g.status) && s.opsiTahap.length > 0 && (
@@ -566,7 +568,7 @@ export function kolomPengadaan(
                 aria-label="Ubah tahap faktur"
                 className="cursor-pointer rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-orange-500"
               >
-                <option value="">➡ Ubah Tahap</option>
+                <option value="">Ubah Tahap</option>
                 {s.opsiTahap.map((a) => (
                   <option key={a.ke} value={a.ke}>
                     {a.label}
@@ -899,7 +901,7 @@ export function TambahStokPage({ tipe }: { tipe: JenisPengadaan }) {
           <div className="flex flex-wrap gap-2">
             {tipe === "beli" && isManajemen && (
               <Link to="/pembelian/rekomendasi" className={btnSecondary}>
-                📊 Rekomendasi Beli
+                <Ikon i={ChartColumnIcon} /> Rekomendasi Beli
               </Link>
             )}
             <Link to={`${t.endpoint}/baru`} className={btnPrimary}>
@@ -915,18 +917,18 @@ export function TambahStokPage({ tipe }: { tipe: JenisPengadaan }) {
         {tipe === "produksi" ? (
           produksiDiCabang ? (
             <>
-              Hasil produksi <b>langsung masuk stok cabang ini</b> saat ditandai <b>✅ Selesai</b>{" "}
+              Hasil produksi <b>langsung masuk stok cabang ini</b> saat ditandai <b><Ikon i={CircleCheckIcon} /> Selesai</b>{" "}
               — tanpa konfirmasi & tanpa lewat CK (kitchen/bar cabang yang produksi).
             </>
           ) : (
             <>
-              Hasil produksi <b>langsung masuk stok CK</b> saat ditandai <b>✅ Selesai</b> — tak
+              Hasil produksi <b>langsung masuk stok CK</b> saat ditandai <b><Ikon i={CircleCheckIcon} /> Selesai</b> — tak
               ada konfirmasi lagi (orang CK yang produksi).
             </>
           )
         ) : (
           <>
-            Belanja <b>langsung masuk stok CK</b> saat ditandai <b>📦 Tiba di CK</b> — tak perlu
+            Belanja <b>langsung masuk stok CK</b> saat ditandai <b><Ikon i={PackageIcon} /> Tiba di CK</b> — tak perlu
             penerimaan (orang CK yang beli).
           </>
         )}{" "}
@@ -935,7 +937,7 @@ export function TambahStokPage({ tipe }: { tipe: JenisPengadaan }) {
             Barang untuk cabang <b>dikirim dulu</b>, lalu <b>wajib diterima di cabang</b>.{" "}
           </>
         )}
-        Ubah tahap lewat tombol <b>➡ Ubah Tahap</b> tiap kartu; bisa sebagian dulu bila barang
+        Ubah tahap lewat tombol <b><Ikon i={ArrowRightIcon} /> Ubah Tahap</b> tiap kartu; bisa sebagian dulu bila barang
         belum lengkap.
       </Penjelasan>
 
@@ -1222,7 +1224,7 @@ export function TambahStokPage({ tipe }: { tipe: JenisPengadaan }) {
                 Error lain tetap tampil merah lewat ErrorText. */}
             {bahanKurang ? (
               <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                <b>⚠️ {bahanKurang}</b>
+                <b><Ikon i={TriangleAlertIcon} className="text-amber-500" /> {bahanKurang}</b>
                 <div className="mt-1 text-xs text-amber-700">
                   Anda tetap bisa memproses — pastikan bahan baku menyusul / dikoreksi.
                 </div>
@@ -1319,7 +1321,7 @@ function KirimHasilModal({
     (it) => saldoCk.has(it.ingredient_id) && it.qty > (saldoCk.get(it.ingredient_id) ?? 0),
   );
   return (
-    <Modal open onClose={onClose} title={`🚚 Kirim hasil ke ${grup.untukCabang}`}>
+    <Modal open onClose={onClose} title={`Kirim hasil ke ${grup.untukCabang}`}>
       <div className="space-y-3">
         <div className="rounded-lg bg-purple-50 px-3 py-2 text-sm text-purple-800">
           Atur jumlah yang dikirim — boleh <b>lebih sedikit</b> dari hasil produksi (sisanya
@@ -1374,7 +1376,7 @@ function KirimHasilModal({
             }
             className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-60"
           >
-            🚚 Kirim ({items.length} bahan)
+            <Ikon i={TruckIcon} /> Kirim ({items.length} bahan)
           </button>
         </div>
       </div>

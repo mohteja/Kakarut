@@ -19,8 +19,8 @@ import { Penjelasan } from "../../components/Penjelasan";
  * server; layar ini hanya menampilkan.
  */
 const STATUS: Record<StatusSelisihPemakaian, { label: string; kelas: string }> = {
-  lebih: { label: "⬆ Pakai lebih", kelas: "bg-red-100 text-red-700" },
-  kurang: { label: "⬇ Pakai kurang", kelas: "bg-sky-100 text-sky-700" },
+  lebih: { label: "Pakai lebih", kelas: "bg-red-100 text-red-700" },
+  kurang: { label: "Pakai kurang", kelas: "bg-sky-100 text-sky-700" },
   wajar: { label: "✓ Wajar", kelas: "bg-green-100 text-green-700" },
   belum_dihitung: { label: "Belum dihitung", kelas: "bg-stone-100 text-stone-500" },
   tanpa_resep: { label: "Tanpa resep", kelas: "bg-amber-100 text-amber-700" },

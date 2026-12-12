@@ -2,6 +2,8 @@ import { butuhAksiBP } from "@kakarut/shared";
 import type { KolomTabel } from "../../components/TabelResponsif";
 import { formatAngka, formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
 import { BeliStatusBadge, type FakturBeli } from "./BeliPerlengkapanPage";
+import { Ikon } from "../../components/Ikon";
+import { FileTextIcon, PackageIcon, ShoppingCartIcon, StoreIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 
 /**
  * KOLOM tabel Beli Perlengkapan — rumahnya terpisah, meniru `kolomPengadaan`
@@ -47,7 +49,7 @@ export function kolomBeliPerlengkapan(opsi: OpsiKolomBeli): KolomTabel<FakturBel
       kelasJudul: "w-48",
       sel: (g) => (
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <span className="font-bold text-stone-800">🛒</span>
+          <span className="font-bold text-stone-800"><Ikon i={ShoppingCartIcon} /></span>
           {g.nomor && (
             <span className="rounded-md bg-orange-100 px-1.5 py-0.5 font-mono text-xs font-bold text-orange-800">
               {g.nomor}
@@ -70,10 +72,10 @@ export function kolomBeliPerlengkapan(opsi: OpsiKolomBeli): KolomTabel<FakturBel
       sel: (g) =>
         g.tujuanNama ? (
           <span className="whitespace-nowrap rounded-md bg-purple-100 px-2 py-0.5 text-xs font-bold text-purple-800">
-            📦 {g.tujuanNama}
+            <Ikon i={PackageIcon} /> {g.tujuanNama}
           </span>
         ) : (
-          <span className="whitespace-nowrap text-xs text-stone-500">🏪 {g.ckNama} (stok CK)</span>
+          <span className="whitespace-nowrap text-xs text-stone-500"><Ikon i={StoreIcon} /> {g.ckNama} (stok CK)</span>
         ),
     },
     {
@@ -115,7 +117,7 @@ export function kolomBeliPerlengkapan(opsi: OpsiKolomBeli): KolomTabel<FakturBel
       sel: (g) => (
         <span className="whitespace-nowrap text-xs text-stone-500">
           {g.oleh ?? "—"}
-          {g.diprosesOleh && <span className="block text-stone-400">🔧 {g.diprosesOleh}</span>}
+          {g.diprosesOleh && <span className="block text-stone-400"><Ikon i={WrenchIcon} /> {g.diprosesOleh}</span>}
         </span>
       ),
     },
@@ -131,7 +133,7 @@ export function kolomBeliPerlengkapan(opsi: OpsiKolomBeli): KolomTabel<FakturBel
                 onClick={() => opsi.onRab(g)}
                 className="rounded-lg border border-stone-200 px-2 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
               >
-                📄 RAB
+                <Ikon i={FileTextIcon} /> RAB
               </button>
               {/*
                 `<select>` yang sama dengan bentuk kartu, dan `TabelResponsif`
@@ -151,13 +153,13 @@ export function kolomBeliPerlengkapan(opsi: OpsiKolomBeli): KolomTabel<FakturBel
                 className="rounded-lg bg-orange-600 px-2 py-1 text-xs font-semibold text-white hover:bg-orange-700"
               >
                 <option value="" disabled>
-                  ➡ Tahap
+                  Tahap
                 </option>
                 {g.status === "menunggu" && g.fakturId && (
-                  <option value="diproses">🛒 Diproses (dibelanjakan)</option>
+                  <option value="diproses">Diproses (dibelanjakan)</option>
                 )}
-                <option value="tiba">📦 Tiba di CK</option>
-                <option value="batal">❌ Batalkan</option>
+                <option value="tiba">Tiba di CK</option>
+                <option value="batal">Batalkan</option>
               </select>
             </>
           )}
@@ -167,7 +169,7 @@ export function kolomBeliPerlengkapan(opsi: OpsiKolomBeli): KolomTabel<FakturBel
               onClick={() => opsi.onHapus(g)}
               className="rounded-lg border border-red-300 px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
             >
-              🗑
+              <Ikon i={Trash2Icon} label="Hapus" />
             </button>
           )}
         </div>

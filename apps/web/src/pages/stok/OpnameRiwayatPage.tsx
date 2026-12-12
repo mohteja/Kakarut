@@ -24,6 +24,8 @@ import { formatAngka, formatRupiah, formatTanggalJam } from "../../lib/format";
 import { buatCsvOpnameRiwayat, buatCsvOpnameSesi, namaBerkasOpname } from "../../lib/opnameCsv";
 import { unduhCsv } from "../../lib/unduh";
 import { kolomOpnameBahan, kolomOpnamePerlengkapan } from "./kolom-opname";
+import { Ikon } from "../../components/Ikon";
+import { ArrowDownIcon, BeefIcon, CircleCheckIcon, CircleXIcon, Trash2Icon, WrenchIcon } from "lucide-react";
 
 type JenisOpname = "bahan" | "perlengkapan";
 
@@ -207,7 +209,7 @@ function DetailSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                     onClick={() => unduhCsv(namaBerkasOpname(data.nomor, data.waktu), buatCsvOpnameSesi(data))}
                     className="ml-auto rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
                   >
-                    ⬇ Unduh CSV
+                    <Ikon i={ArrowDownIcon} /> Unduh CSV
                   </button>
                 </div>
                 <div className="mt-1 text-[11px] text-stone-500">
@@ -305,7 +307,7 @@ function DetailSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                                         : "border border-green-300 text-green-700 hover:bg-green-50"
                                     }`}
                                   >
-                                    ✅ ACC
+                                    <Ikon i={CircleCheckIcon} /> ACC
                                   </button>
                                   <button
                                     onClick={() => tolak.mutate({ ids: [it.id], alasan: null })}
@@ -316,7 +318,7 @@ function DetailSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                                         : "border border-red-300 text-red-600 hover:bg-red-50"
                                     }`}
                                   >
-                                    ❌ Tolak
+                                    <Ikon i={CircleXIcon} /> Tolak
                                   </button>
                                 </div>
                               )}
@@ -350,7 +352,7 @@ function DetailSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                       disabled={sibuk}
                       className="flex-1 rounded-lg bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
                     >
-                      ✅ ACC semua sisa ({sisaMenunggu})
+                      <Ikon i={CircleCheckIcon} /> ACC semua sisa ({sisaMenunggu})
                     </button>
                     <button
                       onClick={() => {
@@ -360,7 +362,7 @@ function DetailSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                       disabled={sibuk}
                       className="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                     >
-                      ❌ Tolak sisa
+                      <Ikon i={CircleXIcon} /> Tolak sisa
                     </button>
                   </>
                 )}
@@ -376,7 +378,7 @@ function DetailSheet({ sessionId, onClose }: { sessionId: string; onClose: () =>
                   disabled={sibuk}
                   className="ml-auto text-sm font-medium text-stone-400 hover:text-red-600 disabled:opacity-50"
                 >
-                  🗑 Hapus
+                  <Ikon i={Trash2Icon} /> Hapus
                 </button>
               </div>
             )}
@@ -524,14 +526,14 @@ function DetailSheetPerl({ sessionId, onClose }: { sessionId: string; onClose: (
                       disabled={sibuk}
                       className="flex-1 rounded-lg bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
                     >
-                      ✅ ACC — terapkan ke stok
+                      <Ikon i={CircleCheckIcon} /> ACC — terapkan ke stok
                     </button>
                     <button
                       onClick={() => aksi.mutate("tolak")}
                       disabled={sibuk}
                       className="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                     >
-                      ❌ Tolak
+                      <Ikon i={CircleXIcon} /> Tolak
                     </button>
                   </>
                 )}
@@ -547,7 +549,7 @@ function DetailSheetPerl({ sessionId, onClose }: { sessionId: string; onClose: (
                   disabled={sibuk}
                   className="ml-auto text-sm font-medium text-stone-400 hover:text-red-600 disabled:opacity-50"
                 >
-                  🗑 Hapus
+                  <Ikon i={Trash2Icon} /> Hapus
                 </button>
               </div>
             )}
@@ -681,7 +683,7 @@ export function OpnameRiwayatPage() {
             tab === "bahan" ? "bg-orange-600 text-white" : "bg-stone-100 text-stone-600"
           }`}
         >
-          🥩 Bahan Baku
+          <Ikon i={BeefIcon} /> Bahan Baku
         </button>
         <button
           onClick={() => gantiTab("perlengkapan")}
@@ -689,7 +691,7 @@ export function OpnameRiwayatPage() {
             tab === "perlengkapan" ? "bg-orange-600 text-white" : "bg-stone-100 text-stone-600"
           }`}
         >
-          🧰 Perlengkapan
+          <Ikon i={WrenchIcon} /> Perlengkapan
         </button>
       </div>
 
@@ -734,7 +736,7 @@ export function OpnameRiwayatPage() {
                     onClick={() => unduhCsv("riwayat-stock-opname.csv", buatCsvOpnameRiwayat(barisBahan))}
                     className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
                   >
-                    ⬇ Unduh CSV (nilai per sesi)
+                    <Ikon i={ArrowDownIcon} /> Unduh CSV (nilai per sesi)
                   </button>
                 </div>
               )}

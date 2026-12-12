@@ -7,6 +7,8 @@ import type {
 import { Card, ErrorText, PageTitle, Spinner, SpinnerAtauGalat, btnPrimary } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
 import { api } from "../../lib/api";
+import { Ikon } from "../../components/Ikon";
+import { BanIcon, TriangleAlertIcon } from "lucide-react";
 
 /**
  * Halaman ini memakai LIMA dari enam kunci amplopnya; `email_percobaan` ikut
@@ -77,7 +79,7 @@ export function SistemPage() {
               }`}
             >
               <div className="font-bold">
-                {t.tingkat === "kritis" ? "⛔" : "⚠️"} {t.judul}
+                {t.tingkat === "kritis" ? <Ikon i={BanIcon} /> : <Ikon i={TriangleAlertIcon} className="text-amber-500" />} {t.judul}
               </div>
               <div className="mt-1">{t.rincian}</div>
               <div className="mt-1 font-semibold">→ {t.tindakan}</div>

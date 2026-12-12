@@ -19,6 +19,8 @@ import { TabelResponsif } from "../../components/TabelResponsif";
 import { useCabangData } from "../../context/BranchContext";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { api } from "../../lib/api";
+import { Ikon } from "../../components/Ikon";
+import { PackageIcon, TriangleAlertIcon, WrenchIcon } from "lucide-react";
 
 interface FormState {
   id?: string;
@@ -438,7 +440,7 @@ export function PenyimpananPage() {
                     : "border-dashed border-stone-300 text-stone-500 hover:border-orange-400 hover:text-orange-600"
                 }`}
               >
-                {t.jumlah_bahan > 0 ? `🥫 ${t.jumlah_bahan} bahan` : "+ Pilih bahan"}
+                {t.jumlah_bahan > 0 ? <><Ikon i={PackageIcon} /> {t.jumlah_bahan} bahan</> : "+ Pilih bahan"}
               </button>
             ),
           },
@@ -455,7 +457,7 @@ export function PenyimpananPage() {
                 }`}
               >
                 {t.jumlah_perlengkapan > 0
-                  ? `🧰 ${t.jumlah_perlengkapan} perlengkapan`
+                  ? <><Ikon i={WrenchIcon} /> {t.jumlah_perlengkapan} perlengkapan</>
                   : "+ Pilih perlengkapan"}
               </button>
             ),
@@ -481,7 +483,7 @@ export function PenyimpananPage() {
                             className="text-stone-400 line-through"
                             title="Bukan anggota aktif lagi (akun diarsip/dihapus/dibuat ulang) — tidak dihitung sebagai pembatasan. Tugaskan ulang akun yang benar."
                           >
-                            {p.nama}⚠
+                            {p.nama}<Ikon i={TriangleAlertIcon} className="text-amber-500" />
                           </span>
                         ) : (
                           p.nama

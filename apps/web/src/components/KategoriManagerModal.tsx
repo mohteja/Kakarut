@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import { tebakJenisKategori, type JenisMenu, type KategoriDto } from "@kakarut/shared";
 import { ErrorText, Modal, btnPrimary, btnSecondary, inputClass } from "./ui";
 import { api } from "../lib/api";
+import { Ikon } from "./Ikon";
+import { CupSodaIcon, SoupIcon } from "lucide-react";
 
 interface FormState {
   id?: string;
@@ -107,7 +109,7 @@ export function KategoriManagerModal({
                   k.jenis === "minuman" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"
                 }`}
               >
-                {k.jenis === "minuman" ? "🥤 Minuman" : "🍛 Makanan"}
+                {k.jenis === "minuman" ? <><Ikon i={CupSodaIcon} /> Minuman</> : <><Ikon i={SoupIcon} /> Makanan</>}
               </button>
             )}
             <span className="w-10 text-right text-xs text-stone-400">{k.sort_order}</span>
@@ -193,7 +195,7 @@ export function KategoriManagerModal({
                         aktif ? "bg-orange-600 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200"
                       }`}
                     >
-                      {j === "minuman" ? "🥤 Minuman" : "🍛 Makanan"}
+                      {j === "minuman" ? <><Ikon i={CupSodaIcon} /> Minuman</> : <><Ikon i={SoupIcon} /> Makanan</>}
                     </button>
                   );
                 })}
