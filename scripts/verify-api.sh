@@ -19962,7 +19962,7 @@ cek "§345 pelunasan diulang memulangkan baris yang sama" "V == 1" \
 cek "§345 kas shift mencatat pelunasan sekali" "V == 1" \
   "$(api "$OWNER" GET "/shift/$SHIFT345/mutasi-kas" | jq '[.[]|select(.jenis=="masuk" and .nominal==3000 and (.alasan|test("Pelunasan piutang Utang 345")))]|length')"
 cek "§345 pelunasan melebihi utang ditolak (409)" "V == 409" \
-  "$(status_code_body "$REISS105" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"qris",nominal:5000}')")"
+  "$(status_code_body "$REISS105" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"tunai",nominal:5000}')")"
 cek "§345 owner melunasi sisa lewat transfer" "V == 0" \
   "$(api "$OWNER" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"transfer",nominal:2000}')" | jq '.saldo_sesudah')"
 DAF345=$(api "$REISS105" GET /piutang)
@@ -19973,6 +19973,33 @@ cek "§345 pencarian piutang menemukan member lewat WA" "V == 1" \
 DET345=$(api "$REISS105" GET "/piutang/member/$MEM345")
 cek "§345 riwayat menjumlah ke saldo, pelaku terisi" "V == 1" \
   "$(jq 'if ([.riwayat[].perubahan]|add)==.saldo and ([.riwayat[]|select(.oleh==null)]|length)==0 and .sisa_batas==25000 then 1 else 0 end' <<<"$DET345")"
+# Keputusan pemilik 2026-12-12: pelunasan QRIS/transfer oleh kasir wajib PIN
+# owner/admin; saldo minus = DEPOSIT member yang dipakai nota piutang berikutnya.
+TOTAL0_345=$(api "$OWNER" GET /piutang | jq '.total_piutang')
+NPIN345=$(api "$REISS105" POST /penjualan "$(jual345 piutang 1)" | jq -r '.sale.id // ""')
+cek "§345 premis: nota piutang Rp10.000 untuk uji PIN & deposit" "V == 10000" "$(saldo345)"
+LQ345() { jq -nc --arg m "$MEM345" --arg r "$1" --arg p "$2" '{client_ref:$r,member_id:$m,metode:"qris",nominal:10000} + (if $p=="" then {} else {pin_owner:$p} end)'; }
+cek "§345 kasir melunasi lewat QRIS tanpa PIN ditolak (403)" "V == 403" \
+  "$(status_code_body "$REISS105" POST /piutang/pelunasan "$(LQ345 "$(uuid99)" "")")"
+# PIN SALAH sengaja tak diuji di sini: jalurnya milik `izinRefundKasir` (sudah
+# diuji §341), dan tiap PIN salah menambah hitungan kunci 5×/15 menit kasir ini
+# — e2e sesudahnya (batal-sebelum-bayar) ikut terkunci.
+cek "§345 kasir melunasi lewat QRIS dengan PIN owner → lunas" "V == 0" \
+  "$(api "$REISS105" POST /piutang/pelunasan "$(LQ345 "$(uuid99)" "$PIN_OWNER")" | jq '.saldo_sesudah')"
+cek "§345 riwayat mencatat penyetuju PIN pelunasan QRIS" "V == 1" \
+  "$(api "$OWNER" GET "/piutang/member/$MEM345" | jq '[.riwayat[]|select(.jenis=="pelunasan" and .metode=="qris" and .disetujui_oleh!=null)]|length')"
+cek "§345 void nota yang sudah lunas → saldo minus jadi deposit Rp10.000" "V == 1" \
+  "$(api "$OWNER" POST "/penjualan/$NPIN345/batal" '{"kategori":"pelanggan_batal"}' >/dev/null; api "$OWNER" GET "/piutang/member/$MEM345" | jq 'if .saldo==-10000 and .deposit==10000 and .sisa_batas==35000 then 1 else 0 end')"
+DAFD345=$(api "$OWNER" GET /piutang)
+cek "§345 deposit dijumlah terpisah, tak mengecilkan total utang" "V == 1" \
+  "$(jq --argjson t0 "$TOTAL0_345" 'if .total_piutang==$t0 and .total_deposit>=10000 then 1 else 0 end' <<<"$DAFD345")"
+cek "§345 pelunasan saat ada deposit ditolak, deposit disebut (409)" "V == 1" \
+  "$(api "$OWNER" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"tunai",nominal:1000}')" | jq '(.error // "")|test("deposit")|if . then 1 else 0 end')"
+api "$OWNER" PUT "/piutang/member/$MEM345/batas" '{"batas_piutang":0}' > /dev/null
+cek "§345 deposit dipakai nota piutang walau batas 0" "V == 0" \
+  "$(api "$REISS105" POST /penjualan "$(jual345 piutang 1)" >/dev/null; saldo345)"
+cek "§345 deposit habis + batas 0 → piutang ditolak (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jual345 piutang 1)")"
 cek "§345 piutang member tenant lain tak terjangkau (404)" "V == 404" "$(status_code "$UJI260" GET "/piutang/member/$MEM345")"
 cek "§345 pelunasan member tenant lain ditolak (404)" "V == 404" \
   "$(status_code_body "$UJI260" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"qris",nominal:1000}')")"

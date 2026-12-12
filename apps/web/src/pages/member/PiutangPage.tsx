@@ -41,6 +41,11 @@ export function PiutangPage() {
             <div className="text-2xl font-bold text-amber-700" data-testid="total-piutang">
               {formatRupiah(daftar.data?.total_piutang ?? 0)}
             </div>
+            {(daftar.data?.total_deposit ?? 0) > 0 && (
+              <div className="text-xs text-stone-500" data-testid="total-deposit">
+                Deposit member {formatRupiah(daftar.data!.total_deposit)}
+              </div>
+            )}
           </div>
           <input
             value={cari}
@@ -87,7 +92,7 @@ export function PiutangPage() {
                       <div className="text-xs text-stone-500">{m.wa}</div>
                     </td>
                     <td className={`py-2 text-right tabular-nums ${m.saldo > 0 ? "font-semibold text-amber-700" : ""}`}>
-                      {m.saldo < 0 ? `Titipan ${formatRupiah(-m.saldo)}` : formatRupiah(m.saldo)}
+                      {m.saldo < 0 ? `Deposit ${formatRupiah(-m.saldo)}` : formatRupiah(m.saldo)}
                     </td>
                     <td className="py-2 text-right tabular-nums">{m.batas > 0 ? formatRupiah(m.batas) : "—"}</td>
                     <td className="py-2 text-right text-xs text-stone-500">{m.terakhir ? formatTanggalJam(m.terakhir) : "—"}</td>
@@ -119,6 +124,7 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
   const qc = useQueryClient();
   const role = useAuth().auth?.user.role;
   const bolehAturBatas = role === "owner" || role === "admin";
+  const [pin, setPin] = useState("");
   const detail = useQuery({
     queryKey: ["piutang-member", id],
     queryFn: () => api<PiutangMemberDetail>(`/piutang/member/${id}`),
@@ -149,7 +155,14 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
       ref.current ??= uuidV4();
       return api<PelunasanPiutangHasil>("/piutang/pelunasan", {
         method: "POST",
-        body: { client_ref: ref.current, member_id: id, metode, nominal: n, ...(catatan.trim() ? { catatan: catatan.trim() } : {}) },
+        body: {
+          client_ref: ref.current,
+          member_id: id,
+          metode,
+          nominal: n,
+          ...(catatan.trim() ? { catatan: catatan.trim() } : {}),
+          ...(butuhPin ? { pin_owner: pin } : {}),
+        },
       });
     },
     onSuccess: (h) => {
@@ -157,6 +170,7 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
       setHasil(h);
       setNominal("");
       setCatatan("");
+      setPin("");
       segarkan();
     },
   });
@@ -164,6 +178,8 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
   const d = detail.data;
   const nominalAngka = angkaDari(nominal);
   const nominalSah = Number.isInteger(nominalAngka) && nominalAngka > 0 && !!d && nominalAngka <= d.saldo;
+  // QRIS/transfer oleh kasir: tak ada uang fisik untuk dicocokkan — PIN owner/admin.
+  const butuhPin = role === "cashier" && metode !== "tunai";
   const batasAngka = batas === null ? NaN : angkaDari(batas);
 
   return (
@@ -186,10 +202,13 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
 
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div className="rounded-lg bg-amber-50 p-2">
-                <div className="text-xs text-amber-800">Utang</div>
+                <div className="text-xs text-amber-800">{d.deposit > 0 ? "Deposit member" : "Utang"}</div>
                 <div className="text-lg font-bold text-amber-700" data-testid="saldo-piutang">
-                  {d.saldo < 0 ? `Titipan ${formatRupiah(-d.saldo)}` : formatRupiah(d.saldo)}
+                  {d.deposit > 0 ? `Deposit ${formatRupiah(d.deposit)}` : formatRupiah(d.saldo)}
                 </div>
+                {d.deposit > 0 && (
+                  <div className="text-[11px] text-amber-800">Dipakai lebih dulu saat member bayar dengan piutang.</div>
+                )}
               </div>
               <div className="rounded-lg bg-stone-50 p-2">
                 <div className="text-xs text-stone-500">Batas piutang</div>
@@ -271,6 +290,21 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
                 {metode === "tunai" && (
                   <div className="text-[11px] text-emerald-800">Tunai dicatat sebagai kas masuk shift kasir yang sedang buka.</div>
                 )}
+                {butuhPin && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-amber-900">PIN owner/admin (6 angka)</span>
+                    <input
+                      value={pin}
+                      onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      inputMode="numeric"
+                      type="password"
+                      autoComplete="off"
+                      placeholder="Minta owner/admin mengetikkan PIN"
+                      aria-label="PIN owner/admin"
+                      className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm tracking-widest"
+                    />
+                  </label>
+                )}
                 {nominal && nominalAngka > d.saldo && (
                   <div className="text-[11px] text-red-700">Melebihi utang {formatRupiah(d.saldo)}.</div>
                 )}
@@ -278,7 +312,7 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
                 <button
                   type="button"
                   className={`${btnPrimary} w-full`}
-                  disabled={!nominalSah || lunasi.isPending}
+                  disabled={!nominalSah || lunasi.isPending || (butuhPin && pin.length !== 6)}
                   onClick={() => lunasi.mutate(nominalAngka)}
                 >
                   {lunasi.isPending ? "Menyimpan…" : `Terima ${nominalSah ? formatRupiah(nominalAngka) : ""}`}
@@ -306,6 +340,7 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
                           {formatTanggalJam(r.waktu)}
                           {r.metode && r.jenis === "pelunasan" ? ` · ${r.metode}` : ""}
                           {r.oleh ? ` · ${r.oleh}` : ""}
+                          {r.disetujui_oleh ? ` · PIN ${r.disetujui_oleh}` : ""}
                           {r.cabang ? ` · ${r.cabang}` : ""}
                           {r.catatan ? ` · ${r.catatan}` : ""}
                         </div>

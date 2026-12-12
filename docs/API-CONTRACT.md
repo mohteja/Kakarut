@@ -6811,8 +6811,10 @@ export interface PiutangMemberRow {
 }
 export interface DaftarPiutangDto {
   items: PiutangMemberRow[];
-  /** Jumlah seluruh utang member (tak ikut terpotong). */
+  /** Jumlah seluruh utang member (saldo plus saja; tak ikut terpotong). */
   total_piutang: number;
+  /** Jumlah deposit member (saldo minus) — dipakai nota piutang berikutnya. */
+  total_deposit: number;
   /** true bila daftar dipotong di 300 member teratas. */
   rows_terpotong: boolean;
 }
@@ -6827,14 +6829,18 @@ export interface RiwayatPiutang {
   metode: MetodeBayar | null;
   catatan: string | null;
   oleh: string | null;
+  /** owner/admin yang PIN-nya mengizinkan pelunasan non-tunai oleh kasir */
+  disetujui_oleh: string | null;
   cabang: string | null;
 }
 export interface PiutangMemberDetail {
   member: { id: string; nama: string; wa: string };
   saldo: number;
   batas: number;
-  /** batas − saldo, tak kurang dari 0 (dihitung server). */
+  /** batas − saldo (deposit ikut menambah), tak kurang dari 0 (dihitung server). */
   sisa_batas: number;
+  /** saldo minus = deposit member; 0 bila berutang/nol. */
+  deposit: number;
   riwayat: RiwayatPiutang[];
   riwayat_terpotong: boolean;
 }

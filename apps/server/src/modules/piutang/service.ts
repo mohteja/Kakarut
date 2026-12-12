@@ -7,6 +7,13 @@
  *   · pelunasan dicatat kasir maupun owner/admin; pelunasan TUNAI masuk kas
  *     shift yang sedang buka di cabangnya (sebagai kas masuk).
  *
+ * Keputusan pemilik 2026-12-12 (audit):
+ *   · pelunasan QRIS/transfer oleh KASIR wajib PIN owner/admin — tak ada uang
+ *     fisik yang bisa dicocokkan di tutup kasir;
+ *   · saldo MINUS adalah DEPOSIT member (mis. nota yang sudah dilunasi lalu
+ *     direfund/void): dipakai lebih dulu oleh nota piutang berikutnya, juga
+ *     bagi member tanpa batas piutang.
+ *
  * Saldo SELALU dihitung dari buku `mutasi_piutang`, tak pernah disimpan.
  * Penjualan piutang memerlukan koneksi: batasnya hanya bisa diperiksa di
  * server, dan transaksi susulan (offline) sudah terjadi — menolaknya di sini
@@ -35,7 +42,12 @@ export function bagianPiutang(metode: MetodeBayar, total: number, bagian: readon
   return bagian.find((b) => b.metode === "piutang")?.nominal ?? 0;
 }
 
-/** Sisa ruang berutang: batas − saldo, tak kurang dari 0. */
+/** Deposit member = saldo piutang yang MINUS (toko berutang ke member). */
+export function depositMember(saldo: number): number {
+  return saldo < 0 ? -saldo : 0;
+}
+
+/** Sisa ruang berutang: batas − saldo (deposit ikut menambah), tak kurang dari 0. */
 export function sisaBatas(batas: number, saldo: number): number {
   return Math.max(0, Math.round((batas - saldo) * 100) / 100);
 }
@@ -71,16 +83,23 @@ export async function pastikanPiutangBoleh(
     .where(and(eq(customers.id, p.member.id), eq(customers.companyId, p.companyId)))
     .for("update");
   const batas = m?.batas ?? 0;
-  if (batas <= 0) {
-    throw new HTTPException(409, {
-      message: `${p.member.nama} belum diberi batas piutang — owner/admin mengaturnya di halaman Piutang`,
-    });
-  }
   const saldo = await saldoPiutang(tx, p.companyId, p.member.id);
+  // Deposit (saldo minus) menambah ruang: yang dicek utang SESUDAH nota ini.
   if (Math.round((saldo + p.piutang) * 100) > Math.round(batas * 100)) {
+    const deposit = depositMember(saldo);
+    if (batas <= 0) {
+      throw new HTTPException(409, {
+        message:
+          deposit > 0
+            ? `Deposit ${p.member.nama} hanya ${rp(deposit)} dan member ini belum diberi batas piutang`
+            : `${p.member.nama} belum diberi batas piutang — owner/admin mengaturnya di halaman Piutang`,
+      });
+    }
     const sisa = sisaBatas(batas, saldo);
     throw new HTTPException(409, {
-      message: `Melebihi batas piutang ${p.member.nama}: sisa batas ${rp(sisa)} (utang ${rp(saldo)} dari batas ${rp(batas)})`,
+      message: deposit > 0
+        ? `Melebihi batas piutang ${p.member.nama}: sisa ${rp(sisa)} (batas ${rp(batas)} + deposit ${rp(deposit)})`
+        : `Melebihi batas piutang ${p.member.nama}: sisa batas ${rp(sisa)} (utang ${rp(saldo)} dari batas ${rp(batas)})`,
     });
   }
 }

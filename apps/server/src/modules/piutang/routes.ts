@@ -21,9 +21,10 @@ import type {
 import { db } from "../../db/client";
 import { branches, customers, kasShift, mutasiPiutang, sales, shifts, users } from "../../db/schema";
 import { BATAS_UANG } from "../../lib/batas-angka";
+import { POLA_PIN_REFUND, izinRefundKasir } from "../../lib/pin-refund";
 import { zValidator } from "../../lib/validator";
 import { branchUntukTulis, requireRole, type AppEnv } from "../../middleware/auth";
-import { kunciMember, saldoPiutang, sisaBatas } from "./service";
+import { depositMember, kunciMember, saldoPiutang, sisaBatas } from "./service";
 
 const BATAS_DAFTAR = 300;
 const BATAS_RIWAYAT = 100;
@@ -67,10 +68,21 @@ export const piutangRoutes = new Hono<AppEnv>()
       )
       .orderBy(desc(saldo), customers.nama, customers.id)
       .limit(BATAS_DAFTAR + 1);
+    // Utang dan deposit dijumlah TERPISAH per member — deposit satu member
+    // tak boleh mengecilkan total utang member lain.
     const [total] = await db
-      .select({ t: sql<number>`coalesce(sum(${mutasiPiutang.perubahan}), 0)::float8` })
-      .from(mutasiPiutang)
-      .where(eq(mutasiPiutang.companyId, companyId));
+      .select({
+        utang: sql<number>`coalesce(sum(greatest(s.saldo, 0)), 0)::float8`,
+        deposit: sql<number>`coalesce(sum(greatest(-s.saldo, 0)), 0)::float8`,
+      })
+      .from(
+        db
+          .select({ saldo: sql<number>`sum(${mutasiPiutang.perubahan})::float8`.as("saldo") })
+          .from(mutasiPiutang)
+          .where(eq(mutasiPiutang.companyId, companyId))
+          .groupBy(mutasiPiutang.memberId)
+          .as("s"),
+      );
     const items: PiutangMemberRow[] = rows.slice(0, BATAS_DAFTAR).map((r) => ({
       id: r.id,
       nama: r.nama,
@@ -81,7 +93,8 @@ export const piutangRoutes = new Hono<AppEnv>()
     }));
     return c.json({
       items,
-      total_piutang: total?.t ?? 0,
+      total_piutang: total?.utang ?? 0,
+      total_deposit: total?.deposit ?? 0,
       rows_terpotong: rows.length > BATAS_DAFTAR,
     } satisfies DaftarPiutangDto);
   })
@@ -96,6 +109,7 @@ export const piutangRoutes = new Hono<AppEnv>()
     // Baris "penjualan" tak menyimpan pelakunya sendiri — kasirnya sudah
     // tercatat di `sales.cashier_user_id`, jadi dibaca dari sana.
     const kasirNota = alias(users, "kasir_nota");
+    const penyetuju = alias(users, "penyetuju");
     const rows = await db
       .select({
         id: mutasiPiutang.id,
@@ -106,12 +120,14 @@ export const piutangRoutes = new Hono<AppEnv>()
         metode: mutasiPiutang.metode,
         catatan: mutasiPiutang.catatan,
         oleh: sql<string | null>`coalesce(${users.nama}, ${kasirNota.nama})`,
+        disetujui_oleh: penyetuju.nama,
         cabang: branches.nama,
       })
       .from(mutasiPiutang)
       .leftJoin(users, eq(users.id, mutasiPiutang.userId))
       .leftJoin(sales, eq(sales.id, mutasiPiutang.saleId))
       .leftJoin(kasirNota, eq(kasirNota.id, sales.cashierUserId))
+      .leftJoin(penyetuju, eq(penyetuju.id, mutasiPiutang.disetujuiOleh))
       .leftJoin(branches, eq(branches.id, mutasiPiutang.branchId))
       .where(and(eq(mutasiPiutang.companyId, companyId), eq(mutasiPiutang.memberId, id)))
       .orderBy(desc(mutasiPiutang.waktu), desc(mutasiPiutang.id))
@@ -122,6 +138,7 @@ export const piutangRoutes = new Hono<AppEnv>()
       saldo,
       batas: member.batas,
       sisa_batas: sisaBatas(member.batas, saldo),
+      deposit: depositMember(saldo),
       riwayat: rows.slice(0, BATAS_RIWAYAT).map((r) => ({ ...r, waktu: r.waktu.toISOString() })),
       riwayat_terpotong: rows.length > BATAS_RIWAYAT,
     } satisfies PiutangMemberDetail);
@@ -155,6 +172,8 @@ export const piutangRoutes = new Hono<AppEnv>()
           nominal: z.number().int().positive().max(BATAS_UANG),
           catatan: z.string().trim().max(300).optional(),
           branch_id: z.uuid().optional(),
+          /** PIN owner/admin — wajib bila KASIR mencatat pelunasan QRIS/transfer */
+          pin_owner: z.string().regex(POLA_PIN_REFUND, "PIN harus 6 angka").nullish(),
         })
         .strict(),
     ),
@@ -164,6 +183,13 @@ export const piutangRoutes = new Hono<AppEnv>()
       const body = c.req.valid("json");
       const branchId = await branchUntukTulis(c, body.branch_id, "Kasir hanya boleh menerima pelunasan di cabangnya");
       const nomor = nomorPelunasan(body.client_ref);
+      // Pelunasan non-tunai tak menyisakan uang fisik untuk dicocokkan di tutup
+      // kasir: kasir sendirian bisa "melunasi" tanpa uang masuk. Sama dengan
+      // refund, owner/admin yang hadir mengetikkan PIN-nya.
+      const disetujuiOleh =
+        auth.role === "cashier" && body.metode !== "tunai"
+          ? await izinRefundKasir(companyId, body.pin_owner, auth.sub, "Pelunasan non-tunai")
+          : null;
       const hasil = await db.transaction(async (tx): Promise<PelunasanPiutangHasil> => {
         // Kunci baris member: dua pelunasan serentak tak boleh sama-sama lolos
         // pemeriksaan "≤ saldo", dan pelunasan berurutan dengan nota piutang baru.
@@ -191,7 +217,9 @@ export const piutangRoutes = new Hono<AppEnv>()
           throw new HTTPException(409, {
             message: sebelum > 0
               ? `Pelunasan melebihi utang ${member.nama} (Rp${Math.round(sebelum).toLocaleString("id-ID")})`
-              : `${member.nama} tidak punya utang`,
+              : sebelum < 0
+                ? `${member.nama} tidak punya utang — ada deposit Rp${Math.round(-sebelum).toLocaleString("id-ID")}`
+                : `${member.nama} tidak punya utang`,
           });
         }
 
@@ -234,6 +262,7 @@ export const piutangRoutes = new Hono<AppEnv>()
             metode: body.metode,
             kasShiftId,
             userId: auth.sub,
+            disetujuiOleh,
             clientRef: body.client_ref,
             catatan: body.catatan || null,
           })
