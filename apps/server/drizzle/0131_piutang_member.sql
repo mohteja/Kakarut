@@ -11,6 +11,7 @@ CREATE TABLE "mutasi_piutang" (
 	"metode" "metode_bayar",
 	"kas_shift_id" uuid,
 	"user_id" uuid,
+	"disetujui_oleh" uuid,
 	"client_ref" uuid,
 	"catatan" text,
 	"waktu" timestamp with time zone DEFAULT now() NOT NULL,
@@ -24,6 +25,7 @@ ALTER TABLE "mutasi_piutang" ADD CONSTRAINT "mutasi_piutang_branch_id_branches_i
 ALTER TABLE "mutasi_piutang" ADD CONSTRAINT "mutasi_piutang_sale_id_sales_id_fk" FOREIGN KEY ("sale_id") REFERENCES "public"."sales"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "mutasi_piutang" ADD CONSTRAINT "mutasi_piutang_kas_shift_id_kas_shift_id_fk" FOREIGN KEY ("kas_shift_id") REFERENCES "public"."kas_shift"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "mutasi_piutang" ADD CONSTRAINT "mutasi_piutang_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "mutasi_piutang" ADD CONSTRAINT "mutasi_piutang_disetujui_oleh_users_id_fk" FOREIGN KEY ("disetujui_oleh") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "mutasi_piutang_member_idx" ON "mutasi_piutang" USING btree ("company_id","member_id","waktu");--> statement-breakpoint
 CREATE INDEX "mutasi_piutang_sale_idx" ON "mutasi_piutang" USING btree ("sale_id") WHERE "mutasi_piutang"."sale_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "mutasi_piutang_client_ref_uq" ON "mutasi_piutang" USING btree ("company_id","client_ref");

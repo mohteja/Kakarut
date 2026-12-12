@@ -3363,6 +3363,8 @@ export const mutasiPiutang = pgTable("mutasi_piutang", {
   metode: metodeBayarEnum("metode"),
   kasShiftId: uuid("kas_shift_id").references(() => kasShift.id, { onDelete: "set null" }),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  /** owner/admin yang PIN-nya mengizinkan pelunasan NON-TUNAI oleh kasir */
+  disetujuiOleh: uuid("disetujui_oleh").references(() => users.id),
   clientRef: uuid("client_ref"),
   catatan: text("catatan"),
   waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),

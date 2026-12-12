@@ -2104,9 +2104,11 @@ export function KasirPage() {
                   Dicatat sebagai utang {konsumenNama.trim() || "member"}.
                   {memberPiutang.isError && <> Sisa batas tak termuat — server tetap memeriksanya saat menyimpan.</>}
                   {memberPiutang.data && (
-                    <> Utang sekarang {formatRupiah(memberPiutang.data.saldo)}
-                      {memberPiutang.data.batas > 0
-                        ? <> · sisa batas {formatRupiah(memberPiutang.data.sisa_batas)}</>
+                    <>{memberPiutang.data.deposit > 0
+                        ? <> Deposit {formatRupiah(memberPiutang.data.deposit)} dipakai lebih dulu</>
+                        : <> Utang sekarang {formatRupiah(memberPiutang.data.saldo)}</>}
+                      {memberPiutang.data.batas > 0 || memberPiutang.data.deposit > 0
+                        ? <> · sisa {formatRupiah(memberPiutang.data.sisa_batas)}</>
                         : <> · belum diberi batas piutang (owner/admin mengaturnya di halaman Piutang)</>}
                     </>
                   )}
