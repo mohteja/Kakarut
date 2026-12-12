@@ -19940,9 +19940,9 @@ cek "§370 premis: admin mengajukan izin" "V == 1" "$([ -n "$P370" ] && echo 1 |
 cek "§370 admin menyetujui pengajuannya sendiri → 403" "V == 403" \
   "$(status_code_body "$TADM250" PATCH "/pengajuan/$P370" '{"status":"disetujui"}')"
 cek "§370 owner memutus pengajuan admin → 200" "V == 200" \
-  "$(status_code_body "$OWNER" PATCH "/pengajuan/$P370" '{"status":"ditolak"}')"
+  "$(status_code_body "$OWNER" PATCH "/pengajuan/$P370" '{"status":"ditolak","alasan_tolak":"uji 370"}')"
 # Kategori menu milik tenant lain ditolak.
-KLAIN370=$(api "$UJI260" GET /kategori | jq -r '.[0].id // ""')
+KLAIN370=$(api "$UJI260" POST /kategori '{"nama":"Kategori Tenant Lain 370","sort_order":98}' | jq -r '.id // ""')
 cek "§370 premis: tenant lain punya kategori" "V == 1" "$([ -n "$KLAIN370" ] && echo 1 || echo 0)"
 cek "§370 menu ditautkan ke kategori tenant lain → 400" "V == 400" \
   "$(status_code_body "$OWNER" PUT "/menu/$MK_ID" "{\"nama\":\"Uji Kode Menu\",\"category_id\":\"$KLAIN370\",\"tipe\":\"regular\",\"mult\":2,\"harga_jual\":12000,\"komponen\":[]}")"
@@ -19968,10 +19968,14 @@ api "$OWNER" DELETE "/karyawan/undangan/$INV371" > /dev/null 2>&1 || true
 E371B="korban371@example.com"
 # Kode dari pendaftaran PERTAMA berangkat ke inbox pemilik asli (dev: ikut
 # dipulangkan); pemilik memakainya sesudah mendaftar ulang dgn passwordnya.
-K371=$(api "" POST /auth/register "{\"nama\":\"Penyerang\",\"email\":\"$E371B\",\"password\":\"Penyerang371!\"}" | jq -r '.dev_verify_kode // ""')
+# Ember pendaftaran sendiri (`batasRegister` 20/IP/jam) — pola §97b/§284.
+XFF371="X-Forwarded-For: 203.0.113.71"
+daftar371() { curl -s -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -H "$XFF371" -d "$1"; }
+K371=$(daftar371 "{\"nama\":\"Penyerang\",\"email\":\"$E371B\",\"password\":\"Penyerang371!\"}" | jq -r '.dev_verify_kode // ""')
 cek "§371 premis: kode verifikasi pendaftaran pertama tersedia (dev)" "V == 1" "$([ -n "$K371" ] && echo 1 || echo 0)"
-api "" POST /auth/register "{\"nama\":\"Pemilik\",\"email\":\"$E371B\",\"password\":\"Pemilik371!\"}" > /dev/null
-api "" POST /auth/verify-email "{\"email\":\"$E371B\",\"kode\":\"$K371\"}" > /dev/null
+daftar371 "{\"nama\":\"Pemilik\",\"email\":\"$E371B\",\"password\":\"Pemilik371!\"}" > /dev/null
+curl -s -X POST "$BASE/api/auth/verify-email" -H 'Content-Type: application/json' -H "$XFF371" \
+  -d "{\"email\":\"$E371B\",\"kode\":\"$K371\"}" > /dev/null
 cek "§371 password pendaftar pertama (penyerang) ditolak → 401" "V == 401" \
   "$(status_code_body "" POST /auth/login "{\"email\":\"$E371B\",\"password\":\"Penyerang371!\"}")"
 cek "§371 password pemilik (pendaftar terakhir) berlaku → 200" "V == 200" \
