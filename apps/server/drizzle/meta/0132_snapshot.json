@@ -1,6 +1,6 @@
 {
-  "id": "7faaa26a-8da0-4be7-a606-3140a490b2e8",
-  "prevId": "837cc3b8-8d9a-493c-99be-35ae97a9584e",
+  "id": "569dadc3-2894-4cfa-8eb3-5a899d835a59",
+  "prevId": "7a434ea9-0311-47d5-9eb4-12e4a8935c7c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6701,6 +6701,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "disetujui_oleh": {
+          "name": "disetujui_oleh",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "client_ref": {
           "name": "client_ref",
           "type": "uuid",
@@ -6864,6 +6870,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "mutasi_piutang_disetujui_oleh_users_id_fk": {
+          "name": "mutasi_piutang_disetujui_oleh_users_id_fk",
+          "tableFrom": "mutasi_piutang",
+          "tableTo": "users",
+          "columnsFrom": [
+            "disetujui_oleh"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
