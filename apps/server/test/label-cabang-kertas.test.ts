@@ -20,7 +20,13 @@ describe("labelCabangKertas", () => {
     for (const f of ["receipt.ts", "bon-tagihan.ts", "order-slip.ts"]) {
       const src = readFileSync(fileURLToPath(new URL(`../../../packages/shared/src/${f}`, import.meta.url)), "utf8");
       expect(src, f).not.toContain("b.text(`Cabang ${");
-      expect(src, f).toContain("b.text(labelCabangKertas(data.branchNama));");
+      // Struk & bon (kertas pembeli) lewat `labelCabangNegara`, yang untuk
+      // Indonesia memulangkan `labelCabangKertas` apa adanya.
+      expect(src, f).toContain(
+        f === "order-slip.ts"
+          ? "b.text(labelCabangKertas(data.branchNama));"
+          : "b.text(labelCabangNegara(data.branchNama, t));",
+      );
     }
     expect(typeof buildReceiptBytes).toBe("function");
   });

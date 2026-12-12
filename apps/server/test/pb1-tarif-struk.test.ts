@@ -124,7 +124,8 @@ describe("struk memakainya, dan `null` benar-benar berarti tanpa persen", () => 
     expect(STRUK).toContain(
       "pb1Rate: tarifPb1Struk(data.sale.subtotal + (data.sale.pos?.service_kena_pb1 ? data.sale.pos.service : 0), data.sale.diskon, data.sale.pb1Amount, pecahanUang())",
     );
-    expect(STRUK).toContain('import { labelCabangKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";');
+    // Diimpor dari paket bersama — bukan rumus salinan di halaman ini.
+    expect(STRUK).toMatch(/import \{[^}]*\btarifPb1Struk\b[^}]*\} from "@kakarut\/shared";/);
   });
 
   it("dan TIDAK lagi mengambilnya dari setelan perusahaan hari ini", () => {
@@ -139,6 +140,8 @@ describe("struk memakainya, dan `null` benar-benar berarti tanpa persen", () => 
   it("pencetak ESC/POS memang menyembunyikan persen saat tarifnya null", () => {
     // Kalau baris ini berubah jadi tanpa syarat, `null` akan tercetak sebagai
     // "PB1 null%" — dan semua uji di atas jadi tak ada artinya.
-    expect(CETAK).toContain("`${profil.labelPajak}${data.pb1Rate ? ` ${data.pb1Rate}%` : \"\"}`");
+    // Rumusannya kini di `labelPajakKertas` (dipakai struk DAN bon).
+    expect(CETAK).toContain("`${profilNegara(negara).labelPajak}${tarif ? ` ${tarif}%` : \"\"}`");
+    expect(CETAK).toContain("labelPajakKertas(data.negara, data.pb1Rate, t)");
   });
 });

@@ -17,6 +17,7 @@ export * from "./permintaan-stok";
 export * from "./perlengkapan-rak";
 export * from "./pesanan";
 export * from "./prorata";
+export * from "./label-kertas";
 export * from "./receipt";
 export * from "./order-slip";
 export * from "./bon-tagihan";

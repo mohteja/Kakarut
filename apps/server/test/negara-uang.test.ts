@@ -197,7 +197,9 @@ describe("kertas & isian ikut negara", () => {
     const sa = teks(buildReceiptBytes({ ...dasar, negara: "SA" }, opsi));
     expect(sa).toContain("VAT 15%");
     expect(sa).toContain("SAR 14.38");
-    expect(sa).toContain("Metode: Kartu");
+    // Kertas Saudi berbahasa Inggris (+ Arab bila perangkatnya bisa melukis).
+    expect(sa).toContain("Payment: Card");
+    expect(sa).not.toContain("Metode");
     expect(sa).not.toContain("PB1");
     expect(sa).not.toContain("Rp");
     const id = teks(buildReceiptBytes({ ...dasar, subtotal: 12500, pb1Amount: 1250, pb1Rate: 10, total: 13750,

@@ -162,10 +162,108 @@ export function ukuranModulQr(panjangIsi: number, kolom: number): number {
   return Math.max(2, Math.min(8, Math.floor((kolom * 12) / sisi)));
 }
 
+/**
+ * TEKS YANG DIGAMBAR — untuk aksara yang tak dimiliki printer thermal.
+ *
+ * Printer thermal murah hanya andal mencetak ASCII (lihat `sanitizeAscii`).
+ * Huruf Arab butuh penyambungan antarhuruf dan arah kanan-ke-kiri; halaman
+ * kode Arab (CP864/CP1256) berbeda nomor di tiap merek dan menuntut penyusunan
+ * bentuk huruf di sisi kita. Yang berjalan di SEMUA printer ESC/POS adalah
+ * gambar: barisnya dilukis dulu oleh perangkat (canvas di web, `dart:ui` di
+ * ponsel — keduanya menyambung huruf dan membalik arah dengan benar), lalu
+ * dikirim sebagai raster `GS v 0`.
+ *
+ * `data`: 1 bit per titik (1 = hitam), baris demi baris, bit tertinggi = titik
+ * paling kiri, tiap baris dipad ke kelipatan 8 titik.
+ */
+export interface GambarCetak {
+  lebar: number;
+  tinggi: number;
+  data: Uint8Array;
+}
+
+/** Satu baris yang diminta dilukis — gaya mengikuti keadaan builder saat itu. */
+export interface PermintaanLukis {
+  /** Teks utama. Dibungkus pelukis bila melebihi lebar kertas. */
+  kiri: string;
+  /** Kolom kanan (nominal) — rata kanan pada baris terakhir; "" bila tak ada. */
+  kanan: string;
+  /** Perataan `kiri` saat `kanan` kosong. */
+  rata: "left" | "center" | "right";
+  tebal: boolean;
+  ukuran: "normal" | "tall" | "double";
+  /** Lebar gambar yang HARUS dipulangkan, dalam titik. */
+  lebarTitik: number;
+}
+
+/** `null` = tak sanggup melukis; builder jatuh ke jalur ASCII. */
+export type PelukisTeks = (p: PermintaanLukis) => GambarCetak | null;
+
+const AKSARA_ARAB = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+/** Adakah huruf Arab di teks ini? Hanya baris seperti itu yang digambar. */
+export function beraksaraArab(s: string): boolean {
+  return AKSARA_ARAB.test(s);
+}
+
+/**
+ * Lebar cetak dalam titik: kolom × 12 (font A), dibulatkan turun ke kelipatan
+ * 8 karena raster dikirim per byte. 32 kolom → 384 (58 mm), 48 → 576 (80 mm).
+ */
+export function lebarTitikKertas(kolom: number): number {
+  return Math.max(8, Math.floor((kolom * 12) / 8) * 8);
+}
+
+/**
+ * Gambar yang sama tanpa kolom BYTE kosong di sisi kanan (minimal 1 byte).
+ * Letak titik-titiknya tak bergeser — yang hilang hanya putih di kanan.
+ */
+export function pangkasKanan(g: GambarCetak): GambarCetak {
+  const lebarByte = Math.ceil(g.lebar / 8);
+  let terpakai = 1;
+  for (let y = 0; y < g.tinggi && terpakai < lebarByte; y++) {
+    for (let x = lebarByte - 1; x >= terpakai; x--) {
+      if (g.data[y * lebarByte + x] !== 0) {
+        terpakai = x + 1;
+        break;
+      }
+    }
+  }
+  if (terpakai === lebarByte) return g;
+  const data = new Uint8Array(terpakai * g.tinggi);
+  for (let y = 0; y < g.tinggi; y++) {
+    data.set(g.data.subarray(y * lebarByte, y * lebarByte + terpakai), y * terpakai);
+  }
+  return { lebar: terpakai * 8, tinggi: g.tinggi, data };
+}
+
+/** Rapikan teks untuk pelukis: spasi tak terputus & tab jadi spasi, kendali dibuang. */
+function teksLukis(s: string): string {
+  return s.replace(/[\u00A0\u202F\t]/g, " ").replace(/[\u0000-\u001F\u007F]/g, "");
+}
+
 export class EscPosBuilder {
   private bytes: number[] = [];
+  // Gaya yang sedang berlaku — dicatat supaya baris yang digambar mengikuti
+  // perataan/tebal/ukuran yang sama dengan baris teks di sekitarnya.
+  private rata: PermintaanLukis["rata"] = "left";
+  private tebal = false;
+  private ukuran: PermintaanLukis["ukuran"] = "normal";
 
-  constructor(readonly width: number) {}
+  /**
+   * `pelukis` diisi hanya bila perangkatnya sanggup melukis teks DAN
+   * perusahaannya memerlukannya (Arab Saudi). Tanpa pelukis, keluaran builder
+   * ini persis seperti sebelum raster ada.
+   */
+  constructor(
+    readonly width: number,
+    private readonly pelukis: PelukisTeks | null = null,
+  ) {}
+
+  /** Bisakah kertas ini memuat huruf Arab? Penentu label dwibahasa. */
+  get bisaArab(): boolean {
+    return this.pelukis != null;
+  }
 
   raw(b: readonly number[]): this {
     this.bytes.push(...b);
@@ -173,20 +271,26 @@ export class EscPosBuilder {
   }
 
   init(): this {
+    this.rata = "left";
+    this.tebal = false;
+    this.ukuran = "normal";
     return this.raw(ESCPOS.INIT).raw(ESCPOS.CODEPAGE_CP437);
   }
 
   align(a: "left" | "center" | "right"): this {
+    this.rata = a;
     return this.raw(
       a === "center" ? ESCPOS.ALIGN_CENTER : a === "right" ? ESCPOS.ALIGN_RIGHT : ESCPOS.ALIGN_LEFT,
     );
   }
 
   bold(on: boolean): this {
+    this.tebal = on;
     return this.raw(on ? ESCPOS.BOLD_ON : ESCPOS.BOLD_OFF);
   }
 
   size(s: "normal" | "tall" | "double"): this {
+    this.ukuran = s;
     return this.raw(
       s === "double" ? ESCPOS.SIZE_DOUBLE : s === "tall" ? ESCPOS.SIZE_TALL : ESCPOS.SIZE_NORMAL,
     );
@@ -194,6 +298,18 @@ export class EscPosBuilder {
 
   /** Tulis teks (disanitasi ASCII, dibungkus per lebar) + line feed per baris. */
   text(s: string): this {
+    if (this.pelukis && beraksaraArab(s)) {
+      // Per paragraf: hanya yang berhuruf Arab yang digambar.
+      for (const paragraf of s.split("\n")) {
+        if (beraksaraArab(paragraf) && this.lukis(paragraf, "")) continue;
+        this.teksAscii(paragraf);
+      }
+      return this;
+    }
+    return this.teksAscii(s);
+  }
+
+  private teksAscii(s: string): this {
     for (const line of wrapText(sanitizeAscii(s), this.width)) {
       this.pushAscii(line);
       this.raw(ESCPOS.LF);
@@ -203,6 +319,9 @@ export class EscPosBuilder {
 
   /** Baris dua kolom (kiri…kanan) dipad tepat selebar kertas. */
   line(left: string, right: string): this {
+    if (this.pelukis && (beraksaraArab(left) || beraksaraArab(right)) && this.lukis(left, right)) {
+      return this;
+    }
     for (const line of padLine(sanitizeAscii(left), sanitizeAscii(right), this.width)) {
       this.pushAscii(line);
       this.raw(ESCPOS.LF);
@@ -244,6 +363,59 @@ export class EscPosBuilder {
       .raw([0x1d, 0x28, 0x6b, simpan & 0xff, simpan >> 8, 0x31, 0x50, 0x30, ...data]) // simpan isi
       .raw([0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]) // cetak
       .raw(ESCPOS.LF);
+  }
+
+  /**
+   * Gambar raster (`GS v 0`, mode normal). Dikirim per pita ≤ 255 baris:
+   * penyangga printer murah kecil, dan pita pendek membuat tinggi gambar
+   * selalu muat di satu byte.
+   */
+  raster(g: GambarCetak): this {
+    const lebarByte = Math.ceil(g.lebar / 8);
+    if (!(g.lebar > 0) || !(g.tinggi > 0) || lebarByte > 0xffff || g.data.length !== lebarByte * g.tinggi) {
+      throw new Error("Gambar cetak tidak sah");
+    }
+    for (let y = 0; y < g.tinggi; y += 255) {
+      const tinggi = Math.min(255, g.tinggi - y);
+      this.raw([0x1d, 0x76, 0x30, 0x00, lebarByte & 0xff, lebarByte >> 8, tinggi, 0x00]);
+      const pita = g.data.subarray(y * lebarByte, (y + tinggi) * lebarByte);
+      for (let i = 0; i < pita.length; i++) this.bytes.push(pita[i]);
+    }
+    return this;
+  }
+
+  /** Lukis satu baris lewat pelukis. `false` = gagal; pemanggil jatuh ke ASCII. */
+  private lukis(kiri: string, kanan: string): boolean {
+    const lebarTitik = lebarTitikKertas(this.width);
+    let g: GambarCetak | null = null;
+    try {
+      g = this.pelukis!({
+        kiri: teksLukis(kiri),
+        kanan: teksLukis(kanan),
+        rata: this.rata,
+        tebal: this.tebal,
+        ukuran: this.ukuran,
+        lebarTitik,
+      });
+    } catch {
+      g = null;
+    }
+    // Gambar yang lebarnya bukan lebar kertas tercetak bergeser atau terpotong
+    // tanpa galat apa pun dari printer — lebih baik baris ASCII yang utuh.
+    if (!g || g.lebar !== lebarTitik || !(g.tinggi > 0) || g.data.length !== (lebarTitik / 8) * g.tinggi) {
+      return false;
+    }
+    // Buang kolom kosong di kanan: tiap baris gambar dikirim utuh, jadi
+    // lebar adalah biaya. Satu struk dwibahasa ±40 KB pada lebar penuh —
+    // lewat Bluetooth (±5 KB/detik) itu 8 detik. Gambar yang dipangkas
+    // HARUS dicetak rata kiri: sebagian printer meratakan gambar yang lebih
+    // sempit dari kertas menurut `ESC a`, sebagian tidak — rata kiri sama di
+    // keduanya, dan letak teksnya sudah ada di dalam gambar.
+    const pangkas = pangkasKanan(g);
+    if (this.rata !== "left") this.raw(ESCPOS.ALIGN_LEFT);
+    this.raster(pangkas);
+    if (this.rata !== "left") this.raw(this.rata === "center" ? ESCPOS.ALIGN_CENTER : ESCPOS.ALIGN_RIGHT);
+    return true;
   }
 
   cut(): this {

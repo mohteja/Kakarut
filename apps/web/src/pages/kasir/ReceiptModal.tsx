@@ -1,29 +1,21 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { labelCabangKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";
-import { KETERANGAN_SALINAN_STRUK, TEKS_SALINAN } from "@kakarut/shared";
+import { labelCabangNegara, labelPajakKertas, penerjemahKertas, qtyDitagih, tarifPb1Struk, teksAddonKertas } from "@kakarut/shared";
 import { labelMejaPesanan } from "@kakarut/shared";
 import type {
   CabangDto,
   CompanyRow,
-  MetodeBayar,
   OrderSlipData,
   ReceiptData,
   SaleResult as SaleResultDto,
 } from "@kakarut/shared";
 
-const METODE_LABEL: Record<MetodeBayar, string> = {
-  campuran: "Campuran",
-  tunai: "Tunai",
-  qris: "QRIS",
-  transfer: "Transfer",
-};
 import { ErrorText, btnPrimary, btnSecondary } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { usePrinter } from "../../context/PrinterContext";
 import { api } from "../../lib/api";
-import { formatRupiah, formatTanggalJam, labelPajak, negaraPerusahaan, pecahanUang, waktuKertasWIB } from "../../lib/format";
+import { formatRupiah, formatTanggalJam, negaraPerusahaan, pecahanUang, waktuKertasWIB } from "../../lib/format";
 import { RefundPanel } from "./RefundPanel";
 import { BatalPanel } from "./BatalPanel";
 import { teksAlasanBatal } from "@kakarut/shared";
@@ -174,7 +166,10 @@ export function ReceiptModal({
 
   const showAlamat = cabangStruk?.receipt_show_alamat ?? company?.receiptShowAlamat ?? true;
   const footerRaw = cabangStruk?.receipt_footer ?? company?.receiptFooter ?? null;
-  const footer = footerRaw?.trim() || "Terima kasih! 🙏";
+  // Label kertas ikut negara perusahaan: Indonesia apa adanya; Saudi Inggris +
+  // Arab (layar & cetak browser selalu sanggup menampilkan huruf Arab).
+  const t = penerjemahKertas(negaraPerusahaan().negara, true);
+  const footer = footerRaw?.trim() || (t.dwibahasa ? t.l("terimaKasih") : "Terima kasih! 🙏");
   const alamatStruk = cabangStruk?.alamat ?? company?.alamat ?? null;
   const teleponStruk = cabangStruk?.telepon ?? company?.telepon ?? null;
 
@@ -310,8 +305,8 @@ export function ReceiptModal({
     <>
             {strukSalinan && (
               <div className="mb-1 text-center font-bold" data-testid="tanda-salinan">
-                <div className="text-base">{TEKS_SALINAN}</div>
-                <div>{KETERANGAN_SALINAN_STRUK}</div>
+                <div className="text-base">{t.l("salinan")}</div>
+                <div>{t.l("cetakUlang")}</div>
               </div>
             )}
             <div className="text-center">
@@ -319,28 +314,34 @@ export function ReceiptModal({
                 {company?.nama ?? auth?.company?.nama ?? "Terakasir"}
               </div>
               {showAlamat && alamatStruk && <div>{alamatStruk}</div>}
-              {showAlamat && teleponStruk && <div>Telp: {teleponStruk}</div>}
-              <div>{labelCabangKertas(data.branch_nama)}</div>
+              {showAlamat && teleponStruk && <div>{t.titik("telp", teleponStruk)}</div>}
+              <div>{labelCabangNegara(data.branch_nama, t)}</div>
               {data.fiskal && (
                 <>
+                  {/* Faktur pajak wajib memuat bahasa Arab: judul Arab di atas
+                      judul Inggris, sama dengan kertas thermalnya. */}
+                  <div className="font-bold" dir="rtl" lang="ar" data-testid="judul-faktur-arab">
+                    {t.arab("fakturPajak")}
+                  </div>
                   <div className="font-bold">Simplified Tax Invoice</div>
-                  <div>VAT No: {data.fiskal.nomor_vat}</div>
+                  <div>{t.l("nomorVat")}</div>
+                  <div>{data.fiskal.nomor_vat}</div>
                 </>
               )}
               <div className="mt-1">{data.sale.nomor}</div>
               <div>
                 {/* Tanggal + jam: struk dibaca di luar hari transaksinya
                     (laporan uji 31 Okt 2026 — dulu hanya jam). */}
-                {formatTanggalJam(data.sale.waktu)} · {data.sale.isDineIn ? "Dine-in" : "Bawa pulang"}
+                {formatTanggalJam(data.sale.waktu)} · {t.l(data.sale.isDineIn ? "dineIn" : "bawaPulang")}
               </div>
-              {antrian != null && <div className="mt-1 text-xl font-bold">Antrian {antrian}</div>}
+              {antrian != null && <div className="mt-1 text-xl font-bold">{t.nilai("antrian", antrian)}</div>}
               {(data.sale.customerNama || data.sale.mejaLabel) && (
                 <div className="font-bold">
                   {data.sale.customerNama || labelMejaPesanan(data.sale.mejaLabel, data.sale.nomorAntrean)}
                 </div>
               )}
               {data.sale.customerNama && data.sale.mejaLabel && (
-                <div>Meja: {labelMejaPesanan(data.sale.mejaLabel, data.sale.nomorAntrean)}</div>
+                <div>{t.titik("meja", labelMejaPesanan(data.sale.mejaLabel, data.sale.nomorAntrean) ?? "")}</div>
               )}
             </div>
             <hr className="my-2 border-dashed border-stone-400" />
@@ -362,11 +363,13 @@ export function ReceiptModal({
                   </div>
                   {(it.addons ?? []).map((a, i) => (
                     <div key={i} className="text-stone-600">
-                      {teksAddonKertas(a).trim()}
+                      {teksAddonKertas(a, negaraPerusahaan().negara).trim()}
                     </div>
                   ))}
                   {it.qtyRefund > 0 && (
-                    <div className="text-amber-700">↩ {it.qtyRefund} porsi dikembalikan</div>
+                    <div className="text-amber-700">
+                      ↩ {t.dwibahasa ? `${it.qtyRefund} × ${t.l("sudahDikembalikan")}` : `${it.qtyRefund} porsi dikembalikan`}
+                    </div>
                   )}
                   {it.catatan && <div className="text-stone-500">* {it.catatan}</div>}
                 </div>
@@ -374,30 +377,30 @@ export function ReceiptModal({
             })}
             <hr className="my-2 border-dashed border-stone-400" />
             <div className="flex justify-between">
-              <span>Subtotal</span>
+              <span>{t.l("subtotal")}</span>
               <span>{formatRupiah(data.sale.subtotal)}</span>
             </div>
             {data.sale.diskon > 0 && (
               <div className="flex justify-between">
-                <span>Diskon{data.sale.diskonPersen ? ` ${data.sale.diskonPersen}%` : ""}</span>
+                <span>{data.sale.diskonPersen ? t.nilai("diskon", `${data.sale.diskonPersen}%`) : t.l("diskon")}</span>
                 <span>−{formatRupiah(data.sale.diskon)}</span>
               </div>
             )}
             {data.sale.pos && <div>
-              {data.sale.pos.kanal !== "toko" && <div>Kanal {data.sale.pos.kanal}</div>}
-              {data.sale.pos.promo_nama && <div>Termasuk {data.sale.pos.promo_nama} · {formatRupiah(data.sale.pos.promo)}</div>}
-              {data.sale.pos.service > 0 && <div>Service dine-in ({data.sale.pos.service_persen}% × {formatRupiah(data.sale.pos.dasar_service)}) · {formatRupiah(data.sale.pos.service)}</div>}
-              {data.sale.pos.poin_ditukar > 0 && <div>Poin ditukar {data.sale.pos.poin_ditukar} · {formatRupiah(data.sale.pos.tebus)}</div>}
-              {data.sale.pos.poin_diperoleh > 0 && <div>Poin diperoleh {data.sale.pos.poin_diperoleh}</div>}
+              {data.sale.pos.kanal !== "toko" && <div>{t.nilai("kanal", data.sale.pos.kanal)}</div>}
+              {data.sale.pos.promo_nama && <div>{t.nilai("termasuk", data.sale.pos.promo_nama)} · {formatRupiah(data.sale.pos.promo)}</div>}
+              {data.sale.pos.service > 0 && <div>{t.nilai("serviceDineIn", `(${data.sale.pos.service_persen}% × ${formatRupiah(data.sale.pos.dasar_service)})`)} · {formatRupiah(data.sale.pos.service)}</div>}
+              {data.sale.pos.poin_ditukar > 0 && <div>{t.nilai("poinDitukar", data.sale.pos.poin_ditukar)} · {formatRupiah(data.sale.pos.tebus)}</div>}
+              {data.sale.pos.poin_diperoleh > 0 && <div>{t.nilai("poinDiperoleh", data.sale.pos.poin_diperoleh)}</div>}
             </div>}
             {data.sale.pb1Amount > 0 && (
               <div className="flex justify-between">
-                <span>{labelPajak()}</span>
+                <span>{labelPajakKertas(negaraPerusahaan().negara, null, t)}</span>
                 <span>{formatRupiah(data.sale.pb1Amount)}</span>
               </div>
             )}
             <div className="flex justify-between text-sm font-bold">
-              <span>TOTAL</span>
+              <span>{t.l("total")}</span>
               <span>{formatRupiah(data.sale.total)}</span>
             </div>
             {/* Angka di atas SUDAH bersih dari refund, jadi baris ini keterangan —
@@ -405,15 +408,15 @@ export function ReceiptModal({
                 sendiri kenapa totalnya beda dari struk yang dipegang pembeli. */}
             {data.sale.refundTotal > 0 && (
               <div className="flex justify-between text-amber-700">
-                <span>↩ Sudah dikembalikan</span>
+                <span>↩ {t.l("sudahDikembalikan")}</span>
                 <span>{formatRupiah(data.sale.refundTotal)}</span>
               </div>
             )}
             <div className="mt-1 flex justify-between">
-              <span>Metode</span>
-              <span>{METODE_LABEL[data.sale.metodeBayar]}</span>
+              <span>{t.l("metode")}</span>
+              <span>{t.l(data.sale.metodeBayar)}</span>
             </div>
-            {data.sale.pembayaran?.map(b => <div key={b.metode} className="flex justify-between"><span>{METODE_LABEL[b.metode]}</span><span>{formatRupiah(b.nominal)}</span></div>)}
+            {data.sale.pembayaran?.map(b => <div key={b.metode} className="flex justify-between"><span>{t.l(b.metode)}</span><span>{formatRupiah(b.nominal)}</span></div>)}
             {data.sale.refBayar && (
               <div className="flex justify-between">
                 <span>No. ref</span>
@@ -423,17 +426,17 @@ export function ReceiptModal({
             {(data.sale.metodeBayar === "campuran" || data.sale.metodeBayar === "tunai") && data.sale.uangDiterima != null && (
               <>
                 <div className="flex justify-between">
-                  <span>Uang diterima</span>
+                  <span>{t.l("uangDiterima")}</span>
                   <span>{formatRupiah(data.sale.uangDiterima)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Kembali</span>
+                  <span>{t.l("kembali")}</span>
                   <span>{formatRupiah(Math.max(0, data.sale.uangDiterima - (data.sale.pembayaran?.find(b=>b.metode==="tunai")?.nominal ?? data.sale.total)))}</span>
                 </div>
               </>
             )}
-            {data.sale.catatan && <div className="mt-2">Catatan: {data.sale.catatan}</div>}
-            {data.kasir && <div className="mt-2">Kasir: {data.kasir}</div>}
+            {data.sale.catatan && <div className="mt-2">{t.titik("catatan", data.sale.catatan)}</div>}
+            {data.kasir && <div className="mt-2">{t.titik("kasir", data.kasir)}</div>}
             {/* QR faktur ZATCA: dibaca petugas/pembeli dari kertas ini. Lebarnya
                 tetap supaya tetap terbaca di kertas 58 mm. */}
             {qrFiskal && (

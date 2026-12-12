@@ -207,6 +207,56 @@ test("pemilik Saudi: perbarui sertifikat unit aktif — OTP salah ditolak, serti
   expect(z.catatan.flatMap((c) => c.galat)).toEqual([]);
 });
 
+test("printer perusahaan Saudi: Cetak Tes mengirim baris Arab sebagai GAMBAR", async ({ page }) => {
+  /*
+   * Printer thermal murah tak punya huruf Arab; baris berhuruf Arab dilukis di
+   * canvas lalu dikirim sebagai raster `GS v 0`. Uji unit memeriksa perintahnya
+   * dengan pelukis palsu — hanya di peramban sungguhan bisa dibuktikan bahwa
+   * canvas benar-benar MENGGAMBAR sesuatu (ada tinta) selebar kertas.
+   */
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      "kakarut.printer",
+      JSON.stringify({
+        v: 1, transport: "mock", paperWidth: 58, charsPerLine: null, autoPrint: false, cutEnabled: false,
+        drawerKickEnabled: false, feedLines: 3, btDeviceName: null, chunkSize: 100, chunkDelayMs: 20,
+      }),
+    );
+  });
+  await login(page, emailSaudi, PASS);
+  await page.goto("/pengaturan/printer");
+  await page.getByRole("button", { name: /Cetak Tes/ }).click();
+  await page.waitForFunction(
+    () => ((window as unknown as { __kakarutPrintCapture?: number[][] }).__kakarutPrintCapture?.length ?? 0) >= 1,
+  );
+  const b = await page.evaluate(
+    () => (window as unknown as { __kakarutPrintCapture: number[][] }).__kakarutPrintCapture[0],
+  );
+  // Kumpulkan tiap pita raster: 1D 76 30 00 xL xH yL yH + data.
+  const pita: { lebarByte: number; tinggi: number; tinta: number }[] = [];
+  for (let i = 0; i + 8 <= b.length; i++) {
+    if (b[i] !== 0x1d || b[i + 1] !== 0x76 || b[i + 2] !== 0x30 || b[i + 3] !== 0x00) continue;
+    const lebarByte = b[i + 4] | (b[i + 5] << 8);
+    const tinggi = b[i + 6] | (b[i + 7] << 8);
+    const data = b.slice(i + 8, i + 8 + lebarByte * tinggi);
+    expect(data.length, "raster terpotong").toBe(lebarByte * tinggi);
+    pita.push({ lebarByte, tinggi, tinta: data.filter((x) => x !== 0).length });
+    i += 7 + lebarByte * tinggi;
+  }
+  // Dua baris berhuruf Arab di halaman tes: "Arabic / عربي … SAR 12.50" dan judulnya.
+  expect(pita).toHaveLength(2);
+  for (const p of pita) {
+    expect(p.lebarByte, "tak lebih lebar dari kertas 58 mm (384 titik)").toBeLessThanOrEqual(48);
+    expect(p.tinggi).toBeGreaterThanOrEqual(30);
+    expect(p.tinta, "gambar kosong — canvas tak menggambar apa pun").toBeGreaterThan(40);
+  }
+  // Baris dua kolom memakai lebar penuh: nominalnya menempel di tepi kanan.
+  expect(pita[0].lebarByte).toBe(48);
+  // Sisanya tetap teks printer.
+  const teks = b.map((x) => (x >= 0x20 && x <= 0x7e ? String.fromCharCode(x) : "")).join("");
+  expect(teks).toContain("CETAK TES");
+});
+
 test("pemilik Indonesia: menunya tak ada, halamannya menjelaskan kenapa", async ({ page, request }) => {
   await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await page.goto("/pengaturan/zatca");
