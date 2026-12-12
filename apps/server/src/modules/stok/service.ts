@@ -35,6 +35,12 @@ export async function hitungSaldoCabang(
    * tulisannya mendarat. Bentuknya menyalin `qtyDalamJalan` di berkas ini.
    */
   exec: Pick<typeof db, "select" | "execute"> = db,
+  /**
+   * Batasi ke bahan-bahan ini saja (opsional). Gerbang keranjang kasir
+   * (`bahanKurang`) hanya butuh bahan resep di keranjang, bukan seluruh
+   * bahan cabang — tiap bahan menjalankan enam subkueri saldo.
+   */
+  hanyaBahan?: string[],
 ): Promise<StokRowDto[]> {
   // Ambang "menipis" per tipe cabang: TOKO memakai stok_minimum_toko bila
   // diisi (>0); bila 0, jatuh kembali ke stok_minimum sehingga bahan lama
@@ -90,13 +96,13 @@ export async function hitungSaldoCabang(
       FROM productions pr
       WHERE pr.branch_id = ${branchId} AND pr.ingredient_id = i.id
         AND pr.status = 'dikonfirmasi' AND pr.deleted_at IS NULL
-        AND (b.created_at IS NULL OR pr.waktu > b.created_at)
+        AND pr.waktu > COALESCE(b.created_at, '-infinity'::timestamptz)
     ) p ON TRUE
     LEFT JOIN LATERAL (
       SELECT SUM(sc.qty) AS qty
       FROM sale_consumptions sc
       WHERE sc.branch_id = ${branchId} AND sc.ingredient_id = i.id
-        AND (b.created_at IS NULL OR sc.waktu > b.created_at)
+        AND sc.waktu > COALESCE(b.created_at, '-infinity'::timestamptz)
         AND EXISTS (SELECT 1 FROM sales s WHERE s.id = sc.sale_id AND s.deleted_at IS NULL)
     ) u ON TRUE
     LEFT JOIN LATERAL (
@@ -104,7 +110,7 @@ export async function hitungSaldoCabang(
       SELECT SUM(pc.qty) AS qty
       FROM production_consumptions pc
       WHERE pc.branch_id = ${branchId} AND pc.ingredient_id = i.id
-        AND (b.created_at IS NULL OR pc.waktu > b.created_at)
+        AND pc.waktu > COALESCE(b.created_at, '-infinity'::timestamptz)
         AND EXISTS (
           SELECT 1 FROM productions pr WHERE pr.id = pc.production_id AND pr.deleted_at IS NULL
         )
@@ -186,6 +192,7 @@ export async function hitungSaldoCabang(
         AND (pr.tujuan_branch_id IS NULL OR pr.tujuan_branch_id = pr.branch_id)
     ) wb ON TRUE
     WHERE i.company_id = ${companyId} AND i.is_active AND i.track_stok
+      ${hanyaBahan ? sql`AND i.id = ANY(${sql.param(hanyaBahan)}::uuid[])` : sql``}
     ORDER BY i.nama
   `);
 
@@ -334,7 +341,7 @@ export async function bahanKurang(
   cadangan?: Map<string, number>,
 ): Promise<{ ingredient_id: string; nama: string; satuan: string; saldo: number; butuh: number }[]> {
   if (butuh.size === 0) return [];
-  const saldo = await hitungSaldoCabang(companyId, branchId, exec);
+  const saldo = await hitungSaldoCabang(companyId, branchId, exec, [...butuh.keys()]);
   const byId = new Map(saldo.map((r) => [r.ingredient_id, r]));
   const kurang: { ingredient_id: string; nama: string; satuan: string; saldo: number; butuh: number }[] = [];
   for (const [ingredientId, perlu] of butuh) {
@@ -651,18 +658,18 @@ export async function saldoBahanPerCabang(
       SELECT SUM(pr.qty) AS qty FROM productions pr
       WHERE pr.branch_id = br.id AND pr.ingredient_id = ${ingredientId}
         AND pr.status = 'dikonfirmasi' AND pr.deleted_at IS NULL
-        AND (b.created_at IS NULL OR pr.waktu > b.created_at)
+        AND pr.waktu > COALESCE(b.created_at, '-infinity'::timestamptz)
     ) p ON TRUE
     LEFT JOIN LATERAL (
       SELECT SUM(sc.qty) AS qty FROM sale_consumptions sc
       WHERE sc.branch_id = br.id AND sc.ingredient_id = ${ingredientId}
-        AND (b.created_at IS NULL OR sc.waktu > b.created_at)
+        AND sc.waktu > COALESCE(b.created_at, '-infinity'::timestamptz)
         AND EXISTS (SELECT 1 FROM sales s WHERE s.id = sc.sale_id AND s.deleted_at IS NULL)
     ) u ON TRUE
     LEFT JOIN LATERAL (
       SELECT SUM(pc.qty) AS qty FROM production_consumptions pc
       WHERE pc.branch_id = br.id AND pc.ingredient_id = ${ingredientId}
-        AND (b.created_at IS NULL OR pc.waktu > b.created_at)
+        AND pc.waktu > COALESCE(b.created_at, '-infinity'::timestamptz)
         AND EXISTS (
           SELECT 1 FROM productions pr WHERE pr.id = pc.production_id AND pr.deleted_at IS NULL
         )
@@ -671,7 +678,7 @@ export async function saldoBahanPerCabang(
       SELECT SUM(COALESCE(pr.qty_dipesan, pr.qty)) AS qty FROM productions pr
       WHERE pr.asal_branch_id = br.id AND pr.ingredient_id = ${ingredientId}
         AND pr.status = 'dikonfirmasi' AND pr.deleted_at IS NULL
-        AND (b.created_at IS NULL OR pr.waktu > b.created_at)
+        AND pr.waktu > COALESCE(b.created_at, '-infinity'::timestamptz)
     ) k ON TRUE
     WHERE br.company_id = ${companyId} AND br.is_active
     ORDER BY br.tipe, br.nama

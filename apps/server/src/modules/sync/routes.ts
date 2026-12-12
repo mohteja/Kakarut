@@ -871,6 +871,26 @@ export const syncRoutes = new Hono<AppEnv>().post("/", batasSync, zValidator("js
       simpanHasil = sebab ? { error: pesan, sebab, data } : { error: pesan };
     }
 
+    // 2a) GALAT SERVER BUKAN PENOLAKAN. 5xx (pool penuh, timeout DB, bug)
+    //    berarti perintahnya BELUM dinilai — transaksinya sudah digulung. Dulu
+    //    ia dibekukan di ledger sebagai `gagal`, diputar ulang untuk
+    //    `client_ref` yang sama selamanya, dan penjualan tunai yang uangnya
+    //    sudah di laci jadi bisa dihapus kasir. Klaimnya dilepas supaya
+    //    kiriman berikutnya mengeksekusi ulang.
+    if (simpanKode >= 500) {
+      await db
+        .delete(syncCommands)
+        .where(
+          and(
+            eq(syncCommands.companyId, auth.company_id!),
+            eq(syncCommands.clientRef, cmd.client_ref),
+            eq(syncCommands.status, BERJALAN),
+          ),
+        );
+      hasil.push(item);
+      continue;
+    }
+
     // 2) Tutup baris yang tadi diklaim. Barisnya sudah ADA sejak sebelum
     //    eksekusi, jadi di sini cukup UPDATE — tak ada lagi INSERT yang bisa
     //    kalah balapan dan membuang hasilnya diam-diam.

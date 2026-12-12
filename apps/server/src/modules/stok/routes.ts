@@ -410,7 +410,7 @@ export const stokRoutes = new Hono<AppEnv>()
         AND pr.status = 'dikonfirmasi' AND pr.deleted_at IS NULL
         AND pr.exp_date IS NOT NULL
         AND pr.exp_date <= ${today}::date + ${hari}::int
-        AND (b.created_at IS NULL OR pr.waktu > b.created_at)
+        AND pr.waktu > COALESCE(b.created_at, '-infinity'::timestamptz)
       ORDER BY pr.exp_date ASC, i.nama ASC
       -- SATU BARIS LEBIH dari batasnya: itulah cara membedakan "pas 300" dari
       -- "300 dari sekian". potongLarik di bawah membuangnya lagi.

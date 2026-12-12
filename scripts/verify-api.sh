@@ -4052,12 +4052,15 @@ cek "undang duplikat → 409" "V == 409" \
 cek "daftar undangan memuat email" "V == 1" \
   "$(api "$OWNER" GET /karyawan/undangan | jq '[.[]|select(.email=="undangan96@example.com")]|length')"
 REG2=$(api "" POST /auth/register '{"nama":"Undangan 96","email":"undangan96@example.com","password":"Rahasia123"}')
-# auto-join terjadi saat DAFTAR → undangan langsung hilang dari pending
-cek "undangan diterima saat daftar → hilang dari pending" "V == 0" \
+# Auto-join BUKAN saat daftar (pendaftar belum membuktikan inbox-nya) —
+# undangan masih menunggu sampai kode verifikasi dimasukkan.
+cek "undangan BELUM diterima saat daftar (inbox belum dibuktikan)" "V == 1" \
   "$(api "$OWNER" GET /karyawan/undangan | jq '[.[]|select(.email=="undangan96@example.com")]|length')"
 # verifikasi email → sesi memuat keanggotaan hasil auto-join (role cashier)
 VT2=$(echo "$REG2" | jq -r '.dev_verify_kode')
 V2=$(api "" POST /auth/verify-email "{\"email\":\"undangan96@example.com\",\"kode\":\"$VT2\"}")
+cek "undangan diterima saat verifikasi → hilang dari pending" "V == 0" \
+  "$(api "$OWNER" GET /karyawan/undangan | jq '[.[]|select(.email=="undangan96@example.com")]|length')"
 cek "verifikasi via undangan: sesi role cashier" "V == 1" "$(echo "$V2" | jq '(.user.role=="cashier")|if . then 1 else 0 end')"
 cek "verifikasi via undangan: company = perusahaan OWNER" "V == 1" \
   "$(echo "$V2" | jq --arg c "$COID" '(.company.id==$c)|if . then 1 else 0 end')"
@@ -19900,6 +19903,80 @@ if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verif
 else
   gagal "Verifikasi pesanan QR meja"
 fi
+
+echo "── §370 audit: eskalasi peran, gaji & cuti sendiri, kategori lintas tenant ──"
+# HRD tak bisa menaikkan dirinya; admin tak menyentuh HRD; non-owner tak
+# mengubah peran sendiri. (Temuan audit 2026-12: HRD → admin membuka omzet,
+# admin → hrd membuka seluruh gaji.)
+UHRD370=$(api "$THRD" GET /auth/me | jq -r '.user.sub')
+cek "§370 HRD mengubah perannya sendiri jadi admin → 403" "V == 403" \
+  "$(status_code_body "$THRD" PATCH "/karyawan/$UHRD370" '{"role":"admin"}')"
+cek "§370 …perannya tetap hrd" "V == 1" \
+  "$(api "$THRD" GET /auth/me | jq '(.user.role=="hrd")|if . then 1 else 0 end')"
+UADM370=$(api "$TADM250" GET /auth/me | jq -r '.user.sub')
+cek "§370 admin mengubah perannya sendiri jadi hrd → 403" "V == 403" \
+  "$(status_code_body "$TADM250" PATCH "/karyawan/$UADM370" '{"role":"hrd"}')"
+cek "§370 admin membuat akun HRD → 403" "V == 403" \
+  "$(status_code_body "$TADM250" POST /karyawan '{"nama":"H370","email":"hrd370@basooopa.id","password":"Hrd370Pass!","role":"hrd"}')"
+cek "§370 admin mengundang HRD → 403" "V == 403" \
+  "$(status_code_body "$TADM250" POST /karyawan/undang '{"email":"hrd370b@basooopa.id","role":"hrd"}')"
+cek "§370 admin mengganti password akun HRD → 403" "V == 403" \
+  "$(status_code_body "$TADM250" PATCH "/karyawan/$UHRD370" '{"password":"Diambil370!"}')"
+cek "§370 …HRD tetap bisa masuk dengan password lamanya" "V == 1" \
+  "$([ -n "$(login hrd325@basooopa.id 'Hrd325Pass!')" ] && echo 1 || echo 0)"
+cek "§370 owner tetap mengubah akun HRD (nama) → 200" "V == 200" \
+  "$(status_code_body "$OWNER" PATCH "/karyawan/$UHRD370" '{"nama":"HRD 325"}')"
+# Gaji sendiri: HRD tak mengatur setelan/kasbon/slipnya sendiri.
+cek "§370 HRD mengatur gajinya sendiri → 403" "V == 403" \
+  "$(status_code_body "$THRD" PUT "/gaji/karyawan/$UHRD370" "$SET326")"
+cek "§370 HRD memberi kasbon ke dirinya → 403" "V == 403" \
+  "$(status_code_body "$THRD" POST /gaji/kasbon "{\"user_id\":\"$UHRD370\",\"tanggal\":\"$(TZ=Asia/Jakarta date +%F)\",\"nominal\":1000,\"cicilan_per_periode\":1000}")"
+cek "§370 owner tetap mengatur gaji HRD (200)" "V == 200" \
+  "$(status_code_body "$OWNER" PUT "/gaji/karyawan/$UHRD370" "$SET326")"
+# Cuti sendiri: admin tak menyetujui pengajuannya sendiri; owner boleh.
+M370=$(python3 -c "import datetime;print((datetime.date.today()+datetime.timedelta(days=230)).isoformat())")
+P370=$(api "$TADM250" POST /pengajuan "{\"kategori\":\"izin\",\"tanggal_mulai\":\"$M370\",\"tanggal_selesai\":\"$M370\",\"alasan\":\"uji 370\"}" | jq -r '.id // ""')
+cek "§370 premis: admin mengajukan izin" "V == 1" "$([ -n "$P370" ] && echo 1 || echo 0)"
+cek "§370 admin menyetujui pengajuannya sendiri → 403" "V == 403" \
+  "$(status_code_body "$TADM250" PATCH "/pengajuan/$P370" '{"status":"disetujui"}')"
+cek "§370 owner memutus pengajuan admin → 200" "V == 200" \
+  "$(status_code_body "$OWNER" PATCH "/pengajuan/$P370" '{"status":"ditolak"}')"
+# Kategori menu milik tenant lain ditolak.
+KLAIN370=$(api "$UJI260" GET /kategori | jq -r '.[0].id // ""')
+cek "§370 premis: tenant lain punya kategori" "V == 1" "$([ -n "$KLAIN370" ] && echo 1 || echo 0)"
+cek "§370 menu ditautkan ke kategori tenant lain → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT "/menu/$MK_ID" "{\"nama\":\"Uji Kode Menu\",\"category_id\":\"$KLAIN370\",\"tipe\":\"regular\",\"mult\":2,\"harga_jual\":12000,\"komponen\":[]}")"
+
+echo "── §371 audit: undangan & pendaftaran butuh bukti pemilik inbox ──"
+# Tenant membuat akun ber-email X (password pilihannya); perusahaan lain
+# mengundang X. Akun buatan tenant TAK boleh melihat / menerima undangan itu.
+E371="incaran371@example.com"
+cek "§371 tenant lain membuat akun $E371 dgn password sendiri → 201" "V == 201" \
+  "$(status_code_body "$UJI260" POST /karyawan "{\"nama\":\"Palsu 371\",\"email\":\"$E371\",\"password\":\"Penyerang371!\",\"role\":\"admin\"}")"
+INV371=$(api "$OWNER" POST /karyawan/undang "{\"email\":\"$E371\",\"role\":\"admin\"}" | jq -r '.id // ""')
+cek "§371 premis: Basooopa mengundang $E371 sebagai admin" "V == 1" "$([ -n "$INV371" ] && echo 1 || echo 0)"
+TP371=$(login "$E371" 'Penyerang371!')
+cek "§371 akun buatan tenant tak melihat undangan perusahaan lain" "V == 0" \
+  "$(api "$TP371" GET /onboarding/status | jq '.undangan|length')"
+cek "§371 …dan tak bisa menerimanya → 403" "V == 403" \
+  "$(status_code "$TP371" POST "/onboarding/undangan/$INV371/terima")"
+cek "§371 …undangan tetap menunggu" "V == 1" \
+  "$(api "$OWNER" GET /karyawan/undangan | jq --arg e "$E371" '[.[]|select(.email==$e)]|length')"
+api "$OWNER" DELETE "/karyawan/undangan/$INV371" > /dev/null 2>&1 || true
+# Pre-account takeover: pendaftar pertama (penyerang) memilih password; pemilik
+# asli mendaftar sesudahnya — password PEMILIK yang berlaku.
+E371B="korban371@example.com"
+# Kode dari pendaftaran PERTAMA berangkat ke inbox pemilik asli (dev: ikut
+# dipulangkan); pemilik memakainya sesudah mendaftar ulang dgn passwordnya.
+K371=$(api "" POST /auth/register "{\"nama\":\"Penyerang\",\"email\":\"$E371B\",\"password\":\"Penyerang371!\"}" | jq -r '.dev_verify_kode // ""')
+cek "§371 premis: kode verifikasi pendaftaran pertama tersedia (dev)" "V == 1" "$([ -n "$K371" ] && echo 1 || echo 0)"
+api "" POST /auth/register "{\"nama\":\"Pemilik\",\"email\":\"$E371B\",\"password\":\"Pemilik371!\"}" > /dev/null
+api "" POST /auth/verify-email "{\"email\":\"$E371B\",\"kode\":\"$K371\"}" > /dev/null
+cek "§371 password pendaftar pertama (penyerang) ditolak → 401" "V == 401" \
+  "$(status_code_body "" POST /auth/login "{\"email\":\"$E371B\",\"password\":\"Penyerang371!\"}")"
+cek "§371 password pemilik (pendaftar terakhir) berlaku → 200" "V == 200" \
+  "$(status_code_body "" POST /auth/login "{\"email\":\"$E371B\",\"password\":\"Pemilik371!\"}")"
+
 
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════

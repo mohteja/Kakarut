@@ -688,17 +688,35 @@ export function KasirPage() {
           },
     [cartTagih, dineIn, editingBillId],
   );
+  /*
+   * DITENANGKAN 400 ms. Tiap ketukan "+" mengubah badan, dan tiap badan baru
+   * dulu langsung menjadi satu `POST /penjualan/cek-stok` — yang menghitung
+   * saldo bahan cabang. Kasir yang mengetuk "+" lima kali di tiga menu
+   * mengirim lima belas hitungan untuk satu pesanan. Keranjang yang dikosongkan
+   * tetap langsung (tak ada yang perlu ditanyakan).
+   */
+  const cekTeks = cekBadan === null ? null : JSON.stringify(cekBadan);
+  const [cekTenang, setCekTenang] = useState<string | null>(cekTeks);
+  useEffect(() => {
+    if (cekTeks === null) {
+      setCekTenang(null);
+      return;
+    }
+    const t = setTimeout(() => setCekTenang(cekTeks), 400);
+    return () => clearTimeout(t);
+  }, [cekTeks]);
   const { data: cekStok, error: gagalCek } = useQuery({
     // Kuncinya BADANNYA, bukan penghitung perubahan: dua keranjang yang isinya
     // sama tak perlu ditanyakan dua kali, dan react-query menyimpan jawabannya.
-    queryKey: ["cek-stok", branchQuery, JSON.stringify(cekBadan)],
+    queryKey: ["cek-stok", branchQuery, cekTenang],
     // Jalurnya TANPA `branchQuery`, persis seperti `POST /penjualan` di bawah:
     // keduanya menyerahkan cabang ke `resolveBranchId` sisi server. Pracek yang
     // menanyakan cabang LAIN daripada yang akan ditulis adalah pracek yang
     // meramal transaksi yang bukan ini. `branchQuery` tetap di queryKey supaya
     // pindah cabang membatalkan jawaban lama.
-    queryFn: () => api<CekStokResult>("/penjualan/cek-stok", { method: "POST", body: cekBadan }),
-    enabled: cekBadan !== null,
+    queryFn: () =>
+      api<CekStokResult>("/penjualan/cek-stok", { method: "POST", body: JSON.parse(cekTenang!) }),
+    enabled: cekTenang !== null,
     // Jawaban lama tetap ditampilkan sementara yang baru diambil — tanpa ini
     // peringatannya BERKEDIP hilang setiap kali qty diubah, dan yang paling
     // sering diubah justru qty yang sedang bermasalah.

@@ -304,6 +304,20 @@ export const users = pgTable("users", {
    */
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   /**
+   * KAPAN PEMILIK INBOX SENDIRI MEMBUKTIKAN ALAMAT INI — beda dari
+   * `emailVerifiedAt`, yang juga diisi otomatis saat owner/admin/HRD MEMBUAT
+   * akun karyawan dengan password pilihannya (`POST /karyawan`). Akun seperti
+   * itu boleh login di perusahaan pembuatnya, tapi pembuatnya juga tahu
+   * passwordnya — jadi ia BUKAN bukti kepemilikan email. Tanpa pembeda ini,
+   * tenant mana pun bisa membuat akun beralamat `manajer@b.com`, lalu
+   * menerima undangan perusahaan B yang ditujukan ke alamat itu.
+   *
+   * Diisi oleh kode verifikasi email, tautan reset password (keduanya hanya
+   * sampai ke inbox itu), dan akun buatan super admin. Undangan hanya bisa
+   * dilihat & diterima akun yang kolom ini terisi.
+   */
+  emailDibuktikanAt: timestamp("email_dibuktikan_at", { withTimezone: true }),
+  /**
    * Hapus akun sendiri = SOFT delete (tombstone): terisi = akun dihapus, tak
    * bisa login. Riwayat (transaksi, absensi, log faktur) tetap utuh karena
    * baris user tetap ada. Saat dihapus, email di-rename agar alamat bebas
@@ -2009,7 +2023,12 @@ export const saleConsumptions = pgTable(
     qty: numeric("qty", { precision: 16, scale: 6, mode: "number" }).notNull(),
     waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("sale_consumptions_branch_ing_idx").on(t.branchId, t.ingredientId, t.waktu)],
+  (t) => [
+    index("sale_consumptions_branch_ing_idx").on(t.branchId, t.ingredientId, t.waktu),
+    // FK CASCADE dari `sales` + `DELETE … WHERE sale_id` di refund/void/sajian.
+    // Tanpa ini tiap hapus/refund nota memindai SELURUH tabel (semua tenant).
+    index("sale_consumptions_sale_idx").on(t.saleId),
+  ],
 );
 
 /** Bill terbuka (pesanan belum dibayar) — disimpan sampai dibayar (jadi sale) atau dibatalkan. */
@@ -2090,6 +2109,8 @@ export const openBills = pgTable(
   },
   (t) => [
     index("open_bills_company_branch_idx").on(t.companyId, t.branchId, t.updatedAt),
+    // FK `ON DELETE SET NULL` dari `sales` (kosongkan sampah).
+    index("open_bills_sale_idx").on(t.saleId),
     // Papan meja menanyakan "bill mana yang masih berjalan di meja X" tiap 30
     // detik dari tiap layar cabang. Indeks PARSIAL: hanya bill yang belum
     // ditutup yang pernah dicari, dan itu segelintir baris walau tabelnya
@@ -2469,6 +2490,13 @@ export const productions = pgTable(
   },
   (t) => [
     index("productions_branch_ing_idx").on(t.branchId, t.ingredientId, t.waktu),
+    // "Kirim keluar" di `hitungSaldoCabang` (per bahan, tiap muat Stok/cek
+    // keranjang) dan daftar produksi/pembelian (`… OR dari/asal_branch_id`)
+    // dulu memindai seluruh `productions` lintas tenant.
+    index("productions_asal_ing_idx").on(t.asalBranchId, t.ingredientId),
+    index("productions_dari_branch_idx").on(t.dariBranchId),
+    // Aksi faktur (terima/tolak/kirim/konfirmasi) memfilter company + faktur.
+    index("productions_company_faktur_idx").on(t.companyId, t.fakturId),
     // daftar Beli/Produksi difilter cabang + rentang tanggal faktur
     index("productions_branch_date_idx").on(t.branchId, t.prodDate),
     // Data Permintaan Stok memindai baris ber-rencana saja (parsial)
@@ -3098,7 +3126,11 @@ export const syncCommands = pgTable(
     hasilJson: jsonb("hasil_json"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("sync_commands_company_ref_uq").on(t.companyId, t.clientRef)],
+  (t) => [
+    uniqueIndex("sync_commands_company_ref_uq").on(t.companyId, t.clientRef),
+    // `pangkasLedgerSync` (tiap POST /sync) menghapus `created_at < batas`.
+    index("sync_commands_created_idx").on(t.createdAt),
+  ],
 );
 
 /**
@@ -3319,7 +3351,9 @@ export const mutasiPoin = pgTable("mutasi_poin", {
   perubahan: bigint("perubahan", { mode: "number" }).notNull(),
   jenis: text("jenis").$type<JenisMutasiPoin>().notNull(),
   waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
-}, t => [index("mutasi_poin_member_idx").on(t.companyId, t.memberId, t.waktu)]);
+}, t => [index("mutasi_poin_member_idx").on(t.companyId, t.memberId, t.waktu),
+  // FK `ON DELETE SET NULL` dari `sales` (kosongkan sampah).
+  index("mutasi_poin_sale_idx").on(t.saleId)]);
 
 export const pemakaianVoucher = pgTable("pemakaian_voucher", {
   companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
@@ -3339,7 +3373,9 @@ export const pesananMejaQr = pgTable("pesanan_meja_qr", {
   waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
   billId: uuid("bill_id").references(() => openBills.id, { onDelete: "cascade" }),
 }, t => [uniqueIndex("pesanan_qr_meja_ref").on(t.mejaId, t.ref),
-  index("pesanan_qr_shift_status").on(t.shiftId,t.status)]);
+  index("pesanan_qr_shift_status").on(t.shiftId,t.status),
+  // FK `ON DELETE SET NULL` dari `sales` (kosongkan sampah).
+  index("pesanan_qr_sale").on(t.saleId)]);
 
 // Sandbox Midtrans. Kunci terenkripsi disimpan per versi agar tagihan lama tetap dapat direkonsiliasi.
 export const akunQris = pgTable("akun_qris", {

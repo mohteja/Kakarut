@@ -27,6 +27,7 @@ import {
   companies,
   ingredients,
   menuAddonGroups,
+  menuCategories,
   menuAddons,
   menuBranches,
   menuComponents,
@@ -230,6 +231,14 @@ async function validateRefs(
   selfId?: string,
 ) {
   validateAddonGroups(body.addon_groups);
+  // Kategori juga referensi: tanpa cek ini menu tenant A bisa ditautkan ke
+  // kategori tenant B — namanya bocor lewat join laporan & pesan-meja, dan B
+  // tak bisa lagi menghapus kategorinya (FK).
+  const [kat] = await db
+    .select({ id: menuCategories.id })
+    .from(menuCategories)
+    .where(and(eq(menuCategories.id, body.category_id), eq(menuCategories.companyId, companyId)));
+  if (!kat) throw new HTTPException(400, { message: "Kategori tidak valid" });
   const ids = [
     ...new Set([
       ...body.komponen.map((k) => k.ingredient_id),

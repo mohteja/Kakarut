@@ -311,10 +311,16 @@ export const pengajuanRoutes = new Hono<AppEnv>()
     const b = c.req.valid("json");
 
     const [ada] = await db
-      .select({ status: leaveRequests.status })
+      .select({ status: leaveRequests.status, userId: leaveRequests.userId })
       .from(leaveRequests)
       .where(and(eq(leaveRequests.id, id), eq(leaveRequests.companyId, auth.company_id!)));
     if (!ada) throw new HTTPException(404, { message: "Pengajuan tidak ditemukan" });
+    // Atasan tak memutus pengajuannya SENDIRI: admin/HRD yang meng-ACC cutinya
+    // sendiri mengubah hari alpa jadi cuti dibayar tanpa siapa pun melihat.
+    // Pengajuan admin/HRD diputus owner (atau atasan lain).
+    if (auth.role !== "owner" && ada.userId === auth.sub) {
+      throw new HTTPException(403, { message: "Pengajuan sendiri diputus owner atau atasan lain" });
+    }
     if (ada.status !== "menunggu") {
       throw new HTTPException(409, {
         message: `Pengajuan sudah ${ada.status} — tidak bisa diputuskan lagi`,

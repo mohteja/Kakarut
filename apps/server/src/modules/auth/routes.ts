@@ -643,9 +643,8 @@ export const authRoutes = new Hono<AppEnv>()
       const user = await db
         .transaction(async (tx) => {
           const [u] = await tx.insert(users).values({ email, passwordHash, nama }).returning();
-          // Auto-join bila ada undangan pending untuk email ini (keanggotaan aktif
-          // begitu email diverifikasi & user login).
-          await autoTerimaUndanganEmail(tx, u.id, email);
+          // Undangan pending TIDAK diterima di sini: pendaftar belum
+          // membuktikan inbox-nya. Diterima di `/verify-email`.
           return u;
         })
         .catch((e: unknown) => {
@@ -724,6 +723,23 @@ export const authRoutes = new Hono<AppEnv>()
        *
        * Yang dihapus cuma perangkapnya.
        */
+      /*
+       * PASSWORD PENDAFTAR TERAKHIR YANG BERLAKU (anti pre-account takeover).
+       *
+       * Dulu password yang lama dipertahankan. Siapa pun bisa mendaftarkan
+       * alamat orang lain lebih dulu dengan password miliknya; saat pemilik
+       * asli mendaftar, password-nya dibuang diam-diam, ia memasukkan kode
+       * dari inbox-nya, dan akunnya kini terbuka dengan password penyerang.
+       * Akun belum terverifikasi belum punya apa pun untuk dilindungi, jadi
+       * passwordnya diganti dan sesi lamanya dicabut.
+       */
+      await db
+        .update(users)
+        .set({
+          passwordHash: bcrypt.hashSync(password, 10),
+          tokenVersion: sql`${users.tokenVersion} + 1`,
+        })
+        .where(and(eq(users.id, existing.id), isNull(users.emailVerifiedAt)));
       const kirim = await kirimKodeVerifikasi(existing.id, email, existing.nama, appBaseUrl(c));
       sebab = kirim.terkirim ? SEBAB_DAFTAR.kodeDikirimUlang : SEBAB_DAFTAR.jarakKirimUlang;
     }
@@ -873,6 +889,8 @@ export const authRoutes = new Hono<AppEnv>()
              * supaya akun yang sudah terverifikasi TAK bergeser stempelnya.
              */
             emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())`,
+            // Tautan reset hanya sampai ke inbox ini → bukti kepemilikan.
+            emailDibuktikanAt: sql`coalesce(${users.emailDibuktikanAt}, now())`,
           })
           .where(eq(users.id, user.id));
         /*
@@ -1008,9 +1026,16 @@ export const authRoutes = new Hono<AppEnv>()
       const terverifikasi = await db.transaction(async (tx) => {
         const [u] = await tx
           .update(users)
-          .set({ emailVerifiedAt: user.emailVerifiedAt ?? new Date() })
+          .set({
+            emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+            emailDibuktikanAt: user.emailDibuktikanAt ?? new Date(),
+          })
           .where(eq(users.id, user.id))
           .returning();
+        // Undangan pending untuk alamat ini baru diterima SEKARANG — sesudah
+        // pemilik inbox membuktikannya — bukan saat `/register`. Pendaftar
+        // yang tak memegang inbox-nya tak pernah sampai ke sini.
+        await autoTerimaUndanganEmail(tx, u.id, u.email);
         /*
          * SELURUH tautan verifikasi milik akun ini dimatikan sekaligus, dan di
          * sini taruhannya lebih besar daripada di reset password: verifikasi

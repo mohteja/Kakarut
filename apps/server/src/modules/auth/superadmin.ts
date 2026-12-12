@@ -74,6 +74,7 @@ export async function pastikanSuperAdmin(dbx: Db | Tx): Promise<boolean> {
       nama: "Super Admin",
       isSuperAdmin: true,
       emailVerifiedAt: new Date(),
+      emailDibuktikanAt: new Date(),
     });
     return true;
   });

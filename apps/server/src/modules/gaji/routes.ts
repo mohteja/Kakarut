@@ -43,6 +43,29 @@ import {
 } from "./service";
 
 /**
+ * GAJI SENDIRI DIATUR OWNER.
+ *
+ * Pintu `/gaji/*` terbuka untuk owner & HRD, dan HRD juga karyawan bergaji.
+ * Tanpa penjaga ini HRD bisa menaikkan nominal gajinya sendiri, menambah
+ * bonus di slipnya, menghapus kasbonnya, lalu memfinalkan periode — tanpa
+ * owner pernah melihatnya. Selain owner, data gaji milik sendiri ditolak.
+ */
+function tolakGajiSendiri(auth: { role: string | null; sub: string }, userId: string) {
+  if (auth.role !== "owner" && userId === auth.sub) {
+    throw new HTTPException(403, { message: "Gaji & kasbon sendiri hanya bisa diatur owner" });
+  }
+}
+
+/** Pemilik kasbon — untuk penjaga gaji-sendiri sebelum diubah/dihapus. */
+async function pemilikKasbon(companyId: string, id: string): Promise<string | null> {
+  const [k] = await db
+    .select({ userId: kasbon.userId })
+    .from(kasbon)
+    .where(and(eq(kasbon.id, id), eq(kasbon.companyId, companyId)));
+  return k?.userId ?? null;
+}
+
+/**
  * PENGGAJIAN — owner & HRD saja (permintaan pemilik 2026-11-08), dijaga
  * `requireRole("owner","hrd")` pada awalan `/gaji/*` di app.ts. Admin tidak:
  * angka gaji orang lain bukan urusan pengelola operasional.
@@ -215,6 +238,7 @@ export const gajiRoutes = new Hono<AppEnv>()
     const auth = c.get("auth");
     const userId = c.req.param("userId");
     const body = c.req.valid("json");
+    tolakGajiSendiri(auth, userId);
     const [m] = await db
       .select({ role: memberships.role })
       .from(memberships)
@@ -293,6 +317,7 @@ export const gajiRoutes = new Hono<AppEnv>()
   .post("/kasbon", zValidator("json", KasbonBody), async (c) => {
     const auth = c.get("auth");
     const body = c.req.valid("json");
+    tolakGajiSendiri(auth, body.user_id);
     const [m] = await db
       .select({ role: memberships.role })
       .from(memberships)
@@ -315,6 +340,8 @@ export const gajiRoutes = new Hono<AppEnv>()
   .patch("/kasbon/:id", zValidator("json", KasbonPatchBody), async (c) => {
     const auth = c.get("auth");
     const body = c.req.valid("json");
+    const pemilik = await pemilikKasbon(auth.company_id!, c.req.param("id"));
+    if (pemilik) tolakGajiSendiri(auth, pemilik);
     const set: Partial<typeof kasbon.$inferInsert> = {};
     if (body.cicilan_per_periode !== undefined) set.cicilanPerPeriode = body.cicilan_per_periode;
     if (body.catatan !== undefined) set.catatan = body.catatan ?? null;
@@ -338,6 +365,8 @@ export const gajiRoutes = new Hono<AppEnv>()
   .delete("/kasbon/:id", async (c) => {
     const auth = c.get("auth");
     const id = c.req.param("id");
+    const pemilik = await pemilikKasbon(auth.company_id!, id);
+    if (pemilik) tolakGajiSendiri(auth, pemilik);
     const [dipotong] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(kasbonPotongan)
@@ -515,6 +544,7 @@ export const gajiRoutes = new Hono<AppEnv>()
       .from(gajiSlip)
       .where(and(eq(gajiSlip.id, c.req.param("id")), eq(gajiSlip.companyId, companyId)));
     if (!s) throw new HTTPException(404, { message: "Slip tidak ditemukan" });
+    tolakGajiSendiri(auth, s.userId);
     await db.transaction(async (tx) => {
       await kunciAntrean(tx, "gaji", companyId);
       const p = await ambilPeriode(companyId, s.periodeId);
