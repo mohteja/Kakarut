@@ -9,6 +9,7 @@ import {
   validasiProfilUsaha,
   type BuatPerusahaanBody,
   type JenisUsaha,
+  type Negara,
   type OnboardingStatus,
   type UserRole,
   type ZonaWaktu,
@@ -259,6 +260,7 @@ function FormProfilUsaha({
   const [alamat, setAlamat] = useState("");
   const [telepon, setTelepon] = useState("");
   const [zona, setZona] = useState<ZonaWaktu>(ZONA_BAWAAN);
+  const [negara, setNegara] = useState<Negara>("ID");
   const [logo, setLogo] = useState<File | null>(null);
   const [pratinjau, setPratinjau] = useState<string | null>(null);
   const [galatLogo, setGalatLogo] = useState<string | null>(null);
@@ -282,6 +284,8 @@ function FormProfilUsaha({
         alamat: alamat.trim(),
         telepon: telepon.trim(),
         timezone: zona,
+        // Indonesia tak dikirim: badan permintaannya tetap persis seperti dulu.
+        ...(negara !== "ID" && { negara }),
       };
       const sesi = await api<AuthState>("/onboarding/perusahaan", { method: "POST", body });
       if (!logo || !sesi.company) return sesi;
@@ -396,6 +400,25 @@ function FormProfilUsaha({
         </div>
 
         <div>
+          <label className={label} htmlFor="pu-negara">
+            Negara
+          </label>
+          <select
+            id="pu-negara"
+            value={negara}
+            onChange={(e) => setNegara(e.target.value as Negara)}
+            className={inputClass}
+          >
+            <option value="ID">Indonesia — Rupiah (Rp), PB1</option>
+            <option value="SA">Arab Saudi — Riyal (SAR), VAT 15%</option>
+          </select>
+          <p className="mt-1 text-xs text-stone-500">
+            Menentukan mata uang dan pajak. <b>Tidak bisa diubah</b> setelah perusahaan dibuat.
+          </p>
+        </div>
+
+        {negara === "ID" && (
+        <div>
           <label className={label} htmlFor="pu-zona">
             Zona waktu
           </label>
@@ -415,6 +438,7 @@ function FormProfilUsaha({
             Menentukan kapan "hari ini" berganti di laporan & struk. <b>Tidak bisa diubah</b> setelah perusahaan dibuat.
           </p>
         </div>
+        )}
 
         <div>
           <span className={label}>

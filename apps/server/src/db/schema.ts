@@ -174,6 +174,16 @@ export const companies = pgTable("companies", {
   logoUrl: text("logo_url"),
   timezone: text("timezone").notNull().default("Asia/Jakarta"),
   /**
+   * NEGARA perusahaan (`NEGARA` di shared): 'ID' atau 'SA'. Menurunkan mata
+   * uang, pecahan uang, dan jenis pajaknya lewat `profilNegara` — tak ada
+   * kolom mata uang tersendiri yang bisa berselisih dengannya.
+   *
+   * Hanya bisa diganti selama perusahaan BELUM punya penjualan: nominal yang
+   * sudah tersimpan tak membawa mata uangnya sendiri, jadi mengganti negara
+   * sesudahnya mengubah arti setiap angka lama.
+   */
+  negara: text("negara").notNull().default("ID"),
+  /**
    * Jenis usaha (`JENIS_USAHA` di shared) — diisi pemilik saat membuat
    * perusahaan dari halaman welcome. Null untuk perusahaan yang lahir sebelum
    * kolom ini ada, atau dibuat super admin / seed.
@@ -221,7 +231,7 @@ export const companies = pgTable("companies", {
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [check("companies_negara_cek", sql`${t.negara} IN ('ID', 'SA')`)]);
 
 /**
  * Jenis cabang: 'store' = outlet penjualan; 'central_kitchen' = dapur pusat

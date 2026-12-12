@@ -1,5 +1,5 @@
 import type { BagianBayar, MetodeTunggal } from "@kakarut/shared";
-import { formatAngka } from "../../lib/format";
+import { formatUangRapat, labelMetodeQris, simbolUang } from "../../lib/format";
 import { inputClass } from "../../components/ui";
 
 const metode = ["tunai", "qris", "transfer"] as const;
@@ -27,12 +27,12 @@ export function AlokasiBayar({ total, nilai, ubah }: {
       <legend className="text-sm font-semibold">Nominal per metode</legend>
       {metode.map((m) => (
         <label key={m} className="flex items-center justify-between gap-2">
-          {m === "qris" ? "QRIS" : m === "tunai" ? "Tunai" : "Transfer"}
+          {m === "qris" ? labelMetodeQris() : m === "tunai" ? "Tunai" : "Transfer"}
           <input
             className={inputClass}
             type="text"
             inputMode="decimal"
-            placeholder="Rp 0"
+            placeholder={`${simbolUang()} 0`}
             value={nilai[m] ?? ""}
             onChange={(e) => {
               const angka = e.target.value.replace(",", ".");
@@ -42,7 +42,7 @@ export function AlokasiBayar({ total, nilai, ubah }: {
         </label>
       ))}
       <div aria-live="polite">
-        {sisa < 0 ? "Kelebihan" : "Sisa"} Rp{formatAngka(Math.abs(sisa))}
+        {sisa < 0 ? "Kelebihan" : "Sisa"} {formatUangRapat(Math.abs(sisa))}
       </div>
     </fieldset>
   );

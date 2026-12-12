@@ -38,7 +38,7 @@ import {
   useBranch,
 } from "../../context/BranchContext";
 import { api } from "../../lib/api";
-import { formatAngka, formatRupiah } from "../../lib/format";
+import { formatAngka, formatRupiah, simbolUang } from "../../lib/format";
 import { useCompanyMode } from "../../lib/useCompanyMode";
 import { Ikon } from "../../components/Ikon";
 import { ClipboardListIcon, MapPinIcon, ShoppingBagIcon } from "lucide-react";
@@ -653,7 +653,7 @@ export function MenuFormPage() {
                             Harga per {b.satuan}
                           </label>
                           <input
-                            value={`Rp ${formatAngka(b.harga_per_unit, 2)}`}
+                            value={`${simbolUang()} ${formatAngka(b.harga_per_unit, 2)}`}
                             readOnly
                             tabIndex={-1}
                             className={`${inputClass} bg-stone-50 text-stone-500`}

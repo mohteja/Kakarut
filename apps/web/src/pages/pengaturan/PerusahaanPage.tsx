@@ -15,6 +15,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
+import { labelPajak, negaraPerusahaan } from "../../lib/format";
 import { Ikon } from "../../components/Ikon";
 import { ArrowDownIcon, ArrowUpIcon, Building2Icon, FactoryIcon, ReceiptIcon, StoreIcon, TriangleAlertIcon } from "lucide-react";
 
@@ -233,7 +234,7 @@ export function PerusahaanPage() {
    */
   const persenSalahKetik = (
     [
-      ["Tarif PB1", pb1Rate],
+      [`Tarif ${labelPajak()}`, pb1Rate],
       ["Diskon maksimal kasir", diskonMaksPersen],
       ["Ambang food cost sehat", foodCostMaks],
     ] as const
@@ -333,7 +334,9 @@ export function PerusahaanPage() {
               checked={pb1Enabled}
               onChange={(e) => setPb1Enabled(e.target.checked)}
             />
-            Aktifkan PB1 (pajak restoran) pada transaksi
+            {negaraPerusahaan().pajak === "vat"
+              ? "Aktifkan VAT (pajak pertambahan nilai) pada transaksi"
+              : "Aktifkan PB1 (pajak restoran) pada transaksi"}
           </label>
           {pb1Enabled && (
             <div className="mt-2 flex items-center gap-2 text-sm">

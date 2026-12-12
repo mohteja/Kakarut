@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   KODE_JENIS_USAHA,
   KODE_ZONA_WAKTU,
+  NEGARA,
   PROFIL_USAHA,
   ZONA_BAWAAN,
   type OnboardingStatus,
@@ -39,6 +40,12 @@ const BuatPerusahaanSchema = z
     alamat: z.string().trim().min(PROFIL_USAHA.alamatMin).max(PROFIL_USAHA.alamatMaks),
     telepon: z.string().trim().regex(PROFIL_USAHA.polaTelepon),
     timezone: z.enum(KODE_ZONA_WAKTU).default(ZONA_BAWAAN),
+    /**
+     * Negara usaha — sama seperti zona, hanya bisa dipilih DI SINI. Nominal
+     * yang tersimpan tak membawa mata uangnya, jadi mengganti negara sesudah
+     * ada transaksi mengubah arti setiap angka lama.
+     */
+    negara: z.enum(NEGARA).default("ID"),
   })
   .strict();
 

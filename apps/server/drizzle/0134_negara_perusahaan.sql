@@ -1,0 +1,2 @@
+ALTER TABLE "companies" ADD COLUMN "negara" text DEFAULT 'ID' NOT NULL;--> statement-breakpoint
+ALTER TABLE "companies" ADD CONSTRAINT "companies_negara_cek" CHECK ("companies"."negara" IN ('ID', 'SA'));

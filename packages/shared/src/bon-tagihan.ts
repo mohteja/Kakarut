@@ -32,6 +32,7 @@
 import { EscPosBuilder } from "./escpos";
 import { labelCabangKertas } from "./order-slip";
 import { formatRupiahAscii, teksAddonKertas, type AddonKertas, type ReceiptOptions } from "./receipt";
+import { profilNegara } from "./negara";
 
 export interface BonItem {
   nama: string;
@@ -47,6 +48,8 @@ export interface BonItem {
 }
 
 export interface BonData {
+  /** negara perusahaan — mata uang & nama pajak di kertas; kosong = Indonesia */
+  negara?: string | null;
   companyNama: string;
   /*
    * SENGAJA tanpa alamat & telepon, tak seperti struk.
@@ -101,6 +104,7 @@ export function totalPorsiBon(items: BonItem[]): number {
 }
 
 export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
+  const rp = (n: number) => formatRupiahAscii(n, data.negara);
   const b = new EscPosBuilder(opts.charsPerLine);
   b.init();
   // SENGAJA tanpa `drawerKick`, dan bukan sekadar karena "belum ada uang":
@@ -143,25 +147,25 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
     b.text(it.nama);
     const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : it.qty.toFixed(2);
     const tag = it.tag ? ` (${it.tag})` : "";
-    b.line(`  ${qtyStr} x ${formatRupiahAscii(it.hargaSatuan)}${tag}`, formatRupiahAscii(it.lineTotal));
-    for (const a of it.addons ?? []) b.text(teksAddonKertas(a));
+    b.line(`  ${qtyStr} x ${rp(it.hargaSatuan)}${tag}`, rp(it.lineTotal));
+    for (const a of it.addons ?? []) b.text(teksAddonKertas(a, data.negara));
     if (it.catatan?.trim()) b.text(`  * ${it.catatan.trim()}`);
   }
   b.divider();
 
-  b.line("Subtotal", formatRupiahAscii(data.subtotal));
+  b.line("Subtotal", rp(data.subtotal));
   if (data.diskon && data.diskon > 0) {
     b.line(
       `Diskon${data.diskonPersen ? ` ${data.diskonPersen}%` : ""}`,
-      formatRupiahAscii(-data.diskon),
+      rp(-data.diskon),
     );
     if (data.diskonKeterangan?.trim()) b.text(`  ${data.diskonKeterangan.trim()}`);
   }
-  if (data.service) b.line("Service dine-in", formatRupiahAscii(data.service));
+  if (data.service) b.line("Service dine-in", rp(data.service));
   if (data.pb1Amount > 0) {
-    b.line(`PB1${data.pb1Rate ? ` ${data.pb1Rate}%` : ""}`, formatRupiahAscii(data.pb1Amount));
+    b.line(`${profilNegara(data.negara).labelPajak}${data.pb1Rate ? ` ${data.pb1Rate}%` : ""}`, rp(data.pb1Amount));
   }
-  b.bold(true).size("tall").line("TOTAL", formatRupiahAscii(data.total)).size("normal").bold(false);
+  b.bold(true).size("tall").line("TOTAL", rp(data.total)).size("normal").bold(false);
   b.line("Total porsi", String(totalPorsiBon(data.items)));
 
   if (data.catatan?.trim()) b.divider().text(`Catatan: ${data.catatan.trim()}`);

@@ -23,7 +23,7 @@ import type {
   Shift,
   StatusHadirDto,
 } from "@kakarut/shared";
-import { angkaDari, dibatalkanDapur, hargaAddon, hitungPb1, ringkasAddon, tandaAddon } from "@kakarut/shared";
+import { angkaDari, bulatUang, dibatalkanDapur, hargaAddon, hitungPb1, ringkasAddon, tandaAddon } from "@kakarut/shared";
 import { labelAntrean, labelMejaPesanan } from "@kakarut/shared";
 import { KATEGORI_DISKON, keteranganDiskonBon, type KategoriDiskon } from "@kakarut/shared";
 import {
@@ -41,7 +41,7 @@ import { useCabangData } from "../../context/BranchContext";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { KartuMenuKasir, StokBadge } from "../../components/KartuMenuKasir";
 import { api, ApiError } from "../../lib/api";
-import { formatAngka, formatRupiah, waktuKertasWIB, zonaPerusahaan } from "../../lib/format";
+import { formatAngka, formatRupiah, formatUangRapat, labelMetodeQris, negaraPerusahaan, pecahanUang, simbolUang, waktuKertasWIB, zonaPerusahaan } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
 import { bacaLokal, tulisLokal } from "../../lib/simpanan";
 import { petunjukMember } from "../../lib/member-wa";
@@ -126,10 +126,12 @@ interface CartLine {
  * lazim (5rb/10rb/20rb/50rb/100rb), unik, paling banyak tiga, tak ada yang
  * kurang dari total.
  */
-export function pecahanCepat(total: number): number[] {
-  if (!(total > 0)) return [20000, 50000, 100000];
+export function pecahanCepat(total: number, pecahan = 0): number[] {
+  // Riyal: uang kertas 5/10/50/100/500. Rupiah: daftar lama, tak berubah.
+  const kertas = pecahan > 0 ? [5, 10, 50, 100, 500] : [5000, 10000, 20000, 50000, 100000];
+  if (!(total > 0)) return pecahan > 0 ? [50, 100, 500] : [20000, 50000, 100000];
   const hasil = new Set<number>();
-  for (const satuan of [5000, 10000, 20000, 50000, 100000]) {
+  for (const satuan of kertas) {
     hasil.add(Math.ceil(total / satuan) * satuan);
   }
   return [...hasil].filter((n) => n >= total).sort((a, b) => a - b).slice(0, 3);
@@ -768,12 +770,15 @@ export function KasirPage() {
   // komanya jadi NaN, titik ribuannya jadi 10. Satu pengurai menutup dua-duanya
   // tanpa perlu percabangan per mode.
   const diskonNilaiNum = angkaDari(diskonNilai) || 0;
+  // Pecahan mata uang perusahaan (0 rupiah · 2 riyal) — dioper ke rumus yang
+  // SAMA dengan server, supaya angka yang dijanjikan ke tamu tak berselisih.
+  const pecahan = pecahanUang();
   const diskon =
     diskonNilaiNum <= 0
       ? 0
       : diskonTipe === "persen"
-        ? batasDiskonRupiah(subtotal, Math.min(100, diskonNilaiNum))
-        : Math.min(subtotal, Math.round(diskonNilaiNum));
+        ? batasDiskonRupiah(subtotal, Math.min(100, diskonNilaiNum), pecahan)
+        : Math.min(subtotal, bulatUang(diskonNilaiNum, pecahan));
   // batas diskon utk KASIR (owner/admin bebas → 100%)
   const maksDiskonPersen = isKasir ? (pb1Conf?.diskon_maks_persen ?? 100) : 100;
   const subtotalNet = subtotal - diskon;
@@ -782,7 +787,7 @@ export function KasirPage() {
   // dengan fungsi yang sama. Selama keduanya satu fungsi, keduanya mustahil
   // berselisih. Menyalin rumusnya membuat selisih itu cuma menunggu seseorang
   // mengubah pembulatan di satu sisi — dan kasir baru tahu saat tamu protes.
-  const pb1Biasa = pb1Conf?.pb1_enabled ? hitungPb1(subtotalNet, pb1Conf.pb1_rate) : 0;
+  const pb1Biasa = pb1Conf?.pb1_enabled ? hitungPb1(subtotalNet, pb1Conf.pb1_rate, pecahan) : 0;
   function hitungTagihan(waktu: Date) {
     const jam = new Intl.DateTimeFormat("en-GB", {
       timeZone: zonaPerusahaan(), hour: "2-digit", minute: "2-digit",
@@ -794,16 +799,16 @@ export function KasirPage() {
       })),
       branch: branchId ?? auth?.user.branch_id ?? "",
       diskonManual: diskon, poin: Number(poin),
-      pb1Persen: pb1Conf?.pb1_enabled ? pb1Conf.pb1_rate : 0, member: !!konsumenWa.trim(),
+      pb1Persen: pb1Conf?.pb1_enabled ? pb1Conf.pb1_rate : 0, member: !!konsumenWa.trim(), pecahan,
     });
-    return { pos, total: versi?.versi || kanal !== "toko" ? pos.total : subtotalNet + pb1Biasa };
+    return { pos, total: versi?.versi || kanal !== "toko" ? pos.total : (pecahan > 0 ? bulatUang(subtotalNet + pb1Biasa, pecahan) : subtotalNet + pb1Biasa) };
   }
   const { pos: hitung, total } = hitungTagihan(new Date());
   const totalBerubah = konfirmasiBayar !== null && konfirmasiBayar.total !== total;
   const langkahBayar = konfirmasiBayar && !konfirmasiBayar.perluUlang && !totalBerubah ? "bayar" : "resume";
   const manualTerpakai = diskon > 0 && !hitung.promo;
   const diskonLewatBatas = isKasir && manualTerpakai &&
-    diskonPerluPin(diskon, subtotal, maksDiskonPersen, diskonTipe === "persen" ? diskonNilaiNum : null);
+    diskonPerluPin(diskon, subtotal, maksDiskonPersen, diskonTipe === "persen" ? diskonNilaiNum : null, pecahan);
   const diskonBelumLengkap = manualTerpakai &&
     (diskonKategori === null || (diskonKategori === "lainnya" && !diskonCatatan.trim()) ||
       (diskonLewatBatas && diskonPin.length !== 6));
@@ -1038,6 +1043,7 @@ export function KasirPage() {
     setBonPending(true);
     try {
       await printBon({
+        negara: negaraPerusahaan().negara,
         companyNama: company?.nama ?? "",
         branchNama: cabangIni?.nama ?? "",
         waktu: waktuKertasWIB(new Date()),
@@ -2047,7 +2053,7 @@ export function KasirPage() {
                         onClick={() => setDiskonTipe("nominal")}
                         className={`px-2 py-1 font-medium disabled:opacity-40 ${diskonTipe === "nominal" ? "bg-orange-600 text-white" : "bg-white text-stone-600"}`}
                       >
-                        Rp
+                        {simbolUang()}
                       </button>
                       <button
                         type="button"
@@ -2157,14 +2163,14 @@ export function KasirPage() {
               {langkahBayar === "resume" ? (
                 <div className="flex justify-between text-xl font-bold text-stone-800">
                   <span>Total</span>
-                  <span>Rp{formatAngka(total)}</span>
+                  <span>{formatUangRapat(total)}</span>
                 </div>
               ) : (
                 <div className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-center">
                   <div className="text-xs font-medium tracking-wide text-stone-500 uppercase">
                     Total tagihan
                   </div>
-                  <div className="text-3xl font-bold text-stone-800">Rp{formatAngka(total)}</div>
+                  <div className="text-3xl font-bold text-stone-800">{formatUangRapat(total)}</div>
                   {hitung.diskon > 0 && (
                     <div className="text-xs text-stone-500">
                       Total potongan {formatRupiah(hitung.diskon)}
@@ -2187,7 +2193,7 @@ export function KasirPage() {
                         : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50"
                     }`}
                   >
-                    {m === "tunai" ? <><Ikon i={BanknoteIcon} /> Tunai</> : m === "qris" ? <><Ikon i={SmartphoneIcon} /> QRIS</> : m === "transfer" ? <><Ikon i={LandmarkIcon} /> Transfer</> : "Campuran"}
+                    {m === "tunai" ? <><Ikon i={BanknoteIcon} /> Tunai</> : m === "qris" ? <><Ikon i={SmartphoneIcon} /> {labelMetodeQris()}</> : m === "transfer" ? <><Ikon i={LandmarkIcon} /> Transfer</> : "Campuran"}
                   </button>
                 ))}
               </div>
@@ -2197,7 +2203,7 @@ export function KasirPage() {
                 <input
                   value={refBayar}
                   onChange={(e) => setRefBayar(e.target.value.slice(0, 64))}
-                  placeholder={metodeBayar === "qris" ? "No. referensi QRIS (opsional)" : "No. referensi transfer (opsional)"}
+                  placeholder={metodeBayar === "qris" ? `No. referensi ${labelMetodeQris()} (opsional)` : "No. referensi transfer (opsional)"}
                   aria-label="No. referensi pembayaran"
                   className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
                 />
@@ -2209,20 +2215,27 @@ export function KasirPage() {
                         state uangDiterima disimpan sebagai angka mentah (digit). */}
                     <div className="relative w-full">
                       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-stone-400">
-                        Rp
+                        {simbolUang()}
                       </span>
+                      {/* Mata uang berpecahan (riyal): yang diketik ditampilkan
+                          apa adanya — "12.5" tak boleh diformat ulang jadi "13"
+                          di tengah ketikan — dan dibatasi dua angka desimal. */}
                       <input
                         type="text"
-                        inputMode="numeric"
-                        value={uangDiterima ? formatAngka(Number(uangDiterima), 0) : ""}
-                        onChange={(e) => setUangDiterima(e.target.value.replace(/\D/g, ""))}
+                        inputMode={pecahan > 0 ? "decimal" : "numeric"}
+                        value={pecahan > 0 ? uangDiterima : uangDiterima ? formatAngka(Number(uangDiterima), 0) : ""}
+                        onChange={(e) => {
+                          if (pecahan === 0) return setUangDiterima(e.target.value.replace(/\D/g, ""));
+                          const teks = e.target.value.replace(/,/g, "");
+                          if (/^\d*(?:\.\d{0,2})?$/.test(teks)) setUangDiterima(teks);
+                        }}
                         placeholder="Uang diterima"
-                        className="w-full rounded-lg border border-stone-300 py-1.5 pl-9 pr-3 text-right text-sm focus:border-orange-500 focus:outline-none"
+                        className={`w-full rounded-lg border border-stone-300 py-1.5 ${pecahan > 0 ? "pl-12" : "pl-9"} pr-3 text-right text-sm focus:border-orange-500 focus:outline-none`}
                       />
                     </div>
                     <button
                       type="button"
-                      onClick={() => setUangDiterima(String(Math.ceil(tunai)))}
+                      onClick={() => setUangDiterima(pecahan > 0 ? String(tunai) : String(Math.ceil(tunai)))}
                       className="shrink-0 rounded-lg border border-stone-300 px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
                     >
                       Uang pas
@@ -2231,7 +2244,7 @@ export function KasirPage() {
                   <div className="flex flex-wrap gap-1.5">
                     {/* Pecahan uang yang masuk akal untuk TOTAL INI saja —
                         dulu tetap Rp 20.000 untuk tagihan Rp 50.000. */}
-                    {pecahanCepat(tunai).map((n) => (
+                    {pecahanCepat(tunai, pecahan).map((n) => (
                       <button
                         key={n}
                         type="button"

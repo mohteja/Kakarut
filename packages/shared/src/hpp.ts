@@ -1,4 +1,5 @@
 import { bagiAtauNull } from "./angka";
+import { persenUang } from "./negara";
 import { keSkalaKolom, SKALA_QTY_STOK_KOLOM } from "./skala";
 import { STOK_MENIPIS_THRESHOLD, type StokStatus } from "./constants";
 
@@ -158,7 +159,16 @@ export function statusStok(
   return "aman";
 }
 
-export function hitungPb1(subtotal: number, ratePersen: number): number {
+/**
+ * Pajak penjualan (PB1 atau VAT) atas `subtotal`.
+ *
+ * `pecahan` = angka di belakang koma mata uang perusahaan (`profilNegara`).
+ * Bawaan 0 mempertahankan rumus rupiah PERSIS seperti semula; pecahan > 0
+ * dihitung dalam bilangan bulat (`persenUang`) supaya 15% dari 12,50 jadi
+ * 1,88 dan bukan 1,87.
+ */
+export function hitungPb1(subtotal: number, ratePersen: number, pecahan = 0): number {
+  if (pecahan > 0) return persenUang(subtotal, ratePersen, pecahan);
   return Math.round(subtotal * (ratePersen / 100));
 }
 
@@ -186,7 +196,7 @@ export function hitungPb1(subtotal: number, ratePersen: number): number {
  * tahu lebih baik daripada menebak: yang ditebak ini dicetak di atas kertas dan
  * dibawa pulang tamu.
  */
-export function tarifPb1Struk(subtotal: number, diskon: number, pb1: number): number | null {
+export function tarifPb1Struk(subtotal: number, diskon: number, pb1: number, pecahan = 0): number | null {
   const net = subtotal - diskon;
   if (!(net > 0) || !(pb1 > 0)) return null;
   const kasar = (pb1 / net) * 100;
@@ -201,7 +211,7 @@ export function tarifPb1Struk(subtotal: number, diskon: number, pb1: number): nu
     // menjepitnya ke [0, 100]). Tarif di luar itu tak mungkin pernah disetel
     // siapa pun, jadi walau ia memproduksi ulang nominalnya, ia bukan
     // jawabannya — cuma artefak pembagian balik.
-    if (tarif > 0 && tarif <= 100 && hitungPb1(net, tarif) === pb1) return tarif;
+    if (tarif > 0 && tarif <= 100 && hitungPb1(net, tarif, pecahan) === pb1) return tarif;
   }
   return null;
 }

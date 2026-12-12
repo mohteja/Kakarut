@@ -9,7 +9,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { OpenBillDetail, OpenBillRow, PilihanAddon } from "@kakarut/shared";
 import { db, type Tx } from "../../db/client";
-import { barisDitagih, dibatalkanDapur, hargaAddon, hitungPb1, labelMejaPesanan, tandaAddon, waktuKertas } from "@kakarut/shared";
+import { barisDitagih, dibatalkanDapur, hargaAddon, hitungPb1, labelMejaPesanan, profilNegara, tandaAddon, waktuKertas } from "@kakarut/shared";
 import { ambilNomorAntreanHariIni } from "../meja/antrean";
 import { opsiKertasDariQuery, responsBon, responsSlip } from "../print/kertas";
 import { loadKatalog, type AddonSnapBaris, type KatalogMenu } from "../menu/service";
@@ -516,9 +516,11 @@ export const openBillRoutes = new Hono<AppEnv>()
         timezone: companies.timezone,
         pb1Enabled: companies.pb1Enabled,
         pb1Rate: companies.pb1Rate,
+        negara: companies.negara,
       })
       .from(companies)
       .where(eq(companies.id, auth.company_id!));
+    const pecahan = profilNegara(comp?.negara).pecahan;
     const branchId = await resolveBranchId(c);
     const [branch] = await db
       .select({ nama: branches.nama })
@@ -567,17 +569,18 @@ export const openBillRoutes = new Hono<AppEnv>()
      * sendiri di kakinya.
      */
     const subtotal = items.reduce((a, it) => a + it.lineTotal, 0);
-    const pb1Amount = comp?.pb1Enabled ? hitungPb1(subtotal, comp.pb1Rate) : 0;
+    const pb1Amount = comp?.pb1Enabled ? hitungPb1(subtotal, comp.pb1Rate, pecahan) : 0;
 
     const { aturan: tersimpan, versi } = await bacaAturan(db, auth.company_id!);
     const aturan = aturanUntukCabang(tersimpan, branchId);
     const kutipan = versi ? hitungAturanKasir({aturan, kanal:detail.kanal ?? "toko", branch:branchId,
       items:ditagih.map(it=>({menu:it.menu_id ?? "",qty:it.qty,harga:it.harga_satuan,dineIn:it.dine_in_override ?? dineIn})),
-      voucher:"",poin:0,diskonManual:0,member:false,pb1Persen:comp?.pb1Enabled ? comp.pb1Rate : 0,
+      voucher:"",poin:0,diskonManual:0,member:false,pecahan,pb1Persen:comp?.pb1Enabled ? comp.pb1Rate : 0,
       jam:waktuDi(comp?.timezone ?? "Asia/Jakarta")}) : null;
     return c.json(
       responsBon(
         {
+          negara: comp?.negara,
           companyNama: comp?.nama ?? "",
           branchNama: branch?.nama ?? "",
           waktu: waktuKertas(new Date(), comp?.timezone ?? "Asia/Jakarta"),

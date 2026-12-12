@@ -94,8 +94,13 @@ export function fungsiPengadil(berkas: Berkas[]): Map<string, string[]> {
  * `keSkalaKolom`/`toleransiBanding` sengaja tak dihitung sebagai pengadil:
  * keduanya OBATnya, bukan penyakitnya — menuduh mereka membuat gerbang ini
  * berteriak pada tiap perbaikan yang sudah benar.
+ *
+ * `bulatUang` (2026-12-12) masuk kelas yang sama: ia PEMBULAT ke pecahan mata
+ * uang, saudara `keSkalaKolom`. Satu-satunya yang ia bandingkan adalah
+ * `pecahan` (0 atau 2, setelan negara) untuk memilih cara membulatkan — bukan
+ * nilai uangnya. Ekspresi yang dioper kepadanya justru sedang diobati.
  */
-const OBAT = new Set(["keSkalaKolom", "toleransiBanding"]);
+const OBAT = new Set(["keSkalaKolom", "toleransiBanding", "bulatUang"]);
 
 /** Situs yang mengoper EKSPRESI aritmetika ke fungsi pengadil. */
 export function situsEkspresi(

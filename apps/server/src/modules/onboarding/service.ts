@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { Tx } from "../../db/client";
-import type { JenisUsaha, ZonaWaktu } from "@kakarut/shared";
+import { profilNegara, type JenisUsaha, type Negara, type ZonaWaktu } from "@kakarut/shared";
 import { branches, companies, invitations, memberships, menuCategories } from "../../db/schema";
 import { seedKategoriBahanPerusahaan } from "../kategori-bahan/service";
 import { seedMejaDefault } from "../meja/defaults";
@@ -41,9 +41,19 @@ export async function buatPerusahaanUntuk(
     alamat: string;
     telepon: string;
     timezone: ZonaWaktu;
+    /** bawaan Indonesia; pemanggil lama (admin, seed) tak perlu mengirimnya */
+    negara?: Negara;
   },
 ): Promise<string> {
   const slug = await slugUnik(tx, opts.nama);
+  /*
+   * Di luar Indonesia zona dan pajaknya DIPASANG dari negara, bukan dipilih:
+   * Saudi satu zona (Asia/Riyadh) dan VAT-nya wajib, jadi perusahaan lahir
+   * dengan pajak menyala di tarif negaranya. Pemilik tetap bisa mengubah
+   * tarifnya di Pengaturan bila undang-undangnya berubah.
+   */
+  const profil = profilNegara(opts.negara);
+  const luarNegeri = profil.negara !== "ID";
   // Zona waktu ditulis HANYA di sini — satu-satunya saat ia boleh dipilih.
   const [company] = await tx
     .insert(companies)
@@ -54,7 +64,9 @@ export async function buatPerusahaanUntuk(
       jenisUsaha: opts.jenis_usaha,
       alamat: opts.alamat,
       telepon: opts.telepon,
-      timezone: opts.timezone,
+      timezone: luarNegeri ? profil.zonaBawaan : opts.timezone,
+      negara: profil.negara,
+      ...(luarNegeri && { pb1Enabled: true, pb1Rate: profil.tarifPajakBawaan }),
     })
     .returning();
   // Cabang Pusat ikut membawa alamat & telepon usaha: di mode Lite cabang itu

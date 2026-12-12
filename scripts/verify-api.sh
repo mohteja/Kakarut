@@ -15637,7 +15637,7 @@ done
 # dipaku DUA ARAH terhadap kontraknya, bukan terhadap daftar yang diketik di
 # skrip ini.
 K273C=$(medan296 CompanyRow)
-cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (24 medan)" "V == 24" \
+cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (25 medan)" "V == 25" \
   "$(echo "$K273C" | grep -c .)"
 cek "§273 aturan bayar di kasir QR meja bernilai boolean" "V == 1" \
   "$(jq 'if (.bayarDuluQrMeja | type) == "boolean" then 1 else 0 end' <<<"$CO273")"
@@ -17702,7 +17702,7 @@ R296L=$(curl -s -X POST "$BASE/api/auth/login" -H 'Content-Type: application/jso
 R296M=$(api "$OWNER" GET "/auth/me")
 R296C=$(api "$OWNER" GET "/cabang")
 R296CK=$(api "$REISS105" GET "/cabang")
-cek "§296 premis: kontrak terbaca dari types.ts (AuthUser 8 + CompanyDto 9 + SesiDto 3 + SesiLogin 1 + CabangDto 14)" "V == 35" \
+cek "§296 premis: kontrak terbaca dari types.ts (AuthUser 8 + CompanyDto 10 + SesiDto 3 + SesiLogin 1 + CabangDto 14)" "V == 36" \
   "$(printf '%s\n%s\n%s\n%s\n%s\n' "$K296_USER" "$K296_CO" "$K296_SESI" "$(medan296 SesiLogin)" "$K296_CAB" | grep -c .)"
 cek "§296 premis: owner punya company (bukan null) dan /cabang ≥ 2 baris" "V == 1" \
   "$([ "$(jq -r '.company|type' <<<"$R296M")" = object ] && [ "$(jq 'length' <<<"$R296C")" -ge 2 ] && echo 1 || echo 0)"
@@ -20262,6 +20262,125 @@ cek "§345 kirim ulang sesudah putus tak menghidupkan apa pun → 404" "V == 404
 cek "§345 penerima tak pernah menerima kunci asing" "V == 1" \
   "$(lihat345 | jq --arg a "${K1_345:0:20}" --arg b "${K2_345:0:20}" 'if ([.kejadian[].kunci]|all(.==$a or .==$b)) then 1 else 0 end')"
 kill "$PID345" 2> /dev/null || true
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════
+# §346 PERUSAHAAN ARAB SAUDI — negara per perusahaan: SAR, dua desimal, VAT 15%
+# ═══════════════════════════════════════════════════════════════════════════
+# Negara dipilih SEKALI saat perusahaan dibuat dan menurunkan mata uang,
+# pecahan uang, zona, dan jenis pajaknya. Yang diuji di sini lewat HTTP:
+#   - perusahaan Saudi lahir dengan zona Riyadh + VAT 15% menyala;
+#   - VAT dibulatkan ke HALALAH (15% × 12,50 = 1,88 — bukan 2, bukan 1,87);
+#   - diskon persen & refund sebagian menjaga halalah;
+#   - perusahaan Indonesia tak berubah apa pun;
+#   - kejadian ke TeraKuntansi membawa SAR + vat.
+echo "── §346 Perusahaan Arab Saudi (SAR, VAT 15%) ──"
+XFF346="X-Forwarded-For: 203.0.113.146"
+dv346() { # <email> <nama> → token sesi
+  local r k
+  r=$(curl -s -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -H "$XFF346" \
+    -d "{\"nama\":\"$2\",\"email\":\"$1\",\"password\":\"Rahasia346!\"}")
+  k=$(jq -r '.dev_verify_kode // ""' <<<"$r")
+  [ -z "$k" ] && return 0
+  curl -s -X POST "$BASE/api/auth/verify-email" -H 'Content-Type: application/json' -H "$XFF346" \
+    -d "{\"email\":\"$1\",\"kode\":\"$k\"}" | jq -r '.token // ""'
+}
+SUF346="$(date +%s)$RANDOM"
+TA346=$(dv346 "pemilik346-$SUF346@example.com" "Pemilik 346")
+cek "§346 premis: akun baru terverifikasi, tanpa perusahaan" "V == 1" \
+  "$([ -n "$TA346" ] && api "$TA346" GET /auth/me | jq 'if .company==null then 1 else 0 end' || echo 0)"
+PROF346='"nama":"Matam Uji 346","jenis_usaha":"kafe_kopi","alamat":"King Fahd Rd 346, Riyadh","telepon":"+966 50 123 4567"'
+cek "§346 negara di luar daftar → 400" "V == 400" \
+  "$(status_code_body "$TA346" POST /onboarding/perusahaan "{$PROF346,\"negara\":\"US\"}")"
+# `timezone` ikut dikirim dan HARUS diabaikan: zona Saudi dipasang dari negaranya.
+S346=$(api "$TA346" POST /onboarding/perusahaan "{$PROF346,\"negara\":\"SA\",\"timezone\":\"Asia/Makassar\"}")
+TO346=$(jq -r '.token // ""' <<<"$S346")
+cek "§346 sesi membawa negara SA + zona Riyadh" "V == 1" \
+  "$(jq 'if (.user.role=="owner" and .company.negara=="SA" and .company.timezone=="Asia/Riyadh") then 1 else 0 end' <<<"$S346")"
+CO346=$(api "$TO346" GET /company)
+cek "§346 GET /company: SA, Riyadh, VAT menyala di 15%" "V == 1" \
+  "$(jq 'if (.negara=="SA" and .timezone=="Asia/Riyadh" and .pb1Enabled==true and .pb1Rate==15) then 1 else 0 end' <<<"$CO346")"
+cek "§346 /auth/me memantulkan negara yang sama" "V == 1" \
+  "$(api "$TO346" GET /auth/me | jq 'if .company.negara=="SA" then 1 else 0 end')"
+cek "§346 PATCH /company tak menerima negara → 400" "V == 400" \
+  "$(status_code_body "$TO346" PATCH /company '{"negara":"ID"}')"
+cek "§346 …dan negaranya tetap SA" "V == 1" "$(api "$TO346" GET /company | jq 'if .negara=="SA" then 1 else 0 end')"
+cek "§346 perusahaan Indonesia: negara ID, tak tersentuh" "V == 1" \
+  "$(api "$OWNER" GET /company | jq 'if .negara=="ID" then 1 else 0 end')"
+cek "§346 …sesi Indonesia pun membawa negara ID" "V == 1" \
+  "$(api "$OWNER" GET /auth/me | jq 'if .company.negara=="ID" then 1 else 0 end')"
+
+# Menu berharga pecahan + kasir dengan gerbang wajibnya (absen → buka kasir).
+KAT346=$(api "$TO346" GET /kategori | jq -r '.[0].id // ""')
+CB346=$(api "$TO346" GET /cabang | jq -r '[.[]|select(.tipe=="store")][0].id // ""')
+M346=$(api "$TO346" POST /menu "{\"nama\":\"Qahwa 346\",\"category_id\":\"$KAT346\",\"harga_jual\":12.5,\"mult\":1}" | jq -r '.id // ""')
+cek "§346 premis: menu SAR 12,50 tersimpan dengan pecahannya" "V == 12.5" \
+  "$(api "$TO346" GET "/menu/$M346" | jq '.harga_jual // .hargaJual // 0')"
+EK346="kasir346-$SUF346@example.com"
+api "$TO346" POST /karyawan "{\"nama\":\"Kasir 346\",\"email\":\"$EK346\",\"password\":\"Kasir346Pass!\",\"role\":\"cashier\",\"branch_id\":\"$CB346\"}" > /dev/null
+K346=$(login "$EK346" "Kasir346Pass!")
+api "$K346" POST /absensi/saya '{"foto_url":"https://example.com/absen.jpg"}' > /dev/null
+api "$K346" POST /shift/buka '{"modal_awal":100.5}' > /dev/null
+jual346() { # jual346 <qty> [jq tambahan pada badan]
+  api "$K346" POST /penjualan "$(jq -nc --arg m "$M346" --arg r "$(uuid99)" --argjson q "$1" \
+    '{items:[{menu_id:$m,qty:$q}],is_dine_in:false,metode_bayar:"tunai",client_ref:$r}' | jq -c "${2:-.}")"
+}
+
+# A. VAT ke halalah.
+J1_346=$(jual346 1 '.+{uang_diterima:20}')
+cek "§346 1 × 12,50 → subtotal 12,50" "V == 12.5" "$(jq '.sale.subtotal // -1' <<<"$J1_346")"
+cek "§346 …VAT 15% = 1,88 (bukan 2 dan bukan 1,87)" "V == 1.88" "$(jq '.sale.pb1Amount // -1' <<<"$J1_346")"
+cek "§346 …total 14,38" "V == 14.38" "$(jq '.sale.total // -1' <<<"$J1_346")"
+cek "§346 uang tunai 20 diterima apa adanya" "V == 20" "$(jq '.sale.uangDiterima // -1' <<<"$J1_346")"
+# 1,50 × 15% = 0,225 → 0,23: titik tengah yang floating point gelincirkan ke 0,22.
+MB346=$(api "$TO346" POST /menu "{\"nama\":\"Tamr 346\",\"category_id\":\"$KAT346\",\"harga_jual\":1.5,\"mult\":1}" | jq -r '.id // ""')
+J1B_346=$(api "$K346" POST /penjualan "{\"items\":[{\"menu_id\":\"$MB346\",\"qty\":1}],\"is_dine_in\":false,\"metode_bayar\":\"tunai\",\"client_ref\":\"$(uuid99)\"}")
+cek "§346 1 × 1,50 → VAT 0,23 (titik tengah dibulatkan ke atas)" "V == 0.23" "$(jq '.sale.pb1Amount // -1' <<<"$J1B_346")"
+cek "§346 …total 1,73" "V == 1.73" "$(jq '.sale.total // -1' <<<"$J1B_346")"
+
+# B. Diskon persen + total yang dilihat kasir harus sama dengan hitungan server.
+J2_346=$(jual346 3 '.+{diskon_tipe:"persen",diskon_nilai:10,diskon_kategori:"member",total_dilihat:38.81}')
+S2_346=$(jq -r '.sale.id // ""' <<<"$J2_346")
+cek "§346 3 × 12,50 diskon 10% → diskon 3,75" "V == 3.75" "$(jq '.sale.diskon // -1' <<<"$J2_346")"
+cek "§346 …VAT atas 33,75 = 5,06" "V == 5.06" "$(jq '.sale.pb1Amount // -1' <<<"$J2_346")"
+cek "§346 …total 38,81" "V == 38.81" "$(jq '.sale.total // -1' <<<"$J2_346")"
+cek "§346 total_dilihat yang dibulatkan ke riyal utuh (39) → 409" "V == 409" \
+  "$(status_code_body "$K346" POST /penjualan "$(jq -nc --arg m "$M346" --arg r "$(uuid99)" \
+    '{items:[{menu_id:$m,qty:3}],is_dine_in:false,metode_bayar:"tunai",client_ref:$r,diskon_tipe:"persen",diskon_nilai:10,diskon_kategori:"member",total_dilihat:39}')")"
+
+# C. Refund satu dari tiga porsi: diskon & VAT menyusut sebanding, sampai halalah.
+IT2_346=$(jq -r '.items[0].id // ""' <<<"$J2_346")
+api "$TO346" POST "/penjualan/$S2_346/refund" "{\"alasan\":\"Uji 346\",\"items\":[{\"sale_item_id\":\"$IT2_346\",\"qty\":1}]}" > /dev/null
+D2_346=$(api "$TO346" GET "/penjualan/$S2_346")
+cek "§346 sesudah refund 1 porsi: subtotal 25" "V == 25" "$(jq '.sale.subtotal // -1' <<<"$D2_346")"
+cek "§346 …diskon 2,50" "V == 2.5" "$(jq '.sale.diskon // -1' <<<"$D2_346")"
+cek "§346 …VAT 3,37 (5,06 × 22,50 / 33,75)" "V == 3.37" "$(jq '.sale.pb1Amount // -1' <<<"$D2_346")"
+cek "§346 …total 25,87" "V == 25.87" "$(jq '.sale.total // -1' <<<"$D2_346")"
+cek "§346 …uang kembali 12,94 = total lama − total baru" "V == 12.94" "$(jq '.sale.refundTotal // -1' <<<"$D2_346")"
+
+# D. Kejadian ke TeraKuntansi membawa mata uang & jenis pajak negaranya.
+if [ "$(api "$TO346" GET /integrasi/tera | jq -r '.tersedia // false')" = true ]; then
+  node scripts/penerima-tera-palsu.mjs "$PORT345" > /tmp/penerima346.log 2>&1 &
+  PID346=$!
+  for _ in $(seq 1 50); do curl -sf "$T345/__uji/kejadian" > /dev/null 2>&1 && break; sleep 0.2; done
+  K346_KUNCI=$(kunci345)
+  # Penerima tiruan lahir tanpa kunci sah: tanpa ini PUT ditolak 400 dan lengan
+  # di bawah gagal karena PREMISNYA, bukan karena yang diujinya.
+  atur345 "$(jq -nc --arg k "$K346_KUNCI" '{kunci_sah:[$k],ready:true,missing:[],mode:"posted"}')"
+  cek "§346 premis: perusahaan Saudi tersambung ke TeraKuntansi" "V == 1" \
+    "$(api "$TO346" PUT /integrasi/tera "{\"kunci\":\"$K346_KUNCI\"}" | jq 'if .tersambung and .siap then 1 else 0 end')"
+  NO346=$(jual346 1 | jq -r '.sale.nomor // ""')
+  ada346() { lihat345 | jq --arg n "$NO346" '[.kejadian[]|select(.isi.receipt_number==$n)]|length==1'; }
+  cek "§346 kejadian penjualan Saudi sampai di penerima" "V == 1" "$(tunggu345 ada346 '.')"
+  E346=$(lihat345 | jq -c --arg n "$NO346" '[.kejadian[]|select(.isi.receipt_number==$n)][0].isi')
+  cek "§346 …mata uang SAR, pajak vat, zona Riyadh" "V == 1" \
+    "$(jq 'if (.currency=="SAR" and .tax_kind=="vat" and .timezone=="Asia/Riyadh") then 1 else 0 end' <<<"$E346")"
+  cek "§346 …nominalnya berdesimal: kotor 12.50, pajak 1.88, total 14.38" "V == 1" \
+    "$(jq 'if (.delta.gross=="12.50" and .delta.tax=="1.88" and .delta.total=="14.38") then 1 else 0 end' <<<"$E346")"
+  api "$TO346" DELETE /integrasi/tera > /dev/null
+  kill "$PID346" 2> /dev/null || true
+else
+  gagal "§346 server tak diboot dengan TERA_AKUNTANSI_URL — kejadian Saudi ke TeraKuntansi TAK TERUJI"
 fi
 
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu

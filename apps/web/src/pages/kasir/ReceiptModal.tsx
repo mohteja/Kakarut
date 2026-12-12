@@ -22,7 +22,7 @@ import { ErrorText, btnPrimary, btnSecondary } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { usePrinter } from "../../context/PrinterContext";
 import { api } from "../../lib/api";
-import { formatRupiah, formatTanggalJam, waktuKertasWIB } from "../../lib/format";
+import { formatRupiah, formatTanggalJam, labelPajak, negaraPerusahaan, pecahanUang, waktuKertasWIB } from "../../lib/format";
 import { RefundPanel } from "./RefundPanel";
 import { BatalPanel } from "./BatalPanel";
 import { teksAlasanBatal } from "@kakarut/shared";
@@ -156,6 +156,7 @@ export function ReceiptModal({
 
   function toReceiptData(): ReceiptData {
     return {
+      negara: negaraPerusahaan().negara,
       companyNama: company?.nama ?? auth?.company?.nama ?? "Terakasir",
       alamat: alamatStruk,
       telepon: teleponStruk,
@@ -191,7 +192,7 @@ export function ReceiptModal({
       // Riwayat menuliskan persen yang tak menghasilkan nominal di sebelahnya
       // — dan itu kertas yang dibawa pulang tamu. `null` (tak terbukti)
       // mencetak "PB1" saja, sama seperti struk di layar.
-      pb1Rate: tarifPb1Struk(data.sale.subtotal + (data.sale.pos?.service_kena_pb1 ? data.sale.pos.service : 0), data.sale.diskon, data.sale.pb1Amount),
+      pb1Rate: tarifPb1Struk(data.sale.subtotal + (data.sale.pos?.service_kena_pb1 ? data.sale.pos.service : 0), data.sale.diskon, data.sale.pb1Amount, pecahanUang()),
       total: data.sale.total,
       refundTotal: data.sale.refundTotal,
       metodeBayar: data.sale.metodeBayar,
@@ -360,7 +361,7 @@ export function ReceiptModal({
             </div>}
             {data.sale.pb1Amount > 0 && (
               <div className="flex justify-between">
-                <span>PB1</span>
+                <span>{labelPajak()}</span>
                 <span>{formatRupiah(data.sale.pb1Amount)}</span>
               </div>
             )}

@@ -5,6 +5,7 @@
 import { teksAddon } from "./addon";
 import { EscPosBuilder } from "./escpos";
 import { KETERANGAN_SALINAN_STRUK, cetakTandaSalinan, labelCabangKertas } from "./order-slip";
+import { profilNegara } from "./negara";
 import type { MetodeBayar } from "./types";
 
 const METODE_LABEL: Record<MetodeBayar, string> = {
@@ -39,12 +40,17 @@ export interface AddonKertas {
  * dalam kurung, BUKAN di kolom kanan: kolom kanan adalah total baris, dan
  * angka add-on di sana terbaca sebagai baris tagihan kedua.
  */
-export function teksAddonKertas(a: AddonKertas): string {
+export function teksAddonKertas(a: AddonKertas, negara?: string | null): string {
   const tambah = a.harga * a.jumlah;
-  return `  + ${teksAddon(a)}${tambah > 0 ? ` (+${formatRupiahAscii(tambah)})` : ""}`;
+  return `  + ${teksAddon(a)}${tambah > 0 ? ` (+${formatRupiahAscii(tambah, negara)})` : ""}`;
 }
 
 export interface ReceiptData {
+  /**
+   * Negara perusahaan (`NEGARA`) — menentukan mata uang & nama pajak di
+   * kertas. Kosong = Indonesia, jadi pemanggil lama tak berubah.
+   */
+  negara?: string | null;
   companyNama: string;
   alamat?: string | null;
   telepon?: string | null;
@@ -107,14 +113,25 @@ export interface ReceiptOptions {
  * Format rupiah ASCII murni ("Rp34.000"). Jangan pakai Intl "id-ID" untuk
  * struk thermal — hasilnya mengandung no-break space (0xA0).
  */
-export function formatRupiahAscii(n: number): string {
-  const v = Math.round(Math.abs(n));
+export function formatRupiahAscii(n: number, negara?: string | null): string {
+  const profil = profilNegara(negara);
   const sign = n < 0 ? "-" : "";
+  if (profil.pecahan > 0) {
+    // "SAR 1,234.50" — koma ribuan, titik desimal, tetap ASCII murni.
+    const [bulat, pecah] = Math.abs(n).toFixed(profil.pecahan).split(".");
+    return `${sign}${profil.simbol} ${bulat.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${pecah}`;
+  }
+  const v = Math.round(Math.abs(n));
   return `${sign}Rp${v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
 }
 
 export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint8Array {
   const b = new EscPosBuilder(opts.charsPerLine);
+  // Mata uang & nama pajak ikut negara perusahaan; kosong = Indonesia.
+  const rp = (n: number) => formatRupiahAscii(n, data.negara);
+  const profil = profilNegara(data.negara);
+  // Saudi tak mengenal QRIS; slot non-tunai yang sama dipakai untuk kartu.
+  const labelMetode = (m: MetodeBayar) => (profil.negara === "SA" && m === "qris" ? "Kartu" : METODE_LABEL[m]);
   b.init();
   if (opts.drawerKick) b.drawerKick();
   if (data.salinan) cetakTandaSalinan(b, KETERANGAN_SALINAN_STRUK);
@@ -148,44 +165,46 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
     b.text(it.nama);
     const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : it.qty.toFixed(2);
     const tag = it.tag ? ` (${it.tag})` : "";
-    b.line(`  ${qtyStr} x ${formatRupiahAscii(it.hargaSatuan)}${tag}`, formatRupiahAscii(it.lineTotal));
-    for (const a of it.addons ?? []) b.text(teksAddonKertas(a));
+    b.line(`  ${qtyStr} x ${rp(it.hargaSatuan)}${tag}`, rp(it.lineTotal));
+    for (const a of it.addons ?? []) b.text(teksAddonKertas(a, data.negara));
     if (it.catatan?.trim()) b.text(`  * ${it.catatan.trim()}`);
   }
   b.divider();
 
   // Total
-  b.line("Subtotal", formatRupiahAscii(data.subtotal));
+  b.line("Subtotal", rp(data.subtotal));
   if (data.diskon && data.diskon > 0) {
     b.line(
       `Diskon${data.diskonPersen ? ` ${data.diskonPersen}%` : ""}`,
-      formatRupiahAscii(-data.diskon),
+      rp(-data.diskon),
     );
   }
   if (data.pos) {
     const p = data.pos;
     if (p.kanal !== "toko") b.text("Kanal: " + p.kanal);
-    if (p.promo_nama) b.line("Termasuk " + p.promo_nama, formatRupiahAscii(p.promo));
-    if (p.service > 0) b.line("Service", formatRupiahAscii(p.service));
-    if (p.poin_ditukar) b.line("Poin ditukar (" + p.poin_ditukar + ")", formatRupiahAscii(p.tebus));
+    if (p.promo_nama) b.line("Termasuk " + p.promo_nama, rp(p.promo));
+    if (p.service > 0) b.line("Service", rp(p.service));
+    if (p.poin_ditukar) b.line("Poin ditukar (" + p.poin_ditukar + ")", rp(p.tebus));
     if (p.poin_diperoleh) b.line("Poin diperoleh", String(p.poin_diperoleh));
   }
   if (data.pb1Amount > 0) {
-    b.line(`PB1${data.pb1Rate ? ` ${data.pb1Rate}%` : ""}`, formatRupiahAscii(data.pb1Amount));
+    b.line(`${profil.labelPajak}${data.pb1Rate ? ` ${data.pb1Rate}%` : ""}`, rp(data.pb1Amount));
   }
-  b.bold(true).size("tall").line("TOTAL", formatRupiahAscii(data.total)).size("normal").bold(false);
+  b.bold(true).size("tall").line("TOTAL", rp(data.total)).size("normal").bold(false);
   if (data.refundTotal && data.refundTotal > 0) {
-    b.line("Sudah dikembalikan", formatRupiahAscii(data.refundTotal));
+    b.line("Sudah dikembalikan", rp(data.refundTotal));
   }
 
   // Metode bayar + kembalian (tunai)
   if (data.metodeBayar) {
-    b.text(`Metode: ${METODE_LABEL[data.metodeBayar]}`);
-    for (const bagian of data.pembayaran ?? []) b.line(METODE_LABEL[bagian.metode], formatRupiahAscii(bagian.nominal));
+    b.text(`Metode: ${labelMetode(data.metodeBayar)}`);
+    for (const bagian of data.pembayaran ?? []) b.line(labelMetode(bagian.metode), rp(bagian.nominal));
     const tunai = data.pembayaran?.find(b => b.metode === "tunai")?.nominal ?? data.total;
     if ((data.metodeBayar === "tunai" || data.metodeBayar === "campuran") && data.uangDiterima != null) {
-      b.line("Uang diterima", formatRupiahAscii(data.uangDiterima));
-      b.line("Kembali", formatRupiahAscii(Math.max(0, data.uangDiterima - tunai)));
+      b.line("Uang diterima", rp(data.uangDiterima));
+      // Dipanggil LANGSUNG (bukan lewat `rp`) supaya penjaga "nilai yang diadili
+      // di dalam fungsi lain" tetap melihat situs aritmetika ini.
+      b.line("Kembali", formatRupiahAscii(Math.max(0, data.uangDiterima - tunai), data.negara));
     }
   }
 

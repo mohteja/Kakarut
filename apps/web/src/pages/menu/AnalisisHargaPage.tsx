@@ -12,7 +12,7 @@ import {
   inputClass,
 } from "../../components/ui";
 import { api, bacaTerpotong } from "../../lib/api";
-import { formatAngka, formatRupiah, formatTanggalRingkas } from "../../lib/format";
+import { formatAngka, formatRupiah, formatTanggalRingkas, simbolUang } from "../../lib/format";
 import { Ikon } from "../../components/Ikon";
 import { ThumbsUpIcon, TriangleAlertIcon } from "lucide-react";
 
@@ -54,7 +54,7 @@ function Rincian({ row }: { row: AnalisisHargaRow }) {
                 >
                   <span className="min-w-32 flex-1 font-medium text-stone-700">{p.nama}</span>
                   <span className="text-xs text-stone-500">
-                    {formatAngka(p.qty)} {p.satuan} × Rp {formatAngka(p.harga_per_unit, 2)}
+                    {formatAngka(p.qty)} {p.satuan} × {simbolUang()} {formatAngka(p.harga_per_unit, 2)}
                   </span>
                   <span className="font-semibold text-stone-700">
                     {formatRupiah(p.kontribusi)}

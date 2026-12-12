@@ -12,6 +12,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "../../db/client";
 import { antreanTera, branches, companies, refundPayments, salePayments, saleRefunds, sales, sambunganTera } from "../../db/schema";
 import { kunciAntrean } from "../../lib/kunci";
+import { profilNegara } from "@kakarut/shared";
 import { tanggalDi } from "../../lib/time";
 import { type BagianUang, type BarisKejadian, type JenisKejadian, type KeadaanNota, susunKejadian } from "./kejadian";
 
@@ -24,12 +25,16 @@ export interface NotaUntukTera {
   nomor: string;
 }
 
-/** Mata uang dan jenis pajak perusahaan. Satu tempat untuk edisi Saudi nanti. */
-export function profilFiskal(company: { timezone: string; pb1Enabled: boolean }) {
+/**
+ * Mata uang dan jenis pajak perusahaan, diturunkan dari negaranya
+ * (`profilNegara`): Indonesia → IDR + PB1, Saudi → SAR + VAT.
+ */
+export function profilFiskal(company: { timezone: string; pb1Enabled: boolean; negara?: string | null }) {
+  const profil = profilNegara(company.negara);
   return {
     zona: company.timezone,
-    mataUang: "IDR",
-    pajak: company.pb1Enabled ? ("pb1" as const) : ("none" as const),
+    mataUang: profil.mataUang,
+    pajak: company.pb1Enabled ? profil.pajak : ("none" as const),
   };
 }
 
@@ -58,7 +63,7 @@ export async function catatKejadianTera(
     .where(eq(sambunganTera.companyId, p.nota.companyId));
   if (!sambungan) return;
   const [company] = await tx
-    .select({ timezone: companies.timezone, pb1Enabled: companies.pb1Enabled })
+    .select({ timezone: companies.timezone, pb1Enabled: companies.pb1Enabled, negara: companies.negara })
     .from(companies)
     .where(eq(companies.id, p.nota.companyId));
   if (!company) return;

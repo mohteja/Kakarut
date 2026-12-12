@@ -1,6 +1,6 @@
 import { tolakTamu } from "../../lib/tamu";
 import type { CompanyRow, ModeCompany, UserRole } from "@kakarut/shared";
-import { KODE_JENIS_USAHA, bolehLihatBiaya, tanpaAngkaManajemenCompany } from "@kakarut/shared";
+import { KODE_JENIS_USAHA, bolehLihatBiaya, profilNegara, tanpaAngkaManajemenCompany } from "@kakarut/shared";
 import { zValidator } from "../../lib/validator";
 import { BATAS_UANG } from "../../lib/batas-angka";
 import { iso } from "../../lib/time";
@@ -50,6 +50,7 @@ export function companyRow(row: BarisCompany): CompanyRow {
     telepon: row.telepon,
     logoUrl: row.logoUrl,
     timezone: row.timezone,
+    negara: profilNegara(row.negara).negara,
     jenisUsaha: row.jenisUsaha,
     pb1Enabled: row.pb1Enabled,
     pb1Rate: row.pb1Rate,

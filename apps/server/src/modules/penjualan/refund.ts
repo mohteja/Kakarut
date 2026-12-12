@@ -27,10 +27,10 @@ import { customers, mutasiPoin } from "../../db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { SKALA_QTY_BARIS_KOLOM, toleransiBanding } from "../../lib/batas-angka";
-import { hitungUangSetelahRefund, nominalRefund, qtyDitagih } from "@kakarut/shared";
+import { bulatUang, hitungUangSetelahRefund, nominalRefund, profilNegara, qtyDitagih } from "@kakarut/shared";
 import type { Tx } from "../../db/client";
 import type { BagianBayar, MetodeBayar } from "@kakarut/shared";
-import { refundPayments, saleItems, saleRefunds, sales, shifts } from "../../db/schema";
+import { companies, refundPayments, saleItems, saleRefunds, sales, shifts } from "../../db/schema";
 import { hitungUlangBiayaPenjualan, TANPA_UBAH_BASIS } from "./rekalkulasi";
 import { catatKejadianTera, keadaan } from "../tera/antrean";
 
@@ -91,6 +91,12 @@ export async function refundSajian(
   // Penjualan di Tempat Sampah sudah diabaikan seluruh laporan; merefundnya
   // tak punya arti dan hanya menghasilkan angka yang tak dibaca siapa pun.
   if (!sale) throw new HTTPException(404, { message: "Transaksi tidak ditemukan" });
+  // Pecahan mata uang perusahaan — refund dibulatkan sama dengan penjualannya.
+  const [perusahaan] = await tx
+    .select({ negara: companies.negara })
+    .from(companies)
+    .where(eq(companies.id, params.companyId));
+  const pecahan = profilNegara(perusahaan?.negara).pecahan;
 
   const baris = await tx
     .select({
@@ -154,7 +160,7 @@ export async function refundSajian(
     qtyRefund: b.qtyRefund + (tambahan.get(b.id) ?? 0),
   }));
   const sisa = sale.pos ? sisaPos(barisBaru) : null;
-  const sesudah = sisa ?? hitungUangSetelahRefund(barisBaru, asal);
+  const sesudah = sisa ?? hitungUangSetelahRefund(barisBaru, asal, pecahan);
   let pos = sale.pos;
   if (pos && sisa) {
     const dasar = sisa.dasar;
@@ -170,7 +176,7 @@ export async function refundSajian(
       })));
     }
     pos = {...pos, poin_diperoleh:diperoleh, poin_ditukar:ditukar, service:sisa.service, promo:sisa.promo, tebus:sisa.tebus,
-      dasar_komisi:dasar, dasar_service:sisa.dasarService, komisi:Math.round(dasar * pos.komisi_persen / 100)};
+      dasar_komisi:dasar, dasar_service:sisa.dasarService, komisi:bulatUang(dasar * pos.komisi_persen / 100, pecahan)};
   }
   const nominal = sen(nominalRefund({ ...asal, total: sale.total }, sesudah));
 

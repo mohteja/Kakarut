@@ -48,8 +48,16 @@ export const KODE_ZONA_WAKTU = ZONA_WAKTU.map((z) => z.kode) as [ZonaWaktu, ...Z
 /** Zona bawaan — sama dengan bawaan kolom `companies.timezone`. */
 export const ZONA_BAWAAN: ZonaWaktu = "Asia/Jakarta";
 
+/**
+ * Zona di luar Indonesia. Bukan pilihan di form — zona perusahaan Saudi
+ * dipasang dari negaranya (`profilNegara`), bukan dipilih.
+ */
+const SINGKATAN_ZONA_LAIN: Record<string, string> = { "Asia/Riyadh": "AST" };
+
 export function singkatanZona(kode: string | null | undefined): string {
-  return ZONA_WAKTU.find((z) => z.kode === kode)?.singkat ?? kode ?? "WIB";
+  return (
+    ZONA_WAKTU.find((z) => z.kode === kode)?.singkat ?? (kode ? SINGKATAN_ZONA_LAIN[kode] : undefined) ?? kode ?? "WIB"
+  );
 }
 
 /** Batas panjang & pola — dipakai zod server dan validasi form klien. */
@@ -69,6 +77,11 @@ export interface BuatPerusahaanBody {
   telepon: string;
   /** bawaan `Asia/Jakarta` bila tak dikirim */
   timezone?: ZonaWaktu;
+  /**
+   * Negara usaha; bawaan `ID`. `SA` memasang zona `Asia/Riyadh`, mata uang
+   * SAR, dan VAT 15% — `timezone` diabaikan. Dipilih SEKALI, seperti zona.
+   */
+  negara?: import("./negara").Negara;
 }
 
 /**
