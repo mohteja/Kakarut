@@ -1819,7 +1819,7 @@ export function KasirPage() {
                 // Saat memperbarui bill (editingBillId terisi) tak ada yang
                 // perlu ditanya: itu memang bill yang sama.
                 if (!editingBillId && billDiMeja.length > 0) setBillGandaOpen(true);
-                else simpanBill.mutate();
+                else simpanBill.mutate(undefined);
               }}
               disabled={cart.length === 0 || !mejaId || simpanBill.isPending}
               className={`${btnSecondary} py-3`}
@@ -2504,7 +2504,7 @@ export function KasirPage() {
                 // baru saja ditutup: kasir mengira pesanan meja lama sudah
                 // aman, lalu membawanya ke meja baru.
                 let gagal = false;
-                await simpanBill.mutateAsync().catch(() => {
+                await simpanBill.mutateAsync(undefined).catch(() => {
                   gagal = true;
                 });
                 if (gagal) return;
