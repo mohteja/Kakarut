@@ -8,6 +8,7 @@ import { z } from "zod";
 import { db } from "../../db/client";
 import { KOLOM_SALE } from "../../db/kolom-publik";
 import { branches, companies, saleItems, salePayments, sales, shifts, users } from "../../db/schema";
+import { catatKejadianTera, keadaan, uangBersihNota } from "../tera/antrean";
 import {
   bolehLihatBiaya,
   catatanBatalWajib,
@@ -532,17 +533,31 @@ export const penjualanRoutes = new Hono<AppEnv>()
       // Cukup konfirmasi (tanpa password): SOFT-DELETE → Tempat Sampah,
       // bisa dipulihkan. Baris & item/konsumsi tetap ada (audit),
       // saldo stok pulih karena semua agregasi memfilter deleted_at IS NULL.
-      const [row] = await db
-        .update(sales)
-        .set({ deletedAt: new Date(), deletedBy: auth.sub })
-        .where(
-          and(
-            eq(sales.id, c.req.param("id")),
-            eq(sales.companyId, auth.company_id!),
-            isNull(sales.deletedAt),
-          ),
-        )
-        .returning();
+      // Satu transaksi: nota masuk Sampah dan pembaliknya masuk antrean
+      // TeraKuntansi bersama-sama, atau tidak sama sekali.
+      const row = await db.transaction(async (tx) => {
+        const [baris] = await tx
+          .update(sales)
+          .set({ deletedAt: new Date(), deletedBy: auth.sub })
+          .where(
+            and(
+              eq(sales.id, c.req.param("id")),
+              eq(sales.companyId, auth.company_id!),
+              isNull(sales.deletedAt),
+            ),
+          )
+          .returning();
+        if (!baris) return null;
+        await catatKejadianTera(tx, {
+          jenis: "hapus",
+          nota: baris,
+          terjadi: baris.deletedAt ?? new Date(),
+          sebelum: keadaan(baris),
+          sesudah: null,
+          pembayaran: (await uangBersihNota(tx, baris)).map((b) => ({ ...b, nominal: -b.nominal })),
+        });
+        return baris;
+      });
       if (!row) throw new HTTPException(404, { message: "Transaksi tidak ditemukan" });
       return c.json({ ok: true, nomor: row.nomor });
   })

@@ -56,6 +56,7 @@ import { pengajuanRoutes } from "./modules/pengajuan/routes";
 import { kebersihanRoutes } from "./modules/kebersihan/routes";
 import { rekomendasiRoutes } from "./modules/rekomendasi/routes";
 import { sampahRoutes } from "./modules/sampah/routes";
+import { teraRoutes } from "./modules/tera/routes";
 import { shiftRoutes } from "./modules/shift/routes";
 import { supplierRoutes } from "./modules/supplier/routes";
 import { transferRoutes } from "./modules/transfer/routes";
@@ -202,6 +203,8 @@ export function createApp() {
   tenant.use("/laporan/*", requireRole("owner", "admin", "finance"));
   tenant.use("/rekomendasi/*", requireRole("owner", "admin"));
   tenant.use("/sampah/*", requireRole("owner", "admin"));
+  // Kunci sambungan = hak menulis ke buku besar: pemilik saja.
+  tenant.use("/integrasi/*", requireRole("owner"));
   // HRD ikut mengelola karyawan; batas "tak menyentuh owner" di modulnya.
   tenant.use("/karyawan/*", requireRole("owner", "admin", "hrd"));
   tenant.use("/customer/*", requireRole("owner", "admin"));
@@ -296,6 +299,7 @@ export function createApp() {
     .route("/print", printRoutes)
     .route("/rekomendasi", rekomendasiRoutes)
     .route("/sampah", sampahRoutes)
+    .route("/integrasi/tera", teraRoutes)
     .route("/upload", uploadRoutes)
     .route("/karyawan", karyawanRoutes)
     .route("/gaji", gajiRoutes);

@@ -103,6 +103,14 @@ jobs:
           # dengan tipe di kontrak pada SELURUH permukaan — termasuk 170 rute
           # tulis, yang tak satu pun bisa diketuk pembanding itu sendiri tanpa
           # berhenti jadi alat ukur.
+          #
+          # TERA_*: sambungan TeraKuntansi diarahkan ke penerima TIRUAN yang
+          # dinyalakan §345 verify-api di mesin ini sendiri (127.0.0.1:3917).
+          # Tanpa dua variabel ini §345 GAGAL, bukan dilewati — pengirimnya
+          # tak boleh lolos gerbang tanpa pernah mengirim apa pun. Kunci
+          # penyegelnya dibuat acak tiap jalan; tak ada rahasia di berkas ini.
+          TERA_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+          export TERA_ENCRYPTION_KEY TERA_AKUNTANSI_URL=http://127.0.0.1:3917
           JEJAK_RUTE=/tmp/jejak-rute.tsv ADU_TIPE=/tmp/adu-tipe.jsonl \
             npm run start -w @kakarut/server > /tmp/server.log 2>&1 &
           echo "$!" > /tmp/server.pid

@@ -3437,3 +3437,62 @@ export const buktiQrStatis = pgTable("bukti_qr_statis", {
   catatan: text("catatan"), diputus: timestamp("diputus",{withTimezone:true}),
 }, t=>[uniqueIndex("bukti_statis_ref").on(t.companyId,t.referensi),
  uniqueIndex("bukti_statis_terpakai").on(t.companyId,t.sidik).where(sql`${t.referensi} is not null`)]);
+
+/*
+ * ── Integrasi TeraKuntansi ───────────────────────────────────────────────────
+ *
+ * Satu perusahaan Terakasir disambungkan ke satu perusahaan TeraKuntansi.
+ * `kunci` adalah kunci sambungan yang diterbitkan TeraKuntansi; ia disimpan
+ * TERSEGEL (AES-256-GCM, AAD = company id) dan tidak pernah dikirim balik ke
+ * peramban — layar setelan hanya menerima `petunjuk` (id kunci yang memang
+ * bukan rahasia).
+ */
+export const sambunganTera = pgTable("sambungan_tera", {
+  companyId: uuid("company_id").primaryKey().references(() => companies.id, {onDelete:"cascade"}),
+  kunci: text("kunci").notNull(),
+  petunjuk: text("petunjuk").notNull(),
+  namaTera: text("nama_tera").notNull(),
+  // Tanpa foreign key: jejak siapa yang menyambung tidak boleh menghalangi
+  // penghapusan akun pengguna itu kelak.
+  disambungOleh: uuid("disambung_oleh").notNull(),
+  disambungPada: timestamp("disambung_pada",{withTimezone:true}).notNull().defaultNow(),
+  terakhirSukses: timestamp("terakhir_sukses",{withTimezone:true}),
+  galat: text("galat"),
+  galatPada: timestamp("galat_pada",{withTimezone:true}),
+});
+
+/*
+ * Antrean keluar (outbox). Barisnya ditulis di TRANSAKSI YANG SAMA dengan
+ * perubahan penjualannya, jadi tidak ada penjualan tersimpan tanpa kejadian
+ * dan tidak ada kejadian tanpa penjualan. `id` adalah id kejadian permanen:
+ * dikirim ulang berapa kali pun, TeraKuntansi mengenalinya sebagai satu.
+ *
+ * `sale_id` SENGAJA tanpa foreign key: mengosongkan Sampah menghapus baris
+ * `sales` permanen, dan kejadian yang belum terkirim (termasuk "hapus" itu
+ * sendiri) harus tetap sampai ke buku.
+ *
+ * `isi` hanya memuat angka dan pengenal — tanpa nama/nomor pelanggan.
+ */
+export const antreanTera = pgTable("antrean_tera", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  branchId: uuid("branch_id").notNull(),
+  saleId: uuid("sale_id").notNull(),
+  urutan: integer("urutan").notNull(),
+  jenis: text("jenis").$type<"jual"|"refund"|"batal"|"hapus"|"pulih">().notNull(),
+  isi: jsonb("isi").notNull(),
+  status: text("status").$type<"menunggu"|"terkirim"|"ditolak">().notNull().default("menunggu"),
+  percobaan: integer("percobaan").notNull().default(0),
+  cobaLagi: timestamp("coba_lagi",{withTimezone:true}).notNull().defaultNow(),
+  galat: text("galat"),
+  // Status di sisi TeraKuntansi ("dibukukan" atau "ditahan") dan nomor jurnalnya.
+  balasan: jsonb("balasan").$type<{ status: string; jurnal?: string | null; alasan?: string | null }>(),
+  dibuat: timestamp("dibuat",{withTimezone:true}).notNull().defaultNow(),
+  terkirim: timestamp("terkirim",{withTimezone:true}),
+}, t => [
+  uniqueIndex("antrean_tera_urutan").on(t.companyId, t.saleId, t.urutan),
+  index("antrean_tera_jatuh_tempo").on(t.status, t.cobaLagi),
+  index("antrean_tera_riwayat").on(t.companyId, t.dibuat),
+  check("antrean_tera_status", sql`${t.status} in ('menunggu','terkirim','ditolak')`),
+  check("antrean_tera_jenis", sql`${t.jenis} in ('jual','refund','batal','hapus','pulih')`),
+]);

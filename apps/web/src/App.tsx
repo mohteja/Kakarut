@@ -98,6 +98,7 @@ const SetelanGajiPage = lazy(() => import("./pages/gaji/SetelanGajiPage").then((
 const KasbonPage = lazy(() => import("./pages/gaji/KasbonPage").then((m) => ({ default: m.KasbonPage })));
 const CekHarianPage = lazy(() => import("./pages/stok/CekHarianPage").then((m) => ({ default: m.CekHarianPage })));
 const TempatSampahPage = lazy(() => import("./pages/TempatSampahPage").then((m) => ({ default: m.TempatSampahPage })));
+const SambunganTeraPage = lazy(() => import("./pages/pengaturan/SambunganTeraPage").then((m) => ({ default: m.SambunganTeraPage })));
 
 /** Fallback saat chunk halaman sedang dimuat (lazy). */
 function PageLoading() {
@@ -404,6 +405,9 @@ export default function App() {
                   <Route path="/gaji/periode/:id" element={<DetailPeriodeGajiPage />} />
                   <Route path="/gaji/karyawan" element={<SetelanGajiPage />} />
                   <Route path="/gaji/kasbon" element={<KasbonPage />} />
+                  {/* Sambungan TeraKuntansi: kuncinya memberi hak menulis ke buku
+                      besar — pemilik saja, sama dengan gerbang `/integrasi/*`. */}
+                  <Route path="/pengaturan/tera" element={<SambunganTeraPage />} />
                 </>
               )}
             </>

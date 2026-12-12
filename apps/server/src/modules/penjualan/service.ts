@@ -53,6 +53,7 @@ import {
 } from "../menu/service";
 import { kelompokkanAddon, muatAddonBill, pastikanAddon, pastikanAddonSama, snapDariBaris } from "../menu/addon";
 import { bahanKurang } from "../stok/service";
+import { catatKejadianTera, keadaan } from "../tera/antrean";
 
 /**
  * Penolakan penjualan yang membawa SEBAB terstruktur, bukan cuma teks.
@@ -1011,6 +1012,28 @@ export async function simpanPenjualan(
         })),
       );
     }
+
+    // Antrean keluar ke TeraKuntansi — di transaksi yang sama dengan notanya.
+    await catatKejadianTera(tx, {
+      jenis: "jual",
+      nota: sale,
+      cabangNama: branch.nama,
+      terjadi: sale.waktu,
+      tanggalBisnis: sale.saleDate,
+      sebelum: null,
+      sesudah: keadaan(sale),
+      pembayaran: bagian.length
+        ? bagian
+        : sale.metodeBayar === "campuran" ? [] : [{ metode: sale.metodeBayar, nominal: sale.total }],
+      baris: insertedItems.map((it) => ({
+        id: it.id,
+        menu_id: it.menuId,
+        nama: it.menuNama,
+        qty: it.qty,
+        harga_satuan: it.hargaSatuan,
+        total: it.lineTotal,
+      })),
+    });
 
     return {
       sale,

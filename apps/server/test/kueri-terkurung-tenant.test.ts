@@ -64,6 +64,7 @@ import { grafPanggilan } from "./util/panggilan";
  * baru di berkas yang sama menaikkan jumlahnya → merah, dan menagih keputusan.
  */
 const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
+  ["modules/tera/kirim.ts", { situs: 1, alasan: "Pengirim antrean TeraKuntansi mengklaim baris jatuh tempo LINTAS perusahaan dengan SKIP LOCKED — ini antrean sistem, bukan permintaan pengguna. Tiap baris lalu dikirim memakai kunci sambungan perusahaannya sendiri (`sambunganTera.companyId = baris.companyId`), dan kunci itu hanya bisa dibuka dengan AAD perusahaan yang sama; §345 verify-api memeriksa penerima tak pernah melihat kunci perusahaan lain." }],
   ["modules/qris-statis/berakhir.ts",{situs:3,alasan:"Worker internal lintas perusahaan hanya membatalkan usulan dan tagihan yang kedaluwarsa. ID pesanan berasal dari tagihan yang baru dibatalkan dalam transaksi yang sama."}],
   ["modules/qris/service.ts", { situs: 2, alasan: "Worker mengklaim antrean lintas tenant dengan SKIP LOCKED. Transaksi gateway dipilih melalui id dan akun satu perusahaan; pembukuan mengunci cabang milik perusahaan tagihan." }],
   ["modules/pesan-meja/routes.ts", { situs: 5, alasan: "Tiga pembacaan shift memakai cabang dari QR aktif. Status tamu dibatasi meja dari QR dan referensi. Perubahan waktu bill memakai bill yang telah diperiksa di meja cabang dan perusahaan kasir." }],

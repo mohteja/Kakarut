@@ -86,6 +86,11 @@ const PER_BERKAS = new Map<string, number>([
    */
   ["server/modules/sync/idempoten.ts", 1],
   ["server/modules/sync/routes.ts", 2],
+  // Dua-duanya di pembaca balasan TeraKuntansi: balasan yang bukan JSON
+  // diperlakukan sebagai balasan tanpa isi (status HTTP-nya yang memutuskan),
+  // dan gagal membatalkan aliran yang sudah dilewati batasnya tak mengubah
+  // apa pun — kelebihannya memang sudah dibuang.
+  ["server/modules/tera/klien.ts", 2],
   ["server/modules/upload/backup-storage.ts", 1],
   ["server/scripts/restore-backup.ts", 1],
   ["server/seed/guest.ts", 1],

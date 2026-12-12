@@ -40,6 +40,16 @@ import { SRC, berkasTs } from "./util/sql-mentah";
  */
 const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
   [
+    "modules/tera/antrean.ts",
+    {
+      situs: 1,
+      alasan:
+        "uangBersihNota: dipanggil saat nota DIHAPUS atau DIPULIHKAN — baris `sales`-nya memang " +
+        "sedang (atau baru saja) ber-deletedAt, dan justru uang nota itulah yang harus dibalik di " +
+        "buku. Join ke `sales` di sana hanya mengurung perusahaannya, bukan memilih nota",
+    },
+  ],
+  [
     "modules/sampah/routes.ts",
     {
       situs: 1,

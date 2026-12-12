@@ -32,6 +32,7 @@ import type { Tx } from "../../db/client";
 import type { BagianBayar, MetodeBayar } from "@kakarut/shared";
 import { refundPayments, saleItems, saleRefunds, sales, shifts } from "../../db/schema";
 import { hitungUlangBiayaPenjualan, TANPA_UBAH_BASIS } from "./rekalkulasi";
+import { catatKejadianTera, keadaan } from "../tera/antrean";
 
 export interface PermintaanRefund {
   saleItemId: string;
@@ -261,7 +262,26 @@ export async function refundSajian(
   // cuma jumlah porsi yang ditagih. Tanpa ini, merefund satu porsi menulis
   // ulang HPP seluruh transaksi dengan harga bahan hari ini dan menggeser
   // laba-rugi periode yang sudah lewat.
-  await hitungUlangBiayaPenjualan(tx, params.saleId, params.companyId, TANPA_UBAH_BASIS);
+  const biaya = await hitungUlangBiayaPenjualan(tx, params.saleId, params.companyId, TANPA_UBAH_BASIS);
+
+  // Antrean keluar ke TeraKuntansi: selisih uang kejadian INI, bukan total nota.
+  await catatKejadianTera(tx, {
+    jenis: params.jenis === "void" ? "batal" : "refund",
+    nota: { id: sale.id, companyId: params.companyId, branchId: sale.branchId, nomor: sale.nomor },
+    terjadi: new Date(),
+    sebelum: keadaan({ ...sale, totalHpp: biaya.hppLama }),
+    sesudah: {
+      subtotal: sesudah.subtotal,
+      diskon: sesudah.diskon,
+      service: pos?.service ?? 0,
+      pajak: sesudah.pb1,
+      total: sesudah.total,
+      hpp: biaya.hppBaru,
+    },
+    pembayaran: alokasi.length
+      ? alokasi.map((b) => ({ metode: b.metode, nominal: -b.nominal }))
+      : metodeKembali === "campuran" || nominal === 0 ? [] : [{ metode: metodeKembali, nominal: -nominal }],
+  });
 
   return { nominal, metodeKembali, totalLama: sale.total, totalBaru: sesudah.total };
 }

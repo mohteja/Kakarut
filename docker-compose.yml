@@ -16,6 +16,10 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       QRIS_STATIC_ENCRYPTION_KEY: ${QRIS_STATIC_ENCRYPTION_KEY:-}
       MIDTRANS_ENCRYPTION_KEY: ${MIDTRANS_ENCRYPTION_KEY:-}
+      # Sambungan TeraKuntansi: alamat tujuan ditetapkan server (bukan isian
+      # pemilik), kunci sambungan tiap perusahaan disegel dengan kunci induk ini.
+      TERA_AKUNTANSI_URL: ${TERA_AKUNTANSI_URL:-}
+      TERA_ENCRYPTION_KEY: ${TERA_ENCRYPTION_KEY:-}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
 
       # Jalankan seed sekali saat deploy pertama (set true), lalu kembalikan false.

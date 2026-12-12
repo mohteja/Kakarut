@@ -20056,6 +20056,214 @@ cek "§371 password pemilik (pendaftar terakhir) berlaku → 200" "V == 200" \
   "$(status_code_body "" POST /auth/login "{\"email\":\"$E371B\",\"password\":\"Pemilik371!\"}")"
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §345 SAMBUNGAN TERAKUNTANSI — antrean keluar diuji terhadap penerima tiruan
+# ═══════════════════════════════════════════════════════════════════════════
+# Yang diuji di sini PENGIRIMnya: apa yang benar-benar berangkat di kawat, ke
+# mana, memakai kunci siapa, dan apa yang terjadi saat penerima menolak.
+# Penerima tiruannya (`scripts/penerima-tera-palsu.mjs`) memegang KONTRAK yang
+# sama dengan penerima asli di TeraKuntansi: bentuk kejadian tertutup, id sama
+# + isi sama = jawaban sama, isi beda = 409.
+#
+# Server WAJIB diboot dengan `TERA_AKUNTANSI_URL=http://127.0.0.1:3917` dan
+# `TERA_ENCRYPTION_KEY=<32 byte base64>`. Tanpa itu seksi ini GAGAL, bukan
+# dilewati: sambungan yang tak pernah diuji adalah pintu ke buku besar yang
+# tak dijaga siapa pun.
+echo "── §345 Sambungan TeraKuntansi ──"
+PORT345="${TERA_PORT_UJI:-3917}"
+T345="http://127.0.0.1:$PORT345"
+if [ "$(api "$OWNER" GET /integrasi/tera | jq -r '.tersedia // false')" != true ]; then
+  gagal "§345 server tak diboot dengan TERA_AKUNTANSI_URL=$T345 + TERA_ENCRYPTION_KEY — sambungan TeraKuntansi TAK TERUJI"
+else
+node scripts/penerima-tera-palsu.mjs "$PORT345" > /tmp/penerima345.log 2>&1 &
+PID345=$!
+for _ in $(seq 1 50); do curl -sf "$T345/__uji/kejadian" > /dev/null 2>&1 && break; sleep 0.2; done
+atur345()  { curl -s -X POST "$T345/__uji/atur" -H 'Content-Type: application/json' -d "$1" > /dev/null; }
+lihat345() { curl -s "$T345/__uji/kejadian"; }
+tera345()  { api "$OWNER" GET /integrasi/tera; }
+daftar345(){ api "$OWNER" GET /integrasi/tera/kejadian; }
+# Pengirim berputar tiap 5 detik; tiap penantian dibatasi 30 detik.
+tunggu345() { # tunggu345 <perintah penghasil JSON> <saringan jq → true>
+  local i
+  for i in $(seq 1 60); do
+    [ "$($1 | jq -r "$2" 2>/dev/null)" = true ] && { echo 1; return; }
+    sleep 0.5
+  done
+  echo 0
+}
+kunci345() { echo "tks_$(openssl rand -hex 8)_$(openssl rand -base64 60 | tr -d '+/=\n' | cut -c1-43)"; }
+jual345()  { # jual345 [jq tambahan pada badan]
+  api "$REISS105" POST /penjualan "$(jq -nc --arg m "$MX344" --arg r "$(uuid99)" \
+    '{items:[{menu_id:$m,qty:2}],is_dine_in:false,metode_bayar:"tunai",client_ref:$r}' | jq -c "${1:-.}")"
+}
+K1_345=$(kunci345); K2_345=$(kunci345)
+RAHASIA1_345=${K1_345:21}; RAHASIA2_345=${K2_345:21}
+
+# A. Gerbang: hanya pemilik. Kunci ini memberi hak menulis ke buku besar.
+cek "§345 premis: belum tersambung" "V == 1" "$(tera345 | jq 'if .tersambung==false and .petunjuk==null then 1 else 0 end')"
+cek "§345 kasir tak boleh melihat setelan sambungan → 403" "V == 403" "$(status_code "$REISS105" GET /integrasi/tera)"
+cek "§345 admin tak boleh melihat setelan sambungan → 403" "V == 403" "$(status_code "$TADM250" GET /integrasi/tera)"
+cek "§345 admin tak boleh memasang kunci → 403" "V == 403" \
+  "$(status_code_body "$TADM250" PUT /integrasi/tera "{\"kunci\":\"$K1_345\"}")"
+cek "§345 admin tak boleh memutus sambungan → 403" "V == 403" "$(status_code "$TADM250" DELETE /integrasi/tera)"
+cek "§345 admin tak boleh membaca daftar kejadian → 403" "V == 403" "$(status_code "$TADM250" GET /integrasi/tera/kejadian)"
+
+# B. Yang ditolak tidak tersimpan — dan tujuan pengiriman bukan isian.
+cek "§345 kunci berbentuk salah → 400" "V == 400" "$(status_code_body "$OWNER" PUT /integrasi/tera '{"kunci":"bukan-kunci"}')"
+cek "§345 badan membawa alamat tujuan sendiri → 400 (kunci asing ditolak)" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K1_345\",\"url\":\"http://127.0.0.1:1/curi\"}")"
+atur345 '{"kunci_sah":[],"mode":"posted"}'
+cek "§345 kunci yang ditolak TeraKuntansi → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K1_345\"}")"
+cek "§345 …dan tidak tersimpan" "V == 1" "$(tera345 | jq 'if .tersambung==false then 1 else 0 end')"
+
+# C. Menyambung: kunci diperiksa dulu, lalu tak pernah keluar lagi.
+atur345 "$(jq -nc --arg k "$K1_345" '{kunci_sah:[$k],ready:false,missing:["cash","revenue"]}')"
+SB345=$(api "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K1_345\"}")
+cek "§345 tersambung; pemetaan yang belum lengkap disampaikan" "V == 1" \
+  "$(jq 'if .tersambung and .siap==false and (.belum_dipetakan|length)==2 and .nama_tera=="PT Uji TeraKuntansi" then 1 else 0 end' <<<"$SB345")"
+cek "§345 petunjuk = awalan kunci (id kunci saja)" "V == 1" \
+  "$([ "$(jq -r .petunjuk <<<"$SB345")" = "${K1_345:0:20}" ] && echo 1 || echo 0)"
+cek "§345 balasan sambung tak memuat bagian rahasia kunci" "V == 0" "$(grep -c -- "$RAHASIA1_345" <<<"$SB345" || true)"
+cek "§345 status sambungan tak memuat bagian rahasia kunci" "V == 0" "$(tera345 | grep -c -- "$RAHASIA1_345" || true)"
+atur345 '{"ready":true,"missing":[]}'
+
+# D. Penjualan → satu kejadian, seimbang, tanpa data pelanggan.
+J345=$(jual345 '.customer_nama="Budi Rahasia345" | .catatan="titip345"')
+SID345=$(jq -r '.sale.id // ""' <<<"$J345"); NO345=$(jq -r '.sale.nomor // ""' <<<"$J345")
+TOT345=$(jq -r '.sale.total // 0' <<<"$J345")
+cek "§345 premis: penjualan tersimpan bersama nama pelanggannya" "V == 1" \
+  "$(api "$OWNER" GET "/penjualan/$SID345" | jq 'if .sale.customerNama=="Budi Rahasia345" then 1 else 0 end')"
+cek "§345 kejadian penjualan tiba di penerima" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.sale_id==\"$SID345\" and .isi.type==\"sale\")]|length==1")"
+EV345=$(lihat345 | jq -c --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)][0]')
+cek "§345 isinya: total, pajak, dan pembayaran sama dengan notanya" "V == 1" \
+  "$(jq --argjson j "$J345" 'if (.isi.delta.total|tonumber)==$j.sale.total and (.isi.delta.gross|tonumber)==$j.sale.subtotal
+      and (.isi.delta.tax|tonumber)==$j.sale.pb1Amount and (.isi.delta.payments|length)==1
+      and .isi.delta.payments[0].method=="cash" and (.isi.delta.payments[0].amount|tonumber)==$j.sale.total
+      and .isi.receipt_number==$j.sale.nomor and .isi.sequence==1 and .isi.currency=="IDR"
+      and (.isi.lines|length)==1 and .isi.lines[0].quantity=="2" then 1 else 0 end' <<<"$EV345")"
+cek "§345 uang dikirim sebagai teks dua desimal" "V == 1" \
+  "$(jq 'if ([.isi.delta.gross,.isi.delta.tax,.isi.delta.total,.isi.delta.cogs,.isi.delta.payments[0].amount]|all(test("^-?[0-9]+\\.[0-9]{2}$"))) then 1 else 0 end' <<<"$EV345")"
+cek "§345 dikirim memakai kunci perusahaan ini" "V == 1" "$([ "$(jq -r .kunci <<<"$EV345")" = "${K1_345:0:20}" ] && echo 1 || echo 0)"
+cek "§345 nama pelanggan & catatan TIDAK ikut terkirim" "V == 0" "$(lihat345 | grep -c 'Rahasia345\|titip345' || true)"
+cek "§345 layar pemilik: dibukukan, bernomor jurnal" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.nomor==\"$NO345\" and .status==\"terkirim\" and .jurnal==\"KSR/$NO345\")]|length==1")"
+cek "§345 daftar kejadian tak memuat kunci" "V == 0" "$(daftar345 | grep -c 'tks_' || true)"
+
+# E. Refund sebagian → SELISIHNYA saja, bertanda negatif.
+IT345=$(jq -r '.items[0].id' <<<"$J345")
+RF345=$(api "$OWNER" POST "/penjualan/$SID345/refund" "$(jq -nc --arg i "$IT345" --arg r "$(uuid99)" --arg p "$PIN_OWNER" \
+  '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],pin_owner:$p}')")
+NOM345=$(jq -r '.nominal // 0' <<<"$RF345")
+cek "§345 premis: refund satu porsi berhasil" "V > 0" "$NOM345"
+cek "§345 kejadian refund tiba" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.sale_id==\"$SID345\" and .isi.type==\"refund\")]|length==1")"
+cek "§345 refund membawa selisih uangnya saja (negatif), urutan 2" "V == 1" \
+  "$(lihat345 | jq --arg s "$SID345" --argjson n "$NOM345" '[.kejadian[]|select(.isi.sale_id==$s and .isi.type=="refund")][0]
+      | if (.isi.delta.total|tonumber)==-$n and (.isi.delta.payments[0].amount|tonumber)==-$n and .isi.sequence==2 then 1 else 0 end')"
+
+# F. Hapus → pembalik sisa nota; pulih → membukukannya lagi.
+cek "§345 nota dihapus ke Tempat Sampah" "V == 200" "$(status_code "$OWNER" DELETE "/penjualan/$SID345")"
+cek "§345 kejadian hapus tiba" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.sale_id==\"$SID345\" and .isi.type==\"delete\")]|length==1")"
+cek "§345 jumlah seluruh kejadian nota yang dihapus = 0" "abs(V) < 0.001" \
+  "$(lihat345 | jq --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)|.isi.delta.total|tonumber]|add')"
+api "$OWNER" POST /sampah/pulihkan "{\"jenis\":\"penjualan\",\"key\":\"$SID345\"}" > /dev/null
+cek "§345 kejadian pulih tiba" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.sale_id==\"$SID345\" and .isi.type==\"restore\")]|length==1")"
+SISA345=$(api "$OWNER" GET "/penjualan/$SID345" | jq '.sale.total')
+cek "§345 INTI: jumlah seluruh kejadian = total nota sekarang (buku = kasir)" "abs(V - $SISA345) < 0.001" \
+  "$(lihat345 | jq --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)|.isi.delta.total|tonumber]|add')"
+cek "§345 …begitu juga uang per metode" "abs(V - $SISA345) < 0.001" \
+  "$(lihat345 | jq --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)|.isi.delta.payments[]|select(.method=="cash")|.amount|tonumber]|add')"
+cek "§345 empat kejadian, urutannya 1–4, masing-masing terkirim sekali" "V == 1" \
+  "$(lihat345 | jq --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)] | if ([.[].isi.sequence]|sort)==[1,2,3,4] and ([.[].kali]|all(.==1)) then 1 else 0 end')"
+
+# G. Ditolak permanen → terlihat pemilik; kirim ulang memakai ID YANG SAMA.
+atur345 '{"mode":"422"}'
+NO2_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 kejadian yang ditolak penerima tampil sebagai ditolak" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.nomor==\"$NO2_345\" and .status==\"ditolak\" and (.keterangan|test(\"ditolak\")))]|length==1")"
+ID2_345=$(daftar345 | jq -r --arg n "$NO2_345" '[.[]|select(.nomor==$n)][0].id')
+cek "§345 hitungan ditolak di ringkasan" "V == 1" "$(tera345 | jq '.antrean.ditolak')"
+cek "§345 perusahaan LAIN tak bisa mengirim ulang kejadian ini → 404" "V == 404" \
+  "$(status_code "$UJI260" POST "/integrasi/tera/kejadian/$ID2_345/ulang")"
+cek "§345 perusahaan LAIN: daftar kejadiannya kosong" "V == 0" "$(api "$UJI260" GET /integrasi/tera/kejadian | jq 'length')"
+cek "§345 perusahaan LAIN: tidak ikut tersambung" "V == 1" \
+  "$(api "$UJI260" GET /integrasi/tera | jq 'if .tersambung==false and .petunjuk==null and .antrean.dibukukan==0 then 1 else 0 end')"
+cek "§345 kirim ulang kejadian yang TIDAK ditolak → 404" "V == 404" \
+  "$(status_code "$OWNER" POST "/integrasi/tera/kejadian/$(daftar345 | jq -r --arg n "$NO345" '[.[]|select(.nomor==$n)][0].id')/ulang")"
+cek "§345 id kejadian ngawur → 404" "V == 404" "$(status_code "$OWNER" POST /integrasi/tera/kejadian/bukan-uuid/ulang)"
+atur345 '{"mode":"posted"}'
+cek "§345 pemilik mengirim ulang → 200" "V == 200" "$(status_code "$OWNER" POST "/integrasi/tera/kejadian/$ID2_345/ulang")"
+cek "§345 …lalu dibukukan" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.id==\"$ID2_345\" and .status==\"terkirim\")]|length==1")"
+cek "§345 id kejadian di penerima = id baris antrean (tak pernah id baru)" "V == 1" \
+  "$(lihat345 | jq --arg i "$ID2_345" '[.kejadian[]|select(.id==$i)]|length')"
+
+# H. Ditahan di TeraKuntansi → diperiksa ulang dengan id yang sama.
+atur345 '{"mode":"held"}'
+NO3_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 kejadian yang ditahan tampil sebagai ditahan beserta alasannya" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.nomor==\"$NO3_345\" and .status==\"ditahan\" and (.keterangan|test(\"belum dipilih\")))]|length==1")"
+ID3_345=$(daftar345 | jq -r --arg n "$NO3_345" '[.[]|select(.nomor==$n)][0].id')
+cek "§345 hitungan ditahan di ringkasan" "V == 1" "$(tera345 | jq '.antrean.ditahan')"
+cek "§345 saringan ditahan hanya memuat yang ditahan" "V == 1" \
+  "$(api "$OWNER" GET '/integrasi/tera/kejadian?status=ditahan' | jq --arg i "$ID3_345" 'if length==1 and .[0].id==$i then 1 else 0 end')"
+cek "§345 saringan status tak dikenal → 400" "V == 400" "$(status_code "$OWNER" GET '/integrasi/tera/kejadian?status=semua')"
+atur345 '{"mode":"posted"}'
+cek "§345 periksa sekarang: satu kejadian ditanyakan lagi" "V == 1" \
+  "$(api "$OWNER" POST /integrasi/tera/kejadian/periksa-ditahan | jq '.diperiksa')"
+cek "§345 …dan statusnya ikut berubah jadi dibukukan" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.id==\"$ID3_345\" and .status==\"terkirim\" and .jurnal!=null)]|length==1")"
+cek "§345 penerima melihat id yang sama dua kali — satu kejadian, bukan dua" "V == 1" \
+  "$(lihat345 | jq --arg i "$ID3_345" '[.kejadian[]|select(.id==$i)] | if length==1 and .[0].kali==2 then 1 else 0 end')"
+cek "§345 perusahaan LAIN menekan periksa → tak menyentuh apa pun" "V == 0" \
+  "$(api "$UJI260" POST /integrasi/tera/kejadian/periksa-ditahan | jq '.diperiksa')"
+
+# I. Kunci dicabut di tengah jalan → tak ada yang hilang; ganti kunci → terkirim.
+atur345 '{"mode":"401"}'
+NO4_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 kunci ditolak: gangguannya tampil di setelan" "V == 1" \
+  "$(tunggu345 tera345 '(.galat // "")|test("Kunci sambungan ditolak")')"
+cek "§345 …kejadiannya TETAP menunggu (bukan ditolak, bukan dibuang)" "V == 1" \
+  "$(daftar345 | jq --arg n "$NO4_345" '[.[]|select(.nomor==$n and .status=="menunggu")]|length')"
+atur345 "$(jq -nc --arg k "$K2_345" '{kunci_sah:[$k],mode:"posted"}')"
+cek "§345 kunci lama (sudah dicabut) tak bisa dipasang lagi → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K1_345\"}")"
+SB2_345=$(api "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K2_345\"}")
+cek "§345 kunci pengganti terpasang, gangguan terhapus" "V == 1" \
+  "$(jq --arg p "${K2_345:0:20}" 'if .petunjuk==$p and .galat==null and .siap==true then 1 else 0 end' <<<"$SB2_345")"
+cek "§345 balasan ganti kunci tak memuat rahasia kunci mana pun" "V == 0" \
+  "$(grep -c -- "$RAHASIA1_345\|$RAHASIA2_345" <<<"$SB2_345" || true)"
+cek "§345 kejadian yang tertahan terkirim dengan kunci baru" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.receipt_number==\"$NO4_345\" and .kunci==\"${K2_345:0:20}\")]|length==1")"
+
+# J. Memutus: yang belum terkirim dibuang DENGAN hitungan; sesudahnya tak ada
+# yang ditulis ke antrean.
+atur345 '{"mode":"500"}'
+NO5_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 penerima gangguan: kejadian menunggu, penjualan tetap jalan" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.nomor==\"$NO5_345\" and .status==\"menunggu\" and .percobaan>=1 and .keterangan!=null)]|length==1")"
+PT345=$(api "$OWNER" DELETE /integrasi/tera)
+cek "§345 putus: satu kejadian belum terkirim dibuang, dan itu dikatakan" "V == 1" "$(jq '.kejadian_dibuang' <<<"$PT345")"
+cek "§345 sesudah putus: tak tersambung, petunjuk kosong" "V == 1" \
+  "$(tera345 | jq 'if .tersambung==false and .petunjuk==null and .antrean.menunggu==0 then 1 else 0 end')"
+cek "§345 riwayat yang sudah dibukukan tetap terbaca" "V == 1" \
+  "$(daftar345 | jq --arg n "$NO345" '[.[]|select(.nomor==$n and .status=="terkirim")]|length|if .>=1 then 1 else 0 end')"
+JUM345=$(daftar345 | jq 'length')
+NO6_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 premis: penjualan sesudah putus berhasil" "V == 1" "$([ -n "$NO6_345" ] && echo 1 || echo 0)"
+cek "§345 penjualan sesudah putus TIDAK masuk antrean" "V == $JUM345" "$(daftar345 | jq 'length')"
+cek "§345 putus dua kali → 404" "V == 404" "$(status_code "$OWNER" DELETE /integrasi/tera)"
+cek "§345 kirim ulang sesudah putus tak menghidupkan apa pun → 404" "V == 404" \
+  "$(status_code "$OWNER" POST "/integrasi/tera/kejadian/$ID2_345/ulang")"
+cek "§345 penerima tak pernah menerima kunci asing" "V == 1" \
+  "$(lihat345 | jq --arg a "${K1_345:0:20}" --arg b "${K2_345:0:20}" 'if ([.kejadian[].kunci]|all(.==$a or .==$b)) then 1 else 0 end')"
+kill "$PID345" 2> /dev/null || true
+fi
+
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════
 # §309/§310 mengetuk rutenya SENDIRI, jadi jangkauannya berhenti di yang bisa

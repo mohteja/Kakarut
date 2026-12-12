@@ -5077,3 +5077,37 @@ export interface PemeriksaanQrStatisDto {
   png: string;
   tiket: string;
 }
+
+/** Sambungan Terakasir → TeraKuntansi (layar setelan pemilik). */
+export interface SambunganTeraDto {
+  /** pengelola server sudah menyetel alamat TeraKuntansi dan kunci induk */
+  tersedia: boolean;
+  tersambung: boolean;
+  /** awalan kunci (bukan rahasia) untuk mengenali kunci mana yang terpasang */
+  petunjuk: string | null;
+  nama_tera: string | null;
+  disambung_pada: string | null;
+  terakhir_sukses: string | null;
+  galat: string | null;
+  antrean: { menunggu: number; dibukukan: number; ditahan: number; ditolak: number };
+  /** hanya pada balasan sambung: pemetaan akun di TeraKuntansi sudah lengkap */
+  siap?: boolean;
+  belum_dipetakan?: string[];
+}
+/** Balasan memutus sambungan: berapa kejadian belum terkirim yang ikut dibuang. */
+export interface PutusTeraDto {
+  ok: true;
+  kejadian_dibuang: number;
+}
+export interface KejadianTeraDto {
+  id: string;
+  jenis: "jual" | "refund" | "batal" | "hapus" | "pulih";
+  status: "menunggu" | "terkirim" | "ditahan" | "ditolak";
+  nomor: string;
+  total: number;
+  keterangan: string | null;
+  jurnal: string | null;
+  percobaan: number;
+  dibuat: string;
+  terkirim: string | null;
+}
