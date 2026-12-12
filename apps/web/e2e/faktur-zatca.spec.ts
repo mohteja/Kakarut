@@ -207,7 +207,7 @@ test("pemilik Saudi: perbarui sertifikat unit aktif — OTP salah ditolak, serti
   expect(z.catatan.flatMap((c) => c.galat)).toEqual([]);
 });
 
-test("printer perusahaan Saudi: Cetak Tes mengirim baris Arab sebagai GAMBAR", async ({ page }) => {
+test("printer perusahaan Saudi: Cetak Tes mengirim baris Arab sebagai GAMBAR", async ({ page, request }) => {
   /*
    * Printer thermal murah tak punya huruf Arab; baris berhuruf Arab dilukis di
    * canvas lalu dikirim sebagai raster `GS v 0`. Uji unit memeriksa perintahnya
@@ -223,8 +223,9 @@ test("printer perusahaan Saudi: Cetak Tes mengirim baris Arab sebagai GAMBAR", a
       }),
     );
   });
-  await login(page, emailSaudi, PASS);
+  await masukLewatSesi(page, request, emailSaudi, PASS);
   await page.goto("/pengaturan/printer");
+  await expect(page.getByText("Metode cetak")).toBeVisible();
   await page.getByRole("button", { name: /Cetak Tes/ }).click();
   await page.waitForFunction(
     () => ((window as unknown as { __kakarutPrintCapture?: number[][] }).__kakarutPrintCapture?.length ?? 0) >= 1,
