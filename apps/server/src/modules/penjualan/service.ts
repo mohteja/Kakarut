@@ -406,6 +406,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
           menuId: openBillItems.menuId,
           menuNama: openBillItems.menuNama,
           hargaSatuan: openBillItems.hargaSatuan,
+          qty: openBillItems.qty,
           pesananStatus: openBillItems.pesananStatus,
           pesananStatusAt: openBillItems.pesananStatusAt,
           pesananStatusOleh: openBillItems.pesananStatusOleh,
@@ -495,6 +496,40 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
           pesananMasukAt: baris.pesananMasukAt,
           sajianTakeaway: baris.sajianTakeaway,
         });
+      }
+      /*
+       * SEMUA PORSI BILL DITAGIH (keputusan pemilik 2026-12-12).
+       *
+       * Bill ditutup SELURUHNYA sesudah bayar, tapi yang ditagih hanya baris
+       * yang dikirim kasir, dengan qty kiriman kasir. Tiga porsi yang sudah
+       * dimasak bisa ditagih satu — tanpa PIN, tanpa catatan pembatalan, dan
+       * stok bahan dua porsi lainnya tak pernah terpotong. Porsi yang memang
+       * tak jadi dibeli dikurangi lewat bill dulu (PUT dengan alasan + PIN).
+       *
+       * Dihitung PER MENU, bukan per baris: klien lama (dan antrean offline
+       * yang sudah tersimpan) membayar bill tanpa `open_bill_item_id` — baris
+       * itu tetap terhitung asal menunya sama. Menagih LEBIH dari bill tetap
+       * boleh (pesanan tambahan di kasir).
+       */
+      const porsiBill = new Map<string, { nama: string; qty: number }>();
+      for (const b of barisBill) {
+        if (dibatalkanDapur(b.pesananStatus)) continue;
+        const x = porsiBill.get(b.menuId) ?? { nama: b.menuNama, qty: 0 };
+        x.qty += Number(b.qty);
+        porsiBill.set(b.menuId, x);
+      }
+      const porsiDitagih = new Map<string, number>();
+      for (const i of params.items) {
+        porsiDitagih.set(i.menu_id, (porsiDitagih.get(i.menu_id) ?? 0) + i.qty);
+      }
+      for (const [menuId, x] of porsiBill) {
+        if ((porsiDitagih.get(menuId) ?? 0) < x.qty - 1e-9) {
+          throw new PenjualanGagal(
+            409,
+            `"${x.nama}" di bill ${x.qty} porsi — tagih semua porsi, atau kurangi porsinya di bill dulu (alasan + PIN)`,
+            "porsi_bill_tak_cocok",
+          );
+        }
       }
     } else if (params.items.some((i) => i.open_bill_item_id)) {
       throw new HTTPException(400, {
@@ -883,7 +918,9 @@ export async function simpanPenjualan(
     const [last] = await tx
       .select({ seq: sql<number>`COALESCE(MAX(RIGHT(${sales.nomor}, 4)::int), 0)::int` })
       .from(sales)
-      .where(and(eq(sales.branchId, branch.id), eq(sales.saleDate, saleDate)))
+      // `company_id` ikut supaya indeks (company, branch, sale_date) terpakai —
+      // tanpanya Postgres menelusuri SELURUH riwayat nota cabang tiap transaksi.
+      .where(and(eq(sales.companyId, params.companyId), eq(sales.branchId, branch.id), eq(sales.saleDate, saleDate)))
       .limit(1);
     const seq = (last?.seq ?? 0) + 1;
     const nomor = `${kodeCabang(branch.nama)}-${saleDate.replaceAll("-", "")}-${String(seq).padStart(4, "0")}`;

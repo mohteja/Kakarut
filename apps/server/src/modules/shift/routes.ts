@@ -502,6 +502,36 @@ export function statusSelisih(
  * Karena itu ringkasnya TIDAK lebih murah dari daftarnya di sisi server —
  * yang dihemat jaringan dan nominal kas yang tak perlu ikut ke tiap halaman.
  */
+/**
+ * `Promise.all` atas 201 shift dulu menembakkan 201 `rekapWindow` SEKALIGUS —
+ * masing-masing beberapa query — dan menghabiskan pool koneksi untuk satu
+ * lencana, sehingga kasir yang sedang menagih ikut mengantre. Kini paling
+ * banyak `BERSAMAAN` rekap berjalan bersamaan; urutan hasil tetap.
+ */
+const BERSAMAAN = 6;
+async function petaBertahap<T, U>(xs: T[], f: (x: T) => Promise<U>): Promise<U[]> {
+  const hasil = new Array<U>(xs.length);
+  let i = 0;
+  const pekerja = async () => {
+    while (i < xs.length) {
+      const k = i++;
+      hasil[k] = await f(xs[k]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(BERSAMAAN, xs.length) }, pekerja));
+  return hasil;
+}
+
+/**
+ * Lencana `/selisih/ringkas` dibaca berkala oleh setiap layar owner/admin/
+ * finance. Hasilnya disimpan 20 detik per perusahaan, dan DIBUANG setiap kali
+ * ada perubahan lewat rute shift (tutup, putusan selisih, kunci hitungan) —
+ * jadi putusan owner langsung terlihat; yang bisa terlambat ≤ 20 detik hanya
+ * transaksi susulan dari sinkron offline.
+ */
+const RINGKAS_SELISIH_MS = 20_000;
+const ringkasSelisihCache = new Map<string, { sampai: number; nilai: RingkasSelisihDto }>();
+
 async function antreanSelisih(
   companyId: string,
   status: "pas" | "menunggu" | "disetujui" | "ditolak",
@@ -523,8 +553,9 @@ async function antreanSelisih(
     // `+ 1` pada kedua cabang: satu baris lebih itulah yang membedakan "tepat
     // sejumlah batas" dari "lebih banyak dari batas".
     .limit((perluHitung ? AMBIL_SELISIH : BATAS_SELISIH) + 1);
-  const semua: SelisihKasRow[] = await Promise.all(
-    rows.map(async (r) => {
+  const semua: SelisihKasRow[] = await petaBertahap(
+    rows,
+    async (r) => {
       const rekap = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
       const kas = r.modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar;
       return {
@@ -540,7 +571,7 @@ async function antreanSelisih(
         catatan: r.selisihAlasan ?? r.catatan,
         status_selisih: statusSelisih(r.closedAt, r.selisihStatus, (r.uangFisik ?? 0) - kas)!,
       };
-    }),
+    },
   );
   return {
     baris: perluHitung ? semua.filter((x) => x.status_selisih === status) : semua,
@@ -586,6 +617,10 @@ async function toDto(r: ShiftJoinRow, role?: string | null): Promise<Shift> {
 }
 
 export const shiftRoutes = new Hono<AppEnv>()
+  .use(async (c, next) => {
+    await next();
+    if (c.req.method !== "GET") ringkasSelisihCache.delete(c.get("auth").company_id ?? "");
+  })
   .post(
     "/mutasi-kas",
     requireRole("cashier"),
@@ -883,12 +918,14 @@ export const shiftRoutes = new Hono<AppEnv>()
    */
   .get("/selisih/ringkas", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
+    const simpan = ringkasSelisihCache.get(auth.company_id!);
+    if (simpan && simpan.sampai > Date.now()) return c.json(simpan.nilai);
     const { baris, langitLangit } = await antreanSelisih(auth.company_id!, "menunggu");
     const sekarang = Date.now();
     const waktuTutup = baris
       .map((b) => (b.ditutup_pada ? Date.parse(b.ditutup_pada) : null))
       .filter((t): t is number => t !== null && Number.isFinite(t));
-    return c.json({
+    const nilai = {
       // Panjang hasil SARINGAN PENUH, bukan yang sudah dipotong `BATAS_SELISIH`
       // — lencana yang berhenti bertambah di 50 mengatakan "tinggal 50" pada
       // antrean yang lebih panjang.
@@ -897,7 +934,10 @@ export const shiftRoutes = new Hono<AppEnv>()
       tertua_ditutup_pada:
         waktuTutup.length > 0 ? new Date(Math.min(...waktuTutup)).toISOString() : null,
       terpotong: langitLangit,
-    } satisfies RingkasSelisihDto);
+    } satisfies RingkasSelisihDto;
+    if (ringkasSelisihCache.size > 5_000) ringkasSelisihCache.clear();
+    ringkasSelisihCache.set(auth.company_id!, { sampai: Date.now() + RINGKAS_SELISIH_MS, nilai });
+    return c.json(nilai);
   })
   // detail satu shift = ringkasan + daftar transaksinya (kasir terkunci cabang)
   .get("/:id", async (c) => {
@@ -910,7 +950,16 @@ export const shiftRoutes = new Hono<AppEnv>()
       throw new HTTPException(403, { message: "Shift bukan dari cabang Anda" });
     }
     const dto = await toDto(row, auth.role);
-    const tx = await transaksiWindow(row.companyId, row.branchId, row.id, row.openedAt, row.closedAt);
+    /*
+     * HITUNG BUTA ikut menutup daftar transaksi. Tiap baris membawa `total`
+     * dan `metode` — menjumlahkan baris tunai di atas `modal_awal` memberi
+     * persis `kas_sistem` yang baru saja disembunyikan `toDto`. Daftar kosong
+     * (bukan null) supaya klien terpasang tetap bisa membacanya; `hitung_buta`
+     * sudah memberi tahu sebabnya.
+     */
+    const tx = dto.hitung_buta
+      ? { rows: [] as ShiftTransaksiRow[], terpotong: false }
+      : await transaksiWindow(row.companyId, row.branchId, row.id, row.openedAt, row.closedAt);
     return c.json({
       ...dto,
       transaksi: tx.rows,

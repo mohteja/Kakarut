@@ -4358,6 +4358,13 @@ export type SebabPenjualanGagal =
    * lalu menagih ulang tanpa baris itu.
    */
   | "baris_dibatalkan"
+  /**
+   * Porsi yang ditagih tak sama dengan porsi baris bill (keputusan pemilik
+   * 2026-12-12: semua porsi bill wajib ditagih). Transaksinya TIDAK
+   * tercatat: muat ulang bill, atau kurangi porsinya di bill dulu (alasan +
+   * PIN owner/admin).
+   */
+  | "porsi_bill_tak_cocok"
   | "kasir_belum_dibuka"
   | "shift_tidak_cocok";
 

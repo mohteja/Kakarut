@@ -22,11 +22,12 @@ import {
   tokenDicabut,
   users,
 } from "../../db/schema";
-import { requireAuth, type AppEnv } from "../../middleware/auth";
+import { requireAuth, terikatCabang, type AppEnv } from "../../middleware/auth";
 import {
   emailDariBody,
   ipKlien,
   lewatiRateLimit,
+  pgStore,
   rateLimit,
 } from "../../middleware/rateLimit";
 import { catatTakDicoba, emailTerkonfigurasi, kirimEmailDiam } from "../mail/service";
@@ -95,6 +96,40 @@ const batasLogin = rl(
     message: "Terlalu banyak percobaan masuk — coba lagi beberapa menit lagi.",
   }),
 );
+
+/**
+ * Login GAGAL per akun (lintas IP): `batasLogin` hanya per (IP + email), jadi
+ * penebak yang berganti IP tak pernah mentok. Yang dihitung di sini hanya
+ * password SALAH — login sukses tak menambah apa pun, sehingga pemilik yang
+ * sering masuk tak ikut terkunci. Lewat 30 salah dalam 1 jam → akun ditahan
+ * sampai jendelanya habis (fail-open bila store error).
+ */
+const GAGAL_LOGIN_MAKS = 30;
+const GAGAL_LOGIN_JENDELA_MS = 60 * 60_000;
+const kunciGagalLogin = (email: string) => `login-gagal:${email.trim().toLowerCase()}`;
+async function akunDitahan(email: string): Promise<number | null> {
+  if (!env.RATE_LIMIT_ENABLED) return null;
+  try {
+    const r = await db.execute(sql`
+      SELECT count, (extract(epoch from reset_at) * 1000)::bigint AS reset_ms
+      FROM rate_limits WHERE bucket = ${kunciGagalLogin(email)} AND reset_at > now()`);
+    const row = r.rows[0] as { count: number | string; reset_ms: number | string } | undefined;
+    return row && Number(row.count) >= GAGAL_LOGIN_MAKS ? Number(row.reset_ms) : null;
+  } catch (e) {
+    // FAIL-OPEN, sama dengan `rateLimit`: store yang sesaat gagal tak boleh
+    // mengunci semua orang dari pintu masuk. Dicatat, bukan ditelan diam.
+    console.warn("Tahanan login gagal dibaca (fail-open):", e instanceof Error ? e.message : String(e));
+    return null;
+  }
+}
+async function catatGagalLogin(email: string): Promise<void> {
+  if (!env.RATE_LIMIT_ENABLED) return;
+  try {
+    await pgStore().hit(kunciGagalLogin(email), GAGAL_LOGIN_JENDELA_MS);
+  } catch (e) {
+    console.warn("Hitungan login gagal tak tersimpan (fail-open):", e instanceof Error ? e.message : String(e));
+  }
+}
 
 /** Masuk dengan kunci perangkat: batasi per IP → cegah tebak kunci. */
 const batasPerangkat = rl(
@@ -450,7 +485,15 @@ export const authRoutes = new Hono<AppEnv>()
     if (!user.isActive) {
       throw new LoginDitolak(PESAN_LOGIN.nonaktif, SEBAB_LOGIN.nonaktif);
     }
-    if (!bcrypt.compareSync(password, user.passwordHash)) {
+    const ditahan = await akunDitahan(email);
+    if (ditahan != null) {
+      c.header("Retry-After", String(Math.max(1, Math.ceil((ditahan - Date.now()) / 1000))));
+      throw new HTTPException(429, {
+        message: "Terlalu banyak password salah untuk akun ini — coba lagi nanti atau reset password.",
+      });
+    }
+    if (!(await bcrypt.compare(password, user.passwordHash))) {
+      await catatGagalLogin(email);
       throw new LoginDitolak(PESAN_LOGIN.passwordSalah, SEBAB_LOGIN.passwordSalah);
     }
     // Email WAJIB terverifikasi (super admin dikecualikan). Dicek SETELAH
@@ -503,6 +546,16 @@ export const authRoutes = new Hono<AppEnv>()
       }
       // Akun demo dipakai bersama: kunci berumur panjang untuknya tak berarti apa-apa.
       if (adalahTamu(user.email)) throw new HTTPException(403, { message: PESAN_TAMU });
+      /*
+       * HANYA PERAN LANTAI (keputusan pemilik 2026-12-12). Kunci perangkat
+       * dibuka sandi HP — di tablet kasir bersama, siapa pun yang tahu PIN
+       * tablet masuk sebagai pengguna terakhir. Untuk kasir/tim/dapur itu
+       * kenyamanan; untuk owner/admin/finance/HRD itu laporan, gaji, dan
+       * persetujuan. Peran manajemen selalu masuk dengan password.
+       */
+      if (!terikatCabang(auth.role)) {
+        throw new HTTPException(403, { message: "Kunci perangkat hanya untuk kasir, tim, kitchen & bar" });
+      }
       const kunci = kunciBaru();
       const kedaluwarsa = new Date(Date.now() + UMUR_KUNCI_PERANGKAT_MS);
       await db.insert(kunciPerangkat).values({
@@ -552,8 +605,18 @@ export const authRoutes = new Hono<AppEnv>()
       return { user, kunci, kedaluwarsa };
     });
     if (!hasil) throw new KunciPerangkatDitolak();
+    const sesi = await buatSesi(hasil.user);
+    // Kunci yang terbit sebelum aturan "hanya peran lantai", atau pemegangnya
+    // kini naik jadi manajemen → dicabut; klien jatuh ke login password.
+    if (!terikatCabang(sesi.user.role)) {
+      await db
+        .update(kunciPerangkat)
+        .set({ dicabutPada: new Date() })
+        .where(eq(kunciPerangkat.hash, hashToken(hasil.kunci)));
+      throw new KunciPerangkatDitolak();
+    }
     const dto: SesiPerangkat = {
-      ...(await buatSesi(hasil.user)),
+      ...sesi,
       kunci_perangkat: hasil.kunci,
       kedaluwarsa_pada: hasil.kedaluwarsa.toISOString(),
     };
@@ -695,7 +758,7 @@ export const authRoutes = new Hono<AppEnv>()
        * cocok — cabang di bawah mengirim kodenya; verifikasi tetap wajib,
        * persis seperti `/login` yang menolaknya dengan 403.
        */
-      if (bcrypt.compareSync(password, existing.passwordHash)) {
+      if (await bcrypt.compare(password, existing.passwordHash)) {
         const [user] = await db.select().from(users).where(eq(users.id, existing.id));
         return c.json({ ...(await buatSesi(user)), sudah_aktif: true });
       }
@@ -910,6 +973,8 @@ export const authRoutes = new Hono<AppEnv>()
               isNull(passwordResetTokens.usedAt),
             ),
           );
+        // Password baru → tahanan "terlalu banyak salah" akun ini dilepas.
+        await tx.execute(sql`DELETE FROM rate_limits WHERE bucket = ${kunciGagalLogin(user.email)}`);
       });
       return c.json({ ok: true });
     },
@@ -980,39 +1045,50 @@ export const authRoutes = new Hono<AppEnv>()
       } else {
         const [calon] = await db.select().from(users).where(eq(users.email, email!));
         if (calon) {
-          [row] = await db
-            .select()
-            .from(emailVerificationTokens)
+          /*
+           * JATAH DIPESAN DULU, BARU KODE DICOCOKKAN. Dulu kode dicocokkan
+           * lebih dulu dan jatah dipotong sesudahnya — seratus tebakan yang
+           * ditembakkan berbarengan sama-sama lolos pengecekan sebelum satu
+           * pun sempat memotong jatah, jadi batas 5 percobaan bisa dilompati.
+           * Kini satu UPDATE atomik menaikkan `percobaan` hanya pada baris yang
+           * jatahnya masih ada; yang tak kebagian langsung ditolak. Kode benar
+           * ikut memakai satu jatah — tak masalah, barisnya toh habis dipakai.
+           */
+          const dipesan = await db
+            .update(emailVerificationTokens)
+            .set({ percobaan: sql`${emailVerificationTokens.percobaan} + 1` })
             .where(
               and(
                 eq(emailVerificationTokens.userId, calon.id),
-                eq(emailVerificationTokens.tokenHash, sidikKode(calon.id, kode!)),
                 isNull(emailVerificationTokens.usedAt),
                 gt(emailVerificationTokens.expiresAt, new Date()),
+                sql`${emailVerificationTokens.percobaan} < ${MAKS_PERCOBAAN}`,
               ),
-            );
+            )
+            .returning({ id: emailVerificationTokens.id });
+          if (dipesan.length > 0) {
+            [row] = await db
+              .select()
+              .from(emailVerificationTokens)
+              .where(
+                and(
+                  eq(emailVerificationTokens.userId, calon.id),
+                  eq(emailVerificationTokens.tokenHash, sidikKode(calon.id, kode!)),
+                  isNull(emailVerificationTokens.usedAt),
+                  gt(emailVerificationTokens.expiresAt, new Date()),
+                ),
+              );
+          }
           if (!row) {
-            /*
-             * KODE SALAH — jatahnya dipotong, dan barisnya MATI di percobaan
-             * terakhir. Satu pernyataan, sebab dua permintaan yang berpapasan
-             * kalau tidak akan sama-sama membaca `percobaan` yang sama lalu
-             * menuliskan angka yang sama: penebak yang menembak berbarengan
-             * akan mendapat jatah lebih banyak daripada yang mengantre.
-             *
-             * `usedAt` diisi lewat CASE di pernyataan yang sama, jadi tak ada
-             * jendela antara "jatahnya habis" dan "barisnya mati".
-             */
+            // KODE SALAH — baris yang jatahnya habis dimatikan.
             await db
               .update(emailVerificationTokens)
-              .set({
-                percobaan: sql`${emailVerificationTokens.percobaan} + 1`,
-                usedAt: sql`CASE WHEN ${emailVerificationTokens.percobaan} + 1 >= ${MAKS_PERCOBAAN} THEN now() ELSE NULL END`,
-              })
+              .set({ usedAt: sql`now()` })
               .where(
                 and(
                   eq(emailVerificationTokens.userId, calon.id),
                   isNull(emailVerificationTokens.usedAt),
-                  gt(emailVerificationTokens.expiresAt, new Date()),
+                  sql`${emailVerificationTokens.percobaan} >= ${MAKS_PERCOBAAN}`,
                 ),
               );
           }

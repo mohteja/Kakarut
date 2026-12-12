@@ -52,6 +52,12 @@ function catatSalah(kunci: string, kini: number): void {
   else c.jumlah += 1;
 }
 
+/** Kembalikan jatah yang dipesan lebih dulu (PIN ternyata benar / tak dicoba). */
+function lepasJatah(kunci: string): void {
+  const c = salahPin.get(kunci);
+  if (c && c.jumlah > 0) c.jumlah -= 1;
+}
+
 export async function izinRefundKasir(
   companyId: string,
   pin: string | null | undefined,
@@ -67,6 +73,35 @@ export async function izinRefundKasir(
       message: "Terlalu banyak PIN salah — coba lagi 15 menit lagi.",
     });
   }
+  /*
+   * JATAH DIPESAN SEBELUM `await` PERTAMA, dikembalikan bila PIN-nya benar.
+   *
+   * Dulu hitungan salah baru naik SESUDAH kueri DB dan bcrypt. Ratusan
+   * permintaan serentak semuanya lolos `terkunci()` sebelum salah ke-5
+   * tercatat — pagar 5 tebakan per 15 menit jebol jadi ratusan. Memesan
+   * jatahnya secara sinkron membuat permintaan ke-6 yang berpapasan langsung
+   * ditolak 429.
+   */
+  const pesanJatah = Boolean(pin);
+  if (pesanJatah) catatSalah(kunci, kini);
+  let jatahKembali = pesanJatah;
+  try {
+    return await cocokkanPin(companyId, pin, apa, koneksi, () => {
+      jatahKembali = false;
+    });
+  } finally {
+    if (jatahKembali) lepasJatah(kunci);
+  }
+}
+
+async function cocokkanPin(
+  companyId: string,
+  pin: string | null | undefined,
+  apa: string,
+  koneksi: Db | Tx,
+  /** dipanggil tepat sebelum melempar "PIN salah" — jatahnya tetap terpakai */
+  salah: () => void,
+): Promise<string> {
   const penyetuju = await koneksi
     .select({ id: users.id, hash: users.pinRefundHash })
     .from(memberships)
@@ -90,10 +125,13 @@ export async function izinRefundKasir(
   if (!pin) {
     throw new PinRefundDitolak("pin_refund_wajib", `${apa} oleh kasir butuh PIN owner/admin`);
   }
+  // `compare` (async), bukan `compareSync`: tiap pencocokan ±70 ms CPU per
+  // penyetuju — versi sinkron membekukan event loop untuk SEMUA tenant selama
+  // tebakan beruntun berlangsung.
   for (const p of penyetuju) {
-    if (p.hash && bcrypt.compareSync(pin, p.hash)) return p.id;
+    if (p.hash && (await bcrypt.compare(pin, p.hash))) return p.id;
   }
-  catatSalah(kunci, kini);
+  salah();
   throw new PinRefundDitolak(
     "pin_refund_salah",
     `PIN owner/admin salah — ${apa.toLowerCase()} tidak dilakukan`,

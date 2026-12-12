@@ -1436,6 +1436,25 @@ function buatRuteTambahStok(tipe: JenisPengadaan) {
   }
 
   /**
+   * Pagar UBAH/HAPUS faktur untuk kitchen & bar. Daftar mereka sudah disaring
+   * `gerbangPengadaan`, tapi PATCH/DELETE `/faktur/:key` dulu hanya memakai
+   * `syaratCabangDivisi` — staf dapur yang tahu id bisa menghapus faktur
+   * TRANSFER STOK (TF-) atau kiriman yang datang dari / ditarik dari cabang
+   * lain — keduanya menggeser stok cabang lain yang bukan pekerjaannya.
+   * Owner/admin tak tersentuh.
+   */
+  function syaratUbahFakturLantai(auth: AuthUser): SQL[] {
+    if (auth.role !== "kitchen" && auth.role !== "bar") return [];
+    const { condDivisi, condBukanTransfer } = gerbangPengadaan(auth);
+    return [
+      ...condDivisi,
+      ...condBukanTransfer,
+      isNull(productions.asalBranchId),
+      isNull(productions.dariBranchId),
+    ];
+  }
+
+  /**
    * BARIS SATU/BEBERAPA FAKTUR, LENGKAP DENGAN PENGAYAANNYA — satu rumah.
    *
    * Dipakai daftar (`GET /`) DAN halaman detail (`GET /faktur/:fakturId`).
@@ -3168,6 +3187,7 @@ function buatRuteTambahStok(tipe: JenisPengadaan) {
             isNull(productions.deletedAt),
             syaratCabangDivisi(c, productions.branchId),
             cocokFaktur(key),
+            ...syaratUbahFakturLantai(auth),
           ),
         );
       if (barisFaktur.length === 0) {
@@ -3222,6 +3242,7 @@ function buatRuteTambahStok(tipe: JenisPengadaan) {
             isNull(productions.deletedAt),
             syaratCabangDivisi(c, productions.branchId),
             cocokFaktur(key),
+            ...syaratUbahFakturLantai(auth),
           ),
         )
         .returning({ id: productions.id });
@@ -3247,6 +3268,7 @@ function buatRuteTambahStok(tipe: JenisPengadaan) {
             isNull(productions.deletedAt),
             syaratCabangDivisi(c, productions.branchId),
             cocokFaktur(key),
+            ...syaratUbahFakturLantai(auth),
           ),
         )
         .returning({ id: productions.id });

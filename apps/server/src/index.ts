@@ -167,6 +167,19 @@ const cacheImmutable = async (c: Context, next: Next) => {
 const storage = getStorage();
 if (storage.mode === "local") {
   app.use("/uploads/*", cacheImmutable);
+  /*
+   * Foto BUKTI (swafoto absen, bukti transfer, opname) adalah data pribadi:
+   * `private` supaya proxy/CDN bersama tak menyimpan salinannya — browser
+   * pengguna tetap boleh meng-cache. Foto menu/logo/resep tetap `public`.
+   * Dipasang SESUDAH `cacheImmutable` → bagian pasca-`next()`-nya jalan lebih
+   * dulu, jadi header ini yang menang.
+   */
+  app.use("/uploads/*", async (c, next) => {
+    await next();
+    if (c.res.ok && !c.res.headers.get("Cache-Control") && /\/bukti\//.test(c.req.path)) {
+      c.header("Cache-Control", "private, max-age=31536000, immutable");
+    }
+  });
   app.use(
     "/uploads/*",
     serveStatic({

@@ -19,7 +19,7 @@ export type AppEnv = { Variables: { auth: AuthUser } };
 export async function verifikasiPassword(userId: string, password: string): Promise<void> {
   if (!password) throw new HTTPException(401, { message: "Password wajib diisi" });
   const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (!user || !user.isActive || !bcrypt.compareSync(password, user.passwordHash)) {
+  if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash))) {
     throw new HTTPException(401, { message: "Password salah" });
   }
 }

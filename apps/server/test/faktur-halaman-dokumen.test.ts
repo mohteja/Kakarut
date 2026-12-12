@@ -65,8 +65,10 @@ describe("rute satu faktur: gerbangnya sama dengan daftarnya", () => {
     expect(RUTE).toMatch(/function gerbangPengadaan\(auth: AuthUser\)/);
     expect((RUTE.match(/ne\(ingredients\.divisiProduksi, auth\.role\)/g) ?? []).length).toBe(1);
     expect((RUTE.match(/eq\(dokumenNomor\.jenis, "transfer"\)/g) ?? []).length).toBe(1);
-    // Dua pemanggil: daftar dan halaman detail.
-    expect((RUTE.match(/gerbangPengadaan\(auth\)/g) ?? []).length).toBe(2);
+    // Tiga pemanggil: daftar, halaman detail, dan pagar ubah/hapus faktur
+    // untuk dapur (`syaratUbahFakturLantai`, audit 2026-12-12).
+    expect((RUTE.match(/gerbangPengadaan\(auth\)/g) ?? []).length).toBe(3);
+    expect(RUTE).toMatch(/function syaratUbahFakturLantai\(auth: AuthUser\)/);
     expect(potong).toContain("gerbangPengadaan(auth)");
     expect(potong).toContain("condCabang");
     // company_id & deletedAt hidup di `ambilBarisFaktur` yang dipakai bersama.

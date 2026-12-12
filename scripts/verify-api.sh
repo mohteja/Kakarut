@@ -1243,7 +1243,10 @@ cek "member-cari hasil punya nama & wa" "V == 1" \
   "$(api "$KASIR" GET "/member-cari?q=Budi" | jq '(.[0] | (.nama|length>0) and (.wa|length>0)) | if . then 1 else 0 end')"
 cek "member-cari via WA '0812' → member Budi" "V == 1" \
   "$(api "$KASIR" GET "/member-cari?q=0812" | jq --arg id "$CUST_ID" '[.[] | select(.id == $id)] | length')"
-cek "member-cari tanpa q → daftar member" "V >= 1" "$(api "$KASIR" GET /member-cari | jq 'length')"
+# Tanpa q dulu memulangkan 8 member TERBARU (nama + WA) ke siapa pun —
+# daftar kontak pelanggan tanpa mengetik apa pun. Kini kosong (audit 2026-12-12);
+# tak ada klien yang memanggilnya tanpa ketikan.
+cek "member-cari tanpa q → kosong (bukan daftar member terbaru)" "V == 0" "$(api "$KASIR" GET /member-cari | jq 'length')"
 
 echo "== 34. Menu terlaris (ranking qty & omzet) =="
 api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu_id\":\"$PYO_ID\",\"qty\":4}]}" > /dev/null
@@ -19112,11 +19115,19 @@ cek "§325 HRD tak bisa menambah owner → 403" "V == 403" \
   "$(status_code_body "$THRD" POST /karyawan '{"nama":"O325","email":"owner325@basooopa.id","password":"Owner325Pass!","role":"owner"}')"
 cek "§325 HRD tak bisa mengubah akun owner → 403" "V == 403" \
   "$(status_code_body "$THRD" PATCH "/karyawan/$OWNER_UID" '{"nama":"Diubah HRD"}')"
-cek "§325 HRD menambah admin → 201" "V == 201" \
+# Keputusan pemilik 2026-12-12: HRD hanya mengatur staf lantai — akun
+# admin/finance/HRD lain diatur owner (HRD yang memegang password admin bisa
+# membuka omzet).
+cek "§325 HRD menambah admin → 403" "V == 403" \
   "$(status_code_body "$THRD" POST /karyawan '{"nama":"Admin 325","email":"admin325@basooopa.id","password":"Admin325Pass!","role":"admin"}')"
+cek "§325 HRD menambah finance → 403" "V == 403" \
+  "$(status_code_body "$THRD" POST /karyawan '{"nama":"Fin 325","email":"fin325@basooopa.id","password":"Fin325Pass!!","role":"finance"}')"
+api "$OWNER" POST /karyawan '{"nama":"Admin 325","email":"admin325@basooopa.id","password":"Admin325Pass!","role":"admin"}' > /dev/null
 ADM325=$(api "$THRD" GET /karyawan | jq -r '[.[]|select(.email=="admin325@basooopa.id")][0].user_id')
-cek "§325 HRD mengubah nama admin → 200" "V == 200" \
+cek "§325 HRD mengubah akun admin → 403" "V == 403" \
   "$(status_code_body "$THRD" PATCH "/karyawan/$ADM325" '{"nama":"Admin 325 Baru"}')"
+cek "§325 HRD mengubah nama dirinya sendiri → 200" "V == 200" \
+  "$(status_code_body "$THRD" PATCH "/karyawan/$(api "$THRD" GET /auth/me | jq -r '.user.sub')" '{"nama":"HRD 325"}')"
 cek "§325 HRD tak bisa menjadikan admin owner → 403" "V == 403" \
   "$(status_code_body "$THRD" PATCH "/karyawan/$ADM325" '{"role":"owner"}')"
 # Cuti: HRD melihat pengajuan seluruh perusahaan & memutuskannya.
@@ -19946,6 +19957,69 @@ KLAIN370=$(api "$UJI260" POST /kategori '{"nama":"Kategori Tenant Lain 370","sor
 cek "§370 premis: tenant lain punya kategori" "V == 1" "$([ -n "$KLAIN370" ] && echo 1 || echo 0)"
 cek "§370 menu ditautkan ke kategori tenant lain → 400" "V == 400" \
   "$(status_code_body "$OWNER" PUT "/menu/$MK_ID" "{\"nama\":\"Uji Kode Menu\",\"category_id\":\"$KLAIN370\",\"tipe\":\"regular\",\"mult\":2,\"harga_jual\":12000,\"komponen\":[]}")"
+
+# Kunci perangkat hanya untuk peran lantai (keputusan pemilik 2026-12-12).
+cek "§370 owner tak mendapat kunci perangkat → 403" "V == 403" \
+  "$(status_code_body "$OWNER" POST /auth/perangkat '{"nama":"HP owner 370"}')"
+cek "§370 HRD tak mendapat kunci perangkat → 403" "V == 403" \
+  "$(status_code_body "$THRD" POST /auth/perangkat '{"nama":"HP hrd 370"}')"
+cek "§370 kasir tetap mendapat kunci perangkat → 201" "V == 201" \
+  "$(status_code_body "$REISS105" POST /auth/perangkat '{"nama":"HP kasir 370"}')"
+
+echo "── §372 open bill: semua porsi ditagih; kurangi porsi = pembatalan (alasan + PIN) ──"
+# Keputusan pemilik 2026-12-12. Bill 3 porsi menu §336 (Rp10.000).
+B372=$(api "$REISS105" POST /open-bill "{\"customer_nama\":\"Tamu 372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":3}]}")
+BID372=$(echo "$B372" | jq -r '.id // ""'); IT372=$(echo "$B372" | jq -r '.items[0].id // ""')
+cek "§372 premis: bill 3 porsi tersimpan" "V == 1" "$([ -n "$IT372" ] && echo 1 || echo 0)"
+J372=$(api "$REISS105" POST /penjualan "{\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$BID372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1,\"open_bill_item_id\":\"$IT372\"}]}")
+cek "§372 bayar 1 dari 3 porsi bill → 409 porsi_bill_tak_cocok" "V == 1" \
+  "$(echo "$J372" | jq '(.sebab=="porsi_bill_tak_cocok")|if . then 1 else 0 end')"
+cek "§372 kurangi porsi 3 → 1 TANPA alasan → 400" "V == 400" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID372" "{\"items\":[{\"id\":\"$IT372\",\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§372 …alasan tanpa PIN (kasir) → 403" "V == 403" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID372" "{\"izin_batal\":{\"kategori\":\"pelanggan_batal\"},\"items\":[{\"id\":\"$IT372\",\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§372 …porsi tetap 3" "V == 3" "$(api "$REISS105" GET "/open-bill/$BID372" | jq '.items[0].qty')"
+cek "§372 menambah porsi tak butuh izin (3 → 4) → 200" "V == 200" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID372" "{\"items\":[{\"id\":\"$IT372\",\"menu_id\":\"$M336\",\"qty\":4}]}")"
+cek "§372 alasan + PIN → porsi 4 → 1 (200)" "V == 200" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID372" "{\"izin_batal\":{\"kategori\":\"pelanggan_batal\",\"catatan\":\"tamu kenyang\",\"pin_owner\":\"$PIN_OWNER\"},\"items\":[{\"id\":\"$IT372\",\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§372 laporan: pengurangan tercatat (3 porsi, Rp30.000)" "V == 1" \
+  "$(api "$OWNER" GET "/laporan/void-refund?branch_id=all" | jq --arg i "$BID372" '[.rows[]|select(.sale_id==$i and .jenis=="batal_pesanan")]|((length==1) and (.[0].nominal==30000))|if . then 1 else 0 end')"
+cek "§372 bayar seluruh porsi bill → 201" "V == 201" \
+  "$(status_code_body "$REISS105" POST /penjualan "{\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$BID372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1,\"open_bill_item_id\":\"$IT372\"}]}")"
+
+echo "── §373 audit ronde 2: sisa keamanan ──"
+# Login GAGAL dihitung per AKUN lintas IP: 30 salah/jam → akun ditahan, bahkan
+# untuk password yang benar. Tiap IP hanya 6 salah (di bawah batas IP+email 10).
+E373="tebak373@example.com"
+cek "§373 premis: akun $E373 dibuat" "V == 201" \
+  "$(status_code_body "$OWNER" POST /karyawan "{\"nama\":\"Tebak 373\",\"email\":\"$E373\",\"password\":\"Benar373Pass!\",\"role\":\"admin\"}")"
+for i in $(seq 1 30); do
+  curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+    -H "X-Forwarded-For: 203.0.113.$((140 + i % 5))" -d "{\"email\":\"$E373\",\"password\":\"Salah373-$i\"}"
+done
+cek "§373 30 password salah lintas IP → akun ditahan (password benar pun 429)" "V == 429" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+      -H 'X-Forwarded-For: 203.0.113.150' -d "{\"email\":\"$E373\",\"password\":\"Benar373Pass!\"}")"
+# Tempat Sampah: hapus permanen hanya owner.
+cek "§373 admin kosongkan Tempat Sampah → 403" "V == 403" "$(status_code "$TADM250" POST /sampah/kosongkan)"
+# Pencarian member: wildcard LIKE di-escape, ketikan < 2 karakter kosong, dapur ditolak.
+cek "§373 member-cari '__' tak lagi mencocokkan semua member" "V == 0" \
+  "$(api "$OWNER" GET "/member-cari?q=__" | jq 'length')"
+cek "§373 member-cari '%%' tak lagi mencocokkan semua member" "V == 0" \
+  "$(api "$OWNER" GET "/member-cari?q=%25%25" | jq 'length')"
+cek "§373 member-cari 1 karakter → kosong" "V == 0" \
+  "$(api "$OWNER" GET "/member-cari?q=0" | jq 'length')"
+cek "§373 dapur membuka member-cari → 403" "V == 403" "$(status_code "$KIT269" GET "/member-cari?q=Bu")"
+# Hitung buta: daftar transaksi shift ikut tertutup (total+metode = kas sistem).
+SH373=$(api "$REISS105" GET /shift/aktif | jq -r '.id // ""')
+D373=$(api "$REISS105" GET "/shift/$SH373")
+cek "§373 premis: shift kasir REISS105 sedang hitung buta" "V == 1" \
+  "$(echo "$D373" | jq 'if .hitung_buta == true then 1 else 0 end')"
+cek "§373 hitung buta → daftar transaksi shift tak dikirim" "V == 0" \
+  "$(echo "$D373" | jq '.transaksi | length')"
+cek "§373 owner tetap melihat daftar transaksi shift itu" "V >= 1" \
+  "$(api "$OWNER" GET "/shift/$SH373" | jq '.transaksi | length')"
 
 echo "── §371 audit: undangan & pendaftaran butuh bukti pemilik inbox ──"
 # Tenant membuat akun ber-email X (password pilihannya); perusahaan lain

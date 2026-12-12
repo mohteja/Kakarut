@@ -205,6 +205,22 @@ function pastikanBolehAturPeran(
   if (auth.role === "admin" && (peranBaru === "hrd" || target.peranLama === "hrd")) {
     throw new HTTPException(403, { message: "Akun & peran HRD hanya diatur owner" });
   }
+  /*
+   * HRD = PERSONALIA STAF LANTAI (keputusan pemilik 2026-12-12). HRD yang
+   * boleh membuat akun admin/finance dengan password pilihannya bisa masuk
+   * sebagai akun itu dan membuka omzet — persis yang ditutup `penjaga-hrd`.
+   * Akun admin/finance/HRD lain diatur owner; profilnya sendiri tetap boleh.
+   */
+  if (auth.role === "hrd") {
+    const bukanStaf = (r: string | null | undefined) => r != null && !WAJIB_CABANG.has(r);
+    const diriSendiri = target.userId === auth.sub;
+    if (bukanStaf(peranBaru) && !(diriSendiri && peranBaru === target.peranLama)) {
+      throw new HTTPException(403, { message: "HRD hanya mengatur akun kasir, tim, kitchen & bar" });
+    }
+    if (!diriSendiri && bukanStaf(target.peranLama)) {
+      throw new HTTPException(403, { message: "HRD hanya mengatur akun kasir, tim, kitchen & bar" });
+    }
+  }
 }
 
 /** Undang karyawan via email (alur "menunggu diundang" — tanpa buat password). */

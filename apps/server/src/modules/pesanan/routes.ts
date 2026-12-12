@@ -462,6 +462,12 @@ export const pesananRoutes = new Hono<AppEnv>()
           and(
             eq(sales.companyId, auth.company_id!),
             eq(sales.branchId, branchId),
+            // Pra-saring yang bisa memakai indeks (company, branch, sale_date).
+            // Penyaring persis di bawahnya tak bisa (ekspresi + subquery per
+            // baris), jadi tanpa ini SELURUH riwayat cabang ditelusuri setiap
+            // papan pesanan dimuat ulang. Tanggal terima QRIS paling jauh
+            // berselisih sehari dari `sale_date`; ±2 hari = longgar & aman.
+            sql`${sales.saleDate} BETWEEN ${tanggal}::date - 2 AND ${tanggal}::date + 2`,
             sql`coalesce((select (q.diterima_pada at time zone ${tz})::date from ${pembayaranMeja} q where q.sale_id = ${sales.id}), ${sales.saleDate}) = ${tanggal}::date`,
             sql`not exists (select 1 from ${pembayaranMeja} q where q.sale_id = ${sales.id} and q.diterima_pada is null)`,
             isNull(sales.deletedAt),

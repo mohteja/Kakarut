@@ -13,7 +13,7 @@ import { db } from "../../db/client";
 import { KOLOM_CUSTOMER } from "../../db/kolom-publik";
 import { tanpaBentrok } from "../../lib/pg-galat";
 import { branches, customers, sales } from "../../db/schema";
-import type { AppEnv } from "../../middleware/auth";
+import { requireRole, type AppEnv } from "../../middleware/auth";
 import { cariCustomerSetara, normalizeWa } from "./service";
 
 /**
@@ -21,15 +21,28 @@ import { cariCustomerSetara, normalizeWa } from "./service";
  * (tidak digerbang owner/admin seperti /customer). Hanya id/nama/wa (tanpa
  * agregasi belanja). Cocokkan nama ATAU nomor WA; tanpa q → member terbaru.
  */
-export const memberCariRoutes = new Hono<AppEnv>().get("/", async (c) => {
+/**
+ * `%` dan `_` adalah wildcard LIKE. Tanpa di-escape, ketikan `_` mencocokkan
+ * setiap member — kotak pencarian berubah jadi pintu pemanen daftar kontak.
+ */
+const polaMirip = (q: string) => `%${q.replace(/[\\%_]/g, (k) => `\\${k}`)}%`;
+
+/**
+ * Autocomplete member di layar kasir. Dibatasi ke peran yang memang menagih
+ * (owner/admin/kasir/tim) — nama + nomor WA pelanggan adalah data pribadi, dan
+ * dapur/HRD/finance tak punya alasan menelusurinya. Ketikan < 2 karakter
+ * dijawab kosong: satu digit "0" mencocokkan hampir semua nomor.
+ */
+export const memberCariRoutes = new Hono<AppEnv>()
+  .use(requireRole("owner", "admin", "cashier", "tim"))
+  .get("/", async (c) => {
   const auth = c.get("auth");
-  const q = (c.req.query("q") ?? "").trim();
-  const filter = q
-    ? and(
-        eq(customers.companyId, auth.company_id!),
-        or(ilike(customers.nama, `%${q}%`), ilike(customers.wa, `%${q}%`)),
-      )
-    : eq(customers.companyId, auth.company_id!);
+  const q = (c.req.query("q") ?? "").trim().slice(0, 60);
+  if (q.length < 2) return c.json([] satisfies MemberCariRow[]);
+  const filter = and(
+    eq(customers.companyId, auth.company_id!),
+    or(ilike(customers.nama, polaMirip(q)), ilike(customers.wa, polaMirip(q))),
+  );
   const rows = await db
     .select({ id: customers.id, nama: customers.nama, wa: customers.wa })
     .from(customers)
@@ -81,7 +94,7 @@ export const customerRoutes = new Hono<AppEnv>()
     const filter = q
       ? and(
           eq(customers.companyId, auth.company_id!),
-          or(ilike(customers.nama, `%${q}%`), ilike(customers.wa, `%${q}%`)),
+          or(ilike(customers.nama, polaMirip(q)), ilike(customers.wa, polaMirip(q))),
         )
       : eq(customers.companyId, auth.company_id!);
     const [rows, [hitung]] = await Promise.all([
