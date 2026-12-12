@@ -811,11 +811,11 @@ export function Layout() {
                         closing; opname jumlah di bawahnya mingguan. */}
                     <NavLink to="/stok/cek-harian" className={linkClass}>
                       <Ikon i={ListChecks} />
-                      SO Harian (Spot Check)
+                      SO Harian (cek cepat)
                     </NavLink>
                     <NavLink to="/stok/opname" className={linkClass}>
                       <Ikon i={ClipboardList} />
-                      SO Mingguan (Full Count)
+                      SO Mingguan (hitung semua)
                     </NavLink>
                     <NavLink to="/stok/opname-perlengkapan" className={linkClass}>
                       <Ikon i={ClipboardCheck} />

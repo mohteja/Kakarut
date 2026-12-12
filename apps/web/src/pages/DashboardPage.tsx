@@ -12,6 +12,7 @@ import {
 } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, StatCard, StatusBadge, tdClass, thClass } from "../components/ui";
 import { PemilihLokasi } from "../components/PemilihLokasi";
+import { Istilah } from "../components/Istilah";
 import { PanduanAwal } from "../components/PanduanAwal";
 import { useAuth } from "../context/AuthContext";
 import { labelCabang, useBranch } from "../context/BranchContext";
@@ -281,16 +282,15 @@ export function DashboardPage() {
                 label="Penjualan"
                 value={formatRupiah(jual.omzet)}
                 sub={`${jual.jumlah_transaksi} transaksi`}
-                warna="text-orange-600"
               />
               <StatCard besar label="Belanja bahan" value={formatRupiah(beli.total_pengeluaran)} />
               <StatCard besar
-                label="Laba kotor (est.)"
+                label={<Istilah k="laba_kotor">Laba kotor (est.)</Istilah>}
                 value={formatRupiah(jual.estimasi_profit)}
                 sub="omzet − HPP terpakai"
                 warna={jual.estimasi_profit >= 0 ? "text-green-600" : "text-red-600"}
               />
-              <StatCard besar label="HPP terpakai" value={formatRupiah(jual.total_hpp)} />
+              <StatCard besar label={<Istilah k="hpp">HPP terpakai</Istilah>} value={formatRupiah(jual.total_hpp)} />
             </div>
           </div>
 
@@ -315,7 +315,7 @@ export function DashboardPage() {
                     <div className="min-w-0 flex-1 truncate font-medium text-stone-800">{m.nama}</div>
                     <div className="shrink-0 text-right text-sm">
                       <span className="font-bold text-stone-800">{formatAngka(m.qty)} porsi</span>
-                      <span className="ml-2 text-orange-600">{formatRupiah(m.omzet)}</span>
+                      <span className="ml-2 text-stone-500">{formatRupiah(m.omzet)}</span>
                     </div>
                   </div>
                 ))}

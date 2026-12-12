@@ -84,7 +84,7 @@ function AksiMenu({
           );
         }}
         aria-label="Aksi"
-        className="rounded-lg border border-stone-300 px-2.5 py-1 text-sm font-medium text-stone-600 hover:bg-stone-100"
+        className="whitespace-nowrap rounded-lg border border-stone-300 px-2.5 py-1 text-sm font-medium text-stone-600 hover:bg-stone-100"
       >
         ⋯ Aksi
       </button>

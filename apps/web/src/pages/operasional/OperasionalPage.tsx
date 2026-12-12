@@ -247,7 +247,6 @@ function KartuCabang({
         <Stat
           label="Kas seharusnya"
           value={buka ? formatRupiah(row.kas_sistem) : "—"}
-          warna="text-orange-600"
           catatan={
             buka && row.penjualan_tunai_shift != null && row.modal_awal != null ? (
               /* Kas seharusnya = modal awal + tunai shift ini. Dulu ditulis

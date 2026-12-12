@@ -8,10 +8,11 @@ import {
   PageTitle,
   Spinner,
   btnPrimary,
-  btnSecondary,
   inputClass,
 } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
+import { MenuLainnya } from "../../components/MenuLainnya";
+import { Download, Tags, Upload } from "lucide-react";
 import { KategoriManagerModal } from "../../components/KategoriManagerModal";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../lib/api";
@@ -146,32 +147,31 @@ export function BahanPage() {
         aksi={
           bolehUbah ? (
             <div className="flex flex-wrap items-center gap-2">
-              {/* Kategori bahan: owner/admin (server menolak tulis finance). */}
-              {auth?.user.role !== "finance" && (
-                <button onClick={() => setKelolaKategori(true)} className={btnSecondary}>
-                  🏷 Kategori
-                </button>
-              )}
-              <button
-                onClick={() =>
-                  unduhCsv(
-                    adaFilter ? "bahan-baku-terfilter.csv" : "bahan-baku.csv",
-                    buatCsvBahan(tampil),
-                  )
-                }
-                disabled={tampil.length === 0}
-                title={
-                  adaFilter
-                    ? `Export ${tampil.length} bahan yang tampil ke CSV`
-                    : "Export semua bahan ke CSV"
-                }
-                className={btnSecondary}
-              >
-                📤 Export CSV{adaFilter ? ` (${tampil.length})` : ""}
-              </button>
-              <button onClick={() => setImporCsv(true)} className={btnSecondary}>
-                📥 Impor CSV
-              </button>
+              {/* Satu tombol utama; Kategori + ekspor/impor di "Lainnya". */}
+              <MenuLainnya
+                aksi={[
+                  /* Kategori bahan: owner/admin (server menolak tulis finance). */
+                  auth?.user.role !== "finance" && {
+                    label: "Kategori",
+                    ikon: Tags,
+                    onKlik: () => setKelolaKategori(true),
+                  },
+                  {
+                    label: `Export CSV${adaFilter ? ` (${tampil.length})` : ""}`,
+                    ikon: Upload,
+                    nonaktif: tampil.length === 0,
+                    keterangan: adaFilter
+                      ? `Export ${tampil.length} bahan yang tampil ke CSV`
+                      : "Export semua bahan ke CSV",
+                    onKlik: () =>
+                      unduhCsv(
+                        adaFilter ? "bahan-baku-terfilter.csv" : "bahan-baku.csv",
+                        buatCsvBahan(tampil),
+                      ),
+                  },
+                  { label: "Impor CSV", ikon: Download, onKlik: () => setImporCsv(true) },
+                ]}
+              />
               <button onClick={() => navigate("/bahan/baru")} className={btnPrimary}>
                 + Tambah Bahan Baku
               </button>

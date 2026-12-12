@@ -1,3 +1,4 @@
+import { Istilah } from "../../components/Istilah";
 import { useQuery } from "@tanstack/react-query";
 import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useState } from "react";
@@ -136,7 +137,7 @@ export function LaporanPage() {
       ) : (
         <>
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <StatCard label="Omzet" value={formatRupiah(lap.omzet)} warna="text-orange-600" />
+            <StatCard label="Omzet" value={formatRupiah(lap.omzet)} />
             <StatCard label="Transaksi" value={String(lap.jumlah_transaksi)} />
             <StatCard
               label="Diskon Diberikan"
@@ -148,13 +149,13 @@ export function LaporanPage() {
               value={formatRupiah(lap.total_refund)}
               warna={lap.total_refund > 0 ? "text-red-600" : "text-stone-800"}
             />
-            <StatCard label="HPP Terpakai" value={formatRupiah(lap.total_hpp)} />
+            <StatCard label={<Istilah k="hpp">HPP Terpakai</Istilah>} value={formatRupiah(lap.total_hpp)} />
             <StatCard
               label="Estimasi Profit"
               value={formatRupiah(lap.estimasi_profit)}
               warna={lap.estimasi_profit >= 0 ? "text-green-600" : "text-red-600"}
             />
-            <StatCard label="PB1 Terkumpul" value={formatRupiah(lap.pb1_terkumpul)} />
+            <StatCard label={<Istilah k="pb1">PB1 Terkumpul</Istilah>} value={formatRupiah(lap.pb1_terkumpul)} />
           </div>
           {/* Dari mana angka HPP ini datang — supaya tak dikira mengikuti setelan
               Metode HPP (yang hanya berlaku untuk kartu persediaan per bahan). */}

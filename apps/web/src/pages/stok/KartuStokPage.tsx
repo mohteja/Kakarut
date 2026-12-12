@@ -187,7 +187,7 @@ function IsiKartu({ kartu }: { kartu: KartuStokDto }) {
         />
         <StatCard label="Total Masuk" value={`+${fmt(kartu.total_masuk)}`} warna="text-green-600" />
         <StatCard label="Total Keluar" value={`−${fmt(kartu.total_keluar)}`} warna="text-red-600" />
-        <StatCard label="Saldo Akhir" value={fmt(kartu.saldo_akhir)} warna="text-orange-600" />
+        <StatCard label="Saldo Akhir" value={fmt(kartu.saldo_akhir)} />
       </div>
 
       {kartu.produksi_berjalan && (

@@ -327,5 +327,9 @@ test("Finance: tepat delapan menu, halaman lain dialihkan, harga beli terlihat",
   await expect(page).toHaveURL(/\/bahan$/);
   await expect(page.getByRole("button", { name: /Tambah Bahan Baku/ })).toBeVisible();
   // Kategori bahan tetap urusan owner/admin (server menolak tulis finance).
-  await expect(page.getByRole("button", { name: /Kategori/ })).toHaveCount(0);
+  // Sejak tahap 3 Kategori tinggal di menu "Lainnya" — buka dulu, atau
+  // hitungan nol di bawah benar untuk SEMUA peran dan tak menguji apa pun.
+  await page.getByTestId("menu-lainnya-tombol").click();
+  await expect(page.getByRole("menuitem", { name: /Export CSV/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Kategori/ })).toHaveCount(0);
 });

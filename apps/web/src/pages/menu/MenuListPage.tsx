@@ -8,10 +8,12 @@ import {
   PageTitle,
   Spinner,
   btnPrimary,
-  btnSecondary,
   inputClass,
 } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
+import { MenuLainnya } from "../../components/MenuLainnya";
+import { Istilah } from "../../components/Istilah";
+import { ChartColumn, Tags } from "lucide-react";
 import { IKON_MENU_KOSONG, KartuMenuKasir } from "../../components/KartuMenuKasir";
 import { KategoriManagerModal } from "../../components/KategoriManagerModal";
 import { labelCabang, opsiLokasiMenu, useBranch } from "../../context/BranchContext";
@@ -88,6 +90,18 @@ export function MenuListPage() {
     ["ikon", "daftar"],
     "daftar",
   );
+  /*
+   * Kolom LANJUTAN (HPP Dine-in, Markup, Harga Saran, Saran Bulat) di balik
+   * satu tombol. Sembilan kolom butuh 76rem; ruang isi di laptop 1366px cuma
+   * ±68rem, jadi kolom paling kanan — Food Cost, justru yang paling sering
+   * dibaca — selalu terpotong. Ringkas jadi bawaan; pilihannya diingat.
+   */
+  const [kolomHarga, setKolomHarga] = useTampilan<"ringkas" | "rinci">(
+    "kakarut:menu-kolom-harga",
+    ["ringkas", "rinci"],
+    "ringkas",
+  );
+  const rinci = kolomHarga === "rinci";
   const [kelolaKategori, setKelolaKategori] = useState(false);
   // Saring "yang fotonya belum ada" — lihat chip di baris bentuk tampilan.
   const [hanyaTanpaFoto, setHanyaTanpaFoto] = useState(false);
@@ -161,19 +175,19 @@ export function MenuListPage() {
       <PageTitle
         aksi={
           <div className="flex items-center gap-2">
-            <Link to="/menu/analisis" className={btnSecondary}>
-              📊 Analisis Harga
-            </Link>
-            <button onClick={() => setKelolaKategori(true)} className={btnSecondary}>
-              🏷 Kategori
-            </button>
+            <MenuLainnya
+              aksi={[
+                { label: "Analisis Harga", ikon: ChartColumn, ke: "/menu/analisis" },
+                { label: "Kategori", ikon: Tags, onKlik: () => setKelolaKategori(true) },
+              ]}
+            />
             <Link to="/menu/baru" className={btnPrimary}>
               + Tambah Menu
             </Link>
           </div>
         }
       >
-        Menu &amp; HPP ({tampil.length}
+        Menu &amp; <Istilah k="hpp" /> ({tampil.length}
         {disaring ? ` dari ${semua.length}` : ""})
       </PageTitle>
       <KategoriManagerModal
@@ -235,6 +249,22 @@ export function MenuListPage() {
             { nilai: "daftar", label: "☰ Daftar" },
           ]}
         />
+        {tampilan === "daftar" && (
+          <button
+            type="button"
+            onClick={() => setKolomHarga(rinci ? "ringkas" : "rinci")}
+            aria-pressed={rinci}
+            data-testid="menu-rincian-harga"
+            title="Tampilkan / sembunyikan kolom HPP Dine-in, Markup, Harga Saran, dan Saran Bulat"
+            className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition ${
+              rinci
+                ? "border-stone-800 bg-stone-800 text-white"
+                : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50"
+            }`}
+          >
+            {rinci ? "Sembunyikan rincian harga" : "Rincian harga"}
+          </button>
+        )}
         {tampilan === "ikon" && (
           <span className="text-xs text-stone-400">
             Kartunya SAMA PERSIS dengan yang dilihat kasir — termasuk potongan fotonya.
@@ -323,7 +353,7 @@ export function MenuListPage() {
             kunci={(m) => m.id}
             kosong="Belum ada menu di kategori ini."
             tetap
-            minLebar="min-w-[76rem]"
+            minLebar={rinci ? "min-w-[76rem]" : "min-w-[46rem]"}
             kolom={[
               {
                 judul: "Kode",
@@ -361,9 +391,10 @@ export function MenuListPage() {
                   </>
                 ),
               },
-              { judul: "HPP", kanan: true, kelasJudul: "w-28", sel: (m) => formatRupiah(m.hpp) },
+              { judul: <Istilah k="hpp" />, kanan: true, kelasJudul: "w-28", sel: (m) => formatRupiah(m.hpp) },
               {
                 judul: "HPP Dine-in",
+                sembunyi: !rinci,
                 kanan: true,
                 // turunan HPP: hanya berguna berdampingan dengan kolom lain
                 hp: "lewat",
@@ -372,7 +403,8 @@ export function MenuListPage() {
                 sel: (m) => formatRupiah(m.hpp_dine_in),
               },
               {
-                judul: "Markup",
+                judul: <Istilah k="markup" />,
+                sembunyi: !rinci,
                 kanan: true,
                 hp: "lewat",
                 kelasJudul: "w-20",
@@ -380,6 +412,7 @@ export function MenuListPage() {
               },
               {
                 judul: "Harga Saran",
+                sembunyi: !rinci,
                 kanan: true,
                 hp: "lewat",
                 kelasJudul: "w-32",
@@ -387,6 +420,7 @@ export function MenuListPage() {
               },
               {
                 judul: "Saran Bulat",
+                sembunyi: !rinci,
                 kanan: true,
                 hp: "lewat",
                 kelasJudul: "w-32",
@@ -400,7 +434,7 @@ export function MenuListPage() {
                 sel: (m) => formatRupiah(m.harga_jual),
               },
               {
-                judul: "Food Cost",
+                judul: <Istilah k="food_cost" />,
                 kanan: true,
                 kelasJudul: "w-28",
                 sel: (m) => <FoodCost persen={m.food_cost_persen} maks={foodCostMaks} />,

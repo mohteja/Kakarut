@@ -45,7 +45,33 @@ export function Card({
  * `besar` mempertahankan ukuran angka Dashboard, yang memang berdiri sendiri
  * sebagai layar ringkasan; halaman lain memakai ukuran yang lebih kecil karena
  * kartunya duduk di atas tabel yang jadi isi utamanya.
+ *
+ * WARNA: bawaannya gelap. Oranye adalah warna tombol dan peringatan aplikasi
+ * ini, jadi omzet yang dicetak oranye terbaca sebagai "ada yang perlu
+ * dikerjakan". `warna` hanya untuk angka yang memang punya arti — hijau/merah
+ * untuk masuk/keluar atau untung/rugi, kuning untuk yang menunggu.
+ *
+ * ANGKA PANJANG: "Rp 1.234.567.890" di kartu selebar setengah layar HP keluar
+ * dari kotaknya. Angkanya TIDAK disingkat (uang yang dibulatkan bukan lagi
+ * uang yang bisa dicocokkan) — hurufnya yang mengecil mengikuti panjang
+ * angka DAN lebar kartunya (`ukuranAngka`), dan sebagai jaring terakhir ia
+ * boleh patah baris.
  */
+/**
+ * Ukuran huruf angka kartu ringkasan: sebesar mungkin sampai `maks`, tetapi
+ * tak pernah lebih lebar dari kartunya.
+ *
+ * `cqw` = 1% lebar kartu (pembungkusnya `@container`). Satu karakter angka
+ * tebal ±0,6em, jadi `100cqw / (panjang × 0,6)` adalah ukuran terbesar yang
+ * masih muat sebaris. Ambang berdasar lebar LAYAR tak bisa dipakai di sini:
+ * kartu di laptop 1024px (empat sebaris di samping menu) sama sempitnya
+ * dengan kartu di HP (dua sebaris).
+ */
+function ukuranAngka(teks: string, maksRem: number): string {
+  const muat = 100 / (Math.max(teks.length, 1) * 0.6);
+  return `clamp(0.75rem, ${muat.toFixed(2)}cqw, ${maksRem}rem)`;
+}
+
 export function StatCard({
   label,
   value,
@@ -53,7 +79,7 @@ export function StatCard({
   warna = "text-stone-800",
   besar = false,
 }: {
-  label: string;
+  label: ReactNode;
   value: string;
   /** baris kecil di bawah angka — dari mana angkanya, atau apa yang tak ikut */
   sub?: ReactNode;
@@ -61,9 +87,16 @@ export function StatCard({
   besar?: boolean;
 }) {
   return (
-    <Card className="p-4">
+    <Card className="@container p-4">
       <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">{label}</div>
-      <div className={`mt-1 font-bold ${besar ? "text-2xl" : "text-xl"} ${warna}`}>{value}</div>
+      {/* Kelas ukuran = cadangan untuk peramban lama yang tak kenal `cqw`
+          (deklarasi `style`-nya diabaikan); patah baris = jaring terakhir. */}
+      <div
+        className={`mt-1 font-bold tabular-nums [overflow-wrap:anywhere] ${besar ? "text-2xl" : "text-xl"} ${warna}`}
+        style={{ fontSize: ukuranAngka(value, besar ? 1.5 : 1.25) }}
+      >
+        {value}
+      </div>
       {sub && <div className="mt-0.5 text-xs text-stone-500">{sub}</div>}
     </Card>
   );

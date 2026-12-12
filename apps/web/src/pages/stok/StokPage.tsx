@@ -31,6 +31,8 @@ import {
   inputClass,
 } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
+import { MenuLainnya } from "../../components/MenuLainnya";
+import { ClipboardCheck, ClipboardList, FileClock, PackagePlus } from "lucide-react";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { CatatWasteModal } from "./CatatWasteModal";
 import { StokPerlengkapanTab } from "./StokPerlengkapanTab";
@@ -176,38 +178,72 @@ export function StokPage() {
       <PageTitle
         aksi={
           !isKantorData && tab !== "menu" ? (
-            <div className="flex flex-wrap gap-2">
-              {/* ACC/Tolak selisih kini per produk di dalam Riwayat Stock Opname. */}
+            /* SATU tombol utama per tab (+ SO Harian sebagai pendamping di
+               tab bahan, karena dikerjakan tiap hari); sisanya di "Lainnya".
+               Dulu lima tombol sejajar — di HP itu satu layar penuh sebelum
+               daftar stoknya terlihat. */
+            <div className="flex flex-wrap items-center gap-2">
+              <MenuLainnya
+                aksi={[
+                  /* ACC/Tolak selisih kini per produk di dalam Riwayat SO. */
+                  tab === "bahan" && {
+                    label: "Riwayat SO",
+                    ikon: FileClock,
+                    ke: "/stok/opname/riwayat",
+                    keterangan: "Riwayat stock opname bahan baku",
+                  },
+                  /* Stok Awal = saldo pembuka stok yang sudah ada (onboarding) */
+                  tab === "bahan" &&
+                    isManajemen && {
+                      label: "Stok Awal",
+                      ikon: PackagePlus,
+                      ke: "/stok/awal",
+                      keterangan: "Isi saldo pembuka stok yang sudah ada",
+                    },
+                  /* DUA jalur opname terpisah — bahan baku vs perlengkapan;
+                     keduanya dilakukan staf cabang & CK dari halaman Stok ini.
+                     Yang bukan milik tab ini pindah ke sini. */
+                  tab === "bahan"
+                    ? {
+                        label: "SO Perlengkapan",
+                        ikon: ClipboardCheck,
+                        ke: "/stok/opname-perlengkapan",
+                        keterangan: "Stock opname perlengkapan",
+                      }
+                    : {
+                        label: "SO Mingguan (bahan baku)",
+                        ikon: ClipboardList,
+                        ke: "/stok/opname",
+                        keterangan: "Stock opname bahan baku — hitung semua",
+                      },
+                ]}
+              />
               {tab === "bahan" && (
-                <Link to="/stok/opname/riwayat" className={btnSecondary}>
-                  🕑 Riwayat
+                <Link
+                  to="/stok/cek-harian"
+                  className={btnSecondary}
+                  title="Cek cepat tiap hari: tandai ada / tidak ada"
+                >
+                  SO Harian
                 </Link>
               )}
-              {/* Stok Awal = saldo pembuka stok yang sudah ada (onboarding) */}
-              {tab === "bahan" && isManajemen && (
-                <Link to="/stok/awal" className={btnSecondary}>
-                  📦 Stok Awal
+              {tab === "bahan" ? (
+                <Link
+                  to="/stok/opname"
+                  className={btnPrimary}
+                  title="Stock opname mingguan: hitung semua bahan"
+                >
+                  SO Mingguan
+                </Link>
+              ) : (
+                <Link
+                  to="/stok/opname-perlengkapan"
+                  className={btnPrimary}
+                  title="Stock opname perlengkapan"
+                >
+                  SO Perlengkapan
                 </Link>
               )}
-              {/* DUA jalur opname terpisah — bahan baku vs perlengkapan; keduanya
-                  dilakukan staf cabang & CK dari halaman Stok ini */}
-              {tab === "bahan" && (
-                <Link to="/stok/cek-harian" className={btnSecondary}>
-                  ✅ Cek Harian
-                </Link>
-              )}
-              <Link
-                to="/stok/opname"
-                className={tab === "bahan" ? btnPrimary : btnSecondary}
-              >
-                📋 SO Mingguan (Full Count)
-              </Link>
-              <Link
-                to="/stok/opname-perlengkapan"
-                className={tab === "perlengkapan" ? btnPrimary : btnSecondary}
-              >
-                🧰 Opname Perlengkapan
-              </Link>
             </div>
           ) : undefined
         }
@@ -226,7 +262,7 @@ export function StokPage() {
         <Card className="p-6 text-center text-sm text-stone-500">
           🏢 <b>Kantor</b> tidak menyimpan stok. Pilih cabang <b>store</b> (menyimpan bahan &
           menjual menu) atau <b>Central Kitchen</b> (menyimpan bahan produksi) di pemilih
-          <b> "Dari Kantor — data cabang"</b> di atas.
+          <b> "Data cabang"</b> di atas.
         </Card>
       )}
 
@@ -440,7 +476,6 @@ export function StokPage() {
           <StatCard
             label={terfilter && !hargaDitahan ? "Nilai Stok (terfilter)" : "Nilai Stok"}
             value={formatRupiah(nilai.nilai)}
-            warna="text-orange-600"
             sub={
               <>
                 {nilai.bahan_bernilai} bahan · dinilai dengan harga beli terkini

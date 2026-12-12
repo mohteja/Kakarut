@@ -1,3 +1,4 @@
+import { Istilah } from "../../components/Istilah";
 import { BatalSajianModal, type IzinBatalIsian } from "../pesanan/BatalSajianModal";
 import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type SaldoPoinMember, type KanalJual, type VersiAturanKasir } from "@kakarut/shared";
 import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
@@ -2145,7 +2146,7 @@ export function KasirPage() {
               </div>}
               {langkahBayar === "resume" && pb1 > 0 && (
                 <div className="flex justify-between text-sm text-stone-600">
-                  <span>PB1 ({pb1Conf?.pb1_rate}%)</span>
+                  <span><Istilah k="pb1" /> ({pb1Conf?.pb1_rate}%)</span>
                   <span>{formatRupiah(pb1)}</span>
                 </div>
               )}

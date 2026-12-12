@@ -311,7 +311,7 @@ export function OpnamePage() {
         </button>
         <div className="min-w-0 flex-1">
           <div className="truncate text-base font-bold text-stone-800">
-            SO Mingguan (Weekly Full Count) — {auth?.branch?.nama ?? namaCabang}
+            SO Mingguan (hitung semua) — {auth?.branch?.nama ?? namaCabang}
           </div>
           <div className="truncate text-xs text-stone-500">
             {formatTanggal(hariIniWIB())} · {subJudul}

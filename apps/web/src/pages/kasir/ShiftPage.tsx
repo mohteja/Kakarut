@@ -258,7 +258,7 @@ export function ShiftPage() {
               <Stat label="Penjualan tunai" value={rp(aktif.penjualan_tunai)} />
               <Stat label="Non-tunai" value={formatRupiah(aktif.penjualan_nontunai)} />
               <Stat label="Transaksi" value={`${aktif.jumlah_transaksi}×`} />
-              <Stat label="Kas seharusnya" value={rp(aktif.kas_sistem)} warna="text-orange-600" />
+              <Stat label="Kas seharusnya" value={rp(aktif.kas_sistem)} />
             </div>
             <div className="my-2 text-sm">Kas masuk {formatRupiah(aktif.kas_masuk ?? 0)} · Kas keluar {formatRupiah(aktif.kas_keluar ?? 0)}</div>
             {kasir && !terkunci && <MutasiKas key={aktif.id} shiftId={aktif.id} branchQuery={branchQuery}/>}
