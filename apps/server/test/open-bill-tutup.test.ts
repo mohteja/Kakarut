@@ -226,7 +226,7 @@ describe("KasirPage: kegagalan simpan bill tidak boleh dibaca dari potret lama",
   });
 
   it("kegagalannya ditangkap penanda lokal di dalam `.catch`", () => {
-    expect(KASIR).toMatch(/let gagal = false;\s*\n\s*await simpanBill\.mutateAsync\(\)\.catch\(\(\) => \{/);
+    expect(KASIR).toMatch(/let gagal = false;\s*\n\s*await simpanBill\.mutateAsync\((?:undefined)?\)\.catch\(\(\) => \{/);
     expect(KASIR).toContain("if (gagal) return;");
   });
 
