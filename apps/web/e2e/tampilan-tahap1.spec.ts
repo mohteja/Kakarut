@@ -10,7 +10,7 @@
 import { expect, test } from "@playwright/test";
 import {
   KASIR_EMAIL, KASIR_PASS, OWNER_EMAIL, OWNER_PASS,
-  absenMasuk, kosongkanMeja, login, pastikanShiftTerbuka, pilihMeja,
+  absenMasuk, kosongkanMeja, login, masukLewatSesi, pastikanShiftTerbuka, pilihMeja,
 } from "./util";
 
 test.describe("kasir di layar HP", () => {
@@ -55,8 +55,10 @@ test.describe("kasir di layar HP", () => {
   });
 });
 
-test("menu samping: kelompok dilipat, pilihannya diingat, halaman aktif membukanya", async ({ page }) => {
-  await login(page, OWNER_EMAIL, OWNER_PASS);
+test("menu samping: kelompok dilipat, pilihannya diingat, halaman aktif membukanya", async ({ page, request }) => {
+  // Sesi ditanam: jatah /auth/login (10 per 5 menit per akun) dipakai spec
+  // yang memang menguji layar login.
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   const nav = page.locator("aside nav");
   const tombol = (id: string) => page.getByTestId(`nav-grup-${id}`).getByRole("button").first();
 

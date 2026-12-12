@@ -68,8 +68,8 @@ export function Penjelasan({
       <button
         type="button"
         data-testid={`penjelasan-tutup-${id}`}
-        aria-label="Tutup penjelasan"
-        title={`Tutup — bisa dibuka lagi lewat tombol “${judul}”`}
+        aria-label="Sembunyikan penjelasan"
+        title={`Sembunyikan — bisa dibuka lagi lewat tombol “${judul}”`}
         onClick={() => atur(false)}
         className="-mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-blue-700 hover:bg-blue-100"
       >

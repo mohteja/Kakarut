@@ -3,13 +3,15 @@
  * pemilih cabang, dan kotak penjelasan yang bisa ditutup.
  */
 import { expect, test } from "@playwright/test";
-import { OWNER_EMAIL, OWNER_PASS, login } from "./util";
+import { OWNER_EMAIL, OWNER_PASS, masukLewatSesi } from "./util";
 
 /** Emoji bergambar (bukan panah/tanda baca) — yang dulu jadi ikon sidebar. */
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
-test("menu samping: tiap tautan berikon garis, tanpa emoji", async ({ page }) => {
-  await login(page, OWNER_EMAIL, OWNER_PASS);
+test("menu samping: tiap tautan berikon garis, tanpa emoji", async ({ page, request }) => {
+  // Sesi ditanam, bukan lewat layar login: /auth/login dibatasi 10 per 5 menit
+  // per akun, dan spec ini berjalan di ujung suite saat jatahnya sudah habis.
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   const tautan = page.locator("aside nav a");
   await expect(tautan.first()).toBeVisible({ timeout: 10_000 });
   const daftar = await tautan.evaluateAll((els) =>
@@ -20,8 +22,10 @@ test("menu samping: tiap tautan berikon garis, tanpa emoji", async ({ page }) =>
   expect(daftar.filter((d) => EMOJI.test(d.teks)).map((d) => d.teks), "tautan masih memakai emoji").toEqual([]);
 });
 
-test("Beranda: lokasi dipilih lewat satu pemilih, bukan deretan tombol", async ({ page }) => {
-  await login(page, OWNER_EMAIL, OWNER_PASS);
+test("Beranda: lokasi dipilih lewat satu pemilih, bukan deretan tombol", async ({ page, request }) => {
+  // Sesi ditanam, bukan lewat layar login: /auth/login dibatasi 10 per 5 menit
+  // per akun, dan spec ini berjalan di ujung suite saat jatahnya sudah habis.
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await expect(page).toHaveURL(/\/dashboard/);
   const pemilih = page.getByLabel("Pilih lokasi beranda", { exact: true });
   await expect(pemilih).toBeVisible({ timeout: 10_000 });
@@ -38,8 +42,10 @@ test("Beranda: lokasi dipilih lewat satu pemilih, bukan deretan tombol", async (
   await expect(page.getByText(new RegExp(`· ${nama.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · Halo`))).toBeVisible();
 });
 
-test("penjelasan halaman: bisa ditutup, diingat, dan dibuka lagi", async ({ page }) => {
-  await login(page, OWNER_EMAIL, OWNER_PASS);
+test("penjelasan halaman: bisa ditutup, diingat, dan dibuka lagi", async ({ page, request }) => {
+  // Sesi ditanam, bukan lewat layar login: /auth/login dibatasi 10 per 5 menit
+  // per akun, dan spec ini berjalan di ujung suite saat jatahnya sudah habis.
+  await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/pengaturan/satuan");
   const kotak = page.getByTestId("penjelasan-satuan");
