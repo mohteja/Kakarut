@@ -6926,6 +6926,15 @@ export interface KejadianTeraDto {
 }
 
 /** Data hukum penjual yang tercetak di tiap faktur ZATCA sebuah cabang. */
+/** Status unit penerbit ZATCA satu cabang (CHECK `zatca_unit_status`). */
+export type StatusUnitZatca = "draf" | "aktif";
+/** Lingkungan Fatoora server ini (CHECK `zatca_unit_lingkungan`). */
+export type LingkunganZatca = "sandbox" | "simulation" | "production";
+/** Status pelaporan dokumen ke ZATCA. */
+export type StatusDokumenZatca = "menunggu" | "dilaporkan" | "ditolak";
+/** Jenis dokumen yang diterbitkan kasir. */
+export type JenisDokumenZatca = "faktur" | "nota_kredit";
+
 export interface PenjualZatcaDto {
   nama: string;
   nomorVat: string;
@@ -6943,7 +6952,7 @@ export interface UnitZatcaDto {
   branch_id: string;
   cabang: string;
   /** null = cabang ini belum punya unit */
-  status: "draf" | "aktif" | null;
+  status: StatusUnitZatca | null;
   penjual: PenjualZatcaDto | null;
   /** jumlah dokumen yang sudah diterbitkan unit ini */
   icv: number;
@@ -6954,7 +6963,7 @@ export interface UnitZatcaDto {
 export interface StatusZatcaDto {
   /** pengelola server sudah menyetel alamat Fatoora dan kunci induk */
   tersedia: boolean;
-  lingkungan: "sandbox" | "simulation" | "production";
+  lingkungan: LingkunganZatca;
   /** hanya perusahaan Arab Saudi yang bisa menerbitkan faktur ZATCA */
   berlaku: boolean;
   unit: UnitZatcaDto[];
@@ -6962,12 +6971,12 @@ export interface StatusZatcaDto {
 export interface DokumenZatcaDto {
   id: string;
   branch_id: string;
-  jenis: "faktur" | "nota_kredit";
+  jenis: JenisDokumenZatca;
   nomor: string;
   icv: number;
   total: number;
   vat: number;
-  status: "menunggu" | "dilaporkan" | "ditolak";
+  status: StatusDokumenZatca;
   keterangan: string | null;
   catatan: { kode: string; pesan: string }[];
   percobaan: number;
