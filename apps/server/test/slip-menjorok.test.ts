@@ -1,4 +1,4 @@
-import { EscPosBuilder, buildOrderSlipBytes, type PelukisTeks } from "@kakarut/shared";
+import { EscPosBuilder, buildBonBytes, buildOrderSlipBytes, buildReceiptBytes, type PelukisTeks } from "@kakarut/shared";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -68,5 +68,59 @@ describe("slip pesanan: add-on & catatan menjorok", () => {
     };
     new EscPosBuilder(32, pelukis).menjorok("   * ", "بدون سكر");
     expect(diminta).toEqual(["   * بدون سكر"]);
+  });
+});
+
+describe("struk pembayaran & bon tagihan: add-on & catatan menjorok", () => {
+  const item = {
+    nama: "Mie Ayam",
+    qty: 2,
+    hargaSatuan: 21000,
+    lineTotal: 54000,
+    addons: [{ nama: "Extra mie", jumlah: 2, harga: 3000 }],
+    catatan: "pedas sekali, telurnya setengah matang ya",
+  };
+  const opsi = { charsPerLine: 32, feedLines: 0, cut: false, drawerKick: false };
+  const HARAP = "  + Extra mie x2 (+Rp6.000)\n  * pedas sekali, telurnya\n    setengah matang ya\n";
+
+  it("INTI struk: harga add-on tetap di dalam kurung, lanjutan catatan menjorok", () => {
+    const t = latin(
+      buildReceiptBytes(
+        {
+          companyNama: "Kedai",
+          showAlamat: false,
+          branchNama: "Pusat",
+          nomor: "TRX-1",
+          waktu: "01/12 10.00",
+          isDineIn: true,
+          items: [item],
+          subtotal: 54000,
+          pb1Amount: 0,
+          total: 54000,
+          metodeBayar: "tunai",
+        },
+        opsi,
+      ),
+    );
+    expect(t).toContain(HARAP);
+  });
+
+  it("INTI bon tagihan: sama dengan struk", () => {
+    const t = latin(
+      buildBonBytes(
+        {
+          companyNama: "Kedai",
+          branchNama: "Pusat",
+          waktu: "01/12 10.00",
+          isDineIn: true,
+          items: [item],
+          subtotal: 54000,
+          pb1Amount: 0,
+          total: 54000,
+        },
+        opsi,
+      ),
+    );
+    expect(t).toContain(HARAP);
   });
 });

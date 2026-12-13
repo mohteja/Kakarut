@@ -116,6 +116,28 @@ const kasus: { data: ReceiptData; opsi: ReceiptOptions }[] = [
   // Indonesia: angka yang sama dicetak rupiah bulat, PB1, QRIS — pembanding
   // bahwa jalur lama tak bergeser.
   { data: { ...dasar, negara: "ID", fiskal: null }, opsi: opsi(32) },
+  // Add-on & catatan panjang: baris MENJOROK (awalan + lanjutan berspasi).
+  ...[32, 48].map((kolom) => ({
+    data: {
+      ...dasar,
+      negara: "ID",
+      fiskal: null,
+      items: [
+        {
+          nama: "Mie Ayam",
+          qty: 2,
+          hargaSatuan: 21000,
+          lineTotal: 54000,
+          addons: [
+            { nama: "Extra mie", jumlah: 2, harga: 3000 },
+            { nama: "Tanpa sayur", jumlah: 1, harga: 0 },
+          ],
+          catatan: "pedas sekali, telurnya setengah matang ya, kuahnya dipisah",
+        },
+      ],
+    },
+    opsi: opsi(kolom),
+  })),
 ];
 for (const k of kasus) {
   keluar.push(JSON.stringify({ jenis: "struk", data: k.data, opsi: k.opsi, hex: hex(buildReceiptBytes(k.data, k.opsi)) }));
@@ -164,6 +186,28 @@ const kasusLukis: { data: ReceiptData; opsi: ReceiptOptions }[] = [
   { data: { ...arab, refundTotal: 1.5, salinan: true, fiskal: null }, opsi: opsi(48) },
   // Indonesia DENGAN pelukis: tak satu baris pun digambar selama teksnya Latin.
   { data: { ...dasar, negara: "ID", fiskal: null }, opsi: opsi(32) },
+  // Add-on & catatan panjang: baris MENJOROK (awalan + lanjutan berspasi).
+  ...[32, 48].map((kolom) => ({
+    data: {
+      ...dasar,
+      negara: "ID",
+      fiskal: null,
+      items: [
+        {
+          nama: "Mie Ayam",
+          qty: 2,
+          hargaSatuan: 21000,
+          lineTotal: 54000,
+          addons: [
+            { nama: "Extra mie", jumlah: 2, harga: 3000 },
+            { nama: "Tanpa sayur", jumlah: 1, harga: 0 },
+          ],
+          catatan: "pedas sekali, telurnya setengah matang ya, kuahnya dipisah",
+        },
+      ],
+    },
+    opsi: opsi(kolom),
+  })),
 ];
 for (const k of kasusLukis) {
   const o = { ...k.opsi, pelukis: pelukisTiruan };

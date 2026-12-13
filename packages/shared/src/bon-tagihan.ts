@@ -32,7 +32,15 @@
 import { EscPosBuilder } from "./escpos";
 import { penerjemahKertas } from "./label-kertas";
 import { labelCabangNegara } from "./order-slip";
-import { formatRupiahAscii, labelPajakKertas, teksAddonKertas, type AddonKertas, type ReceiptOptions } from "./receipt";
+import {
+  AWALAN_ADDON_KERTAS,
+  AWALAN_CATATAN_KERTAS,
+  formatRupiahAscii,
+  isiAddonKertas,
+  labelPajakKertas,
+  type AddonKertas,
+  type ReceiptOptions,
+} from "./receipt";
 
 export interface BonItem {
   nama: string;
@@ -150,8 +158,10 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
     const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : it.qty.toFixed(2);
     const tag = it.tag ? ` (${it.tag})` : "";
     b.line(`  ${qtyStr} x ${rp(it.hargaSatuan)}${tag}`, rp(it.lineTotal));
-    for (const a of it.addons ?? []) b.text(teksAddonKertas(a, data.negara));
-    if (it.catatan?.trim()) b.text(`  * ${it.catatan.trim()}`);
+    // `menjorok`, bukan `text`: `text` membuang spasi depan, jadi add-on &
+    // catatan dulu tercetak sejajar nama menu. Sama dengan struk.
+    for (const a of it.addons ?? []) b.menjorok(AWALAN_ADDON_KERTAS, isiAddonKertas(a, data.negara));
+    if (it.catatan?.trim()) b.menjorok(AWALAN_CATATAN_KERTAS, it.catatan.trim());
   }
   b.divider();
 

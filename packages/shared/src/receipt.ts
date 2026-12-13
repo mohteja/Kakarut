@@ -35,8 +35,17 @@ export interface AddonKertas {
  * angka add-on di sana terbaca sebagai baris tagihan kedua.
  */
 export function teksAddonKertas(a: AddonKertas, negara?: string | null): string {
+  return `${AWALAN_ADDON_KERTAS}${isiAddonKertas(a, negara)}`;
+}
+
+/** Awalan baris add-on & catatan di struk/bon — dicetak MENJOROK (`b.menjorok`). */
+export const AWALAN_ADDON_KERTAS = "  + ";
+export const AWALAN_CATATAN_KERTAS = "  * ";
+
+/** Isi baris add-on tanpa awalannya: "Extra mie x2 (+Rp6.000)". */
+export function isiAddonKertas(a: AddonKertas, negara?: string | null): string {
   const tambah = a.harga * a.jumlah;
-  return `  + ${teksAddon(a)}${tambah > 0 ? ` (+${formatRupiahAscii(tambah, negara)})` : ""}`;
+  return `${teksAddon(a)}${tambah > 0 ? ` (+${formatRupiahAscii(tambah, negara)})` : ""}`;
 }
 
 export interface ReceiptData {
@@ -203,8 +212,10 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
     const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : it.qty.toFixed(2);
     const tag = it.tag ? ` (${it.tag})` : "";
     b.line(`  ${qtyStr} x ${rp(it.hargaSatuan)}${tag}`, rp(it.lineTotal));
-    for (const a of it.addons ?? []) b.text(teksAddonKertas(a, data.negara));
-    if (it.catatan?.trim()) b.text(`  * ${it.catatan.trim()}`);
+    // `menjorok`, bukan `text`: `text` membuang spasi depan, jadi add-on &
+    // catatan dulu tercetak sejajar nama menu. Cermin `_teksMenjorok` ponsel.
+    for (const a of it.addons ?? []) b.menjorok(AWALAN_ADDON_KERTAS, isiAddonKertas(a, data.negara));
+    if (it.catatan?.trim()) b.menjorok(AWALAN_CATATAN_KERTAS, it.catatan.trim());
   }
   b.divider();
 
