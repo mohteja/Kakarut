@@ -35,6 +35,7 @@ import { suratReset, suratResetTeks, suratVerifikasi, suratVerifikasiTeks } from
 import { autoTerimaUndanganEmail } from "../onboarding/service";
 import { GUEST } from "../../seed/guest";
 import { buatSesi, companyDto } from "./session";
+import { tukarTokenUat } from "../uat-login/service";
 import {
   PESAN_DAFTAR,
   PESAN_LOGIN,
@@ -510,6 +511,20 @@ export const authRoutes = new Hono<AppEnv>()
     // (buat perusahaan / terima undangan). buatSesi mengembalikan company null.
     return c.json(await buatSesi(user));
   })
+  /*
+   * PINTU MASUK UJI (UAT) — tukar token tautan dengan sesi TANPA password &
+   * OTP (permintaan pemilik 2026-12-14: super admin bisa menguji tiap peran).
+   * `tukarTokenUat` menolak 404 bila pintu UAT mati (produksi normal), jadi
+   * rute ini bukan pintu belakang. Tanpa rate-limit login: tak ada password
+   * yang bisa ditebak, dan hanya berlaku di non-produksi/UAT.
+   */
+  .post(
+    "/uat-login",
+    zValidator("json", z.object({ token: z.string().min(1) }).strict()),
+    async (c) => {
+      return c.json(await tukarTokenUat(c.req.valid("json").token));
+    },
+  )
   // KELUAR — cabut token perangkat INI (klaim `jti`) sampai kedaluwarsanya.
   // Perangkat lain yang masuk dengan akun yang sama tetap berjalan. Token lama
   // tanpa `jti` tak bisa dicabut satu per satu (mati sendiri ≤ 12 jam); untuk

@@ -1,5 +1,6 @@
 DELETE /api/admin/error-log
 DELETE /api/admin/sistem/backup/:id
+DELETE /api/admin/uat-login/:id
 DELETE /api/bahan/:id
 DELETE /api/biaya/:id
 DELETE /api/customer/:id
@@ -40,6 +41,7 @@ GET /api/admin/sistem/backup/:id/unduh
 GET /api/admin/sistem/smtp
 GET /api/admin/tenants
 GET /api/admin/tenants/:id
+GET /api/admin/uat-login
 GET /api/aturan-kasir
 GET /api/aturan-kasir/member/:id
 GET /api/aturan-kasir/status-member
@@ -216,6 +218,7 @@ POST /api/admin/sistem/reset-demo
 POST /api/admin/sistem/sapu-unggahan
 POST /api/admin/sistem/smtp/test-email
 POST /api/admin/tenants
+POST /api/admin/uat-login
 POST /api/auth/forgot-password
 POST /api/auth/guest
 POST /api/auth/login
@@ -227,6 +230,7 @@ POST /api/auth/register
 POST /api/auth/resend-verification
 POST /api/auth/reset-password
 POST /api/auth/reset-password/cek
+POST /api/auth/uat-login
 POST /api/auth/verify-email
 POST /api/bahan
 POST /api/bahan/:id/harga

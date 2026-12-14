@@ -3915,3 +3915,40 @@ export const zatcaDokumen = pgTable("zatca_dokumen", {
   check("zatca_dokumen_jenis", sql`${t.jenis} in ('faktur','nota_kredit')`),
   check("zatca_dokumen_icv", sql`${t.icv} >= 1`),
 ]);
+
+/*
+ * TAUTAN LOGIN UAT (pintu masuk uji). Super admin membuat tautan per peran
+ * untuk sebuah perusahaan; membuka tautannya = sesi untuk peran itu TANPA
+ * password & OTP. HANYA diterima server non-produksi atau yang di-set
+ * UAT_LOGIN=1 (lihat `config/env.ts` + `lib/uat-login.ts`) — tak pernah jadi
+ * pintu belakang di produksi normal. Barisnya menunjuk perusahaan + peran
+ * (+ cabang untuk peran lantai) yang disalurkan ke `buatSesi`.
+ */
+export const uatLoginLinks = pgTable(
+  "uat_login_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Token acak yang dibawa URL — ditampilkan apa adanya (hanya UAT). */
+    token: text("token").notNull().unique(),
+    /** Label bebas, mis. "Kasir cabang A (UAT)". */
+    label: text("label").notNull(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    role: userRoleEnum("role").notNull(),
+    /** Cabang untuk peran lantai (kasir/tim/kitchen/bar); null = lintas cabang. */
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    /** Dicabut = tak bisa dipakai lagi (baris tetap untuk jejak). */
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("uat_login_links_company_idx").on(t.companyId),
+    check(
+      "uat_login_links_cashier_branch_ck",
+      sql`${t.role}::text NOT IN ('cashier','tim','kitchen','bar') OR ${t.branchId} IS NOT NULL`,
+    ),
+  ],
+);

@@ -142,7 +142,10 @@ describe("daftar kosong tak pernah mengaku kosong saat pemuatannya gagal", () =>
      * dipaku supaya penyusutannya terlihat dan pertumbuhannya ditanyai, bukan
      * supaya ia dianggap beres.
      */
-    expect(peta.get("LAIN") ?? 0).toBeLessThanOrEqual(45);
+    // 45 → 46: UatLoginPage (panel super admin tautan UAT) menambah satu
+    // kueri daftar-pilihan (tenant/cabang untuk dropdown) yang memang tak
+    // membaca error-nya — bukan klaim "kosong" yang menyesatkan.
+    expect(peta.get("LAIN") ?? 0).toBeLessThanOrEqual(46);
   });
 
   it("daftar internal ditagih dua arah", () => {

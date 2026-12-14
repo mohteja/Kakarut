@@ -86,6 +86,9 @@ services:
       # Bawaannya AKTIF: seed membuat stok demo. Setel false untuk deploy
       # pertama yang datanya sungguhan.
       SEED_DEMO_STOCK: ${SEED_DEMO_STOCK:-}
+      # Pintu login UAT (tanpa password/OTP). Produksi normal MENOLAKnya; setel
+      # UAT_LOGIN=1 hanya di box UAT agar super admin bisa membuat tautan uji.
+      UAT_LOGIN: ${UAT_LOGIN:-}
     expose:
       - "3000"
     # ports:

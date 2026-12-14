@@ -60,6 +60,7 @@ import {
   Warehouse,
   Wrench,
   X, FlaskConicalIcon, BellRing, VolumeX,
+  KeyRound,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -602,6 +603,10 @@ export function Layout() {
               <NavLink to="/superadmin/error-log" className={linkClass}>
                 <Ikon i={TriangleAlert} />
                 Log Galat
+              </NavLink>
+              <NavLink to="/superadmin/uat-login" className={linkClass}>
+                <Ikon i={KeyRound} />
+                Tautan Login UAT
               </NavLink>
               <NavLink to="/superadmin/email" end className={linkClass}>
                 <Ikon i={Mail} />

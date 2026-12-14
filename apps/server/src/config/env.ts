@@ -199,6 +199,17 @@ const EnvSchema = z.object({
     .string()
     .default("true")
     .transform((v) => v !== "false" && v !== "0"),
+
+  /*
+   * PINTU MASUK UJI (UAT): "1" mengaktifkan tautan login tanpa password/OTP
+   * (lihat `lib/uat-login.ts`) MESKI NODE_ENV=production — untuk box UAT yang
+   * kebetulan berjalan sebagai production. Default mati. JANGAN set di server
+   * produksi sungguhan: siapa pun yang pegang tautannya masuk tanpa OTP.
+   */
+  UAT_LOGIN: z
+    .string()
+    .default("false")
+    .transform((v) => v === "1" || v === "true"),
 });
 
 const parsed = EnvSchema.parse(process.env);

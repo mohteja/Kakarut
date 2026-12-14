@@ -292,6 +292,8 @@ export const KECUALI: Record<string, string> = {
     "aliran BERKAS cadangan (octet-stream), bukan JSON — tak ada bentuk untuk diadu",
   "/zatca/dokumen/:id/xml":
     "aliran BERKAS XML faktur bertanda (application/xml), bukan JSON — isinya diperiksa verify-api §347",
+  "/admin/uat-login":
+    "amplop `{aktif, links}` panel super admin tautan UAT; elemen `UatLoginLinkDto` SENGAJA lokal (pintu uji khusus web, bukan kontrak mobile `@kakarut/shared`) — bentuknya diadu verify-api §374",
 };
 
 export const DETAIL: RuteDetail[] = [
