@@ -54,6 +54,7 @@ GET /api/biaya
 GET /api/biaya/rutin
 GET /api/cabang
 GET /api/company
+GET /api/company/email-stok
 GET /api/customer
 GET /api/customer/:id
 GET /api/gaji/karyawan
@@ -83,6 +84,7 @@ GET /api/laporan/diskon
 GET /api/laporan/durasi-pesanan
 GET /api/laporan/laba-rugi
 GET /api/laporan/menu-laris
+GET /api/laporan/nota
 GET /api/laporan/pembelian
 GET /api/laporan/selisih-pemakaian
 GET /api/laporan/tutup-toko

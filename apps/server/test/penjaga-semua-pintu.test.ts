@@ -402,6 +402,14 @@ const ATURAN: Aturan[] = [
     tulis: /await\s+kirimEmail(?:Diam)?\(/,
     penjaga: /rateLimit\(|\bbatas[A-Z]\w*/,
     dasar: {
+      "lib/email-stok.ts": {
+        pintu: 1,
+        alasan:
+          "email stok harian — dikirim PENJADWAL sekali per perusahaan per hari " +
+          "(klaim atomik di `peringatan_terkirim`), ke owner & admin aktif " +
+          "perusahaan itu sendiri. Tak ada pemanggil yang memilih alamat atau " +
+          "memicunya, jadi bukan relai",
+      },
       "lib/backup-peringatan.ts": {
         pintu: 1,
         alasan:

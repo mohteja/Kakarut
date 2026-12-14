@@ -1,0 +1,1 @@
+ALTER TABLE "companies" ADD COLUMN "email_stok_aktif" boolean DEFAULT false NOT NULL;
