@@ -66,11 +66,11 @@ GET /api/gaji/periode/:id
 GET /api/gaji/setelan
 GET /api/gaji/slip/:id
 GET /api/health
+GET /api/integrasi/tera
+GET /api/integrasi/tera/kejadian
 GET /api/jadwal-kerja
 GET /api/jadwal-kerja/saya
 GET /api/jadwal-kerja/shift
-GET /api/integrasi/tera
-GET /api/integrasi/tera/kejadian
 GET /api/karyawan
 GET /api/karyawan/:userId/aktivitas
 GET /api/karyawan/:userId/tempat
@@ -244,10 +244,10 @@ POST /api/gaji/periode/:id/buka
 POST /api/gaji/periode/:id/dibayar
 POST /api/gaji/periode/:id/final
 POST /api/gaji/periode/:id/hitung-ulang
-POST /api/jadwal-kerja/salin
-POST /api/jadwal-kerja/shift
 POST /api/integrasi/tera/kejadian/:id/ulang
 POST /api/integrasi/tera/kejadian/periksa-ditahan
+POST /api/jadwal-kerja/salin
+POST /api/jadwal-kerja/shift
 POST /api/karyawan
 POST /api/karyawan/undang
 POST /api/kategori
@@ -372,9 +372,9 @@ PUT /api/cabang/struk
 PUT /api/customer/:id
 PUT /api/gaji/karyawan/:userId
 PUT /api/gaji/setelan
+PUT /api/integrasi/tera
 PUT /api/jadwal-kerja
 PUT /api/jadwal-kerja/shift/:id
-PUT /api/integrasi/tera
 PUT /api/karyawan/:userId/tempat
 PUT /api/meja/tata-letak
 PUT /api/menu/:id
@@ -387,7 +387,7 @@ PUT /api/perlengkapan/:id/supplier
 PUT /api/pesan-meja-staf/pengaturan/qris
 PUT /api/piutang/member/:id/batas
 PUT /api/profil/pin
-PUT /api/ulasan
 PUT /api/reservasi/:id
 PUT /api/reservasi/tautan
+PUT /api/ulasan
 PUT /api/zatca/unit/:branchId

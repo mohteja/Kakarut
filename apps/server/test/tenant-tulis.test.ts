@@ -162,7 +162,11 @@ describe("BUKTI MERAH graf panggilan: satu pemanggil baru cukup untuk memerahkan
     // PASANGAN: yang lain tak ikut tumbang — tuduhannya tepat sasaran.
     expect(kotor.terbukti.has("createSale")).toBe(true);
     expect(kotor.terbukti.has("catatLogFaktur")).toBe(true);
-  });
+    // Batas waktu eksplisit: uji ini mem-parse SELURUH sumber server dua kali
+    // (sekali bersih, sekali tersuntik). ~2 dtk di mesin lokal, tapi di runner
+    // CI yang menjalankan berkas lain sejajar ia pernah melewati 5 dtk bawaan
+    // vitest — merah karena lambat, bukan karena salah.
+  }, 30_000);
 });
 
 describe("PREMIS pemindai: empat bentuk perakit baris yang semuanya NYATA di repo ini", () => {
