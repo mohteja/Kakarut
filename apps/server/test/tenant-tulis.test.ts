@@ -52,6 +52,8 @@ const BELUM_TERBUKTI = new Map<string, string>();
 const WARISAN = new Map<string, { situs: number; alasan: string }>([
   ["modules/ulasan/routes.ts", { situs: 1, alasan:
     "`companyId: n.companyId` — pintu publik tanpa sesi; `n` adalah nota yang dibaca `notaPublik` dari token unik `sales.ulasan_kode`, jadi ulasan memang milik tenant notanya" }],
+  ["modules/reservasi/publik.ts", { situs: 1, alasan:
+    "`companyId: b.companyId` — formulir publik tak punya token login; `b` adalah cabang yang dipilih dari token reservasi unik (`branches.reservasi_token`, cabang aktif) lalu dikunci FOR UPDATE ber-companyId tepat di atasnya. Tenant permintaan = tenant cabang pemilik tautan" }],
   ["modules/produksi/routes.ts", { situs: 1, alasan:
     "`companyId: b.companyId` — `b` adalah baris `productions` yang baru saja dibaca & di-CAS lewat `kunci` ber-companyId di pernyataan tepat di atasnya; barisnya maju tahap, jadi tenant-nya memang tenant induknya" }],
 ]);

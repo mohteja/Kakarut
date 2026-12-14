@@ -1,5 +1,6 @@
 import { PesanMejaPage } from "./pages/publik/PesanMejaPage";
 import { UlasanPage } from "./pages/publik/UlasanPage";
+import { PesanTempatPage } from "./pages/publik/PesanTempatPage";
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -58,6 +59,7 @@ const OperasionalPage = lazy(() => import("./pages/operasional/OperasionalPage")
 const TimBerandaPage = lazy(() => import("./pages/TimBerandaPage").then((m) => ({ default: m.TimBerandaPage })));
 const MemberPage = lazy(() => import("./pages/member/MemberPage").then((m) => ({ default: m.MemberPage })));
 const PiutangPage = lazy(() => import("./pages/member/PiutangPage").then((m) => ({ default: m.PiutangPage })));
+const ReservasiPage = lazy(() => import("./pages/member/ReservasiPage").then((m) => ({ default: m.ReservasiPage })));
 const LihatMenuPage = lazy(() => import("./pages/menu/LihatMenuPage").then((m) => ({ default: m.LihatMenuPage })));
 const MenuFormPage = lazy(() => import("./pages/menu/MenuFormPage").then((m) => ({ default: m.MenuFormPage })));
 const MenuListPage = lazy(() => import("./pages/menu/MenuListPage").then((m) => ({ default: m.MenuListPage })));
@@ -129,6 +131,7 @@ export default function App() {
   if (!ruteWebDikenal(pathname)) return <TidakDitemukanPage />;
   if (pathname === "/pesan-meja") return <PesanMejaPage />;
   if (pathname === "/ulasan") return <UlasanPage />;
+  if (pathname === "/pesan-tempat") return <PesanTempatPage />;
   if (pathname === "/tentang") return <LandingPage />;
   if (pathname === "/privasi") return <PrivasiPage />;
   if (pathname === "/syarat") return <SyaratPage />;
@@ -329,6 +332,7 @@ export default function App() {
               )}
               {/* Piutang member: kasir (terima pelunasan) + owner/admin (atur batas) */}
               {(isKasir || isManajemen) && <Route path="/piutang" element={<PiutangPage />} />}
+              {(isKasir || isManajemen) && <Route path="/reservasi" element={<ReservasiPage />} />}
               {/* Produksi/beli/bahan: manajemen + karyawan Central Kitchen
                   (server menolak tim non-CK; menu hanya tampil utk tim CK) */}
               {(isManajemen || isTim) && (

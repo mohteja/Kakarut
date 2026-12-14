@@ -1,4 +1,4 @@
-import { AlokasiBayar, rincian, sisaAlokasi, sisaUtangNota, type IsianAlokasi } from "./AlokasiBayar";
+import { AlokasiBayar, bagianDpNota, rincian, sisaAlokasi, sisaUtangNota, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import {
@@ -37,10 +37,12 @@ export function BatalPanel({
   const campuran = data.sale.metodeBayar === "campuran";
   // Nota piutang: refund/batal MENGURANGI utang member, bukan mengembalikan uang.
   const notaPiutang = data.sale.metodeBayar === "piutang";
-  const nonTunai = !campuran && !notaPiutang && data.sale.metodeBayar !== "tunai";
+  // Nota DP penuh: yang kembali saldo DP reservasinya, bukan uang laci.
+  const notaDp = data.sale.metodeBayar === "dp";
+  const nonTunai = !campuran && !notaPiutang && !notaDp && data.sale.metodeBayar !== "tunai";
   const [metodeKembali, setMetodeKembali] = useState<
     "tunai" | "qris" | "transfer" | null
-  >(campuran || nonTunai || notaPiutang ? null : "tunai");
+  >(campuran || nonTunai || notaPiutang || notaDp ? null : "tunai");
   // Satu kejadian pembatalan = satu kunci idempoten (pembatalan ganda ditolak
   // server juga, tapi kiriman ulang yang sama tak boleh jadi galat palsu).
   const refKejadian = useRef<string | null>(null);
@@ -80,6 +82,8 @@ export function BatalPanel({
         Transaksi <b>tetap tercatat</b> dengan tanda <b>DIBATALKAN</b>.{" "}
         {notaPiutang ? (
           <>Piutangnya <b>{formatRupiah(sisaUang)}</b> dihapus dari utang member</>
+        ) : notaDp ? (
+          <>DP <b>{formatRupiah(sisaUang)}</b> kembali ke saldo reservasinya</>
         ) : (
           <>Uang <b>{formatRupiah(sisaUang)}</b> dikembalikan dan dicatat di shift yang
           sedang buka</>
@@ -118,12 +122,17 @@ export function BatalPanel({
         />
       </label>
 
+      {notaDp && sisaUang > 0 && (
+        <div data-testid="batal-kembali-dp" className="rounded-lg bg-white px-3 py-2 text-xs text-amber-900">
+          Nota DP reservasi — tak ada uang dari laci; DP kembali ke saldo reservasinya. Owner memutuskan dikembalikan atau hangus di halaman Reservasi.
+        </div>
+      )}
       {notaPiutang && sisaUang > 0 && (
         <div data-testid="batal-kurangi-piutang" className="rounded-lg bg-white px-3 py-2 text-xs text-amber-900">
           Nota piutang — tak ada uang yang dikembalikan; piutang {data.sale.customerNama ?? "member"} berkurang {formatRupiah(potongPiutang)}.
         </div>
       )}
-      {campuran && sisaUang > 0 && <AlokasiBayar total={sisaUang} nilai={nilaiAlokasi} piutang={potongPiutang} ubah={v=>{refKejadian.current=null;setAlokasi(v);}}/>}
+      {campuran && sisaUang > 0 && <AlokasiBayar total={sisaUang} nilai={nilaiAlokasi} piutang={potongPiutang} dp={bagianDpNota(data.sale)} ubah={v=>{refKejadian.current=null;setAlokasi(v);}}/>}
       {nonTunai && sisaUang > 0 && (
         <div data-testid="batal-metode-kembali">
           <div className="text-xs font-medium text-red-900">
@@ -146,7 +155,7 @@ export function BatalPanel({
                 key={m}
                 type="button"
                 data-testid={`batal-metode-${m}`}
-                onClick={() => m !== "campuran" && m !== "piutang" && setMetodeKembali(m)}
+                onClick={() => m !== "campuran" && m !== "piutang" && m !== "dp" && setMetodeKembali(m)}
                 className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
                   metodeKembali === m
                     ? "border-red-600 bg-red-600 text-white"

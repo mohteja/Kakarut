@@ -1,4 +1,4 @@
-import { AlokasiBayar, rincian, sisaAlokasi, sisaUtangNota, type IsianAlokasi } from "./AlokasiBayar";
+import { AlokasiBayar, bagianDpNota, rincian, sisaAlokasi, sisaUtangNota, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { sisaPos, hitungUangSetelahRefund, nominalRefund, qtyDitagih } from "@kakarut/shared";
@@ -93,9 +93,11 @@ export function RefundPanel({
   const campuran = data.sale.metodeBayar === "campuran";
   // Nota piutang: refund/batal MENGURANGI utang member, bukan mengembalikan uang.
   const notaPiutang = data.sale.metodeBayar === "piutang";
-  const nonTunai = !campuran && !notaPiutang && data.sale.metodeBayar !== "tunai";
+  // Nota DP penuh: yang kembali saldo DP reservasinya, bukan uang laci.
+  const notaDp = data.sale.metodeBayar === "dp";
+  const nonTunai = !campuran && !notaPiutang && !notaDp && data.sale.metodeBayar !== "tunai";
   const [metodeKembali, setMetodeKembali] = useState<"tunai" | "qris" | "transfer" | null>(
-    campuran || nonTunai || notaPiutang ? null : "tunai",
+    campuran || nonTunai || notaPiutang || notaDp ? null : "tunai",
   );
 
   function ubah(id: string, delta: number, maks: number) {
@@ -220,12 +222,17 @@ export function RefundPanel({
         </div>
       )}
 
+      {notaDp && nominal > 0 && (
+        <div data-testid="refund-kembali-dp" className="rounded-lg bg-white px-3 py-2 text-xs text-amber-900">
+          Nota DP reservasi — tak ada uang dari laci; DP kembali ke saldo reservasinya. Owner memutuskan dikembalikan atau hangus di halaman Reservasi.
+        </div>
+      )}
       {notaPiutang && nominal > 0 && (
         <div data-testid="refund-kurangi-piutang" className="rounded-lg bg-white px-3 py-2 text-xs text-amber-900">
           Nota piutang — tak ada uang yang dikembalikan; piutang {data.sale.customerNama ?? "member"} berkurang {formatRupiah(potongPiutang)}.
         </div>
       )}
-      {campuran && nominal > 0 && <AlokasiBayar total={nominal} nilai={nilaiAlokasi} piutang={potongPiutang} ubah={v=>{refKejadian.current=null;setAlokasi(v);}}/>}
+      {campuran && nominal > 0 && <AlokasiBayar total={nominal} nilai={nilaiAlokasi} piutang={potongPiutang} dp={bagianDpNota(data.sale)} ubah={v=>{refKejadian.current=null;setAlokasi(v);}}/>}
       {nonTunai && (
         <div data-testid="pilih-metode-kembali">
           <div className="text-xs font-medium text-amber-900">
@@ -244,7 +251,7 @@ export function RefundPanel({
                 data-testid={`metode-kembali-${m}`}
                 onClick={() => {
                   if (metodeKembali !== m) refKejadian.current = null;
-                  m !== "campuran" && m !== "piutang" && setMetodeKembali(m);
+                  m !== "campuran" && m !== "piutang" && m !== "dp" && setMetodeKembali(m);
                 }}
                 className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
                   metodeKembali === m
@@ -289,7 +296,7 @@ export function RefundPanel({
           type="button"
           onClick={() => kirim.mutate()}
           disabled={
-            dipilih.length === 0 || kirim.isPending || (butuhPin && pin.length !== 6) || (campuran ? sisaAlokasi(nominal,nilaiAlokasi) !== 0 : !notaPiutang && metodeKembali === null)
+            dipilih.length === 0 || kirim.isPending || (butuhPin && pin.length !== 6) || (campuran ? sisaAlokasi(nominal,nilaiAlokasi) !== 0 : !notaPiutang && !notaDp && metodeKembali === null)
           }
           className="flex-1 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
         >
