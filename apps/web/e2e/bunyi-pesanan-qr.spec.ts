@@ -102,6 +102,10 @@ test("pesanan QR baru membuka pop-up di Kasir dan berdering sampai diklik; kedip
   await expect.poll(() => nada(page)).toEqual(CHIME);
   await expect(page.getByTestId("aktifkan-suara-qr")).toHaveCount(0);
   await expect(jendela.getByTestId("pesanan-qr-menunggu")).toHaveClass(/kedip-qr/);
+  // Tombol yang harus ditekan ikut berkedip (animasinya benar-benar jalan).
+  const tombolTerima = jendela.getByRole("button", { name: /^Terima/ });
+  await expect(tombolTerima).toHaveClass(/tombol-aksi-qr/);
+  expect(await tombolTerima.evaluate((el) => getComputedStyle(el).animationName)).toBe("kedip-tombol-qr");
 
   // Belum diklik → terus berdering (tiap 3 dtk), bukan sekali lalu diam.
   await page.clock.runFor(9_000);

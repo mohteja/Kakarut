@@ -28,7 +28,7 @@ export function TagihMeja({ id, meja, cabang: branchQuery }: { id: string; meja:
     },
   });
   return <>
-    <button className={btnPrimary} onClick={() => { bayar.reset(); setBuka(true); }}>Tagih di kasir</button>
+    <button className={`${btnPrimary} tombol-aksi-qr`} onClick={() => { bayar.reset(); setBuka(true); }}>Tagih di kasir</button>
     <Modal open={buka} onClose={() => { if (!bayar.isPending) setBuka(false); }} title={"Pembayaran · " + meja}>
       <p>Kode pesanan <strong>{kodePesananMeja(id)}</strong></p>
       {tagihan.data && <p className="mb-3 font-bold">Total tagihan {formatRupiahTagihan(tagihan.data.total)}</p>}

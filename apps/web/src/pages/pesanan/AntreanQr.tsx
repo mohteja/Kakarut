@@ -113,7 +113,7 @@ export function AntreanQr({ companyNama, branchNama }: { companyNama: string; br
           </div> : <div className="mt-2 flex flex-wrap gap-2">
             {o.bayar_dulu ? <TagihMeja id={o.id} meja={o.meja} cabang={branchQuery} /> : <button
               disabled={aksi.isPending}
-              className={btnPrimary}
+              className={`${btnPrimary} tombol-aksi-qr`}
               onClick={() => aksi.mutate({ order: o, aksi: "terima" })}
             >
               {isThermal ? "Terima & cetak tiket" : "Terima ke dapur"}
