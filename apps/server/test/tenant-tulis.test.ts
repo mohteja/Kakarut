@@ -56,6 +56,8 @@ const WARISAN = new Map<string, { situs: number; alasan: string }>([
     "`companyId: b.companyId` — formulir publik tak punya token login; `b` adalah cabang yang dipilih dari token reservasi unik (`branches.reservasi_token`, cabang aktif) lalu dikunci FOR UPDATE ber-companyId tepat di atasnya. Tenant permintaan = tenant cabang pemilik tautan" }],
   ["modules/biaya/routes.ts", { situs: 1, alasan:
     "PATCH /biaya/kas-laci/:id hanya MEMILAH baris kas_shift yang sudah ada; barisnya disaring `exists` shift ber-companyId token — tak ada baris baru yang lahir" }],
+  ["modules/tera/antrean.ts", { situs: 1, alasan:
+    "`companyId: nota.companyId` — `nota` adalah baris `sales` yang BARU SAJA ditulis/dibaca oleh pemanggilnya di transaksi yang sama (jual, refund, batal, hapus, pulih), semuanya lewat kueri ber-companyId dari token; kejadiannya mewarisi tenant notanya. `tera-penjaga.test.ts` mematok bahwa pencatatnya hanya dipanggil dari kelima penulis `sales` itu" }],
   ["modules/produksi/routes.ts", { situs: 1, alasan:
     "`companyId: b.companyId` — `b` adalah baris `productions` yang baru saja dibaca & di-CAS lewat `kunci` ber-companyId di pernyataan tepat di atasnya; barisnya maju tahap, jadi tenant-nya memang tenant induknya" }],
 ]);

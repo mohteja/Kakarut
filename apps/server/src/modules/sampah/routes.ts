@@ -7,6 +7,7 @@ import type { SampahRow } from "@kakarut/shared";
 import { db } from "../../db/client";
 import { productions, sales, shifts } from "../../db/schema";
 import { potongLarik } from "../../lib/potong";
+import { catatKejadianTera, keadaan, uangBersihNota } from "../tera/antrean";
 import type { AppEnv } from "../../middleware/auth";
 
 /**
@@ -160,17 +161,31 @@ export const sampahRoutes = new Hono<AppEnv>()
           message: "Shift transaksi ini sudah ditutup — memulihkannya akan mengubah tutup kasir.",
         });
       }
-      const [row] = await db
-        .update(sales)
-        .set({ deletedAt: null, deletedBy: null })
-        .where(
-          and(
-            eq(sales.id, key),
-            eq(sales.companyId, auth.company_id!),
-            isNotNull(sales.deletedAt),
-          ),
-        )
-        .returning({ id: sales.id });
+      // Cermin hapus: nota kembali hidup dan kejadian "pulih" masuk antrean
+      // TeraKuntansi di transaksi yang sama.
+      const row = await db.transaction(async (tx) => {
+        const [baris] = await tx
+          .update(sales)
+          .set({ deletedAt: null, deletedBy: null })
+          .where(
+            and(
+              eq(sales.id, key),
+              eq(sales.companyId, auth.company_id!),
+              isNotNull(sales.deletedAt),
+            ),
+          )
+          .returning();
+        if (!baris) return null;
+        await catatKejadianTera(tx, {
+          jenis: "pulih",
+          nota: baris,
+          terjadi: new Date(),
+          sebelum: null,
+          sesudah: keadaan(baris),
+          pembayaran: await uangBersihNota(tx, baris),
+        });
+        return baris;
+      });
       if (!row) throw new HTTPException(404, { message: "Data tidak ditemukan" });
       return c.json({ ok: true, jumlah_baris: 1 });
     }

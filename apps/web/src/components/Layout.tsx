@@ -32,6 +32,7 @@ import {
   History,
   House,
   IdCard,
+  Link2,
   ListChecks,
   LogOut,
   Mail,
@@ -1048,6 +1049,12 @@ export function Layout() {
                       Tempat Sampah
                     </NavLink>
                   </>
+                )}
+                {role === "owner" && penuh && (
+                  <NavLink to="/pengaturan/tera" className={linkClass}>
+                    <Ikon i={Link2} />
+                    Sambungan TeraKuntansi
+                  </NavLink>
                 )}
               </NavGrup>
 

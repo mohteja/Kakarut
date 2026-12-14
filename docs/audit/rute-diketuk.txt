@@ -5,6 +5,7 @@ DELETE /api/biaya/:id
 DELETE /api/customer/:id
 DELETE /api/gaji/kasbon/:id
 DELETE /api/gaji/periode/:id
+DELETE /api/integrasi/tera
 DELETE /api/karyawan/undangan/:id
 DELETE /api/kategori-bahan/:id
 DELETE /api/kategori/:id
@@ -67,6 +68,8 @@ GET /api/health
 GET /api/jadwal-kerja
 GET /api/jadwal-kerja/saya
 GET /api/jadwal-kerja/shift
+GET /api/integrasi/tera
+GET /api/integrasi/tera/kejadian
 GET /api/karyawan
 GET /api/karyawan/:userId/aktivitas
 GET /api/karyawan/:userId/tempat
@@ -239,6 +242,8 @@ POST /api/gaji/periode/:id/final
 POST /api/gaji/periode/:id/hitung-ulang
 POST /api/jadwal-kerja/salin
 POST /api/jadwal-kerja/shift
+POST /api/integrasi/tera/kejadian/:id/ulang
+POST /api/integrasi/tera/kejadian/periksa-ditahan
 POST /api/karyawan
 POST /api/karyawan/undang
 POST /api/kategori
@@ -362,6 +367,7 @@ PUT /api/gaji/karyawan/:userId
 PUT /api/gaji/setelan
 PUT /api/jadwal-kerja
 PUT /api/jadwal-kerja/shift/:id
+PUT /api/integrasi/tera
 PUT /api/karyawan/:userId/tempat
 PUT /api/meja/tata-letak
 PUT /api/menu/:id

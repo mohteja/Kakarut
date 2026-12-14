@@ -85,6 +85,7 @@ const DIKECUALIKAN: Record<string, string> = {
   "/admin/error-log": "panel super admin platform — ponsel tak punya perannya",
   "/stok/opname": "daftar BARIS opname mentah; ponsel membaca sesi lewat /stok/opname/riwayat + detailnya",
   "/supplier/:id/kartu": "layar kartu supplier belum ada di ponsel (kunci-belum-dibaca.txt)",
+  "/integrasi/tera/kejadian": "setelan sambungan TeraKuntansi hanya ada di web pemilik (kunci-belum-dibaca.txt)",
 };
 
 function bacaPonsel(relatif: string): string | null {

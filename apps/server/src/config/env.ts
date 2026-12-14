@@ -129,6 +129,35 @@ const EnvSchema = z.object({
    */
   BACKUP_DIR: z.string().optional(),
 
+  /**
+   * Alamat API TeraKuntansi untuk integrasi buku besar. KOSONG = integrasi
+   * mati dan tak satu pun kejadian dikirim.
+   *
+   * Sengaja setelan SERVER, bukan isian pemilik usaha: kalau tujuannya bisa
+   * diketik di layar, siapa pun yang memegang akun pemilik bisa mengarahkan
+   * server ini mengirim kunci dan angka penjualan ke alamat pilihannya.
+   * Wajib https; http hanya diterima untuk localhost (pengembangan/uji).
+   */
+  TERA_AKUNTANSI_URL: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined)
+    .refine(
+      (v) => {
+        if (!v) return true;
+        try {
+          const u = new URL(v);
+          if (u.username || u.password || u.search || u.hash) return false;
+          return u.protocol === "https:" || (u.protocol === "http:" && ["localhost", "127.0.0.1"].includes(u.hostname));
+        } catch {
+          return false;
+        }
+      },
+      { message: "TERA_AKUNTANSI_URL harus https://… tanpa kredensial/kueri (http hanya untuk localhost)" },
+    ),
+  /** Kunci induk penyegel kunci sambungan TeraKuntansi: 32 byte, base64. */
+  TERA_ENCRYPTION_KEY: z.string().optional(),
+
   SEED_SUPERADMIN_EMAIL: z.string().default("superadmin@kakarut.id"),
   SEED_SUPERADMIN_PASSWORD: z.string().default("SuperAdmin123!"),
   SEED_OWNER_EMAIL: z.string().default("terahokiindonesia@gmail.com"),
