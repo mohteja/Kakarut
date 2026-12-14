@@ -81,7 +81,9 @@ describe("tiap tautan sidebar punya rutenya", () => {
   it("tak ada NavLink yang menunjuk rute tak dikenal", () => {
     const tujuan = [...new Set([...LAY.matchAll(/<NavLink\s+to="([^"]+)"/g)].map((m) => m[1]))];
     expect(tujuan.length, "regex NavLink gagal cocok?").toBeGreaterThan(30);
-    const mati = tujuan.filter((t) => !RUTE.has(t));
+    // Rute dicocokkan pada PATH-nya: `?qr=1` (membuka jendela di halaman
+    // tujuan) tak mengubah rute mana yang menangkapnya.
+    const mati = tujuan.filter((t) => !RUTE.has(t.split(/[?#]/)[0]));
     expect(mati, "tautan ini jatuh ke penangkap `*` dan mengalihkan diam-diam").toEqual([]);
   });
 });

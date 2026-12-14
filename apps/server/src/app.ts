@@ -27,6 +27,7 @@ import { jadwalKerjaRoutes } from "./modules/jadwal-kerja/routes";
 import { catatGalat } from "./lib/error-log";
 import { adminErrorLogRoutes } from "./modules/admin-error-log/routes";
 import { adminSystemRoutes } from "./modules/admin-system/routes";
+import { uatLoginAdminRoutes } from "./modules/uat-login/routes";
 import { adminTenantsRoutes } from "./modules/admin-tenants/routes";
 import { authRoutes } from "./modules/auth/routes";
 import { bahanRoutes } from "./modules/bahan/routes";
@@ -165,7 +166,8 @@ export function createApp() {
     .use("/admin/*", requireAuth, requireSuperAdmin)
     .route("/admin/tenants", adminTenantsRoutes)
     .route("/admin/sistem", adminSystemRoutes)
-    .route("/admin/error-log", adminErrorLogRoutes);
+    .route("/admin/error-log", adminErrorLogRoutes)
+    .route("/admin/uat-login", uatLoginAdminRoutes);
 
   // Rute internal perusahaan (butuh membership)
   // `penjagaHrd`: peran HRD hanya ke modul personalia (lib/penjaga-hrd.ts).

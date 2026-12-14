@@ -1002,6 +1002,13 @@
       "when": 1797222901164,
       "tag": "0142_zatca",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1797288332423,
+      "tag": "0143_uat_login_links",
+      "breakpoints": true
     }
   ]
 }

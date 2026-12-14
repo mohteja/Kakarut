@@ -52,7 +52,7 @@ export function PeriksaStatis({
   return (
     <>
       <button
-        className={btnPrimary}
+        className={`${btnPrimary} tombol-aksi-qr`}
         disabled={sibuk}
         onClick={async () => {
           setSibuk(true);

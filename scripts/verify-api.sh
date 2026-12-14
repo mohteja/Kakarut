@@ -21615,6 +21615,66 @@ fi
 kill "$PID347" 2> /dev/null || true
 fi
 
+echo "== 374. Tautan login UAT (super admin, tanpa password/OTP) =="
+# FITUR UAT: super admin membuat tautan sekali-klik agar penguji masuk sebagai
+# peran apa pun TANPA password/OTP. Bukan pintu belakang: membuat tautan &
+# menukarnya hanya jalan saat `uatLoginAktif()` (NODE_ENV!=production ATAU
+# UAT_LOGIN=1). Di suite ini NODE_ENV uji, jadi gerbangnya TERBUKA — maka empat
+# rutenya (GET/POST/DELETE /admin/uat-login + POST /auth/uat-login) terketuk.
+UAT_COMP=$(echo "$OWNER" | cut -d. -f2 | base64 -d 2>/dev/null | jq -r .company_id)
+UAT_CAB=$(api "$OWNER" GET /cabang | jq -r '.[0].id')
+cek "§374 premis: company_id & cabang owner terbaca" "V == 1" \
+  "$([ -n "$UAT_COMP" ] && [ "$UAT_COMP" != null ] && [ -n "$UAT_CAB" ] && [ "$UAT_CAB" != null ] && echo 1 || echo 0)"
+
+# Gerbang aktif di suite ini.
+cek "§374 GET /admin/uat-login → aktif true" "V == 1" \
+  "$(api "$SA" GET /admin/uat-login | jq '.aktif==true|if . then 1 else 0 end')"
+# Guard: owner bukan super admin → 403; tanpa token → 401.
+cek "§374 guard: owner GET /admin/uat-login → 403" "V == 403" \
+  "$(status_code "$OWNER" GET /admin/uat-login)"
+cek "§374 guard: tanpa token → 401" "V == 401" \
+  "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/admin/uat-login")"
+
+# Buat tautan peran non-lantai (admin) — tanpa cabang.
+UAT_ADM=$(api "$SA" POST /admin/uat-login "$(jq -nc --arg c "$UAT_COMP" '{label:"UAT admin",company_id:$c,role:"admin"}')")
+cek "§374 buat tautan admin → 201 + url membawa token" "V == 1" \
+  "$(echo "$UAT_ADM" | jq '((.id|type)=="string") and (.role=="admin") and (.branch_id==null) and ((.url|test("/uat-login\\?token="))) | if . then 1 else 0 end')"
+# Peran lantai (cashier) WAJIB cabang: tanpa cabang → 400.
+cek "§374 cashier tanpa cabang → 400" "V == 400" \
+  "$(status_code_body "$SA" POST /admin/uat-login "$(jq -nc --arg c "$UAT_COMP" '{label:"UAT kasir tanpa cabang",company_id:$c,role:"cashier"}')")"
+# Dengan cabang sah → 201.
+UAT_KSR=$(api "$SA" POST /admin/uat-login "$(jq -nc --arg c "$UAT_COMP" --arg b "$UAT_CAB" '{label:"UAT kasir",company_id:$c,role:"cashier",branch_id:$b}')")
+cek "§374 buat tautan kasir + cabang → 201 + branch_id terisi" "V == 1" \
+  "$(echo "$UAT_KSR" | jq --arg b "$UAT_CAB" '(.role=="cashier") and (.branch_id==$b) | if . then 1 else 0 end')"
+# Perusahaan tak ada → 404.
+cek "§374 perusahaan tak ada → 404" "V == 404" \
+  "$(status_code_body "$SA" POST /admin/uat-login "$(jq -nc '{label:"x",company_id:"00000000-0000-0000-0000-000000000000",role:"admin"}')")"
+
+# TUKAR token → sesi, TANPA password/OTP.
+UAT_TOK=$(echo "$UAT_ADM" | jq -r '.url' | sed -E 's/.*token=//')
+UAT_SESI=$(curl -s -X POST "$BASE/api/auth/uat-login" -H 'Content-Type: application/json' -d "$(jq -nc --arg t "$UAT_TOK" '{token:$t}')")
+UAT_STOK=$(echo "$UAT_SESI" | jq -r '.token // empty')
+cek "§374 tukar token → sesi terbit (ada token)" "V == 1" \
+  "$([ -n "$UAT_STOK" ] && echo 1 || echo 0)"
+# Sesi UAT = peran admin di perusahaan yang benar.
+cek "§374 sesi UAT: peran admin di company yang dipilih" "V == 1" \
+  "$([ -n "$UAT_STOK" ] && [ "$(echo "$UAT_STOK" | cut -d. -f2 | base64 -d 2>/dev/null | jq -r .company_id)" = "$UAT_COMP" ] && echo 1 || echo 0)"
+# Token asing → 404 (bukan 500, bukan 401 generik).
+cek "§374 token asing → 404" "V == 404" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/uat-login" -H 'Content-Type: application/json' -d '{"token":"tidakada"}')"
+
+# Muncul di daftar, lalu DICABUT (soft) → hilang dari daftar, tukar pun 404.
+cek "§374 tautan muncul di daftar" "V == 1" \
+  "$(api "$SA" GET /admin/uat-login | jq --arg i "$(echo "$UAT_ADM" | jq -r .id)" '[.links[]|select(.id==$i)]|length==1|if . then 1 else 0 end')"
+cek "§374 cabut tautan → ok" "V == 1" \
+  "$(api "$SA" DELETE "/admin/uat-login/$(echo "$UAT_ADM" | jq -r .id)" | jq '.ok==true|if . then 1 else 0 end')"
+cek "§374 cabut dua kali → 404" "V == 404" \
+  "$(status_code "$SA" DELETE "/admin/uat-login/$(echo "$UAT_ADM" | jq -r .id)")"
+cek "§374 tautan tercabut hilang dari daftar" "V == 0" \
+  "$(api "$SA" GET /admin/uat-login | jq --arg i "$(echo "$UAT_ADM" | jq -r .id)" '[.links[]|select(.id==$i)]|length')"
+cek "§374 token tercabut tak bisa ditukar → 404" "V == 404" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/uat-login" -H 'Content-Type: application/json' -d "$(jq -nc --arg t "$UAT_TOK" '{token:$t}')")"
+
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════

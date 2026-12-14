@@ -13,6 +13,12 @@ import {
   masukLewatSesi,
 } from "./util";
 
+declare global {
+  interface Window {
+    __kakarutPrintCapture?: number[][];
+  }
+}
+
 test("tamu memesan dari QR, kasir mengonfirmasi dan menagih satu bill", async ({
   page,
   request,
@@ -33,6 +39,17 @@ test("tamu memesan dari QR, kasir mengonfirmasi dan menagih satu bill", async ({
   expect(meja.id).toBeTruthy();
   const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
+    // Printer thermal palsu: menerima pesanan QR di kasir mencetak tiket.
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "kakarut.printer",
+        JSON.stringify({
+          v: 1, transport: "mock", paperWidth: 58, charsPerLine: null, autoPrint: false,
+          cutEnabled: false, drawerKickEnabled: false, feedLines: 3, btDeviceName: null,
+          chunkSize: 100, chunkDelayMs: 20,
+        }),
+      );
+    });
     await masukLewatSesi(page, request, KASIR_EMAIL, KASIR_PASS);
     await page.goto("/pengaturan/meja");
     await page
@@ -71,15 +88,31 @@ test("tamu memesan dari QR, kasir mengonfirmasi dan menagih satu bill", async ({
     const billList = async () =>
       (await (await request.get(api + "/open-bill", { headers })).json()) as OpenBillRow[];
     expect((await billList()).filter((b) => b.meja_id === meja.id)).toHaveLength(0);
+    // Papan Pesanan Masuk TIDAK lagi memuat konfirmasi QR — itu urusan kasir.
     await page.goto("/pesanan");
+    await expect(page.getByRole("heading", { name: "Papan Pesanan Masuk" })).toBeVisible();
+    await expect(page.getByText("Pesanan QR menunggu konfirmasi")).toHaveCount(0);
+    // Kartu pemberitahuan → jendela antrean di layar Kasir.
+    await page.getByTestId("spanduk-pesanan-qr").getByRole("link", { name: "Konfirmasi di Kasir" }).click();
+    await expect(page).toHaveURL(/\/kasir\?qr=1$/);
     const card = page
-      .locator("section")
-      .filter({ hasText: "Pesanan QR menunggu konfirmasi" })
-      .locator("div.border-t")
+      .getByRole("dialog", { name: "Pesanan QR meja" })
+      .getByTestId("pesanan-qr-menunggu")
       .filter({ hasText: nama });
     await expect(card.getByText(/Kuah terpisah/)).toBeVisible();
-    await card.getByRole("button", { name: "Terima ke dapur" }).click();
+    await card.getByRole("button", { name: "Terima & cetak tiket" }).click();
     await expect(tamu.getByText("Pesanan diterima dapur")).toBeVisible({ timeout: 10000 });
+    // Tiket pesanan tercetak SEKALI: meja, menu, catatan — tanpa harga.
+    await expect
+      .poll(() => page.evaluate(() => window.__kakarutPrintCapture?.length ?? 0))
+      .toBe(1);
+    const tiket = await page.evaluate(() =>
+      String.fromCharCode(...(window.__kakarutPrintCapture?.[0] ?? [])),
+    );
+    expect(tiket).toContain(nama);
+    expect(tiket).toContain(item.nama);
+    expect(tiket).toContain("Kuah terpisah");
+    expect(tiket).not.toContain("Rp");
     expect(
       (
         await request.post(api + "/pesan-meja-staf/" + retry.id, {

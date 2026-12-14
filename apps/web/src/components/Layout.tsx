@@ -60,6 +60,7 @@ import {
   Warehouse,
   Wrench,
   X, FlaskConicalIcon, BellRing, VolumeX,
+  KeyRound,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -146,8 +147,12 @@ export function Layout() {
   // menolak `GET /pesan-meja-staf` untuk peran lain.
   const pesananQr = useBunyiPesananQr(roleGuard === "cashier" && !auth?.user.is_super_admin, dataQuery);
   const [qrDitutup, setQrDitutup] = useState<ReadonlySet<string>>(new Set());
-  const qrTampil =
-    pesananQr.menunggu.some((o) => !qrDitutup.has(o.id)) && !location.pathname.startsWith("/pesanan");
+  const qrTerkunciSaatTekan = useRef(false);
+  // Jendela antrean QR di Kasir sedang terbuka → kartunya tak perlu lagi.
+  const jendelaQrTerbuka =
+    location.pathname === "/kasir" && new URLSearchParams(location.search).get("qr") === "1";
+  const qrTampil = pesananQr.menunggu.some((o) => !qrDitutup.has(o.id)) && !jendelaQrTerbuka;
+  const qrDiciutkan = !qrTampil && pesananQr.menunggu.length > 0 && !jendelaQrTerbuka;
   // Divisi store/CK membatasi halaman: tautan lama/bookmark di luar divisi
   // dialihkan ke beranda divisinya (store → Beranda, CK → Produksi).
   useEffect(() => {
@@ -598,6 +603,10 @@ export function Layout() {
               <NavLink to="/superadmin/error-log" className={linkClass}>
                 <Ikon i={TriangleAlert} />
                 Log Galat
+              </NavLink>
+              <NavLink to="/superadmin/uat-login" className={linkClass}>
+                <Ikon i={KeyRound} />
+                Tautan Login UAT
               </NavLink>
               <NavLink to="/superadmin/email" end className={linkClass}>
                 <Ikon i={Mail} />
@@ -1105,11 +1114,23 @@ export function Layout() {
         {/* Kartu MELAYANG, bukan spanduk di alur halaman: layar Kasir membuka
             jendela "Pilih Meja" (z-50) yang menutupi apa pun di bawahnya, dan
             justru di layar itulah kasir paling lama berada. Bisa ditutup; muncul
-            lagi begitu ada pesanan yang belum pernah ditutup. */}
+            lagi begitu ada pesanan yang belum pernah ditutup. Konfirmasinya di
+            layar Kasir (`?qr=1` membuka jendela antreannya), bukan di Pesanan
+            Masuk — papan itu hanya memuat pesanan yang sudah diterima kasir. */}
+        {/* Berkedip sampai pesanannya diterima/dibayar; klik di mana pun pada
+            kartu = kasir sudah tahu → deringnya berhenti. */}
         {qrTampil && (
           <div
             role="alert"
-            className="fixed inset-x-3 top-14 z-[70] flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 shadow-lg md:left-auto md:right-4 md:w-96 print:hidden"
+            // Ketukan saat peramban belum mengizinkan suara hanya MEMBUKA
+            // suaranya (dering baru terdengar sesudahnya) — belum "sudah tahu".
+            onPointerDownCapture={() => {
+              qrTerkunciSaatTekan.current = pesananQr.terkunci;
+            }}
+            onClick={() => {
+              if (!qrTerkunciSaatTekan.current) pesananQr.akui();
+            }}
+            className="kedip-qr fixed inset-x-3 top-14 z-[70] flex flex-col gap-2 rounded-lg border-2 px-3 py-2 text-sm text-amber-900 shadow-lg md:left-auto md:right-4 md:w-96 print:hidden"
             data-testid="spanduk-pesanan-qr"
           >
             <div className="flex items-start justify-between gap-2">
@@ -1132,18 +1153,35 @@ export function Layout() {
               {pesananQr.terkunci && (
                 <button
                   type="button"
-                  onClick={pesananQr.bukaKunci}
+                  onClick={(e) => {
+                    // Membuka suara BUKAN tanda kasir sudah tahu — deringnya
+                    // justru baru terdengar sesudah ini.
+                    e.stopPropagation();
+                    pesananQr.bukaKunci();
+                  }}
                   className="font-semibold underline"
                   data-testid="aktifkan-suara-qr"
                 >
                   <Ikon i={VolumeX} /> Aktifkan suara
                 </button>
               )}
-              <NavLink to="/pesanan" className="font-semibold underline">
-                Lihat di Pesanan
+              <NavLink to="/kasir?qr=1" className="font-semibold underline">
+                Konfirmasi di Kasir
               </NavLink>
             </div>
           </div>
+        )}
+        {/* Kartu ditutup tapi pesanannya belum ditangani → tetap berkedip
+            sebagai pil kecil, sampai diterima/dibayar/ditolak. */}
+        {qrDiciutkan && (
+          <NavLink
+            to="/kasir?qr=1"
+            onClick={pesananQr.akui}
+            className="kedip-qr fixed right-3 top-14 z-[70] rounded-full border-2 px-3 py-1 text-sm font-semibold text-amber-900 shadow-lg print:hidden"
+            data-testid="pil-pesanan-qr"
+          >
+            <Ikon i={BellRing} /> {pesananQr.menunggu.length} pesanan QR
+          </NavLink>
         )}
         <Outlet />
       </main>

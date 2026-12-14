@@ -126,6 +126,17 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
     },
   ],
   [
+    "modules/uat-login/service.ts",
+    {
+      situs: 1,
+      alasan:
+        "SENGAJA tanpa saring `archivedAt`: `tukarTokenUat` mencari membership akun " +
+        "uji-nya (unik per user+perusahaan) JUSTRU untuk MEMULIHKANnya (`archivedAt: " +
+        "null`). Menyaring yang terarsip malah membuat insert bentrok constraint unik. " +
+        "Hanya menyentuh akun `uat+…@uat.local` miliknya, saat `uatLoginAktif()`",
+    },
+  ],
+  [
     "modules/dokumen/nomor.ts",
     {
       situs: 2,
@@ -385,6 +396,13 @@ describe("bendera 'tidak berlaku lagi': tiap pintu menyaring atau terdaftar", ()
   // gerbangnya menuduh situs yang sama yang sudah diadjudikasi. Pelajaran yang
   // sama sudah dibayar `pelaku.test.ts` sekali; sekali cukup.
   const TULIS_DIPILAH = new Map<string, string>([
+    [
+      "modules/uat-login/service.ts memberships<memberships>",
+      "`tukarTokenUat` MEMULIHKAN keanggotaan akun uji-nya (`archivedAt: null`), " +
+        "arah sebaliknya dari penghapusan. Barisnya dimuat lebih dulu di fungsi " +
+        "yang sama (select per user+perusahaan) lalu di-update by id; hanya akun " +
+        "`uat+…@uat.local` miliknya, dan hanya saat `uatLoginAktif()`.",
+    ],
     [
       "modules/produksi/routes.ts productions<productions>",
       "Syaratnya ADA dan justru paling teliti di berkas itu — `conds` " +

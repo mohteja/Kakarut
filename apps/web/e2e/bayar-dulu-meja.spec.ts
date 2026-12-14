@@ -58,8 +58,8 @@ test("bayar di kasir menahan pesanan sampai satu pembayaran dikonfirmasi", async
     const staf = await browser.newPage();
     try {
       await masukLewatSesi(staf, request, KASIR_EMAIL, KASIR_PASS);
-      await staf.goto("/pesanan");
-      const kartu = staf.locator("div.border-t").filter({ has: staf.getByText(nama, { exact: true }) });
+      await staf.goto("/kasir?qr=1");
+      const kartu = staf.getByRole("dialog", { name: "Pesanan QR meja" }).getByTestId("pesanan-qr-menunggu").filter({ has: staf.getByText(nama, { exact: true }) });
       await expect(kartu.getByText(kode, { exact: true })).toBeVisible();
       await kartu.getByRole("button", { name: "Tagih di kasir" }).click();
       await expect(staf.getByText(/Total tagihan/)).toBeVisible();

@@ -23,6 +23,7 @@ import { OnboardingPage } from "./pages/OnboardingPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { VerifikasiEmailPage } from "./pages/VerifikasiEmailPage";
+import { UatLoginLanding } from "./pages/UatLoginLanding";
 
 // Halaman aplikasi (setelah login) di-LAZY-load per rute → tiap halaman jadi
 // chunk terpisah, sehingga bundle awal jauh lebih kecil (library berat seperti
@@ -98,6 +99,7 @@ const SistemPage = lazy(() => import("./pages/superadmin/SistemPage").then((m) =
 const BackupPage = lazy(() => import("./pages/superadmin/BackupPage").then((m) => ({ default: m.BackupPage })));
 const ErrorLogPage = lazy(() => import("./pages/superadmin/ErrorLogPage").then((m) => ({ default: m.ErrorLogPage })));
 const TenantsPage = lazy(() => import("./pages/superadmin/TenantsPage").then((m) => ({ default: m.TenantsPage })));
+const UatLoginPage = lazy(() => import("./pages/superadmin/UatLoginPage").then((m) => ({ default: m.UatLoginPage })));
 const PeriodeGajiPage = lazy(() => import("./pages/gaji/PeriodeGajiPage").then((m) => ({ default: m.PeriodeGajiPage })));
 const DetailPeriodeGajiPage = lazy(() =>
   import("./pages/gaji/DetailPeriodeGajiPage").then((m) => ({ default: m.DetailPeriodeGajiPage })),
@@ -144,6 +146,8 @@ export default function App() {
   if (pathname === "/bantuan") return <BantuanPage />;
   // Verifikasi email dari tautan — layar penuh, jalan baik saat login maupun tidak.
   if (pathname === "/verifikasi-email") return <VerifikasiEmailPage />;
+  // Pintu masuk uji (UAT) — tukar token tautan dengan sesi, login/tidak sama saja.
+  if (pathname === "/uat-login") return <UatLoginLanding />;
   // Root domain saat belum login → landing/marketing (situs utama).
   if (!auth && pathname === "/") return <LandingPage />;
 
@@ -287,6 +291,7 @@ export default function App() {
             <>
               <Route path="/superadmin" element={<TenantsPage />} />
               <Route path="/superadmin/sistem" element={<SistemPage />} />
+              <Route path="/superadmin/uat-login" element={<UatLoginPage />} />
               <Route path="/superadmin/backup" element={<BackupPage />} />
               <Route path="/superadmin/error-log" element={<ErrorLogPage />} />
               <Route path="/superadmin/email" element={<SmtpPage />} />

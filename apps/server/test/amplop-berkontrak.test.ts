@@ -75,8 +75,16 @@ const TIPE = "packages/shared/src/types.ts";
  * jadi **18 → 13**. Yang keempat itu bukan kerapian: `rows_terpotong` yang
  * dikirim server sejak putaran 23 tak pernah sampai ke layar mana pun, sebab
  * kedua kliennya mengetik ulang `{ rows }` di situs pengambilannya sendiri.
+ *
+ * **13 → 14** (2026-12-14): amplop `{aktif, links}` dari `GET
+ * /admin/uat-login` (panel super admin tautan login UAT). DISADARI, bukan
+ * terselip: ini pintu uji KHUSUS WEB, dan elemen `links` (`UatLoginLinkDto`)
+ * SENGAJA tak masuk `@kakarut/shared` — tim mobile tak memakainya, jadi tak
+ * ada kontrak lintas-klien (Lampiran A) yang perlu menagihnya. Tipenya hidup
+ * lokal di `modules/uat-login/routes.ts` dan cermin web-nya, diadu lewat
+ * verify-api §374, bukan lewat fikstur mobile.
  */
-const MAKS_UTANG = 13;
+const MAKS_UTANG = 14;
 
 /**
  * Dua kelas yang SENGAJA di luar hitungan, dan alasannya bukan kemudahan.

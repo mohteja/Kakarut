@@ -169,6 +169,17 @@ const ATURAN: Aturan[] = [
           "penyemai akun demo — berjalan saat provisioning, bukan atas permintaan " +
           "pengguna, dan hanya menyentuh perusahaan demo miliknya sendiri",
       },
+      "modules/uat-login/service.ts": {
+        pintu: 1,
+        alasan:
+          "`tukarTokenUat` menyelaraskan keanggotaan AKUN UJI-nya sendiri — " +
+          "user deterministik `uat+<peran>.<cabang>.<perusahaan>@uat.local`, tak " +
+          "pernah membership owner sungguhan. Ia menyetel `archivedAt: null` " +
+          "(MEMULIHKAN, arah sebaliknya dari yang dijaga) dan peran = peran " +
+          "tautan pada baris milik akun uji itu, jadi tak ada owner berjalan " +
+          "yang bisa hilang. Lagipula seluruh fungsinya hanya hidup saat " +
+          "`uatLoginAktif()` (non-produksi / UAT_LOGIN=1)",
+      },
     },
   },
   {

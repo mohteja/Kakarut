@@ -169,6 +169,13 @@ describe("bukti peristiwa tak boleh disimpan sebagai FK yang bisa dinihilkan", (
      * DITIMBANG DAN AMAN: jam, nama shift, dan toleransinya DISALIN ke baris
      * jadwal — `shift_id` hanya penunjuk tampilan, rekap absen tak pernah
      * membacanya. `diubah_oleh` hanya nama penyusun terakhir.
+     *
+     * KE-40 & KE-41 (2026-12-14): `uat_login_links.{branch_id, created_by}`.
+     * DITIMBANG DAN AMAN: tautan login UAT bukan bukti peristiwa — ia alat uji
+     * sekali pakai. `branch_id` hanya menyetel cabang sesi uji (cabang hilang →
+     * tautan tetap, dinilai ulang saat ditukar lewat `cabangSahUntuk`);
+     * `created_by` hanya nama pembuat tautan. Tak ada kode yang membaca
+     * keduanya sebagai catatan yang harus awet.
      */
     const jumlah = (SCHEMA.match(/onDelete:\s*"set null"/g) ?? []).length;
     expect(
@@ -176,7 +183,7 @@ describe("bukti peristiwa tak boleh disimpan sebagai FK yang bisa dinihilkan", (
       "jumlah FK ON DELETE SET NULL berubah. Untuk yang baru: adakah kode yang " +
         "membacanya sebagai BUKTI sebuah peristiwa? Kalau ya, faktanya harus " +
         "disimpan terpisah — lihat `pernah_jadi_penjualan`",
-    ).toBe(41); // jadwal_kerja: 2 FK keterangan (KE-38 & KE-39). biaya.rutin_id hanya penanda "rutin ini sudah dicatat bulan itu" — bila rutinnya hilang, catatan biayanya (nominal, kategori, bulan) tetap utuh. ulasan.ditindaklanjuti_oleh hanya nama penindak; waktunya disimpan sendiri (ditindaklanjuti_at). reservasi + mutasi_dp_reservasi: 6 FK keterangan (KE-32..37). mutasi_piutang: 4 FK keterangan (lihat KE-28..31). pesanan_meja_qr menyimpan keputusan diterima walau nota dihapus. pembayaran_meja mempertahankan status lunas, transaksi gateway dan nominal saat nota dihapus. mutasi_poin menyimpan nomor nota walau FK sale_id dilepas.
+    ).toBe(43); // uat_login_links: 2 FK keterangan (KE-40 & KE-41). jadwal_kerja: 2 FK keterangan (KE-38 & KE-39). biaya.rutin_id hanya penanda "rutin ini sudah dicatat bulan itu" — bila rutinnya hilang, catatan biayanya (nominal, kategori, bulan) tetap utuh. ulasan.ditindaklanjuti_oleh hanya nama penindak; waktunya disimpan sendiri (ditindaklanjuti_at). reservasi + mutasi_dp_reservasi: 6 FK keterangan (KE-32..37). mutasi_piutang: 4 FK keterangan (lihat KE-28..31). pesanan_meja_qr menyimpan keputusan diterima walau nota dihapus. pembayaran_meja mempertahankan status lunas, transaksi gateway dan nominal saat nota dihapus. mutasi_poin menyimpan nomor nota walau FK sale_id dilepas.
   });
 
   it("PASANGAN: pemindainya membaca berkas yang benar & tak hijau karena kosong", () => {

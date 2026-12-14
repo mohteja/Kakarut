@@ -19,6 +19,7 @@ export const SEGMEN_RUTE_WEB: readonly string[] = [
   "kontak",
   "bantuan",
   "verifikasi-email",
+  "uat-login",
   "login",
   "daftar",
   "lupa-password",
