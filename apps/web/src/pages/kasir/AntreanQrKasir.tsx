@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { BellRingIcon } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Ikon } from "../../components/Ikon";
@@ -17,6 +18,12 @@ export const PARAM_ANTREAN_QR = "qr";
  * (halaman mana pun) bisa langsung membukanya — dan berlapis DI ATAS jendela
  * "Pilih Meja" yang terbuka sendiri saat belum ada meja terpilih (z-50).
  * Bilah kuningnya tetap ada untuk kasir yang menutup kartu pemberitahuan.
+ *
+ * POP-UP (permintaan pemilik 2026-12-14: "di kasir munculkan pop up ketika
+ * ada orderan dari meja"): pesanan yang DATANG selagi layar Kasir terbuka
+ * membuka jendela ini sendiri. Pesanan yang sudah menunggu saat Kasir dibuka
+ * cukup lewat bilah + kartu pemberitahuan — tak ada jendela mendadak tiap
+ * kali kasir kembali ke layar ini.
  */
 export function AntreanQrKasir({ companyNama, branchNama }: { companyNama: string; branchNama: string }) {
   const [params, setParams] = useSearchParams();
@@ -38,6 +45,22 @@ export function AntreanQrKasir({ companyNama, branchNama }: { companyNama: strin
       },
       { replace: true },
     );
+
+  // `null` = belum ada bacaan; bacaan pertama hanya MENCATAT yang sudah ada.
+  const dikenal = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!q.data) return;
+    const ids = q.data.map((o) => o.id);
+    if (dikenal.current === null) {
+      dikenal.current = new Set(ids);
+      return;
+    }
+    const baru = ids.filter((id) => !dikenal.current!.has(id));
+    if (baru.length === 0) return;
+    for (const id of baru) dikenal.current.add(id);
+    if (!buka) setBuka(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hanya saat data berganti
+  }, [q.data]);
 
   return (
     <>

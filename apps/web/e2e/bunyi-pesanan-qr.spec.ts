@@ -62,7 +62,7 @@ const pesanan = (id: string, meja: string) => ({
   waktu: new Date().toISOString(),
 });
 
-test("pesanan QR baru berbunyi, diulang selama menunggu, dan diam saat antrean kosong", async ({
+test("pesanan QR baru membuka pop-up di Kasir, berbunyi, diulang selama menunggu, dan diam saat antrean kosong", async ({
   page,
   request,
 }) => {
@@ -71,46 +71,63 @@ test("pesanan QR baru berbunyi, diulang selama menunggu, dan diam saat antrean k
   await page.goto("/kasir");
   await expect.poll(jumlahPermintaan).toBeGreaterThan(0);
   const spanduk = page.getByTestId("spanduk-pesanan-qr");
+  const jendela = page.getByRole("dialog", { name: "Pesanan QR meja" });
+  const tutupJendela = async () => {
+    await jendela.getByRole("button", { name: "Tutup" }).click();
+    await expect(page).toHaveURL(/\/kasir$/);
+  };
   await expect(spanduk).toHaveCount(0);
+  await expect(jendela).toHaveCount(0);
   expect(await nada(page)).toEqual([]);
 
-  // Tamu memesan → cek berikutnya (≤10 dtk) berbunyi + spanduk muncul.
+  // Tamu memesan → cek berikutnya (≤10 dtk) berbunyi + POP-UP antrean terbuka
+  // sendiri, di atas jendela "Pilih Meja" yang terbuka sendiri di layar Kasir.
   antrean.push(pesanan("qr-1", "Meja 7"));
   await page.clock.runFor(10_000);
-  await expect(spanduk).toContainText("Pesanan QR baru · Meja 7");
+  await expect(jendela.getByText("Meja 7")).toBeVisible();
+  await expect(page).toHaveURL(/\/kasir\?qr=1$/);
+  await expect(spanduk).toHaveCount(0);
   await expect.poll(() => nada(page)).toEqual(CHIME);
   await expect(page.getByTestId("aktifkan-suara-qr")).toHaveCount(0);
 
-  // Masih menunggu → diulang tiap 30 dtk; cek ulang id yang sama TIDAK menambah bunyi.
+  // Ditutup → kartu + bilah tetap mengingatkan; pesanan YANG SAMA tak
+  // membuka pop-up lagi, tapi bunyinya diulang tiap 30 dtk.
+  await tutupJendela();
+  await expect(spanduk).toContainText("Pesanan QR baru · Meja 7");
+  await expect(page.getByTestId("bilah-antrean-qr")).toContainText("1 pesanan QR menunggu konfirmasi");
   await page.clock.runFor(30_000);
   await expect.poll(() => nada(page)).toEqual([...CHIME, ...CHIME]);
+  await expect(jendela).toHaveCount(0);
 
-  // Pesanan kedua → langsung berbunyi lagi, spanduk menghitung keduanya.
+  // Pesanan kedua → pop-up terbuka lagi berisi keduanya, langsung berbunyi.
   antrean.push(pesanan("qr-2", "Meja 9"));
   await page.clock.runFor(10_000);
-  await expect(spanduk).toContainText("2 pesanan QR menunggu konfirmasi");
+  await expect(jendela.getByText("Meja 9")).toBeVisible();
+  await expect(jendela.getByText("Meja 7")).toBeVisible();
   await expect.poll(async () => (await nada(page)).length).toBe(6);
-
-  // Kartunya melayang DI ATAS jendela "Pilih Meja" yang terbuka sendiri di layar Kasir.
+  await tutupJendela();
+  await expect(spanduk).toContainText("2 pesanan QR menunggu konfirmasi");
+  // Kartunya melayang DI ATAS jendela "Pilih Meja".
   await expect(page.getByRole("heading", { name: "Pilih Meja" })).toBeVisible();
-  // Ditutup → hilang (bunyi ulang tetap jalan); pesanan BARU memunculkannya lagi.
+
+  // Kartu ditutup → hilang (bunyi ulang tetap jalan).
   await spanduk.getByRole("button", { name: "Tutup pemberitahuan pesanan QR" }).click();
   await expect(spanduk).toHaveCount(0);
   await page.clock.runFor(30_000);
   await expect.poll(async () => (await nada(page)).length).toBe(8);
+
+  // Pesanan ketiga → pop-up lagi; ditutup → kartunya muncul lagi, dan
+  // tautannya membuka jendela antrean yang sama.
   antrean.push(pesanan("qr-3", "Meja 12"));
   await page.clock.runFor(10_000);
+  await expect(jendela.getByText("Meja 12")).toBeVisible();
+  await tutupJendela();
   await expect(spanduk).toContainText("3 pesanan QR menunggu konfirmasi");
-
-  // Kartu membuka jendela antrean di layar Kasir (bukan Pesanan Masuk), dan
-  // menyingkir selama jendela itu terbuka.
   await spanduk.getByRole("link", { name: "Konfirmasi di Kasir" }).click();
   await expect(page).toHaveURL(/\/kasir\?qr=1$/);
   await expect(spanduk).toHaveCount(0);
-  const jendela = page.getByRole("dialog", { name: "Pesanan QR meja" });
   for (const meja of ["Meja 7", "Meja 9", "Meja 12"]) await expect(jendela.getByText(meja)).toBeVisible();
-  await jendela.getByRole("button", { name: "Tutup" }).click();
-  await expect(page).toHaveURL(/\/kasir$/);
+  await tutupJendela();
   await expect(page.getByTestId("bilah-antrean-qr")).toContainText("3 pesanan QR menunggu konfirmasi");
   await expect(spanduk).toBeVisible();
 
@@ -120,6 +137,7 @@ test("pesanan QR baru berbunyi, diulang selama menunggu, dan diam saat antrean k
   const sesudahKosong = (await nada(page)).length;
   await page.clock.runFor(60_000);
   expect((await nada(page)).length).toBe(sesudahKosong);
+  await expect(jendela).toHaveCount(0);
 });
 
 test("peramban belum mengizinkan suara → spanduk menawarkan Aktifkan suara", async ({
@@ -132,6 +150,8 @@ test("peramban belum mengizinkan suara → spanduk menawarkan Aktifkan suara", a
   await page.goto("/kasir");
   const spanduk = page.getByTestId("spanduk-pesanan-qr");
   await expect(spanduk).toContainText("Pesanan QR baru · Meja 3");
+  // Sudah menunggu SEBELUM Kasir dibuka → kartu + bilah, bukan pop-up mendadak.
+  await expect(page.getByRole("dialog", { name: "Pesanan QR meja" })).toHaveCount(0);
   // Terkunci: tak ada yang terdengar, dan spanduk MENGATAKANNYA.
   expect(await nada(page)).toEqual([]);
   const tombol = spanduk.getByTestId("aktifkan-suara-qr");
