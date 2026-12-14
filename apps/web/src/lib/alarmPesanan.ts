@@ -21,7 +21,9 @@ import { useEffect, useState } from "react";
 const JEDA_BUNYI_MS = 3000;
 
 let konteks: AudioContext | null = null;
-function ambilKonteks(): AudioContext | null {
+/** Satu konteks audio dipakai bersama alarm tenggat & bunyi pesanan QR —
+ *  ketukan yang membuka kunci salah satunya membuka keduanya. */
+export function ambilKonteks(): AudioContext | null {
   if (konteks) return konteks;
   try {
     const Ctor =
