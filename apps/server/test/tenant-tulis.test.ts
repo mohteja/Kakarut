@@ -50,6 +50,14 @@ const BELUM_TERBUKTI = new Map<string, string>();
 
 /** Situs yang mewarisi tenant dari baris INDUK yang sudah dibaca terkurung. */
 const WARISAN = new Map<string, { situs: number; alasan: string }>([
+  ["modules/ulasan/routes.ts", { situs: 1, alasan:
+    "`companyId: n.companyId` — pintu publik tanpa sesi; `n` adalah nota yang dibaca `notaPublik` dari token unik `sales.ulasan_kode`, jadi ulasan memang milik tenant notanya" }],
+  ["modules/reservasi/publik.ts", { situs: 1, alasan:
+    "`companyId: b.companyId` — formulir publik tak punya token login; `b` adalah cabang yang dipilih dari token reservasi unik (`branches.reservasi_token`, cabang aktif) lalu dikunci FOR UPDATE ber-companyId tepat di atasnya. Tenant permintaan = tenant cabang pemilik tautan" }],
+  ["modules/biaya/routes.ts", { situs: 1, alasan:
+    "PATCH /biaya/kas-laci/:id hanya MEMILAH baris kas_shift yang sudah ada; barisnya disaring `exists` shift ber-companyId token — tak ada baris baru yang lahir" }],
+  ["modules/tera/antrean.ts", { situs: 1, alasan:
+    "`companyId: nota.companyId` — `nota` adalah baris `sales` yang BARU SAJA ditulis/dibaca oleh pemanggilnya di transaksi yang sama (jual, refund, batal, hapus, pulih), semuanya lewat kueri ber-companyId dari token; kejadiannya mewarisi tenant notanya. `tera-penjaga.test.ts` mematok bahwa pencatatnya hanya dipanggil dari kelima penulis `sales` itu" }],
   ["modules/produksi/routes.ts", { situs: 1, alasan:
     "`companyId: b.companyId` — `b` adalah baris `productions` yang baru saja dibaca & di-CAS lewat `kunci` ber-companyId di pernyataan tepat di atasnya; barisnya maju tahap, jadi tenant-nya memang tenant induknya" }],
 ]);
@@ -154,7 +162,11 @@ describe("BUKTI MERAH graf panggilan: satu pemanggil baru cukup untuk memerahkan
     // PASANGAN: yang lain tak ikut tumbang — tuduhannya tepat sasaran.
     expect(kotor.terbukti.has("createSale")).toBe(true);
     expect(kotor.terbukti.has("catatLogFaktur")).toBe(true);
-  });
+    // Batas waktu eksplisit: uji ini mem-parse SELURUH sumber server dua kali
+    // (sekali bersih, sekali tersuntik). ~2 dtk di mesin lokal, tapi di runner
+    // CI yang menjalankan berkas lain sejajar ia pernah melewati 5 dtk bawaan
+    // vitest — merah karena lambat, bukan karena salah.
+  }, 30_000);
 });
 
 describe("PREMIS pemindai: empat bentuk perakit baris yang semuanya NYATA di repo ini", () => {

@@ -28,6 +28,7 @@ export const KOLOM_COMPANY = {
   telepon: companies.telepon,
   logoUrl: companies.logoUrl,
   timezone: companies.timezone,
+  negara: companies.negara,
   jenisUsaha: companies.jenisUsaha,
   pb1Enabled: companies.pb1Enabled,
   pb1Rate: companies.pb1Rate,
@@ -35,6 +36,8 @@ export const KOLOM_COMPANY = {
   receiptShowAlamat: companies.receiptShowAlamat,
   diskonMaksPersen: companies.diskonMaksPersen,
   bayarDuluQrMeja: companies.bayarDuluQrMeja,
+  ulasanAktif: companies.ulasanAktif,
+  emailStokAktif: companies.emailStokAktif,
   blokirJualMinus: companies.blokirJualMinus,
   targetPenjualan: companies.targetPenjualan,
   foodCostMaks: companies.foodCostMaks,
@@ -102,4 +105,5 @@ export const KOLOM_SALE = {
   diskonKategori: sales.diskonKategori,
   diskonCatatan: sales.diskonCatatan,
   diskonDisetujuiOleh: sales.diskonDisetujuiOleh,
+  ulasanKode: sales.ulasanKode,
 } as const;

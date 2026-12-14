@@ -50,11 +50,15 @@ export const JUDUL_RUTE: Record<string, string> = {
   "/laporan/selisih-pemakaian": "Selisih Pemakaian",
   "/laporan/void-refund": "Void & Refund",
   "/laporan/tutup-toko": "Laporan tutup toko",
+  "/laporan/laba-rugi": "Laba Rugi",
+  "/laporan/biaya": "Biaya Operasional",
   "/laporan/diskon": "Diskon",
+  "/laporan/ulasan": "Ulasan Pelanggan",
 
   // Absen & kebersihan
   "/absen": "Absen",
   "/rekap-absen": "Rekap Absen",
+  "/jadwal-kerja": "Jadwal Kerja",
   "/kebersihan": "Laporan Kebersihan",
   "/rekap-kebersihan": "Rekap Kebersihan",
   "/profil": "Profil Saya",
@@ -71,6 +75,8 @@ export const JUDUL_RUTE: Record<string, string> = {
   "/kasir/tutup": "Tutup Kasir",
   "/pesanan": "Pesanan Masuk",
   "/member": "Member",
+  "/piutang": "Piutang Member",
+  "/reservasi": "Reservasi Meja",
 
   // Menu
   "/menu": "Menu",
@@ -120,6 +126,8 @@ export const JUDUL_RUTE: Record<string, string> = {
   "/pengaturan/supplier/:id": "Kartu Supplier",
   "/pengaturan/penyimpanan": "Tempat Penyimpanan",
   "/pengaturan/satuan": "Satuan",
+  "/pengaturan/tera": "Sambungan TeraKuntansi",
+  "/pengaturan/zatca": "Faktur ZATCA",
   "/pengaturan/printer": "Printer",
   "/pengaturan/meja": "Meja",
 

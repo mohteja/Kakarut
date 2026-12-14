@@ -3,6 +3,7 @@ import { adalahTamu } from "../../lib/tamu";
 import { and, eq, isNull } from "drizzle-orm";
 import jwt from "jsonwebtoken";
 import type { AuthUser, CompanyDto, SesiLogin } from "@kakarut/shared";
+import { profilNegara } from "@kakarut/shared";
 import { env } from "../../config/env";
 import { db } from "../../db/client";
 import { branches, companies, memberships, users } from "../../db/schema";
@@ -30,6 +31,7 @@ export function companyDto(co: CompanyRow): CompanyDto {
     // Bayar ditekan; penegakannya tetap di server.
     blokir_jual_minus: co.blokirJualMinus,
     timezone: co.timezone,
+    negara: profilNegara(co.negara).negara,
   };
 }
 

@@ -46,6 +46,22 @@ const MAKS_UTANG = 0;
 
 /** kunci: `berkas` -> nama fungsi -> alasan. */
 const daftar: Record<string, Record<string, Alasan>> = {
+  "modules/zatca/lapor.ts": {
+    // Closure per unit di `laporkanDokumenZatca` (`[...perUnit].map(async …)`).
+    map: {
+      kelas: "sah",
+      teks:
+        "Yang dibaca lalu ditulis di sini adalah CATATAN GALAT unit " +
+        "(`zatca_unit.galat`), bukan hitungan: unit dibaca untuk mengambil " +
+        "kredensialnya, dan bila rahasianya tak bisa dibuka, kalimat galatnya " +
+        "ditulis supaya pemilik melihatnya di halaman Faktur ZATCA. Dua " +
+        "pekerja yang berpapasan menulis kalimat yang SAMA, jadi " +
+        "penulis-terakhir-menang memang arti yang benar. Yang punya invarian " +
+        "— nomor urut (ICV) dan hash rantai — tidak disentuh di sini: " +
+        "keduanya hanya berubah di `terbitkan` dan di pendaftaran unit " +
+        "(`daftarkanKeZatca`), dua-duanya dengan baris unit dikunci FOR UPDATE.",
+    },
+  },
   "modules/mail/service.ts": {
     catatPercobaan: {
       kelas: "sah",
@@ -60,34 +76,6 @@ const daftar: Record<string, Record<string, Alasan>> = {
         "Mengunci antrean untuk itu berarti menaruh kunci di jalur KIRIM SURAT " +
         "demi kerapian sebuah daftar diagnostik — ongkos yang jauh lebih besar " +
         "daripada yang dibelinya.",
-    },
-  },
-  "modules/auth/routes.ts": {
-    "POST /reset-password": {
-      kelas: "sah",
-      teks:
-        "BARU TERLIHAT sesudah pemindai bisa menembus `db.transaction`. Dua " +
-        "pemakaian tautan reset yang sama secara bersamaan: keduanya menyetel " +
-        "password (penulis terakhir menang) dan keduanya mematikan SELURUH " +
-        "tautan reset akun itu. Kedua permintaan datang dari pemegang tautan " +
-        "yang sama, jadi tak ada yang bisa didapat seseorang yang belum bisa " +
-        "ia lakukan sendirian — dan di setiap urutan, tautannya berakhir mati.",
-    },
-    "POST /verify-email": {
-      kelas: "sah",
-      teks:
-        "DUA penulisan di sini, dan keduanya sengaja tak diperiksa hasilnya. " +
-        "(1) `emailVerifiedAt` ditulis `user.emailVerifiedAt ?? new Date()` — " +
-        "idempoten, verifikasi pertama yang bertahan — dan seluruh kode " +
-        "verifikasi akun itu dimatikan sekaligus; dua permintaan bersamaan " +
-        "berakhir di keadaan yang persis sama dengan satu permintaan. " +
-        "(2) penghitung tebakan salah: `percobaan + 1`, dengan `usedAt` diisi " +
-        "lewat CASE di pernyataan yang SAMA. Ia sengaja tak dibaca — yang " +
-        "dipedulikan bukan berapa baris kena melainkan bahwa jatahnya tak " +
-        "bisa dinaikkan dua kali oleh dua penebak yang berpapasan, dan itu " +
-        "dijamin oleh satu pernyataan, bukan oleh pemeriksaan sesudahnya. " +
-        "Membaca hasilnya lalu memutuskan justru mengembalikan balapan yang " +
-        "baru saja ditutup.",
     },
   },
   "modules/produksi/routes.ts": {

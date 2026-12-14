@@ -21,6 +21,7 @@
  */
 import { teksAddon } from "./addon";
 import { EscPosBuilder } from "./escpos";
+import type { KunciLabelKertas, PenerjemahKertas } from "./label-kertas";
 import type { ReceiptOptions } from "./receipt";
 
 export interface OrderSlipItem {
@@ -71,6 +72,19 @@ export function cetakTandaSalinan(b: EscPosBuilder, keterangan: string): void {
   b.text(keterangan).bold(false).align("left");
 }
 export const KETERANGAN_SALINAN_STRUK = "CETAK ULANG / COPY";
+
+/**
+ * Tanda salinan untuk kertas PEMBELI (struk), dalam bahasa negaranya.
+ * Indonesia: persis `cetakTandaSalinan(b, KETERANGAN_SALINAN_STRUK)`.
+ */
+export function cetakTandaSalinanKertas(
+  b: EscPosBuilder,
+  t: PenerjemahKertas,
+  keterangan: KunciLabelKertas,
+): void {
+  b.align("center").bold(true).size("tall").text(t.l("salinan")).size("normal");
+  b.text(t.l(keterangan)).bold(false).align("left");
+}
 export const KETERANGAN_SALINAN_PESANAN = "BUKAN PESANAN BARU";
 
 /**
@@ -82,6 +96,16 @@ export const KETERANGAN_SALINAN_PESANAN = "BUKAN PESANAN BARU";
 export function labelCabangKertas(nama: string): string {
   const n = nama.trim();
   return /^cabang\b/i.test(n) ? n : `Cabang ${n}`;
+}
+
+/**
+ * Baris cabang dalam bahasa negaranya. Indonesia: `labelCabangKertas`.
+ * Saudi: "Branch / الفرع: Olaya" — kecuali namanya sudah menyebut cabang.
+ */
+export function labelCabangNegara(nama: string, t: PenerjemahKertas): string {
+  if (!t.dwibahasa) return labelCabangKertas(nama);
+  const n = nama.trim();
+  return /^(branch|cabang)\b/i.test(n) || n.startsWith("فرع") || n.startsWith("الفرع") ? n : t.titik("cabang", n);
 }
 
 /**
@@ -114,7 +138,9 @@ function qtyTeksSlip(qty: number): string {
 }
 
 export function buildOrderSlipBytes(data: OrderSlipData, opts: ReceiptOptions): Uint8Array {
-  const b = new EscPosBuilder(opts.charsPerLine);
+  // Slip ini untuk dapur: labelnya tetap bahasa aplikasi. Pelukis diteruskan
+  // supaya NAMA menu/tamu berhuruf Arab tercetak, bukan jadi baris kosong.
+  const b = new EscPosBuilder(opts.charsPerLine, opts.pelukis ?? null);
   b.init();
   // SENGAJA tanpa `drawerKick`: slip ini bukan pembayaran, dan membuka laci
   // tiap kali pesanan dikirim ke dapur adalah undangan bagi selisih kas.
@@ -166,8 +192,10 @@ export function buildOrderSlipBytes(data: OrderSlipData, opts: ReceiptOptions): 
     const tag = it.tag ? ` (${it.tag})` : "";
     b.bold(true).text(`${qtyTeksSlip(it.qty)}x ${it.nama}${tag}`).bold(false);
     // Add-on SEBELUM catatan: ia bagian dari pesanannya, catatan keterangannya.
-    for (const a of it.addons ?? []) b.text(`   + ${teksAddon(a)}`);
-    if (it.catatan?.trim()) b.text(`   * ${it.catatan.trim()}`);
+    // `menjorok`, bukan `text`: `text` membuang spasi depan, jadi keduanya
+    // dulu tercetak sejajar nama menu dan terbaca sebagai pesanan sendiri.
+    for (const a of it.addons ?? []) b.menjorok("   + ", teksAddon(a));
+    if (it.catatan?.trim()) b.menjorok("   * ", it.catatan.trim());
   }
   b.divider();
 

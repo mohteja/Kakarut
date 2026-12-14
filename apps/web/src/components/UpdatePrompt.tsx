@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { LOADED_BUILD, UPDATE_AVAILABLE_EVENT, periksaBuildServer } from "../lib/api";
+import { Ikon } from "./Ikon";
+import { RefreshCwIcon, SparklesIcon } from "lucide-react";
 
 /**
  * Build yang tab ini sudah pernah "dimuat ulang untuk diperbarui". Dipakai agar
@@ -77,7 +79,7 @@ export function UpdatePrompt() {
   return (
     <div className="fixed inset-0 z-[1950] flex items-center justify-center bg-stone-900/60 p-4 backdrop-blur-sm print:hidden">
       <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl">
-        <div className="text-4xl">✨</div>
+        <div className="text-4xl"><Ikon i={SparklesIcon} /></div>
         <h2 className="mt-2 text-lg font-bold text-stone-800">Ada pembaruan aplikasi</h2>
         <p className="mt-1 text-sm text-stone-500">
           Versi terbaru Terakasir sudah tersedia. Perbarui untuk memakai perbaikan &amp; fitur
@@ -98,7 +100,7 @@ export function UpdatePrompt() {
             }}
             className="rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-500"
           >
-            🔄 Perbarui sekarang
+            <Ikon i={RefreshCwIcon} /> Perbarui sekarang
           </button>
           <button
             onClick={() => setMinimal(true)}

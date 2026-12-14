@@ -223,11 +223,12 @@ export function adu(
  */
 export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
   ...[
-    "/absensi/status", "/absensi", "/absensi/rekap", "/auth/me", "/aturan-kasir", "/bahan",
-    "/bahan/resep-ringkas", "/cabang", "/company", "/member-cari", "/customer",
+    "/absensi/status", "/absensi", "/absensi/rekap", "/jadwal-kerja", "/jadwal-kerja/shift", "/jadwal-kerja/saya", "/auth/me", "/aturan-kasir", "/bahan",
+    "/bahan/resep-ringkas", "/cabang", "/company", "/company/email-stok", "/member-cari", "/customer", "/piutang",
     "/kategori", "/kategori-bahan", "/kebersihan/area", "/kebersihan/rekap",
     "/kebersihan/ringkas", "/kebersihan", "/laporan", "/laporan/pembelian",
-    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/tutup-toko", "/laporan/bep?biaya_tetap=10000000",
+    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/nota", "/laporan/ulasan", "/laporan/ulasan/ringkas", "/laporan/tutup-toko", "/laporan/bep?biaya_tetap=10000000",
+    "/laporan/laba-rugi", "/laporan/laba-rugi?branch_id=all", "/biaya?branch_id=all", "/biaya/rutin",
     "/meja", "/meja/status", "/meja/ruangan", "/menu/panduan-markup", "/menu", "/menu/ketersediaan",
     "/menu/analisis-harga", "/onboarding/status", "/penerimaan", "/penerimaan/riwayat",
     "/penerimaan/anomali", "/pengajuan", "/penjualan", "/penyimpanan", "/perlengkapan",
@@ -239,11 +240,16 @@ export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
     "/stok/penyesuaian", "/stok/opname/riwayat", "/stok/opname", "/stok/cek-harian", "/supplier",
     "/transfer-stok/saldo", "/transfer-stok", "/karyawan", "/karyawan/undangan",
     "/gaji/setelan", "/gaji/karyawan", "/gaji/kasbon", "/gaji/periode", "/profil/slip-gaji",
+    "/integrasi/tera", "/integrasi/tera/kejadian",
+    "/zatca", "/zatca/dokumen",
   ].map((jalur) => ({ peran: "owner" as const, jalur })),
   ...["/admin/error-log", "/admin/sistem", "/admin/sistem/backup", "/admin/sistem/smtp", "/admin/tenants"].map(
     (jalur) => ({ peran: "sa" as const, jalur }),
   ),
-  ...["/open-bill", "/shift/aktif", "/pesan-meja-staf"].map((jalur) => ({ peran: "kasir" as const, jalur })),
+  ...["/open-bill", "/shift/aktif", "/pesan-meja-staf", "/reservasi", "/aturan-kasir/status-member?wa=081234567890"].map(
+    (jalur) => ({ peran: "kasir" as const, jalur }),
+  ),
+  { peran: "owner" as const, jalur: "/reservasi/tautan" },
 ];
 
 /**
@@ -276,12 +282,16 @@ export interface RuteDetail {
 export const KECUALI: Record<string, string> = {
   "/pesan-meja": "Memerlukan token QR meja aktif di header. Diuji melalui browser tamu dan verify-api.",
   "/pesan-meja/status/:ref": "Memerlukan QR meja dan referensi pesanan privat. Diperiksa dengan pesanan nyata di verify-api.",
+  "/ulasan": "Memerlukan token ulasan nota di header X-Ulasan. Bentuk UlasanPublikDto diadu verify-api §350.",
+  "/reservasi-publik": "Memerlukan token reservasi cabang di header X-Reservasi (bukan Bearer). Bentuk InfoReservasiPublik diadu verify-api §346.",
   "/gaji/slip/:id":
     "id slip tak ada di rute DAFTAR mana pun (hanya di dalam detail periode) — bentuk GajiSlipDetailDto diadu verify-api §326",
   "/profil/slip-gaji/:id":
     "owner tak digaji, jadi sapuan bertoken owner tak punya slip — bentuknya diadu verify-api §326 dengan token karyawan",
   "/admin/sistem/backup/:id/unduh":
     "aliran BERKAS cadangan (octet-stream), bukan JSON — tak ada bentuk untuk diadu",
+  "/zatca/dokumen/:id/xml":
+    "aliran BERKAS XML faktur bertanda (application/xml), bukan JSON — isinya diperiksa verify-api §347",
 };
 
 export const DETAIL: RuteDetail[] = [
@@ -296,6 +306,8 @@ export const DETAIL: RuteDetail[] = [
   { jalur: "/bahan/:id/supplier", peran: "owner", dari: "/bahan", sel: "[].id" },
   { jalur: "/aturan-kasir/member/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
   { jalur: "/customer/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
+  { jalur: "/piutang/member/:id", peran: "owner", dari: "/customer", sel: "items[].id" },
+  { jalur: "/reservasi/:id", peran: "kasir", dari: "/reservasi", sel: "items[].id" },
   { jalur: "/kebersihan/:id", peran: "owner", dari: "/kebersihan", sel: "[].id" },
   { jalur: "/karyawan/:userId/aktivitas", peran: "owner", dari: "/karyawan", sel: "[].user_id" },
   { jalur: "/karyawan/:userId/tempat", peran: "owner", dari: "/karyawan", sel: "[].user_id" },

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import type { ErrorLogDetailDto, ErrorLogDto, ErrorLogKelompokRow } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, SpinnerAtauGalat } from "../../components/ui";
 import { api, bacaTerpotong } from "../../lib/api";
+import { Ikon } from "../../components/Ikon";
+import { Building2Icon, PartyPopperIcon, SirenIcon, Trash2Icon, UserRoundIcon } from "lucide-react";
 
 /**
  * LOG GALAT PLATFORM (super admin). Daftarnya berisi KELOMPOK, bukan baris
@@ -127,7 +129,7 @@ export function ErrorLogPage() {
   return (
     <div className="max-w-5xl">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <PageTitle>🚨 Log Galat</PageTitle>
+        <PageTitle><Ikon i={SirenIcon} /> Log Galat</PageTitle>
         <button
           onClick={() => {
             if (confirm("Hapus SEMUA baris log galat? Tidak bisa dibatalkan.")) bersihkan.mutate();
@@ -135,7 +137,7 @@ export function ErrorLogPage() {
           disabled={bersihkan.isPending}
           className="rounded-lg px-3 py-2 text-sm font-medium text-stone-500 hover:bg-stone-100 hover:text-red-600"
         >
-          {bersihkan.isPending ? "Membersihkan…" : "🗑 Bersihkan log"}
+          {bersihkan.isPending ? "Membersihkan…" : <><Ikon i={Trash2Icon} /> Bersihkan log</>}
         </button>
       </div>
 
@@ -188,7 +190,7 @@ export function ErrorLogPage() {
 
           {data.rows.length === 0 ? (
             <Card className="p-8 text-center text-stone-500">
-              Tidak ada galat pada rentang &amp; saringan ini. 🎉
+              Tidak ada galat pada rentang &amp; saringan ini. <Ikon i={PartyPopperIcon} />
             </Card>
           ) : (
             <div className="space-y-2">
@@ -287,11 +289,11 @@ function BarisKelompok({
                       <span className="font-mono">{e.jalur}</span>
                       {e.user_nama && (
                         <span>
-                          👤 {e.user_nama}
+                          <Ikon i={UserRoundIcon} /> {e.user_nama}
                           {e.peran && ` (${e.peran})`}
                         </span>
                       )}
-                      {e.perusahaan_nama && <span>🏢 {e.perusahaan_nama}</span>}
+                      {e.perusahaan_nama && <span><Ikon i={Building2Icon} /> {e.perusahaan_nama}</span>}
                       {e.ip && <span className="text-stone-400">{e.ip}</span>}
                       {/* JENIS PERANGKATNYA, apa adanya. Sudah direkam sejak
                           awal (`error-log.ts`) tapi tak pernah dirender, jadi

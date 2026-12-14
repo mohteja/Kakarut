@@ -23,13 +23,15 @@ import {
 import { api, bacaTerpotong } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggalJam } from "../../lib/format";
 import { KartuPerlengkapanModal } from "../perlengkapan/KartuPerlengkapanModal";
+import { Ikon } from "../../components/Ikon";
+import { BookTextIcon, CheckIcon, DownloadIcon, FolderOpenIcon, PackageIcon, ShoppingCartIcon, Trash2Icon, TriangleAlertIcon, TruckIcon, WrenchIcon, XIcon } from "lucide-react";
 
 /** Label aturan konsumsi: "⏱ 1 sachet / hari", "✋ manual (stock opname)". */
 function labelAturan(r: PerlengkapanRowDto): string | null {
   if (!r.aturan) return null;
-  if (r.aturan.metode === "manual") return "✋ manual (stock opname)";
+  if (r.aturan.metode === "manual") return "manual (stock opname)";
   const per = r.aturan.per_hari === 1 ? "hari" : `${r.aturan.per_hari} hari`;
-  const teks = `⏱ ${formatAngka(r.aturan.qty)} ${r.satuan} / ${per}`;
+  const teks = `${formatAngka(r.aturan.qty)} ${r.satuan} / ${per}`;
   return r.aturan.aktif ? teks : `${teks} (nonaktif)`;
 }
 
@@ -126,7 +128,7 @@ export function StokPerlengkapanTab({
       {kirimanMasuk.length > 0 && (
         <Card className="mb-3 border-blue-200 bg-blue-50/50 px-4 py-3">
           <div className="mb-2 text-sm font-semibold text-blue-900">
-            🚚 Kiriman perlengkapan menunggu ({kirimanMasuk.length})
+            <Ikon i={TruckIcon} /> Kiriman perlengkapan menunggu ({kirimanMasuk.length})
           </div>
           <div className="space-y-1.5">
             {kirimanMasuk.map((k) => (
@@ -148,7 +150,7 @@ export function StokPerlengkapanTab({
                     disabled={terima.isPending}
                     className="ml-auto rounded-lg bg-green-600 px-3 py-1 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50"
                   >
-                    ✔ Terima
+                    <Ikon i={CheckIcon} /> Terima
                   </button>
                 ) : (
                   <span className="ml-auto text-xs text-stone-400">menunggu diterima cabang</span>
@@ -168,21 +170,21 @@ export function StokPerlengkapanTab({
           className={`${inputClass} max-w-56`}
         />
         <button onClick={() => setModal({ jenis: "riwayat-opname" })} className={btnSecondary}>
-          🗂 Riwayat Opname
+          <Ikon i={FolderOpenIcon} /> Riwayat Opname
         </button>
         {isManajemen && (
           <button onClick={() => setModal({ jenis: "stok-awal" })} className={btnSecondary}>
-            📦 Stok Awal
+            <Ikon i={PackageIcon} /> Stok Awal
           </button>
         )}
         {isManajemen && belanja && (
           <div className="ml-auto rounded-lg bg-stone-100 px-3 py-1.5 text-sm text-stone-700">
-            🛒 Belanja bulan ini: <b>{formatRupiah(belanja.total)}</b>
+            <Ikon i={ShoppingCartIcon} /> Belanja bulan ini: <b>{formatRupiah(belanja.total)}</b>
           </div>
         )}
       </div>
       <div className="mb-3 text-xs text-stone-400">
-        Pemakaian dicatat lewat <b>🧰 Opname Perlengkapan</b>. Stok ≤ minimum: di CK{" "}
+        Pemakaian dicatat lewat <b><Ikon i={WrenchIcon} /> Opname Perlengkapan</b>. Stok ≤ minimum: di CK{" "}
         <b>beli lagi</b> (Stok Masuk); di cabang <b>minta ke CK</b> bila stok CK ada.
       </div>
 
@@ -198,7 +200,7 @@ export function StokPerlengkapanTab({
       ) : gagalRows ? (
         <Card className="border-amber-300 bg-amber-50 p-4">
           <div className="text-sm font-bold text-amber-900">
-            ⚠ Daftar perlengkapan <b>tidak terbaca</b>
+            <Ikon i={TriangleAlertIcon} /> Daftar perlengkapan <b>tidak terbaca</b>
           </div>
           <ErrorText error={gagalRows} />
           <div className="mt-1 text-sm text-amber-900">
@@ -248,7 +250,7 @@ export function StokPerlengkapanTab({
                           onClick={() => setModal({ jenis: "masuk", item: r })}
                           className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
                         >
-                          📦 Stok Masuk
+                          <Ikon i={PackageIcon} /> Stok Masuk
                         </button>
                       )}
                       {/* stok ≤ minimum: di cabang → minta ke CK bila CK punya stok;
@@ -262,24 +264,24 @@ export function StokPerlengkapanTab({
                               : "border border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100"
                           }`}
                         >
-                          📥 Minta ke CK
+                          <Ikon i={DownloadIcon} /> Minta ke CK
                         </button>
                       )}
                       {r.status !== "aman" && r.saldo_ck != null && r.saldo_ck <= 0 && (
                         <span className="rounded-lg bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
-                          ⚠ stok CK kosong
+                          <Ikon i={TriangleAlertIcon} /> stok CK kosong
                         </span>
                       )}
                       {r.status !== "aman" && r.saldo_ck == null && isManajemen && (
                         <span className="rounded-lg bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
-                          🛒 ≤ minimum — beli lagi
+                          <Ikon i={ShoppingCartIcon} /> ≤ minimum — beli lagi
                         </span>
                       )}
                       <button
                         onClick={() => setModal({ jenis: "kartu", item: r })}
                         className="rounded-lg border border-stone-300 px-3 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
                       >
-                        📒 Kartu
+                        <Ikon i={BookTextIcon} /> Kartu
                       </button>
                     </span>
                   </td>
@@ -377,7 +379,7 @@ function StokAwalModal({
     },
   });
   return (
-    <Modal open onClose={onClose} title="📦 Stok Awal Perlengkapan" lebar="max-w-2xl">
+    <Modal open onClose={onClose} title="Stok Awal Perlengkapan" lebar="max-w-2xl">
       <div className="space-y-3">
         <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
           Isi jumlah perlengkapan yang <b>sudah ada</b> di cabang ini (kosongkan yang tidak
@@ -442,7 +444,7 @@ function StokAwalModal({
             disabled={items.length === 0 || salahKetik.length > 0 || kirim.isPending}
             className={btnPrimary}
           >
-            📦 Simpan Stok Awal ({items.length} item)
+            <Ikon i={PackageIcon} /> Simpan Stok Awal ({items.length} item)
           </button>
         </div>
       </div>
@@ -548,7 +550,7 @@ function MasukModal({
             disabled={!(angkaDari(qty) > 0) || hargaSalahKetik || kirim.isPending}
             className={btnPrimary}
           >
-            📦 Simpan
+            <Ikon i={PackageIcon} /> Simpan
           </button>
         </div>
       </div>
@@ -616,7 +618,7 @@ function MintaModal({
             disabled={!(angkaDari(qty) > 0) || kirim.isPending}
             className={btnPrimary}
           >
-            📥 Minta Kiriman
+            <Ikon i={DownloadIcon} /> Minta Kiriman
           </button>
         </div>
       </div>
@@ -625,9 +627,9 @@ function MintaModal({
 }
 
 const STATUS_SESI: Record<string, { label: string; cls: string }> = {
-  menunggu: { label: "⏳ Menunggu ACC", cls: "bg-amber-100 text-amber-800" },
-  disetujui: { label: "✔ Disetujui", cls: "bg-green-100 text-green-700" },
-  ditolak: { label: "✖ Ditolak", cls: "bg-red-100 text-red-700" },
+  menunggu: { label: "Menunggu ACC", cls: "bg-amber-100 text-amber-800" },
+  disetujui: { label: "Disetujui", cls: "bg-green-100 text-green-700" },
+  ditolak: { label: "Ditolak", cls: "bg-red-100 text-red-700" },
 };
 
 /**
@@ -672,7 +674,7 @@ export function RiwayatOpnameModal({
     },
   });
   return (
-    <Modal open onClose={onClose} title="🗂 Riwayat Opname Perlengkapan" lebar="max-w-2xl">
+    <Modal open onClose={onClose} title="Riwayat Opname Perlengkapan" lebar="max-w-2xl">
       <ErrorText error={aksi.error} />
       {isLoading ? (
         <Spinner />
@@ -749,14 +751,14 @@ export function RiwayatOpnameModal({
                             disabled={aksi.isPending}
                             className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50"
                           >
-                            ✔ ACC (stok berubah)
+                            <Ikon i={CheckIcon} /> ACC (stok berubah)
                           </button>
                           <button
                             onClick={() => aksi.mutate({ id: s.session_id, jenis: "tolak" })}
                             disabled={aksi.isPending}
                             className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                           >
-                            ✖ Tolak
+                            <Ikon i={XIcon} /> Tolak
                           </button>
                         </>
                       )}
@@ -768,7 +770,7 @@ export function RiwayatOpnameModal({
                         disabled={aksi.isPending}
                         className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 disabled:opacity-50"
                       >
-                        🗑 Hapus
+                        <Ikon i={Trash2Icon} /> Hapus
                       </button>
                     </div>
                   )}

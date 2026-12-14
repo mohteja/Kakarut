@@ -14,6 +14,7 @@ import {
   type Shift,
   type ShiftDetail,
   type MutasiKasRow,
+  KATEGORI_BIAYA,
   type ShiftPantauRow,
   type ShiftTransaksiRow,
 } from "@kakarut/shared";
@@ -143,6 +144,8 @@ export async function rekapWindow(
     .select({
       metode: sales.metodeBayar,
       bagianTunai: sql<number>`SUM(COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'tunai'),0))::float8`,
+      bagianPiutang: sql<number>`SUM(COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'piutang'),0))::float8`,
+      bagianDp: sql<number>`SUM(COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'dp'),0))::float8`,
       total: sql<number>`COALESCE(SUM(${sales.total} + ${sales.refundTotal}), 0)::float8`,
       jumlah: sql<number>`count(*)::int`,
     })
@@ -162,7 +165,9 @@ export async function rekapWindow(
   const metodeRefund = sql<string>`COALESCE(${saleRefunds.metodeKembali}, ${sales.metodeBayar})`;
   const refundRows = await exec
     .select({ metode: metodeRefund, nominal: sum(saleRefunds.nominal),
-      bagianTunai: sql<number>`SUM(COALESCE((SELECT nominal FROM refund_payments WHERE refund_id = ${saleRefunds.id} AND metode = 'tunai'),0))::float8` })
+      bagianTunai: sql<number>`SUM(COALESCE((SELECT nominal FROM refund_payments WHERE refund_id = ${saleRefunds.id} AND metode = 'tunai'),0))::float8`,
+      bagianPiutang: sql<number>`SUM(COALESCE((SELECT nominal FROM refund_payments WHERE refund_id = ${saleRefunds.id} AND metode = 'piutang'),0))::float8`,
+      bagianDp: sql<number>`SUM(COALESCE((SELECT nominal FROM refund_payments WHERE refund_id = ${saleRefunds.id} AND metode = 'dp'),0))::float8` })
     .from(saleRefunds)
     .innerJoin(sales, eq(saleRefunds.saleId, sales.id))
     .where(
@@ -175,25 +180,43 @@ export async function rekapWindow(
     )
     .groupBy(sql`1`);
 
+  // PIUTANG bukan uang yang masuk laci maupun rekening: dihitung terpisah,
+  // tak pernah ikut "non-tunai" (yang dicocokkan dengan mutasi QRIS/bank).
   let tunai = 0;
   let nontunai = 0;
+  let piutang = 0;
+  // DP RESERVASI juga bukan uang baru: uangnya sudah tercatat saat DP
+  // diterima (tunai sebagai kas masuk), jadi bagian nota yang dibayar DP
+  // dihitung terpisah — kalau ikut tunai, laci "kurang" sebesar DP.
+  let dp = 0;
   let jumlah = 0;
   for (const r of rows) {
     const t = Number(r.total ?? 0);
     if (r.metode === "tunai") tunai += t;
-    else { tunai += r.bagianTunai; nontunai += t - r.bagianTunai; }
+    else if (r.metode === "piutang") piutang += t;
+    else if (r.metode === "dp") dp += t;
+    else {
+      tunai += r.bagianTunai; piutang += r.bagianPiutang; dp += r.bagianDp;
+      nontunai += t - r.bagianTunai - r.bagianPiutang - r.bagianDp;
+    }
     jumlah += r.jumlah;
   }
   for (const r of refundRows) {
     const t = Number(r.nominal ?? 0);
     if (r.metode === "tunai") tunai -= t;
-    else { tunai -= r.bagianTunai; nontunai -= t - r.bagianTunai; }
+    else if (r.metode === "piutang") piutang -= t;
+    else if (r.metode === "dp") dp -= t;
+    else {
+      tunai -= r.bagianTunai; piutang -= r.bagianPiutang; dp -= r.bagianDp;
+      nontunai -= t - r.bagianTunai - r.bagianPiutang - r.bagianDp;
+    }
   }
   const [kas] = await exec.select({
     masuk: sql<number>`COALESCE(SUM(${kasShift.nominal}) FILTER (WHERE ${kasShift.jenis} = 'masuk'),0)::float8`,
     keluar: sql<number>`COALESCE(SUM(${kasShift.nominal}) FILTER (WHERE ${kasShift.jenis} = 'keluar'),0)::float8`,
   }).from(kasShift).where(eq(kasShift.shiftId,shiftId));
-  return { kas_masuk: kas.masuk, kas_keluar: kas.keluar, penjualan_tunai: tunai, penjualan_nontunai: nontunai, jumlah_transaksi: jumlah };
+  return { kas_masuk: kas.masuk, kas_keluar: kas.keluar, penjualan_tunai: tunai, penjualan_nontunai: nontunai,
+    penjualan_piutang: piutang, penjualan_dp: dp, jumlah_transaksi: jumlah };
 }
 
 export function kasRekap(modalAwal: number, rekap: Awaited<ReturnType<typeof rekapWindow>>): number {
@@ -502,6 +525,36 @@ export function statusSelisih(
  * Karena itu ringkasnya TIDAK lebih murah dari daftarnya di sisi server —
  * yang dihemat jaringan dan nominal kas yang tak perlu ikut ke tiap halaman.
  */
+/**
+ * `Promise.all` atas 201 shift dulu menembakkan 201 `rekapWindow` SEKALIGUS —
+ * masing-masing beberapa query — dan menghabiskan pool koneksi untuk satu
+ * lencana, sehingga kasir yang sedang menagih ikut mengantre. Kini paling
+ * banyak `BERSAMAAN` rekap berjalan bersamaan; urutan hasil tetap.
+ */
+const BERSAMAAN = 6;
+async function petaBertahap<T, U>(xs: T[], f: (x: T) => Promise<U>): Promise<U[]> {
+  const hasil = new Array<U>(xs.length);
+  let i = 0;
+  const pekerja = async () => {
+    while (i < xs.length) {
+      const k = i++;
+      hasil[k] = await f(xs[k]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(BERSAMAAN, xs.length) }, pekerja));
+  return hasil;
+}
+
+/**
+ * Lencana `/selisih/ringkas` dibaca berkala oleh setiap layar owner/admin/
+ * finance. Hasilnya disimpan 20 detik per perusahaan, dan DIBUANG setiap kali
+ * ada perubahan lewat rute shift (tutup, putusan selisih, kunci hitungan) —
+ * jadi putusan owner langsung terlihat; yang bisa terlambat ≤ 20 detik hanya
+ * transaksi susulan dari sinkron offline.
+ */
+const RINGKAS_SELISIH_MS = 20_000;
+const ringkasSelisihCache = new Map<string, { sampai: number; nilai: RingkasSelisihDto }>();
+
 async function antreanSelisih(
   companyId: string,
   status: "pas" | "menunggu" | "disetujui" | "ditolak",
@@ -523,8 +576,9 @@ async function antreanSelisih(
     // `+ 1` pada kedua cabang: satu baris lebih itulah yang membedakan "tepat
     // sejumlah batas" dari "lebih banyak dari batas".
     .limit((perluHitung ? AMBIL_SELISIH : BATAS_SELISIH) + 1);
-  const semua: SelisihKasRow[] = await Promise.all(
-    rows.map(async (r) => {
+  const semua: SelisihKasRow[] = await petaBertahap(
+    rows,
+    async (r) => {
       const rekap = await rekapWindow(db, r.companyId, r.branchId, r.id, r.openedAt, r.closedAt);
       const kas = r.modalAwal + rekap.penjualan_tunai + rekap.kas_masuk - rekap.kas_keluar;
       return {
@@ -540,7 +594,7 @@ async function antreanSelisih(
         catatan: r.selisihAlasan ?? r.catatan,
         status_selisih: statusSelisih(r.closedAt, r.selisihStatus, (r.uangFisik ?? 0) - kas)!,
       };
-    }),
+    },
   );
   return {
     baris: perluHitung ? semua.filter((x) => x.status_selisih === status) : semua,
@@ -586,6 +640,10 @@ async function toDto(r: ShiftJoinRow, role?: string | null): Promise<Shift> {
 }
 
 export const shiftRoutes = new Hono<AppEnv>()
+  .use(async (c, next) => {
+    await next();
+    if (c.req.method !== "GET") ringkasSelisihCache.delete(c.get("auth").company_id ?? "");
+  })
   .post(
     "/mutasi-kas",
     requireRole("cashier"),
@@ -595,18 +653,35 @@ export const shiftRoutes = new Hono<AppEnv>()
       jenis: z.enum(["masuk", "keluar"]),
       nominal: z.number().int().positive().max(BATAS_UANG),
       alasan: z.string().trim().min(1).max(300),
-    }).strict()),
+      /**
+       * Kas keluar: `biaya` (wajib `kategori_biaya`, masuk laba rugi) atau
+       * `setoran`. OPSIONAL demi aplikasi HP versi lama — yang tak mengirimnya
+       * tercatat "belum dipilah" dan dipilah owner/admin/finance di halaman
+       * Biaya.
+       */
+      jenis_keluar: z.enum(["biaya", "setoran"]).nullish(),
+      kategori_biaya: z.enum(KATEGORI_BIAYA).nullish(),
+    }).strict().refine(
+      (b) => b.jenis === "keluar" || b.jenis_keluar == null,
+      { message: "Jenis kas keluar hanya untuk kas keluar", path: ["jenis_keluar"] },
+    ).refine(
+      (b) => (b.jenis_keluar === "biaya") === (b.kategori_biaya != null),
+      { message: "Pilih kategori biaya untuk kas keluar ber-jenis biaya", path: ["kategori_biaya"] },
+    )),
     async (c) => {
       const auth = c.get("auth");
       const branchId = await resolveBranchId(c);
       const body = c.req.valid("json");
+      const jenisKeluar = body.jenis_keluar ?? null;
+      const kategoriBiaya = body.kategori_biaya ?? null;
       const hasil = await db.transaction(async (tx) => {
         const shift = await kunciShift(tx, auth.company_id!, branchId, body.shift_id);
         const [lama] = await tx.select().from(kasShift)
           .where(and(eq(kasShift.shiftId, shift.id), eq(kasShift.clientRef, body.client_ref)));
         if (lama) {
           if (lama.jenis !== body.jenis || lama.nominal !== body.nominal ||
-              lama.alasan !== body.alasan || lama.userId !== auth.sub) {
+              lama.alasan !== body.alasan || lama.userId !== auth.sub ||
+              lama.jenisKeluar !== jenisKeluar || lama.kategoriBiaya !== kategoriBiaya) {
             throw new HTTPException(409, { message: "Referensi mutasi sudah dipakai untuk pencatatan lain" });
           }
           return lama;
@@ -617,6 +692,7 @@ export const shiftRoutes = new Hono<AppEnv>()
         const [baru] = await tx.insert(kasShift).values({
           shiftId: shift.id, clientRef: body.client_ref, jenis: body.jenis,
           nominal: body.nominal, alasan: body.alasan, userId: auth.sub,
+          jenisKeluar, kategoriBiaya,
         }).returning({ id: kasShift.id });
         return baru;
       });
@@ -633,6 +709,7 @@ export const shiftRoutes = new Hono<AppEnv>()
     const rows = await db.select({
       id: kasShift.id, jenis: kasShift.jenis, nominal: kasShift.nominal,
       alasan: kasShift.alasan, kasir: users.nama, waktu: kasShift.waktu,
+      jenis_keluar: kasShift.jenisKeluar, kategori_biaya: kasShift.kategoriBiaya,
     }).from(kasShift).innerJoin(users, eq(users.id, kasShift.userId))
       .where(eq(kasShift.shiftId, shift.id)).orderBy(desc(kasShift.waktu));
     return c.json(rows.map((r): MutasiKasRow => ({ ...r, waktu: r.waktu.toISOString() })));
@@ -689,6 +766,14 @@ export const shiftRoutes = new Hono<AppEnv>()
         bagianTunai: sql<number>`SUM(CASE WHEN ${sales.metodeBayar} = 'campuran' THEN
           COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'tunai'),0)
           - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='tunai'),0)
+          ELSE 0 END)::float8`,
+        bagianPiutang: sql<number>`SUM(CASE WHEN ${sales.metodeBayar} = 'campuran' THEN
+          COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'piutang'),0)
+          - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='piutang'),0)
+          ELSE 0 END)::float8`,
+        bagianDp: sql<number>`SUM(CASE WHEN ${sales.metodeBayar} = 'campuran' THEN
+          COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'dp'),0)
+          - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='dp'),0)
           ELSE 0 END)::float8`,
         jumlah: sql<number>`count(*)::int`,
       })
@@ -762,7 +847,12 @@ export const shiftRoutes = new Hono<AppEnv>()
       const cur = salesByBranch.get(r.branchId) ?? { tunai: 0, nontunai: 0, jumlah: 0 };
       const t = Number(r.total ?? 0);
       if (r.metode === "tunai") cur.tunai += t;
-      else { cur.tunai += r.bagianTunai; cur.nontunai += t - r.bagianTunai; }
+      // Piutang belum uang, DP sudah masuk saat diterima: keduanya tak ikut
+      // tunai maupun non-tunai pantauan penjualan.
+      else if (r.metode !== "piutang" && r.metode !== "dp") {
+        cur.tunai += r.bagianTunai;
+        cur.nontunai += t - r.bagianTunai - r.bagianPiutang - r.bagianDp;
+      }
       cur.jumlah += Number(r.jumlah ?? 0);
       salesByBranch.set(r.branchId, cur);
     }
@@ -883,12 +973,14 @@ export const shiftRoutes = new Hono<AppEnv>()
    */
   .get("/selisih/ringkas", requireRole("owner", "admin", "finance"), async (c) => {
     const auth = c.get("auth");
+    const simpan = ringkasSelisihCache.get(auth.company_id!);
+    if (simpan && simpan.sampai > Date.now()) return c.json(simpan.nilai);
     const { baris, langitLangit } = await antreanSelisih(auth.company_id!, "menunggu");
     const sekarang = Date.now();
     const waktuTutup = baris
       .map((b) => (b.ditutup_pada ? Date.parse(b.ditutup_pada) : null))
       .filter((t): t is number => t !== null && Number.isFinite(t));
-    return c.json({
+    const nilai = {
       // Panjang hasil SARINGAN PENUH, bukan yang sudah dipotong `BATAS_SELISIH`
       // — lencana yang berhenti bertambah di 50 mengatakan "tinggal 50" pada
       // antrean yang lebih panjang.
@@ -897,7 +989,10 @@ export const shiftRoutes = new Hono<AppEnv>()
       tertua_ditutup_pada:
         waktuTutup.length > 0 ? new Date(Math.min(...waktuTutup)).toISOString() : null,
       terpotong: langitLangit,
-    } satisfies RingkasSelisihDto);
+    } satisfies RingkasSelisihDto;
+    if (ringkasSelisihCache.size > 5_000) ringkasSelisihCache.clear();
+    ringkasSelisihCache.set(auth.company_id!, { sampai: Date.now() + RINGKAS_SELISIH_MS, nilai });
+    return c.json(nilai);
   })
   // detail satu shift = ringkasan + daftar transaksinya (kasir terkunci cabang)
   .get("/:id", async (c) => {
@@ -910,7 +1005,16 @@ export const shiftRoutes = new Hono<AppEnv>()
       throw new HTTPException(403, { message: "Shift bukan dari cabang Anda" });
     }
     const dto = await toDto(row, auth.role);
-    const tx = await transaksiWindow(row.companyId, row.branchId, row.id, row.openedAt, row.closedAt);
+    /*
+     * HITUNG BUTA ikut menutup daftar transaksi. Tiap baris membawa `total`
+     * dan `metode` — menjumlahkan baris tunai di atas `modal_awal` memberi
+     * persis `kas_sistem` yang baru saja disembunyikan `toDto`. Daftar kosong
+     * (bukan null) supaya klien terpasang tetap bisa membacanya; `hitung_buta`
+     * sudah memberi tahu sebabnya.
+     */
+    const tx = dto.hitung_buta
+      ? { rows: [] as ShiftTransaksiRow[], terpotong: false }
+      : await transaksiWindow(row.companyId, row.branchId, row.id, row.openedAt, row.closedAt);
     return c.json({
       ...dto,
       transaksi: tx.rows,

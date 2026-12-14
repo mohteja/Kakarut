@@ -65,7 +65,8 @@ describe("Menu & HPP: tabel per kategori sejajar", () => {
     const j = HAL.indexOf("kolom={[", i);
     const props = HAL.slice(i, j);
     expect(props).toMatch(/\btetap\b/);
-    expect(props).toMatch(/minLebar="min-w-\[\d+rem\]"/);
+    // Dua lebar minimum: ringkas (kolom lanjutan disembunyikan) dan rinci.
+    expect(props).toMatch(/minLebar=\{rinci \? "min-w-\[\d+rem\]" : "min-w-\[\d+rem\]"\}/);
   });
 
   it("tiap kolom selain \"Menu\" punya lebar (`kelasJudul: \"w-…\"`) — tepat satu yang menampung sisa", () => {

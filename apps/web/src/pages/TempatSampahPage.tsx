@@ -11,7 +11,10 @@ import {
 } from "../components/ui";
 import { TabelResponsif } from "../components/TabelResponsif";
 import { api, bacaTerpotong } from "../lib/api";
+import { useAuth } from "../context/AuthContext";
 import { formatRupiah, formatTanggalJam } from "../lib/format";
+import { Ikon } from "../components/Ikon";
+import { RecycleIcon, Trash2Icon } from "lucide-react";
 
 const JENIS: Record<SampahRow["jenis"], { label: string; cls: string }> = {
   penjualan: { label: "Penjualan", cls: "bg-orange-100 text-orange-700" },
@@ -22,6 +25,8 @@ const JENIS: Record<SampahRow["jenis"], { label: string; cls: string }> = {
 /** Tempat Sampah: transaksi yang di-soft-delete — bisa DIPULIHKAN kembali. */
 export function TempatSampahPage() {
   const queryClient = useQueryClient();
+  // Mengosongkan (hapus permanen) hanya untuk owner — server menolak admin.
+  const bolehKosongkan = useAuth().auth?.user.role === "owner";
   /*
    * Daftarnya BERLANGIT-LANGIT sejak balasan ini bisa mencapai 2,44 MB pada
    * 10.000 penjualan yang pernah dihapus. Bentuknya tetap larik (build ponsel
@@ -75,12 +80,12 @@ export function TempatSampahPage() {
     <div className="max-w-5xl">
       <PageTitle
         aksi={
-          list.length > 0 ? (
+          list.length > 0 && bolehKosongkan ? (
             <button
               onClick={() => setKonfirmasiKosong(true)}
               className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
             >
-              🗑 Kosongkan Tempat Sampah
+              <Ikon i={Trash2Icon} /> Kosongkan Tempat Sampah
             </button>
           ) : undefined
         }
@@ -89,7 +94,7 @@ export function TempatSampahPage() {
       </PageTitle>
       <div className="mb-3 rounded-lg bg-yellow-50 px-4 py-2 text-sm text-yellow-800">
         Transaksi yang dihapus disimpan di sini (soft delete) — stok & laporan sudah
-        dikoreksi. Salah hapus? Tekan <b>♻ Pulihkan</b> untuk mengembalikannya.
+        dikoreksi. Salah hapus? Tekan <b><Ikon i={RecycleIcon} /> Pulihkan</b> untuk mengembalikannya.
       </div>
       {terpotong !== null && (
         <div className="mb-3 rounded-lg bg-orange-50 px-4 py-2 text-sm text-orange-800">
@@ -158,7 +163,7 @@ export function TempatSampahPage() {
                   disabled={pulihkan.isPending}
                   className="text-sm font-medium text-emerald-700 hover:underline disabled:opacity-50"
                 >
-                  ♻ Pulihkan
+                  <Ikon i={RecycleIcon} /> Pulihkan
                 </button>
               ),
             },
@@ -170,7 +175,7 @@ export function TempatSampahPage() {
         <Modal
           open
           onClose={() => setKonfirmasiKosong(false)}
-          title="🗑 Kosongkan Tempat Sampah?"
+          title="Kosongkan Tempat Sampah?"
           lebar="max-w-md"
         >
           <div className="space-y-3">

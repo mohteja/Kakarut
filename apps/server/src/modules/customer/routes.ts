@@ -12,24 +12,42 @@ import type {
 import { db } from "../../db/client";
 import { KOLOM_CUSTOMER } from "../../db/kolom-publik";
 import { tanpaBentrok } from "../../lib/pg-galat";
-import { branches, customers, sales } from "../../db/schema";
-import type { AppEnv } from "../../middleware/auth";
+import { branches, companies, customers, mutasiPiutang, sales } from "../../db/schema";
+import { bacaAturan, statusMember } from "../aturan-kasir/service";
+import { requireRole, type AppEnv } from "../../middleware/auth";
 import { cariCustomerSetara, normalizeWa } from "./service";
+import { zTanggalKejadian } from "../../lib/waktu-kejadian";
+
+/** 120 tahun dalam hari — batas belakang tanggal lahir. */
+const UMUR_MAKS_HARI = 120 * 366;
 
 /**
  * Pencarian member ringan untuk autocomplete di keranjang kasir — SEMUA peran
  * (tidak digerbang owner/admin seperti /customer). Hanya id/nama/wa (tanpa
  * agregasi belanja). Cocokkan nama ATAU nomor WA; tanpa q → member terbaru.
  */
-export const memberCariRoutes = new Hono<AppEnv>().get("/", async (c) => {
+/**
+ * `%` dan `_` adalah wildcard LIKE. Tanpa di-escape, ketikan `_` mencocokkan
+ * setiap member — kotak pencarian berubah jadi pintu pemanen daftar kontak.
+ */
+const polaMirip = (q: string) => `%${q.replace(/[\\%_]/g, (k) => `\\${k}`)}%`;
+
+/**
+ * Autocomplete member di layar kasir. Dibatasi ke peran yang memang menagih
+ * (owner/admin/kasir/tim) — nama + nomor WA pelanggan adalah data pribadi, dan
+ * dapur/HRD/finance tak punya alasan menelusurinya. Ketikan < 2 karakter
+ * dijawab kosong: satu digit "0" mencocokkan hampir semua nomor.
+ */
+export const memberCariRoutes = new Hono<AppEnv>()
+  .use(requireRole("owner", "admin", "cashier", "tim"))
+  .get("/", async (c) => {
   const auth = c.get("auth");
-  const q = (c.req.query("q") ?? "").trim();
-  const filter = q
-    ? and(
-        eq(customers.companyId, auth.company_id!),
-        or(ilike(customers.nama, `%${q}%`), ilike(customers.wa, `%${q}%`)),
-      )
-    : eq(customers.companyId, auth.company_id!);
+  const q = (c.req.query("q") ?? "").trim().slice(0, 60);
+  if (q.length < 2) return c.json([] satisfies MemberCariRow[]);
+  const filter = and(
+    eq(customers.companyId, auth.company_id!),
+    or(ilike(customers.nama, polaMirip(q)), ilike(customers.wa, polaMirip(q))),
+  );
   const rows = await db
     .select({ id: customers.id, nama: customers.nama, wa: customers.wa })
     .from(customers)
@@ -69,7 +87,19 @@ const CustomerBody = z.object({
   nama: z.string().trim().min(1),
   wa: z.string().trim().min(1),
   catatan: z.string().nullish(),
+  // Tanggal lahir: tak boleh di masa depan, dan tak lebih dari 120 tahun lalu.
+  tanggal_lahir: zTanggalKejadian(UMUR_MAKS_HARI).nullish(),
+  level_kunci: z.uuid().nullish(),
 }).strict();
+
+/** Level yang dikunci wajib ada di aturan saat ini — id liar tak boleh tersimpan. */
+async function pastikanLevelAda(companyId: string, id: string | null | undefined) {
+  if (!id) return;
+  const { aturan } = await bacaAturan(db, companyId);
+  if (!(aturan.level_member ?? []).some((l) => l.id === id)) {
+    throw new HTTPException(400, { message: "Level member tidak ditemukan di aturan penjualan" });
+  }
+}
 
 export const customerRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
@@ -81,7 +111,7 @@ export const customerRoutes = new Hono<AppEnv>()
     const filter = q
       ? and(
           eq(customers.companyId, auth.company_id!),
-          or(ilike(customers.nama, `%${q}%`), ilike(customers.wa, `%${q}%`)),
+          or(ilike(customers.nama, polaMirip(q)), ilike(customers.wa, polaMirip(q))),
         )
       : eq(customers.companyId, auth.company_id!);
     const [rows, [hitung]] = await Promise.all([
@@ -153,6 +183,12 @@ export const customerRoutes = new Hono<AppEnv>()
         .orderBy(desc(sales.waktu), desc(sales.id))
         .limit(BATAS_TRANSAKSI_MEMBER + 1),
     ]);
+    const { aturan } = await bacaAturan(db, auth.company_id!);
+    const [company] = await db
+      .select({ timezone: companies.timezone })
+      .from(companies)
+      .where(eq(companies.id, auth.company_id!));
+    const s = await statusMember(db, auth.company_id!, cust, aturan.level_member ?? [], company?.timezone ?? "Asia/Jakarta");
     const iso = (d: Date | string) => (d instanceof Date ? d.toISOString() : String(d));
     const terpotong = transaksi.length > BATAS_TRANSAKSI_MEMBER;
     const tampil = terpotong ? transaksi.slice(0, BATAS_TRANSAKSI_MEMBER) : transaksi;
@@ -172,6 +208,17 @@ export const customerRoutes = new Hono<AppEnv>()
         cabang: t.cabang ?? "",
       })),
       transaksi_terpotong: terpotong,
+      tanggal_lahir: cust.tanggalLahir,
+      level_kunci: cust.levelKunci,
+      status: {
+        terdaftar: true,
+        member_id: cust.id,
+        level_id: s.level?.id ?? null,
+        level_nama: s.level?.nama ?? null,
+        level_dikunci: s.levelDikunci,
+        belanja_12_bulan: s.belanja,
+        ulang_tahun: s.ulangTahun,
+      },
     };
     return c.json(detail);
   })
@@ -180,6 +227,7 @@ export const customerRoutes = new Hono<AppEnv>()
     const body = c.req.valid("json");
     const wa = normalizeWa(body.wa);
     if (!wa) throw new HTTPException(400, { message: "Nomor WhatsApp tidak valid" });
+    await pastikanLevelAda(auth.company_id!, body.level_kunci);
     // Bentrok diperiksa lintas VARIAN, bukan cuma teks persis. Tanpa ini,
     // member yang tersimpan `0812…` tak terlihat saat orang mengetik
     // `+62812…`, dan halaman ini dengan tenang membuat orang kedua.
@@ -196,6 +244,8 @@ export const customerRoutes = new Hono<AppEnv>()
         nama: body.nama,
         wa,
         catatan: body.catatan ?? null,
+        tanggalLahir: body.tanggal_lahir ?? null,
+        levelKunci: body.level_kunci ?? null,
       })
       .onConflictDoNothing()
       .returning(KOLOM_CUSTOMER);
@@ -207,6 +257,7 @@ export const customerRoutes = new Hono<AppEnv>()
     const body = c.req.valid("json");
     const id = c.req.param("id");
     let waBaru: string | undefined;
+    await pastikanLevelAda(auth.company_id!, body.level_kunci);
     if (body.wa !== undefined) {
       const wa = normalizeWa(body.wa);
       if (!wa) throw new HTTPException(400, { message: "Nomor WhatsApp tidak valid" });
@@ -230,6 +281,8 @@ export const customerRoutes = new Hono<AppEnv>()
           ...(body.nama !== undefined && { nama: body.nama }),
           ...(waBaru !== undefined && { wa: waBaru }),
           ...(body.catatan !== undefined && { catatan: body.catatan ?? null }),
+          ...(body.tanggal_lahir !== undefined && { tanggalLahir: body.tanggal_lahir ?? null }),
+          ...(body.level_kunci !== undefined && { levelKunci: body.level_kunci ?? null }),
           updatedAt: new Date(),
         })
         .where(and(eq(customers.id, id), eq(customers.companyId, auth.company_id!)))
@@ -240,6 +293,17 @@ export const customerRoutes = new Hono<AppEnv>()
   })
   .delete("/:id", async (c) => {
     const auth = c.get("auth");
+    // Buku piutang adalah catatan uang: member yang pernah berutang tak
+    // dihapus (FK member_id NO ACTION menjaganya juga di level DB).
+    const [adaPiutang] = await db
+      .select({ id: mutasiPiutang.id })
+      .from(mutasiPiutang)
+      .where(and(eq(mutasiPiutang.companyId, auth.company_id!), eq(mutasiPiutang.memberId, c.req.param("id"))))
+      .limit(1);
+    if (adaPiutang)
+      throw new HTTPException(409, {
+        message: "Member ini punya riwayat piutang — tidak bisa dihapus agar buku piutangnya tetap utuh.",
+      });
     const [row] = await db
       .delete(customers)
       .where(and(eq(customers.id, c.req.param("id")), eq(customers.companyId, auth.company_id!)))

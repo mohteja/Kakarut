@@ -6,6 +6,8 @@ import { ErrorText, Modal, btnPrimary, btnSecondary, inputClass } from "../../co
 import { ImageUpload } from "../../components/ImageUpload";
 import { api } from "../../lib/api";
 import { formatAngka, formatTanggalRingkas } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CameraIcon, CircleCheckIcon } from "lucide-react";
 
 /**
  * Catat WASTE dari lot yang hampir/lewat exp: memotong stok lewat mekanisme
@@ -64,7 +66,7 @@ export function CatatWasteModal({
       {sukses ? (
         <div className="space-y-3">
           <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            ✅ Waste tercatat sebagai sesi <b>{sukses.nomor}</b> — <b>menunggu ACC</b> owner/admin
+            <Ikon i={CircleCheckIcon} /> Waste tercatat sebagai sesi <b>{sukses.nomor}</b> — <b>menunggu ACC</b> owner/admin
             di <b>Stok → Riwayat</b>. Stok baru berkurang setelah di-ACC.
           </div>
           <div className="flex justify-end">
@@ -114,7 +116,7 @@ export function CatatWasteModal({
             <div className="mb-1 text-sm font-medium">
               Bukti foto <span className="text-red-500">*wajib</span>
             </div>
-            <ImageUpload value={foto} onChange={setFoto} tujuan="bukti" placeholder="📷" />
+            <ImageUpload value={foto} onChange={setFoto} tujuan="bukti" placeholder={CameraIcon} />
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium">Catatan</label>

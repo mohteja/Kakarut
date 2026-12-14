@@ -8,6 +8,8 @@ import { useAuth } from "../../context/AuthContext";
 import { useBranch, useCabangData } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatTanggal, hariIniWIB } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, HistoryIcon, WrenchIcon } from "lucide-react";
 
 /**
  * Opname perlengkapan mobile-first — alur bertahap sama dgn opname bahan baku:
@@ -195,7 +197,7 @@ export function OpnamePerlengkapanPage() {
         </button>
         <div className="min-w-0 flex-1">
           <div className="truncate text-base font-bold text-stone-800">
-            🧰 Opname Perlengkapan — {namaCabang}
+            <Ikon i={WrenchIcon} /> Opname Perlengkapan — {namaCabang}
           </div>
           <div className="truncate text-xs text-stone-500">
             {formatTanggal(hariIniWIB())} · {subJudul}
@@ -206,7 +208,7 @@ export function OpnamePerlengkapanPage() {
           className={`${btnSecondary} shrink-0`}
           title="Riwayat opname perlengkapan (status ACC)"
         >
-          🕑
+          <Ikon i={HistoryIcon} />
         </Link>
       </header>
 
@@ -494,7 +496,7 @@ export function OpnamePerlengkapanPage() {
       {hasil && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center">
-            <div className="text-4xl">✅</div>
+            <div className="text-4xl"><Ikon i={CircleCheckIcon} className="text-green-600" /></div>
             <h2 className="mt-2 text-lg font-bold text-stone-800">Opname Tersimpan</h2>
             {hasil.nomor && (
               <div className="mt-1 inline-block rounded-md bg-orange-100 px-2 py-0.5 font-mono text-sm font-bold text-orange-800">
@@ -508,7 +510,7 @@ export function OpnamePerlengkapanPage() {
             ) : (
               <div className="mt-4 rounded-lg bg-blue-50 px-3 py-2 text-left text-sm text-blue-800">
                 Ada <b>{hasil.jumlah_selisih} selisih</b>. <b>Stok belum berubah</b> —
-                menunggu <b>ACC owner/admin</b> (lihat tombol <b>🕑 Riwayat</b> di atas).
+                menunggu <b>ACC owner/admin</b> (lihat tombol <b><Ikon i={HistoryIcon} /> Riwayat</b> di atas).
                 Setelah di-ACC, stok disesuaikan ke hitungan fisik.
               </div>
             )}
@@ -517,7 +519,7 @@ export function OpnamePerlengkapanPage() {
                 to="/stok/opname/riwayat?tab=perlengkapan"
                 className={`${btnSecondary} flex-1 text-center`}
               >
-                🕑 Lihat Riwayat
+                <Ikon i={HistoryIcon} /> Lihat Riwayat
               </Link>
               <button onClick={() => setHasil(null)} className={`${btnPrimary} flex-1`}>
                 Opname Lagi
@@ -566,7 +568,7 @@ function LokasiCard({
       className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4 text-left transition hover:border-orange-400 hover:bg-orange-50"
     >
       <div className="min-w-0">
-        <div className="truncate text-base font-bold text-stone-800">🧰 {nama}</div>
+        <div className="truncate text-base font-bold text-stone-800"><Ikon i={WrenchIcon} /> {nama}</div>
         <div className="text-sm text-stone-500">{jumlah} perlengkapan</div>
         {catatan && <div className="text-xs text-stone-400">{catatan}</div>}
       </div>

@@ -1,6 +1,7 @@
 import type { ItemPesanMeja } from "@kakarut/shared";
 import type { JenisMutasiPoin } from "../modules/aturan-kasir/poin";
-import type { AturanKasir, KanalJual, PosBaris, PosNota } from "@kakarut/shared";
+import type { AturanKasir, JenisMutasiDp, KanalJual, PosBaris, PosNota, StatusReservasi } from "@kakarut/shared";
+import { KATEGORI_BIAYA, type JenisKasKeluar, type KategoriBiaya } from "@kakarut/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -110,7 +111,7 @@ export const penyesuaianStatusEnum = pgEnum("penyesuaian_status", [
 export const pesananStatusEnum = pgEnum("pesanan_status", ["dikerjakan", "selesai", "batal"]);
 /** jenis meja: meja makan biasa (dine-in) vs meja "Ruang Tunggu" untuk take away */
 export const mejaTipeEnum = pgEnum("meja_tipe", ["dine_in", "takeaway"]);
-export const metodeBayarEnum = pgEnum("metode_bayar", ["tunai", "qris", "transfer", "campuran"]);
+export const metodeBayarEnum = pgEnum("metode_bayar", ["tunai", "qris", "transfer", "campuran", "piutang", "dp"]);
 /** jenis cap absensi karyawan: masuk (datang) vs keluar (pulang) */
 export const attendanceTipeEnum = pgEnum("attendance_tipe", ["masuk", "keluar"]);
 
@@ -174,6 +175,16 @@ export const companies = pgTable("companies", {
   logoUrl: text("logo_url"),
   timezone: text("timezone").notNull().default("Asia/Jakarta"),
   /**
+   * NEGARA perusahaan (`NEGARA` di shared): 'ID' atau 'SA'. Menurunkan mata
+   * uang, pecahan uang, dan jenis pajaknya lewat `profilNegara` — tak ada
+   * kolom mata uang tersendiri yang bisa berselisih dengannya.
+   *
+   * Hanya bisa diganti selama perusahaan BELUM punya penjualan: nominal yang
+   * sudah tersimpan tak membawa mata uangnya sendiri, jadi mengganti negara
+   * sesudahnya mengubah arti setiap angka lama.
+   */
+  negara: text("negara").notNull().default("ID"),
+  /**
    * Jenis usaha (`JENIS_USAHA` di shared) — diisi pemilik saat membuat
    * perusahaan dari halaman welcome. Null untuk perusahaan yang lahir sebelum
    * kolom ini ada, atau dibuat super admin / seed.
@@ -198,6 +209,16 @@ export const companies = pgTable("companies", {
    * harus jadi keputusan sadar pemiliknya, bukan efek samping pembaruan.
    */
   bayarDuluQrMeja: boolean("bayar_dulu_qr_meja").notNull().default(false),
+  /**
+   * ULASAN PELANGGAN (2026-12) — tautan "Beri ulasan" di struk WA + QR di
+   * struk cetak. Bawaan MATI: pemilik yang menyalakannya.
+   */
+  ulasanAktif: boolean("ulasan_aktif").notNull().default(false),
+  /**
+   * EMAIL STOK HARIAN (2026-12) — ringkasan bahan menipis/habis per cabang ke
+   * owner & admin tiap pagi (`JAM_EMAIL_STOK`), hanya bila ada. Bawaan MATI.
+   */
+  emailStokAktif: boolean("email_stok_aktif").notNull().default(false),
   blokirJualMinus: boolean("blokir_jual_minus").notNull().default(false),
   /** target penjualan (Rp) default untuk rekomendasi kebutuhan bahan baku */
   targetPenjualan: numeric("target_penjualan", { precision: 14, scale: 2, mode: "number" }),
@@ -221,7 +242,7 @@ export const companies = pgTable("companies", {
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [check("companies_negara_cek", sql`${t.negara} IN ('ID', 'SA')`)]);
 
 /**
  * Jenis cabang: 'store' = outlet penjualan; 'central_kitchen' = dapur pusat
@@ -270,6 +291,11 @@ export const branches = pgTable(
      */
     jamBuka: text("jam_buka"),
     jamTutup: text("jam_tutup"),
+    /**
+     * Token tautan reservasi online cabang ini (`/pesan-tempat#<token>`).
+     * null = reservasi online nonaktif. Diganti → tautan lama mati.
+     */
+    reservasiToken: uuid("reservasi_token").unique(),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -303,6 +329,20 @@ export const users = pgTable("users", {
    * NULL; akun yang dibuat admin/seed/undangan langsung terisi (pra-verifikasi).
    */
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  /**
+   * KAPAN PEMILIK INBOX SENDIRI MEMBUKTIKAN ALAMAT INI — beda dari
+   * `emailVerifiedAt`, yang juga diisi otomatis saat owner/admin/HRD MEMBUAT
+   * akun karyawan dengan password pilihannya (`POST /karyawan`). Akun seperti
+   * itu boleh login di perusahaan pembuatnya, tapi pembuatnya juga tahu
+   * passwordnya — jadi ia BUKAN bukti kepemilikan email. Tanpa pembeda ini,
+   * tenant mana pun bisa membuat akun beralamat `manajer@b.com`, lalu
+   * menerima undangan perusahaan B yang ditujukan ke alamat itu.
+   *
+   * Diisi oleh kode verifikasi email, tautan reset password (keduanya hanya
+   * sampai ke inbox itu), dan akun buatan super admin. Undangan hanya bisa
+   * dilihat & diterima akun yang kolom ini terisi.
+   */
+  emailDibuktikanAt: timestamp("email_dibuktikan_at", { withTimezone: true }),
   /**
    * Hapus akun sendiri = SOFT delete (tombstone): terisi = akun dihapus, tak
    * bisa login. Riwayat (transaksi, absensi, log faktur) tetap utuh karena
@@ -1244,6 +1284,19 @@ export const customers = pgTable(
     /** nomor WhatsApp (digit ternormalisasi) — identitas member per perusahaan */
     wa: text("wa").notNull(),
     catatan: text("catatan"),
+    /**
+     * Batas piutang (bayar nanti) member ini, rupiah. 0 = tak boleh berutang —
+     * bawaannya, jadi member lama tak tiba-tiba bisa berutang sebelum owner
+     * memutuskannya.
+     */
+    batasPiutang: numeric("batas_piutang", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    /** Untuk promo ulang tahun (bulan lahir). null = belum diisi. */
+    tanggalLahir: date("tanggal_lahir", { mode: "string" }),
+    /**
+     * Level member yang DIKUNCI owner (id di `aturan_kasir.level_member`).
+     * null = otomatis dari belanja 12 bulan terakhir.
+     */
+    levelKunci: uuid("level_kunci"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1398,6 +1451,74 @@ export const leaveRequests = pgTable(
       t.companyId,
       t.tanggalMulai,
       t.tanggalSelesai,
+    ),
+  ],
+);
+
+/**
+ * JADWAL KERJA (2026-12-11). `shift_kerja` = template shift perusahaan (Pagi
+ * 07:00–15:00, …); `jadwal_kerja` = isi satu sel grid: satu karyawan, satu
+ * tanggal, bekerja pada shift tertentu ATAU libur.
+ *
+ * Jam & nama shift DISALIN ke baris jadwal, bukan dibaca lewat `shift_id`:
+ * mengubah template "Pagi" bulan depan tak boleh menulis ulang sejarah
+ * terlambat bulan lalu. `shift_id` hanya penunjuk asal untuk tampilan.
+ *
+ * Tanggal TANPA baris = aturan lama (outlet buka tiap hari) — rekap absen
+ * tidak berubah untuk karyawan yang belum dijadwalkan. Gaji sengaja TIDAK
+ * membaca tabel ini.
+ */
+export const shiftKerja = pgTable(
+  "shift_kerja",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    nama: text("nama").notNull(),
+    /** "HH:MM"; selesai < mulai = melewati tengah malam */
+    jamMulai: text("jam_mulai").notNull(),
+    jamSelesai: text("jam_selesai").notNull(),
+    toleransiTelatMenit: integer("toleransi_telat_menit").notNull().default(0),
+    aktif: boolean("aktif").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("shift_kerja_company_idx").on(t.companyId),
+    check("shift_kerja_jam", sql`${t.jamMulai} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' and ${t.jamSelesai} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
+    check("shift_kerja_toleransi", sql`${t.toleransiTelatMenit} between 0 and 240`),
+  ],
+);
+
+export const jadwalKerja = pgTable(
+  "jadwal_kerja",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tanggal: date("tanggal").notNull(),
+    libur: boolean("libur").notNull().default(false),
+    /** asal template — penunjuk tampilan saja; jam di bawah adalah faktanya */
+    shiftId: uuid("shift_id").references(() => shiftKerja.id, { onDelete: "set null" }),
+    namaShift: text("nama_shift"),
+    jamMulai: text("jam_mulai"),
+    jamSelesai: text("jam_selesai"),
+    toleransiTelatMenit: integer("toleransi_telat_menit"),
+    diubahOleh: uuid("diubah_oleh").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("jadwal_kerja_company_user_tanggal_uq").on(t.companyId, t.userId, t.tanggal),
+    index("jadwal_kerja_company_tanggal_idx").on(t.companyId, t.tanggal),
+    // Libur ⇔ tanpa jam; bekerja ⇔ jam & nama lengkap.
+    check(
+      "jadwal_kerja_isi",
+      sql`(${t.libur} and ${t.jamMulai} is null and ${t.jamSelesai} is null and ${t.namaShift} is null and ${t.toleransiTelatMenit} is null)
+        or (not ${t.libur} and ${t.jamMulai} is not null and ${t.jamSelesai} is not null and ${t.namaShift} is not null and ${t.toleransiTelatMenit} is not null)`,
     ),
   ],
 );
@@ -1788,14 +1909,64 @@ export const sales = pgTable(
     diskonCatatan: text("diskon_catatan"),
     /** owner/admin yang PIN-nya mengizinkan diskon DI ATAS `diskon_maks_persen` */
     diskonDisetujuiOleh: uuid("diskon_disetujui_oleh").references(() => users.id),
+    /**
+     * ULASAN — kunci tautan ulasan publik (`/ulasan#<token>`). Nullable dan
+     * TANPA backfill: nota yang lahir sebelum kolom ini ada memang tak punya
+     * tautan. Default-nya dipasang terpisah di migrasi supaya ADD COLUMN tidak
+     * menulis ulang tabel `sales` yang sedang dipakai.
+     */
+    ulasanKode: uuid("ulasan_kode").defaultRandom(),
   },
   (t) => [
     uniqueIndex("sales_branch_nomor_uq").on(t.branchId, t.nomor),
+    uniqueIndex("sales_ulasan_kode_uq").on(t.ulasanKode),
     index("sales_company_branch_date_idx").on(t.companyId, t.branchId, t.saleDate),
     // rekap shift menyaring per shift_id — indeks parsial cukup, mayoritas NULL
     index("sales_shift_idx").on(t.shiftId),
+    // Belanja member 12 bulan (level member & promo bersasaran member) dihitung
+    // tiap nota bermember dan tiap ketik WA di kasir — tanpa indeks ini
+    // memindai seluruh nota perusahaan.
+    index("sales_member_waktu_idx")
+      .on(t.companyId, t.customerId, t.waktu)
+      .where(sql`${t.customerId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
     // papan meja: "transaksi apa saja di meja X sejak jam sekian"
     index("sales_meja_idx").on(t.branchId, t.mejaId, t.waktu),
+  ],
+);
+
+/**
+ * ULASAN PELANGGAN (2026-12) — satu ulasan per nota, ditulis pembeli lewat
+ * tautan publik `sales.ulasan_kode` tanpa login. Boleh diubah sampai 7 hari
+ * sejak nota (`MASA_UBAH_ULASAN_HARI`), lalu terkunci.
+ *
+ * Cabang, kasir, dan tanggal TIDAK disalin: semuanya fakta nota, dibaca lewat
+ * `sale_id`. Ulasan ikut hilang bila notanya dihapus permanen.
+ */
+export const ulasan = pgTable(
+  "ulasan",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    saleId: uuid("sale_id")
+      .notNull()
+      .references(() => sales.id, { onDelete: "cascade" }),
+    rating: integer("rating").notNull(),
+    komentar: text("komentar"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** ulasan buruk (1–2 bintang) yang sudah ditangani; null = belum */
+    ditindaklanjutiAt: timestamp("ditindaklanjuti_at", { withTimezone: true }),
+    ditindaklanjutiOleh: uuid("ditindaklanjuti_oleh").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    catatanTindakLanjut: text("catatan_tindak_lanjut"),
+  },
+  (t) => [
+    uniqueIndex("ulasan_sale_uq").on(t.saleId),
+    index("ulasan_company_idx").on(t.companyId, t.createdAt),
+    check("ulasan_rating_ck", sql`${t.rating} BETWEEN 1 AND 5`),
   ],
 );
 
@@ -2009,7 +2180,12 @@ export const saleConsumptions = pgTable(
     qty: numeric("qty", { precision: 16, scale: 6, mode: "number" }).notNull(),
     waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("sale_consumptions_branch_ing_idx").on(t.branchId, t.ingredientId, t.waktu)],
+  (t) => [
+    index("sale_consumptions_branch_ing_idx").on(t.branchId, t.ingredientId, t.waktu),
+    // FK CASCADE dari `sales` + `DELETE … WHERE sale_id` di refund/void/sajian.
+    // Tanpa ini tiap hapus/refund nota memindai SELURUH tabel (semua tenant).
+    index("sale_consumptions_sale_idx").on(t.saleId),
+  ],
 );
 
 /** Bill terbuka (pesanan belum dibayar) — disimpan sampai dibayar (jadi sale) atau dibatalkan. */
@@ -2090,6 +2266,8 @@ export const openBills = pgTable(
   },
   (t) => [
     index("open_bills_company_branch_idx").on(t.companyId, t.branchId, t.updatedAt),
+    // FK `ON DELETE SET NULL` dari `sales` (kosongkan sampah).
+    index("open_bills_sale_idx").on(t.saleId),
     // Papan meja menanyakan "bill mana yang masih berjalan di meja X" tiap 30
     // detik dari tiap layar cabang. Indeks PARSIAL: hanya bill yang belum
     // ditutup yang pernah dicari, dan itu segelintir baris walau tabelnya
@@ -2469,6 +2647,13 @@ export const productions = pgTable(
   },
   (t) => [
     index("productions_branch_ing_idx").on(t.branchId, t.ingredientId, t.waktu),
+    // "Kirim keluar" di `hitungSaldoCabang` (per bahan, tiap muat Stok/cek
+    // keranjang) dan daftar produksi/pembelian (`… OR dari/asal_branch_id`)
+    // dulu memindai seluruh `productions` lintas tenant.
+    index("productions_asal_ing_idx").on(t.asalBranchId, t.ingredientId),
+    index("productions_dari_branch_idx").on(t.dariBranchId),
+    // Aksi faktur (terima/tolak/kirim/konfirmasi) memfilter company + faktur.
+    index("productions_company_faktur_idx").on(t.companyId, t.fakturId),
     // daftar Beli/Produksi difilter cabang + rentang tanggal faktur
     index("productions_branch_date_idx").on(t.branchId, t.prodDate),
     // Data Permintaan Stok memindai baris ber-rencana saja (parsial)
@@ -3098,7 +3283,11 @@ export const syncCommands = pgTable(
     hasilJson: jsonb("hasil_json"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("sync_commands_company_ref_uq").on(t.companyId, t.clientRef)],
+  (t) => [
+    uniqueIndex("sync_commands_company_ref_uq").on(t.companyId, t.clientRef),
+    // `pangkasLedgerSync` (tiap POST /sync) menghapus `created_at < batas`.
+    index("sync_commands_created_idx").on(t.createdAt),
+  ],
 );
 
 /**
@@ -3301,7 +3490,60 @@ export const kasShift = pgTable("kas_shift", {
   alasan: text("alasan").notNull(),
   userId: uuid("user_id").notNull().references(() => users.id),
   waktu: timestamp("waktu", { withTimezone: true }).defaultNow().notNull(),
-}, t => [uniqueIndex("kas_shift_ref_uq").on(t.shiftId,t.clientRef), check("kas_shift_valid", sql`${t.nominal} > 0 and ${t.jenis} in ('masuk','keluar')`)]);
+  /**
+   * KAS KELUAR: `biaya` (beli es, gas — masuk laba rugi dengan kategorinya)
+   * atau `setoran` (uang diambil owner/disetor — BUKAN biaya). NULL = belum
+   * dipilah (catatan lama / aplikasi versi lama): tak dihitung laba rugi
+   * sampai owner/admin/finance memilahnya. Selalu NULL untuk kas masuk.
+   */
+  jenisKeluar: text("jenis_keluar").$type<JenisKasKeluar>(),
+  kategoriBiaya: text("kategori_biaya").$type<KategoriBiaya>(),
+}, t => [uniqueIndex("kas_shift_ref_uq").on(t.shiftId,t.clientRef), check("kas_shift_valid", sql`${t.nominal} > 0 and ${t.jenis} in ('masuk','keluar')`),
+  check("kas_shift_jenis_keluar", sql`${t.jenisKeluar} is null or (${t.jenis} = 'keluar' and ${t.jenisKeluar} in ('biaya','setoran'))`),
+  check("kas_shift_kategori_biaya", sql`(${t.kategoriBiaya} is null) = (${t.jenisKeluar} is distinct from 'biaya')`)]);
+
+/**
+ * BIAYA OPERASIONAL — sewa, listrik, internet, dsb. untuk laporan laba rugi.
+ *
+ * `branch_id` NULL = biaya BERSAMA (kantor pusat, langganan aplikasi): di laba
+ * rugi per cabang ia dibagi menurut porsi pendapatan cabang pada bulan itu.
+ * `bulan` = tanggal 1 bulan pertama yang ditanggung; `jumlah_bulan` > 1
+ * membagi rata nominalnya (mis. sewa tahunan = 12) — sisa pembulatan sen
+ * jatuh ke bulan terakhir, jadi jumlah seluruh porsinya PERSIS nominalnya.
+ * `rutin_id` menautkan catatan ke daftar biaya rutin: satu rutin, satu catatan
+ * per bulan.
+ */
+export const biayaRutin = pgTable("biaya_rutin", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "cascade" }),
+  kategori: text("kategori").$type<KategoriBiaya>().notNull(),
+  nama: text("nama").notNull(),
+  nominalPerkiraan: numeric("nominal_perkiraan", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  aktif: boolean("aktif").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [index("biaya_rutin_company_idx").on(t.companyId),
+  check("biaya_rutin_valid", sql`${t.nominalPerkiraan} >= 0 and ${t.kategori} in (${sql.raw(KATEGORI_BIAYA.map((k) => `'${k}'`).join(","))})`)]);
+
+export const biaya = pgTable("biaya", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "cascade" }),
+  clientRef: uuid("client_ref").notNull(),
+  kategori: text("kategori").$type<KategoriBiaya>().notNull(),
+  nama: text("nama").notNull(),
+  nominal: numeric("nominal", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  bulan: date("bulan").notNull(),
+  jumlahBulan: integer("jumlah_bulan").notNull().default(1),
+  tanggal: date("tanggal"),
+  catatan: text("catatan"),
+  rutinId: uuid("rutin_id").references(() => biayaRutin.id, { onDelete: "set null" }),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [uniqueIndex("biaya_ref_uq").on(t.companyId, t.clientRef),
+  uniqueIndex("biaya_rutin_bulan_uq").on(t.rutinId, t.bulan),
+  index("biaya_company_bulan_idx").on(t.companyId, t.bulan),
+  check("biaya_valid", sql`${t.nominal} > 0 and extract(day from ${t.bulan}) = 1 and ${t.jumlahBulan} between 1 and 36 and ${t.kategori} in (${sql.raw(KATEGORI_BIAYA.map((k) => `'${k}'`).join(","))})`)]);
 
 export const aturanKasir = pgTable("aturan_kasir", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -3319,7 +3561,130 @@ export const mutasiPoin = pgTable("mutasi_poin", {
   perubahan: bigint("perubahan", { mode: "number" }).notNull(),
   jenis: text("jenis").$type<JenisMutasiPoin>().notNull(),
   waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
-}, t => [index("mutasi_poin_member_idx").on(t.companyId, t.memberId, t.waktu)]);
+}, t => [index("mutasi_poin_member_idx").on(t.companyId, t.memberId, t.waktu),
+  // FK `ON DELETE SET NULL` dari `sales` (kosongkan sampah).
+  index("mutasi_poin_sale_idx").on(t.saleId)]);
+
+/**
+ * BUKU PIUTANG MEMBER — satu baris per kejadian yang mengubah utang member.
+ * Saldo = jumlah `perubahan` (positif = utang bertambah). Bentuknya sengaja
+ * kembar `mutasi_poin`: refund/void menulis baris negatif, tak ada baris yang
+ * diubah sesudah ditulis.
+ *
+ *   penjualan  +bagian piutang nota
+ *   refund     −bagian piutang yang dibatalkan (refund/void)
+ *   pelunasan  −uang yang diterima; `metode` & `kas_shift_id` (tunai ke laci)
+ */
+export const mutasiPiutang = pgTable("mutasi_piutang", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  /**
+   * NO ACTION, bukan cascade: menghapus member tak boleh ikut menghapus buku
+   * piutangnya — utang hilang tanpa jejak dan refund nota piutangnya lalu
+   * menghitung sisa utang 0. `DELETE /customer/:id` menolak 409 lebih dulu;
+   * hapus perusahaan tetap bersih karena baris ini ikut ter-cascade lewat
+   * `company_id` dalam pernyataan yang sama.
+   */
+  memberId: uuid("member_id").notNull().references(() => customers.id),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+  saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+  /** nomor nota (penjualan/refund) atau nomor kuitansi pelunasan */
+  nomor: text("nomor").notNull(),
+  perubahan: numeric("perubahan", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  jenis: text("jenis").$type<"penjualan" | "refund" | "pelunasan">().notNull(),
+  /** cara bayar pelunasan; null untuk penjualan/refund */
+  metode: metodeBayarEnum("metode"),
+  kasShiftId: uuid("kas_shift_id").references(() => kasShift.id, { onDelete: "set null" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  /** owner/admin yang PIN-nya mengizinkan pelunasan NON-TUNAI oleh kasir */
+  disetujuiOleh: uuid("disetujui_oleh").references(() => users.id),
+  clientRef: uuid("client_ref"),
+  catatan: text("catatan"),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index("mutasi_piutang_member_idx").on(t.companyId, t.memberId, t.waktu),
+  // Refund/void nota APA PUN mencari utang notanya lewat sale_id.
+  index("mutasi_piutang_sale_idx").on(t.saleId).where(sql`${t.saleId} IS NOT NULL`),
+  uniqueIndex("mutasi_piutang_client_ref_uq").on(t.companyId, t.clientRef),
+  check("mutasi_piutang_tanda", sql`(${t.jenis} = 'penjualan' AND ${t.perubahan} > 0) OR (${t.jenis} <> 'penjualan' AND ${t.perubahan} < 0)`),
+]);
+
+/**
+ * RESERVASI MEJA — keputusan pemilik 2026-12-11:
+ *   · dibuat staf (langsung `dikonfirmasi`) atau pelanggan lewat tautan publik
+ *     cabang (`menunggu`, staf mengonfirmasi setelah menerima DP);
+ *   · DP dicatat di `mutasi_dp_reservasi`, dipakai memotong tagihan (metode
+ *     bayar `dp`);
+ *   · batal/tidak datang dengan sisa DP → owner/admin memutuskan dikembalikan
+ *     atau hangus;
+ *   · meja yang dipesan ditandai & diperingatkan, tidak dikunci.
+ */
+export const reservasi = pgTable("reservasi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").notNull().references(() => branches.id, { onDelete: "cascade" }),
+  mejaId: uuid("meja_id").references(() => meja.id, { onDelete: "set null" }),
+  /** RSV-XXXXXXXX — dari client_ref, untuk disebut di WA/kuitansi DP */
+  nomor: text("nomor").notNull(),
+  nama: text("nama").notNull(),
+  wa: text("wa").notNull(),
+  jumlahOrang: integer("jumlah_orang").notNull(),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull(),
+  catatan: text("catatan"),
+  status: text("status").$type<StatusReservasi>().notNull(),
+  sumber: text("sumber").$type<"staf" | "online">().notNull(),
+  clientRef: uuid("client_ref").notNull(),
+  dibuatOleh: uuid("dibuat_oleh").references(() => users.id, { onDelete: "set null" }),
+  dibuatPada: timestamp("dibuat_pada", { withTimezone: true }).notNull().defaultNow(),
+  diubahPada: timestamp("diubah_pada", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index("reservasi_cabang_waktu_idx").on(t.branchId, t.waktu),
+  // Hitungan "menunggu" di daftar staf & batas formulir publik per cabang.
+  index("reservasi_menunggu_idx").on(t.branchId).where(sql`${t.status} = 'menunggu'`),
+  uniqueIndex("reservasi_client_ref_uq").on(t.companyId, t.clientRef),
+  check("reservasi_status_sah", sql`${t.status} in ('menunggu','dikonfirmasi','datang','batal','tidak_datang')`),
+  check("reservasi_orang_sah", sql`${t.jumlahOrang} between 1 and 1000`),
+]);
+
+/**
+ * Buku DP reservasi — saldo DP = jumlah `perubahan`.
+ *   terima   +uang DP diterima; `metode` & `kas_shift_id` (tunai ke laci)
+ *   pakai    −bagian DP yang memotong tagihan nota (`sale_id`)
+ *   refund   +bagian DP nota yang direfund/void (kembali ke saldo DP)
+ *   kembali  −DP dikembalikan ke tamu; tunai keluar dari laci
+ *   hangus   −DP tak kembali (tamu tak datang) → pendapatan lain
+ */
+export const mutasiDpReservasi = pgTable("mutasi_dp_reservasi", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  reservasiId: uuid("reservasi_id").notNull().references(() => reservasi.id, { onDelete: "cascade" }),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+  saleId: uuid("sale_id").references(() => sales.id, { onDelete: "set null" }),
+  nomor: text("nomor").notNull(),
+  perubahan: numeric("perubahan", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  jenis: text("jenis").$type<JenisMutasiDp>().notNull(),
+  metode: metodeBayarEnum("metode"),
+  kasShiftId: uuid("kas_shift_id").references(() => kasShift.id, { onDelete: "set null" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  clientRef: uuid("client_ref"),
+  waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index("mutasi_dp_reservasi_idx").on(t.reservasiId, t.waktu),
+  index("mutasi_dp_sale_idx").on(t.saleId),
+  uniqueIndex("mutasi_dp_client_ref_uq").on(t.companyId, t.clientRef),
+  check("mutasi_dp_tanda", sql`(${t.jenis} in ('terima','refund') AND ${t.perubahan} > 0) OR (${t.jenis} in ('pakai','kembali','hangus') AND ${t.perubahan} < 0)`),
+]);
+
+/**
+ * Satu promo ulang tahun per member per tahun. Kunci uniknya yang menjaga
+ * dua kasir serempak; nota yang dihapus melepas jatahnya (cascade).
+ */
+export const pemakaianPromoUltah = pgTable("pemakaian_promo_ultah", {
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  memberId: uuid("member_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  tahun: integer("tahun").notNull(),
+  saleId: uuid("sale_id").notNull().references(() => sales.id, { onDelete: "cascade" }),
+}, t => [primaryKey({ columns: [t.companyId, t.memberId, t.tahun] })]);
 
 export const pemakaianVoucher = pgTable("pemakaian_voucher", {
   companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
@@ -3339,7 +3704,9 @@ export const pesananMejaQr = pgTable("pesanan_meja_qr", {
   waktu: timestamp("waktu", { withTimezone: true }).notNull().defaultNow(),
   billId: uuid("bill_id").references(() => openBills.id, { onDelete: "cascade" }),
 }, t => [uniqueIndex("pesanan_qr_meja_ref").on(t.mejaId, t.ref),
-  index("pesanan_qr_shift_status").on(t.shiftId,t.status)]);
+  index("pesanan_qr_shift_status").on(t.shiftId,t.status),
+  // FK `ON DELETE SET NULL` dari `sales` (kosongkan sampah).
+  index("pesanan_qr_sale").on(t.saleId)]);
 
 // Sandbox Midtrans. Kunci terenkripsi disimpan per versi agar tagihan lama tetap dapat direkonsiliasi.
 export const akunQris = pgTable("akun_qris", {
@@ -3401,3 +3768,150 @@ export const buktiQrStatis = pgTable("bukti_qr_statis", {
   catatan: text("catatan"), diputus: timestamp("diputus",{withTimezone:true}),
 }, t=>[uniqueIndex("bukti_statis_ref").on(t.companyId,t.referensi),
  uniqueIndex("bukti_statis_terpakai").on(t.companyId,t.sidik).where(sql`${t.referensi} is not null`)]);
+
+/*
+ * ── Integrasi TeraKuntansi ───────────────────────────────────────────────────
+ *
+ * Satu perusahaan Terakasir disambungkan ke satu perusahaan TeraKuntansi.
+ * `kunci` adalah kunci sambungan yang diterbitkan TeraKuntansi; ia disimpan
+ * TERSEGEL (AES-256-GCM, AAD = company id) dan tidak pernah dikirim balik ke
+ * peramban — layar setelan hanya menerima `petunjuk` (id kunci yang memang
+ * bukan rahasia).
+ */
+export const sambunganTera = pgTable("sambungan_tera", {
+  companyId: uuid("company_id").primaryKey().references(() => companies.id, {onDelete:"cascade"}),
+  kunci: text("kunci").notNull(),
+  petunjuk: text("petunjuk").notNull(),
+  namaTera: text("nama_tera").notNull(),
+  // Tanpa foreign key: jejak siapa yang menyambung tidak boleh menghalangi
+  // penghapusan akun pengguna itu kelak.
+  disambungOleh: uuid("disambung_oleh").notNull(),
+  disambungPada: timestamp("disambung_pada",{withTimezone:true}).notNull().defaultNow(),
+  terakhirSukses: timestamp("terakhir_sukses",{withTimezone:true}),
+  galat: text("galat"),
+  galatPada: timestamp("galat_pada",{withTimezone:true}),
+});
+
+/*
+ * Antrean keluar (outbox). Barisnya ditulis di TRANSAKSI YANG SAMA dengan
+ * perubahan penjualannya, jadi tidak ada penjualan tersimpan tanpa kejadian
+ * dan tidak ada kejadian tanpa penjualan. `id` adalah id kejadian permanen:
+ * dikirim ulang berapa kali pun, TeraKuntansi mengenalinya sebagai satu.
+ *
+ * `sale_id` SENGAJA tanpa foreign key: mengosongkan Sampah menghapus baris
+ * `sales` permanen, dan kejadian yang belum terkirim (termasuk "hapus" itu
+ * sendiri) harus tetap sampai ke buku.
+ *
+ * `isi` hanya memuat angka dan pengenal — tanpa nama/nomor pelanggan.
+ */
+export const antreanTera = pgTable("antrean_tera", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  branchId: uuid("branch_id").notNull(),
+  saleId: uuid("sale_id").notNull(),
+  urutan: integer("urutan").notNull(),
+  jenis: text("jenis").$type<"jual"|"refund"|"batal"|"hapus"|"pulih">().notNull(),
+  isi: jsonb("isi").notNull(),
+  status: text("status").$type<"menunggu"|"terkirim"|"ditolak">().notNull().default("menunggu"),
+  percobaan: integer("percobaan").notNull().default(0),
+  cobaLagi: timestamp("coba_lagi",{withTimezone:true}).notNull().defaultNow(),
+  galat: text("galat"),
+  // Status di sisi TeraKuntansi ("dibukukan" atau "ditahan") dan nomor jurnalnya.
+  balasan: jsonb("balasan").$type<{ status: string; jurnal?: string | null; alasan?: string | null }>(),
+  dibuat: timestamp("dibuat",{withTimezone:true}).notNull().defaultNow(),
+  terkirim: timestamp("terkirim",{withTimezone:true}),
+}, t => [
+  uniqueIndex("antrean_tera_urutan").on(t.companyId, t.saleId, t.urutan),
+  index("antrean_tera_jatuh_tempo").on(t.status, t.cobaLagi),
+  index("antrean_tera_riwayat").on(t.companyId, t.dibuat),
+  check("antrean_tera_status", sql`${t.status} in ('menunggu','terkirim','ditolak')`),
+  check("antrean_tera_jenis", sql`${t.jenis} in ('jual','refund','batal','hapus','pulih')`),
+]);
+
+/*
+ * ── ZATCA (Arab Saudi) ─────────────────────────────────────────────────────
+ *
+ * Satu UNIT PENERBIT per cabang. Unit memegang kunci penanda (tersegel),
+ * sertifikat dari ZATCA, dan RANTAI dokumennya: penghitung (`icv`) yang naik
+ * satu tiap dokumen dan tak pernah dipakai ulang, serta hash dokumen terakhir
+ * yang menjadi PIH dokumen berikutnya. Menerbitkan dokumen = mengunci baris
+ * unit ini (FOR UPDATE), jadi dua kasir di satu cabang tak mungkin memakai
+ * nomor urut yang sama.
+ *
+ * `kunci` dan `rahasia` tersegel AES-256-GCM dan tidak pernah keluar lewat API.
+ */
+export const zatcaUnit = pgTable("zatca_unit", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  // TANPA cascade: cabang yang punya unit (dan arsip fiskalnya) tak boleh
+  // lenyap diam-diam. Penghapusan PERUSAHAAN tetap menyapu lewat company_id.
+  branchId: uuid("branch_id").notNull().references(() => branches.id),
+  status: text("status").$type<"draf"|"aktif">().notNull().default("draf"),
+  lingkungan: text("lingkungan").$type<"sandbox"|"simulation"|"production">().notNull(),
+  // Data hukum penjual yang dicetak di tiap dokumen (nama, VAT, CRN, alamat).
+  penjual: jsonb("penjual").$type<{
+    nama: string; nomorVat: string; crn: string; bidangUsaha: string;
+    jalan: string; noBangunan: string; distrik: string; kota: string; kodePos: string; noTambahan?: string;
+  }>().notNull(),
+  kunci: text("kunci").notNull(),
+  csr: text("csr").notNull(),
+  // binarySecurityToken CSID produksi (sertifikat publik) + rahasianya (tersegel).
+  sertifikat: text("sertifikat"),
+  rahasia: text("rahasia"),
+  sertifikatSampai: timestamp("sertifikat_sampai",{withTimezone:true}),
+  icv: integer("icv").notNull().default(0),
+  hashTerakhir: text("hash_terakhir").notNull(),
+  galat: text("galat"),
+  galatPada: timestamp("galat_pada",{withTimezone:true}),
+  diaktifkanPada: timestamp("diaktifkan_pada",{withTimezone:true}),
+  dibuat: timestamp("dibuat",{withTimezone:true}).notNull().defaultNow(),
+}, t => [
+  uniqueIndex("zatca_unit_cabang").on(t.branchId),
+  index("zatca_unit_perusahaan").on(t.companyId),
+  check("zatca_unit_status", sql`${t.status} in ('draf','aktif')`),
+  check("zatca_unit_lingkungan", sql`${t.lingkungan} in ('sandbox','simulation','production')`),
+  check("zatca_unit_icv", sql`${t.icv} >= 0`),
+]);
+
+/*
+ * Dokumen fiskal yang SUDAH diterbitkan (faktur sederhana / nota kredit).
+ * Ditulis di transaksi yang sama dengan penjualan/refund-nya. Barisnya tak
+ * pernah diubah isinya dan tak pernah dihapus (aturan ZATCA) — yang berubah
+ * hanya status pelaporannya. Karena itu `sale_id` tanpa foreign key:
+ * mengosongkan Sampah tidak boleh ikut melenyapkan arsip fiskal.
+ */
+export const zatcaDokumen = pgTable("zatca_dokumen", {
+  // = UUID dokumen (cbc:UUID)
+  id: uuid("id").primaryKey(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, {onDelete:"cascade"}),
+  branchId: uuid("branch_id").notNull(),
+  unitId: uuid("unit_id").notNull().references(() => zatcaUnit.id),
+  saleId: uuid("sale_id").notNull(),
+  jenis: text("jenis").$type<"faktur"|"nota_kredit">().notNull(),
+  nomor: text("nomor").notNull(),
+  icv: integer("icv").notNull(),
+  hash: text("hash").notNull(),
+  pih: text("pih").notNull(),
+  xml: text("xml").notNull(),
+  qr: text("qr").notNull(),
+  total: numeric("total",{precision:16,scale:2,mode:"number"}).notNull(),
+  vat: numeric("vat",{precision:16,scale:2,mode:"number"}).notNull(),
+  // Tarif VAT dokumen ini; nota kredit memakai tarif faktur asalnya.
+  tarif: numeric("tarif",{precision:5,scale:2,mode:"number"}).notNull(),
+  status: text("status").$type<"menunggu"|"dilaporkan"|"ditolak">().notNull().default("menunggu"),
+  percobaan: integer("percobaan").notNull().default(0),
+  cobaLagi: timestamp("coba_lagi",{withTimezone:true}).notNull().defaultNow(),
+  galat: text("galat"),
+  // Pesan peringatan/galat validasi dari ZATCA (kode + pesan), dipotong.
+  catatan: jsonb("catatan").$type<{ kode: string; pesan: string }[]>(),
+  terbit: timestamp("terbit",{withTimezone:true}).notNull(),
+  dilaporkan: timestamp("dilaporkan",{withTimezone:true}),
+}, t => [
+  uniqueIndex("zatca_dokumen_urutan").on(t.unitId, t.icv),
+  index("zatca_dokumen_jatuh_tempo").on(t.status, t.cobaLagi),
+  index("zatca_dokumen_nota").on(t.companyId, t.saleId),
+  index("zatca_dokumen_riwayat").on(t.companyId, t.terbit),
+  check("zatca_dokumen_status", sql`${t.status} in ('menunggu','dilaporkan','ditolak')`),
+  check("zatca_dokumen_jenis", sql`${t.jenis} in ('faktur','nota_kredit')`),
+  check("zatca_dokumen_icv", sql`${t.icv} >= 1`),
+]);

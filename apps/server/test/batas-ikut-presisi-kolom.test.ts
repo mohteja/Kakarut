@@ -64,6 +64,9 @@ function berkasTs(dir: string): string[] {
  */
 const KOLOM: Record<string, string[]> = {
   BATAS_UANG: [
+    // biaya operasional (2026-12-11) — numeric(14,2) dari medan permintaan
+    "biaya.nominal",
+    "biaya_rutin.nominal_perkiraan",
     // penggajian (HRD, 2026-11-08) — semua numeric(14,2) dari medan permintaan
     "gaji_setelan.nominal",
     "gaji_setelan.potongan_alpa_per_hari",
@@ -96,6 +99,9 @@ const KOLOM: Record<string, string[]> = {
     "ingredients.harga_beli",
     "supplies.harga_beli",
     "companies.target_penjualan",
+    "customers.batas_piutang",
+    "mutasi_piutang.perubahan",
+    "mutasi_dp_reservasi.perubahan",
   ],
   BATAS_HARGA: [
     "menus.harga_jual",
@@ -167,6 +173,9 @@ const TAK_DIKLAIM: Record<string, string> = {
   "ingredient_logs.harga_baru": "salinan ingredients.harga_beli (presisi sama)",
   "ingredient_logs.biaya_lama": "hasil hitungan `biayaBatch` — lihat `luapan-turunan`",
   "ingredient_logs.biaya_baru": "hasil hitungan `biayaBatch` — lihat `luapan-turunan`",
+  "zatca_dokumen.total": "bukan medan permintaan: total faktur fiskal, wajib sama dengan hitungan kasir — lihat `luapan-turunan`",
+  "zatca_dokumen.vat": "bukan medan permintaan: VAT faktur fiskal, wajib sama dengan hitungan kasir — lihat `luapan-turunan`",
+  "zatca_dokumen.tarif": "salinan companies.pb1_rate — numeric(5,2) ke numeric(5,2)",
 };
 
 /**
@@ -179,9 +188,11 @@ const TAK_DIKLAIM: Record<string, string> = {
  * cuma bahwa daftarnya tak bertambah tanpa keputusan.
  */
 const BUKAN_KOLOM: Record<string, string> = {
+  rating: "bintang ulasan 1–5 (kolom integer ber-CHECK), bukan uang",
   beli: "jumlah unit syarat promo dalam JSON aturan kasir",
   gratis: "jumlah unit hadiah promo dalam JSON aturan kasir",
   kuota: "batas banyak penukaran voucher",
+  jumlah_orang: "kolom integer (reservasi.jumlah_orang, CHECK 1..1000)",
   tukar_poin: "poin yang diminta, diverifikasi terhadap ledger",
   harga_dilihat: "Harga satuan yang dilihat tamu, diverifikasi terhadap harga menu dan add-on.",
   total_dilihat: "nominal konfirmasi checkout, dibandingkan dengan sales.total",

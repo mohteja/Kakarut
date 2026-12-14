@@ -50,31 +50,18 @@ const SUMBER_WEB = semuaTsx(AKAR + "apps/web/src/");
 /**
  * `🍜` yang BUKAN penanda "foto belum ada" — diadili satu per satu.
  *
- * Keempatnya label navigasi/judul bagian ("🍜 Menu & HPP", "🍜 Stok Menu", …):
+ * Semuanya label navigasi/judul bagian ("🍜 Stok Menu", "🍜 Rencana dari Menu", …):
  * emoji yang berarti "ini urusan menu", bukan "fotonya kosong". Mengikatnya ke
  * `IKON_MENU_KOSONG` justru salah — begitu lambang foto-kosong diganti jadi
- * 📷, keempat label sidebar itu ikut berubah tanpa ada yang memintanya.
+ * 📷, label-label itu ikut berubah tanpa ada yang memintanya.
  */
-const DIADILI: { berkas: string; alasan: string }[] = [
-  {
-    berkas: "apps/web/src/components/Layout.tsx",
-    alasan:
-      "dua label navigasi sidebar — '🍜 Lihat Menu' dan '🍜 Menu & HPP'. Emojinya menandai " +
-      "BAGIAN menu, bukan foto yang hilang; keduanya harus tetap 🍜 walau lambang foto-kosong diganti.",
-  },
-  {
-    berkas: "apps/web/src/pages/stok/StokPage.tsx",
-    alasan:
-      "judul tab '🍜 Stok Menu' — sama seperti label sidebar, emojinya menandai bagian menu " +
-      "dan tak ada hubungannya dengan ada/tidaknya foto sebuah menu.",
-  },
-  {
-    berkas: "apps/web/src/pages/produksi/RekomendasiBeliPage.tsx",
-    alasan:
-      "judul tombol '🍜 Rencana dari Menu' — menandai asal rencananya (dari katalog menu), " +
-      "bukan keadaan foto. Layar ini bahkan tak pernah merender foto menu.",
-  },
-];
+// `Layout.tsx` keluar dari daftar ini 2026-12-12: label sidebar "Lihat Menu"
+// dan "Menu & HPP" kini memakai ikon garis (`Ikon`), bukan 🍜.
+// `StokPage.tsx` ("Stok Menu") dan `RekomendasiBeliPage.tsx` ("Rencana dari
+// Menu") keluar 2026-12-12 dengan alasan yang sama: keduanya kini ikon garis
+// `SoupIcon`. Daftarnya kosong — dan itu keadaan yang diinginkan: 🍜 tinggal
+// punya SATU arti di seluruh web, yaitu "foto menu belum ada".
+const DIADILI: { berkas: string; alasan: string }[] = [];
 
 describe("kartu menu kasir: SATU rumah", () => {
   it("rumahnya ada, dan kedua layar memakainya", () => {
@@ -153,7 +140,9 @@ describe("lambang foto-belum-ada: satu rumah, sisanya diadili", () => {
 describe("tombol bentuk & chip tanpa foto", () => {
   it("dua arah, ber-aria-pressed, dan memakai kosakata yang sama dengan Resep", () => {
     const resep = baca("apps/web/src/pages/resep/ResepPage.tsx");
-    for (const label of ["🔳 Ikon", "☰ Daftar"]) {
+    // Labelnya kata saja; gambarnya dikirim lewat `ikon` (ikon garis) sejak
+    // 2026-12-12 — emoji 🔳 tampil sebagai kotak kosong di sebagian ponsel.
+    for (const label of ['label: "Ikon", ikon: LayoutGridIcon', 'label: "Daftar", ikon: ListIcon']) {
       expect(MENU, label).toContain(label);
       expect(resep, `${label} — dua halaman tak boleh mengajarkan dua kosakata`).toContain(label);
     }
@@ -164,8 +153,9 @@ describe("tombol bentuk & chip tanpa foto", () => {
      * kosakata yang sama. Alamatnya yang berganti.
      */
     expect(SAKELAR).toContain("aria-pressed={nilai === o.nilai}");
-    expect(MENU).toContain('{ nilai: "ikon", label: "🔳 Ikon" }');
-    expect(MENU).toContain('{ nilai: "daftar", label: "☰ Daftar" }');
+    expect(MENU).toContain('{ nilai: "ikon", label: "Ikon", ikon: LayoutGridIcon }');
+    expect(MENU).toContain('{ nilai: "daftar", label: "Daftar", ikon: ListIcon }');
+    expect(SAKELAR).toContain("{o.ikon && <Ikon i={o.ikon}");
   });
 
   it("pilihannya disimpan, dan bawaannya DAFTAR — bentuk yang sudah ada", () => {

@@ -63,6 +63,14 @@ try {
     { ...body, items: [{ ...body.items[0], menu_id: randomUUID() }] },
     400,
   );
+  // Satu pesanan tanpa login dibatasi 100 porsi (rem pencadang stok).
+  await api(
+    "/pesan-meja",
+    a,
+    "POST",
+    { ref: randomUUID(), items: [{ ...body.items[0], qty: 99 }, { ...body.items[0], qty: 2 }] },
+    400,
+  );
   const order = await api("/pesan-meja", a, "POST", body, 201);
   assert.deepEqual(await api("/pesan-meja", a, "POST", body), order);
   // Periksa juga dengan sesi kasir: kedua rute harus memeriksa tagihan atau bukti.

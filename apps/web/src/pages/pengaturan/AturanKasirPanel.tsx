@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  KANAL_JUAL,
   type AturanKasir,
+  type KanalJual,
   type KanalOjol,
+  type LevelMember,
   type MenuDto,
   type PromoKasir,
+  type SasaranPromo,
   type VersiAturanKasir,
 } from "@kakarut/shared";
 import { bolehJadiLokasiMenu, useBranch } from "../../context/BranchContext";
@@ -61,6 +65,9 @@ function Angka({
 function Editor({ awal }: { awal: VersiAturanKasir }) {
   const qc = useQueryClient();
   const [a, set] = useState<AturanKasir>(awal.aturan);
+  const levels = a.level_member ?? [];
+  const ubahLevel = (id: string, v: Partial<LevelMember>) =>
+    patch({ level_member: levels.map((l) => (l.id === id ? { ...l, ...v } : l)) });
   const [kanal, setKanal] = useState<KanalOjol>("gofood");
   const [menu, setMenu] = useState("");
   const { cabang } = useBranch();
@@ -167,6 +174,47 @@ function Editor({ awal }: { awal: VersiAturanKasir }) {
           ubah={(v) => patch({ nilai_poin: Number(v) })}
         />
       </section>
+      <section className="space-y-2" data-testid="level-member">
+        <h3 className="font-medium">Level member</h3>
+        <p className="text-sm text-stone-600">
+          Level dihitung otomatis dari total belanja bersih member 12 bulan terakhir. Owner bisa
+          mengunci level member tertentu di halaman Member.
+        </p>
+        {levels.map((l) => (
+          <div key={l.id} className="grid gap-2 rounded border p-3 sm:grid-cols-3">
+            <label>
+              Nama level
+              <input
+                className={inputClass}
+                value={l.nama}
+                aria-label="Nama level"
+                onChange={(e) => ubahLevel(l.id, { nama: e.target.value })}
+              />
+            </label>
+            <Angka
+              label="Minimal belanja 12 bulan (Rp)"
+              nilai={l.min_belanja}
+              ubah={(v) => ubahLevel(l.id, { min_belanja: Number(v) })}
+            />
+            <button
+              type="button"
+              className={btnSecondary}
+              disabled={a.promo.some((p) => p.sasaran === "level" && p.level_id === l.id)}
+              title="Level yang dipakai promo tak bisa dihapus"
+              onClick={() => patch({ level_member: levels.filter((x) => x.id !== l.id) })}
+            >
+              Hapus level
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          className={btnSecondary}
+          onClick={() => patch({ level_member: [...levels, { id: uuidV4(), nama: "", min_belanja: 0 }] })}
+        >
+          Tambah level
+        </button>
+      </section>
       <section>
         <h3 className="font-medium">Promo otomatis</h3>
         {a.promo.map((p) => (
@@ -229,6 +277,48 @@ function Editor({ awal }: { awal: VersiAturanKasir }) {
                 ))}
               </select>
             </label>
+            <label>
+              Berlaku untuk
+              <select
+                className={inputClass}
+                value={p.sasaran ?? "semua"}
+                aria-label="Sasaran promo"
+                onChange={(e) => {
+                  const sasaran = e.target.value as SasaranPromo;
+                  utamakan(p.id, { sasaran, level_id: sasaran === "level" ? (levels[0]?.id ?? null) : null });
+                }}
+              >
+                <option value="semua">Semua pelanggan</option>
+                <option value="member">Semua member</option>
+                <option value="level" disabled={levels.length === 0}>
+                  Level member tertentu ke atas
+                </option>
+              </select>
+            </label>
+            {p.sasaran === "level" && (
+              <label>
+                Level minimal
+                <select
+                  className={inputClass}
+                  value={p.level_id ?? ""}
+                  onChange={(e) => utamakan(p.id, { level_id: e.target.value || null })}
+                >
+                  {levels.map((l) => (
+                    <option value={l.id} key={l.id}>
+                      {l.nama || "(tanpa nama)"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={p.ulang_tahun ?? false}
+                onChange={(e) => utamakan(p.id, { ulang_tahun: e.target.checked })}
+              />{" "}
+              Khusus bulan ulang tahun member (1 nota per tahun)
+            </label>
             {p.jenis !== "beli_gratis" && (
               <Angka
                 label="Potongan (%)"
@@ -275,6 +365,7 @@ function Editor({ awal }: { awal: VersiAturanKasir }) {
                 />
               </>
             )}
+            <JadwalPromo p={p} ubah={(v) => utamakan(p.id, v)} />
             <button
               type="button"
               className={btnSecondary}
@@ -305,6 +396,9 @@ function Editor({ awal }: { awal: VersiAturanKasir }) {
                   gratis: 1,
                   kode: "",
                   kuota: 1,
+                  sasaran: "semua",
+                  level_id: null,
+                  ulang_tahun: false,
                 },
               ],
             })
@@ -323,5 +417,105 @@ function Editor({ awal }: { awal: VersiAturanKasir }) {
         Simpan aturan penjualan
       </button>
     </fieldset>
+  );
+}
+
+const NAMA_HARI = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"] as const;
+const NAMA_KANAL: Record<KanalJual, string> = {
+  toko: "Toko",
+  gofood: "GoFood",
+  grabfood: "GrabFood",
+  shopeefood: "ShopeeFood",
+};
+
+/**
+ * Jadwal hari, rentang tanggal, dan kanal sebuah promo. Kosong = tanpa batas,
+ * sama dengan promo lama yang belum punya medan ini. Happy hour lintas tengah
+ * malam memakai hari MULAINYA (Jumat 22:00–02:00 tetap berlaku Sabtu 01:00).
+ */
+function JadwalPromo({ p, ubah }: { p: PromoKasir; ubah: (v: Partial<PromoKasir>) => void }) {
+  const setiapHari = !p.hari?.length;
+  const semuaKanal = !p.kanal?.length;
+  return (
+    <div className="grid gap-2 sm:col-span-3 sm:grid-cols-3" data-testid="jadwal-promo">
+      <fieldset className="text-sm">
+        <legend className="font-medium">Hari</legend>
+        <label className="mr-3">
+          <input
+            type="checkbox"
+            checked={setiapHari}
+            onChange={(e) => ubah({ hari: e.target.checked ? null : [1, 2, 3, 4, 5] })}
+          />{" "}
+          Setiap hari
+        </label>
+        {!setiapHari &&
+          NAMA_HARI.map((nama, i) => (
+            <label key={nama} className="mr-2 inline-block">
+              <input
+                type="checkbox"
+                checked={p.hari?.includes(i + 1) ?? false}
+                onChange={(e) => {
+                  const kini = p.hari ?? [];
+                  const baru = e.target.checked
+                    ? [...kini, i + 1].sort((x, y) => x - y)
+                    : kini.filter((h) => h !== i + 1);
+                  ubah({ hari: baru.length ? baru : null });
+                }}
+              />{" "}
+              {nama}
+            </label>
+          ))}
+      </fieldset>
+      <div className="grid grid-cols-2 gap-2 text-sm">
+        <label>
+          Mulai tanggal
+          <input
+            className={inputClass}
+            type="date"
+            max={p.tanggal_selesai ?? undefined}
+            value={p.tanggal_mulai ?? ""}
+            onChange={(e) => ubah({ tanggal_mulai: e.target.value || null })}
+          />
+        </label>
+        <label>
+          Sampai tanggal
+          <input
+            className={inputClass}
+            type="date"
+            min={p.tanggal_mulai ?? undefined}
+            value={p.tanggal_selesai ?? ""}
+            onChange={(e) => ubah({ tanggal_selesai: e.target.value || null })}
+          />
+        </label>
+      </div>
+      <fieldset className="text-sm">
+        <legend className="font-medium">Berlaku di kanal</legend>
+        <label className="mr-3">
+          <input
+            type="checkbox"
+            checked={semuaKanal}
+            onChange={(e) => ubah({ kanal: e.target.checked ? null : ["toko"] })}
+          />{" "}
+          Semua kanal (termasuk ojol)
+        </label>
+        {!semuaKanal &&
+          KANAL_JUAL.map((k) => (
+            <label key={k} className="mr-2 inline-block">
+              <input
+                type="checkbox"
+                checked={p.kanal?.includes(k) ?? false}
+                onChange={(e) => {
+                  const kini = p.kanal ?? [];
+                  const baru = e.target.checked
+                    ? KANAL_JUAL.filter((x) => x === k || kini.includes(x))
+                    : kini.filter((x) => x !== k);
+                  ubah({ kanal: baru.length ? baru : null });
+                }}
+              />{" "}
+              {NAMA_KANAL[k]}
+            </label>
+          ))}
+      </fieldset>
+    </div>
   );
 }

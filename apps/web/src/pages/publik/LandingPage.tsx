@@ -4,14 +4,16 @@ import { Logo } from "../../components/Logo";
 import { useAuth } from "../../context/AuthContext";
 import { PublikFooter } from "./PublikLayout";
 import { DESKRIPSI_SINGKAT, NAMA_APP } from "./info";
+import { Ikon } from "../../components/Ikon";
+import { ChartColumnIcon, ClockIcon, FactoryIcon, PackageIcon, ReceiptIcon, TicketIcon, WifiOffIcon } from "lucide-react";
 
 const FITUR = [
-  { ikon: "🧾", judul: "Kasir cepat", teks: "Transaksi, struk, metode bayar & kembalian, meja, dan open bill — dirancang mobile-first." },
-  { ikon: "📦", judul: "Stok & HPP akurat", teks: "Lacak bahan baku, resep/HPP, opname, dan tempat penyimpanan per cabang." },
-  { ikon: "🏭", judul: "Produksi & pembelian", teks: "Central Kitchen, faktur produksi & beli bahan, penerimaan barang antar cabang." },
-  { ikon: "🕒", judul: "Shift & absensi", teks: "Buka/tutup kasir, rekap shift, dan absen karyawan berbasis lokasi + foto." },
-  { ikon: "📊", judul: "Laporan", teks: "Penjualan, menu terlaris, laba kotor, dan laporan belanja untuk pemilik." },
-  { ikon: "📶", judul: "Offline di aplikasi HP", teks: "Di aplikasi Android, transaksi tetap tercatat saat internet putus lalu tersinkron otomatis. Versi web butuh internet." },
+  { ikon: ReceiptIcon, judul: "Kasir cepat", teks: "Transaksi, struk, metode bayar & kembalian, meja, dan open bill — dirancang mobile-first." },
+  { ikon: PackageIcon, judul: "Stok & HPP akurat", teks: "Lacak bahan baku, resep/HPP, opname, dan tempat penyimpanan per cabang." },
+  { ikon: FactoryIcon, judul: "Produksi & pembelian", teks: "Central Kitchen, faktur produksi & beli bahan, penerimaan barang antar cabang." },
+  { ikon: ClockIcon, judul: "Shift & absensi", teks: "Buka/tutup kasir, rekap shift, dan absen karyawan berbasis lokasi + foto." },
+  { ikon: ChartColumnIcon, judul: "Laporan", teks: "Penjualan, menu terlaris, laba kotor, dan laporan belanja untuk pemilik." },
+  { ikon: WifiOffIcon, judul: "Offline di aplikasi HP", teks: "Di aplikasi Android, transaksi tetap tercatat saat internet putus lalu tersinkron otomatis. Versi web butuh internet." },
 ];
 
 /**
@@ -79,7 +81,7 @@ export function LandingPage() {
               disabled={tamu}
               className="rounded-xl border border-stone-300 bg-white px-6 py-3 text-sm font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
             >
-              {tamu ? "Masuk…" : "🎫 Coba sebagai Tamu"}
+              {tamu ? "Masuk…" : <><Ikon i={TicketIcon} /> Coba sebagai Tamu</>}
             </button>
             <Link to="/login" className="rounded-xl px-6 py-3 text-sm font-semibold text-stone-500 hover:text-stone-800">
               Masuk ke Akun
@@ -99,7 +101,7 @@ export function LandingPage() {
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {FITUR.map((f) => (
             <div key={f.judul} className="rounded-2xl border border-stone-200 bg-white p-5">
-              <div className="text-2xl">{f.ikon}</div>
+              <Ikon i={f.ikon} className="text-2xl text-orange-600" />
               <h3 className="mt-2 font-semibold text-stone-900">{f.judul}</h3>
               <p className="mt-1 text-sm text-stone-600">{f.teks}</p>
             </div>

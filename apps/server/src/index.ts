@@ -1,4 +1,6 @@
 import { jadwalkanQris } from "./modules/qris/service";
+import { jadwalkanKirimTera } from "./modules/tera/kirim";
+import { jadwalkanLaporZatca } from "./modules/zatca/lapor";
 import { ruteWebDikenal } from "@kakarut/shared";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -20,6 +22,7 @@ import { catatGalat, jadwalkanPangkasErrorLog } from "./lib/error-log";
 import { jadwalkanSapuUnggahan } from "./lib/sapu-unggahan";
 import { jadwalkanPangkasToken } from "./lib/pangkas-token";
 import { jadwalkanResetDemo } from "./lib/reset-demo";
+import { jadwalkanEmailStok } from "./lib/email-stok";
 import { runMigrations } from "./db/migrate";
 import { backfillKodeMenu } from "./modules/menu/service";
 import { backfillKodeBahan } from "./modules/bahan/kode";
@@ -167,6 +170,19 @@ const cacheImmutable = async (c: Context, next: Next) => {
 const storage = getStorage();
 if (storage.mode === "local") {
   app.use("/uploads/*", cacheImmutable);
+  /*
+   * Foto BUKTI (swafoto absen, bukti transfer, opname) adalah data pribadi:
+   * `private` supaya proxy/CDN bersama tak menyimpan salinannya — browser
+   * pengguna tetap boleh meng-cache. Foto menu/logo/resep tetap `public`.
+   * Dipasang SESUDAH `cacheImmutable` → bagian pasca-`next()`-nya jalan lebih
+   * dulu, jadi header ini yang menang.
+   */
+  app.use("/uploads/*", async (c, next) => {
+    await next();
+    if (c.res.ok && !c.res.headers.get("Cache-Control") && /\/bukti\//.test(c.req.path)) {
+      c.header("Cache-Control", "private, max-age=31536000, immutable");
+    }
+  });
   app.use(
     "/uploads/*",
     serveStatic({
@@ -300,10 +316,16 @@ jadwalkanResetDemo(env.DEMO_RESET_HOUR);
 // tanpa keluhan, dan salahnya baru ketahuan berbulan-bulan kemudian.
 jadwalkanPemeriksaanSetelan();
 jadwalkanQris();
+// Antrean keluar ke TeraKuntansi — diam bila integrasi tak disetel di env.
+jadwalkanKirimTera();
+jadwalkanLaporZatca();
 
 // Log galat platform (panel super admin): buang yang kedaluwarsa + kelebihan
 // kuota. Tanpa ini satu klien yang ngambek bisa menulis ratusan ribu baris.
 jadwalkanPangkasErrorLog();
+
+// Email stok harian (owner & admin, bila dinyalakan): bahan menipis/habis per cabang.
+jadwalkanEmailStok();
 
 serve({ fetch: app.fetch, port: env.PORT, hostname: process.env.LISTEN_HOST }, (info) => {
   console.log(`Terakasir berjalan di http://localhost:${info.port}`);

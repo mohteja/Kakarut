@@ -29,8 +29,11 @@ import { TabelResponsif, type KolomTabel } from "../../components/TabelResponsif
 import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
-import { formatAngka, formatRupiah } from "../../lib/format";
+import { formatAngka, formatRupiah, simbolUang } from "../../lib/format";
 import { RiwayatResepPanel } from "./RiwayatResepPanel";
+import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { ArchiveIcon, CameraIcon, ChefHatIcon, CookingPotIcon, CupSodaIcon, FactoryIcon, LayoutGridIcon, ListIcon, PackageIcon, PencilIcon, ReceiptIcon, SettingsIcon, SoupIcon, TimerIcon } from "lucide-react";
 
 /** Baris editor resep (bahan mentah per 1 batch bahan jadi). */
 interface ResepDraft {
@@ -131,13 +134,13 @@ function BadgeDivisi({ b }: { b: BahanDto }) {
             : "bg-amber-100 text-amber-800"
         }`}
       >
-        {b.divisi_produksi === "bar" ? "🍹 Bar" : "🍳 Kitchen"}
+        {b.divisi_produksi === "bar" ? <><Ikon i={CupSodaIcon} /> Bar</> : <><Ikon i={CookingPotIcon} /> Kitchen</>}
       </span>
     );
   }
   return (
     <span className="shrink-0 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-800">
-      🏭 CK
+      <Ikon i={FactoryIcon} /> CK
     </span>
   );
 }
@@ -808,9 +811,9 @@ export function ResepPage() {
           ) : undefined
         }
       >
-        🧾 Resep Produksi
+        <Ikon i={ReceiptIcon} /> Resep Produksi
       </PageTitle>
-      <div className="mb-4 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="resep" className="mb-4">
         {bolehUbah ? (
           <>
             Atur bahan baku untuk memproduksi <b>1 batch</b> tiap bahan jenis produksi, plus{" "}
@@ -824,7 +827,7 @@ export function ResepPage() {
             packing. Harga tak ditampilkan.
           </>
         )}
-      </div>
+      </Penjelasan>
 
       {produksi.length === 0 && arsipProduksi.length === 0 ? (
         <Card className="p-8 text-center text-sm text-stone-400">
@@ -869,16 +872,16 @@ export function ResepPage() {
                   Semua ({hitungFilter("semua")})
                 </button>
                 <button onClick={() => setFilter("ck")} className={chipCls(filter === "ck")}>
-                  🏭 CK ({hitungFilter("ck")})
+                  <Ikon i={FactoryIcon} /> CK ({hitungFilter("ck")})
                 </button>
                 <button
                   onClick={() => setFilter("kitchen")}
                   className={chipCls(filter === "kitchen")}
                 >
-                  🍳 Kitchen ({hitungFilter("kitchen")})
+                  <Ikon i={CookingPotIcon} /> Kitchen ({hitungFilter("kitchen")})
                 </button>
                 <button onClick={() => setFilter("bar")} className={chipCls(filter === "bar")}>
-                  🍹 Bar ({hitungFilter("bar")})
+                  <Ikon i={CupSodaIcon} /> Bar ({hitungFilter("bar")})
                 </button>
               </>
             )}
@@ -887,7 +890,7 @@ export function ResepPage() {
                 onClick={() => setTab(tab === "arsip" ? "aktif" : "arsip")}
                 className={chipCls(tab === "arsip")}
               >
-                🗄 Arsip ({arsipProduksi.length})
+                <Ikon i={ArchiveIcon} /> Arsip ({arsipProduksi.length})
               </button>
             )}
             {/* Bentuk daftar — didorong ke kanan supaya tak berebut tempat
@@ -900,8 +903,8 @@ export function ResepPage() {
                 nilai={tampilan}
                 atur={setTampilan}
                 opsi={[
-                  { nilai: "ikon", label: "🔳 Ikon" },
-                  { nilai: "daftar", label: "☰ Daftar" },
+                  { nilai: "ikon", label: "Ikon", ikon: LayoutGridIcon },
+                  { nilai: "daftar", label: "Daftar", ikon: ListIcon },
                 ]}
                 kelas="ml-auto"
               />
@@ -971,7 +974,7 @@ export function ResepPage() {
                         />
                       ) : (
                         <span className="text-4xl" aria-hidden>
-                          🍲
+                          <Ikon i={SoupIcon} />
                         </span>
                       )}
                     </div>
@@ -1103,7 +1106,7 @@ export function ResepPage() {
                           {bolehUbah && (
                             <>
                               <span className="w-28 shrink-0 text-right text-xs whitespace-nowrap text-stone-400 tabular-nums">
-                                {terpilih ? `× Rp ${formatAngka(terpilih.harga_per_unit, 2)}` : ""}
+                                {terpilih ? `× ${simbolUang()} ${formatAngka(terpilih.harga_per_unit, 2)}` : ""}
                               </span>
                               <span className="w-28 shrink-0 text-right text-sm whitespace-nowrap font-medium text-stone-700 tabular-nums">
                                 {terpilih && terpilih.harga_per_unit != null && angkaDari(r.qty) > 0
@@ -1166,7 +1169,7 @@ export function ResepPage() {
                   {atur && bolehUbah && (
                     <div className="mt-4 rounded-lg border border-stone-200 p-3">
                       <div className="mb-2 text-sm font-semibold text-stone-700">
-                        ⚙️ Batch, harga, stok minimum &amp; masa simpan
+                        <Ikon i={SettingsIcon} /> Batch, harga, stok minimum &amp; masa simpan
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
@@ -1275,7 +1278,7 @@ export function ResepPage() {
                             aria-label="Lama produksi / lead time (hari)"
                           />
                           <p className="mt-1 text-xs text-stone-500">
-                            Berapa hari proses produksi. Muncul sebagai <b>⏱ buat H-n</b> di
+                            Berapa hari proses produksi. Muncul sebagai <b><Ikon i={TimerIcon} /> buat H-n</b> di
                             rekomendasi/permintaan agar dibuat jauh-jauh hari. <b>0</b> = tanpa info.
                           </p>
                         </div>
@@ -1378,7 +1381,7 @@ export function ResepPage() {
                         {isiBatch > 0 && (
                           <>
                             {" "}
-                            · ≈ <b>Rp {formatAngka(hargaBatch / isiBatch, 2)}</b>/{atur.satuan}
+                            · ≈ <b>{simbolUang()} {formatAngka(hargaBatch / isiBatch, 2)}</b>/{atur.satuan}
                           </>
                         )}
                         <span className="block text-xs text-orange-700">
@@ -1428,7 +1431,7 @@ export function ResepPage() {
                   {/* ============ 👨‍🍳 CARA MASAK: langkah berurutan + foto ============ */}
                   <div className="mt-4 rounded-lg border border-stone-200 p-3">
                     <div className="mb-2 text-sm font-semibold text-stone-700">
-                      👨‍🍳 Cara Masak
+                      <Ikon i={ChefHatIcon} /> Cara Masak
                     </div>
                     {sedangUbah ? (
                       <>
@@ -1462,7 +1465,7 @@ export function ResepPage() {
                                     }))
                                   }
                                   tujuan="resep"
-                                  placeholder="📷"
+                                  placeholder={CameraIcon}
                                 />
                               </div>
                               <div className="flex shrink-0 flex-col gap-1">
@@ -1562,7 +1565,7 @@ export function ResepPage() {
 
                   {/* ============ 📷 FOTO bahan jadi & cara packing ============ */}
                   <div className="mt-4 rounded-lg border border-stone-200 p-3">
-                    <div className="mb-2 text-sm font-semibold text-stone-700">📷 Foto</div>
+                    <div className="mb-2 text-sm font-semibold text-stone-700"><Ikon i={CameraIcon} /> Foto</div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {(
                         [
@@ -1600,7 +1603,7 @@ export function ResepPage() {
                                 );
                               }}
                               tujuan="resep"
-                              placeholder={kunci === "hasil" ? "🍲" : "📦"}
+                              placeholder={kunci === "hasil" ? SoupIcon : PackageIcon}
                             />
                           ) : foto[kunci] ? (
                             <a href={foto[kunci]!} target="_blank" rel="noreferrer">
@@ -1637,7 +1640,7 @@ export function ResepPage() {
                   {bolehUbah && !sedangUbah && (
                     <div className="mt-4 flex items-center gap-3">
                       <button type="button" onClick={mulaiUbah} className={btnPrimary}>
-                        ✏️ Edit resep
+                        <Ikon i={PencilIcon} /> Edit resep
                       </button>
                       {/*
                         "✓ Tersimpan" DI SINI, di blok mode BACA — dan itu
@@ -1686,7 +1689,7 @@ export function ResepPage() {
                         onClick={() => {
                           if (
                             confirm(
-                              `Arsipkan resep "${dipilih.nama}"? Bahan produksi ini keluar dari daftar resep, rencana belanja, dan pilihan produksi. Riwayat lama tetap tersimpan dan bisa dipulihkan dari 🗄 Arsip.`,
+                              `Arsipkan resep "${dipilih.nama}"? Bahan produksi ini keluar dari daftar resep, rencana belanja, dan pilihan produksi. Riwayat lama tetap tersimpan dan bisa dipulihkan dari Arsip.`,
                             )
                           )
                             arsipkan.mutate(dipilih.id);
@@ -1694,7 +1697,7 @@ export function ResepPage() {
                         disabled={arsipkan.isPending}
                         className="text-sm font-medium text-red-500 hover:underline"
                       >
-                        🗄 Arsipkan resep
+                        <Ikon i={ArchiveIcon} /> Arsipkan resep
                       </button>
                     </div>
                   )}

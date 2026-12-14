@@ -12,6 +12,8 @@ import {
   type TerbacaCsv,
 } from "../../lib/bahanCsv";
 import { unduhCsv } from "../../lib/unduh";
+import { Ikon } from "../../components/Ikon";
+import { ArrowDownIcon, CircleCheckIcon, FileTextIcon, InfoIcon, LightbulbIcon, PlusIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 
 /**
  * Impor bahan baku dari CSV: unduh template (berisi data lama) → edit → unggah →
@@ -78,11 +80,11 @@ export function ImporBahanModal({ bahan, onClose }: { bahan: BahanDto[]; onClose
   }
 
   return (
-    <Modal open onClose={onClose} title="📥 Impor Bahan Baku dari CSV" lebar="max-w-xl">
+    <Modal open onClose={onClose} title="Impor Bahan Baku dari CSV" lebar="max-w-xl">
       {hasil ? (
         <div className="space-y-3">
           <div className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">
-            ✅ Impor selesai — <b>{hasil.ditambah}</b> ditambah, <b>{hasil.diperbarui}</b>{" "}
+            <Ikon i={CircleCheckIcon} /> Impor selesai — <b>{hasil.ditambah}</b> ditambah, <b>{hasil.diperbarui}</b>{" "}
             diperbarui
             {hasil.dipulihkan > 0 && (
               <>
@@ -130,7 +132,7 @@ export function ImporBahanModal({ bahan, onClose }: { bahan: BahanDto[]; onClose
               ya / tidak.
             </p>
             <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              💡 Tulis <b>harga_beli</b> sebagai angka saja <b>tanpa "Rp"</b> — contoh{" "}
+              <Ikon i={LightbulbIcon} /> Tulis <b>harga_beli</b> sebagai angka saja <b>tanpa "Rp"</b> — contoh{" "}
               <code className="rounded bg-white px-1">10000</code>, bukan{" "}
               <code className="rounded bg-white px-1">Rp 10.000</code>. (Titik/koma ribuan tetap
               terbaca, tapi lebih aman ditulis polos.)
@@ -139,7 +141,7 @@ export function ImporBahanModal({ bahan, onClose }: { bahan: BahanDto[]; onClose
               onClick={() => unduhCsv("template-bahan-baku.csv", buatCsvBahan(bahan))}
               className={btnSecondary}
             >
-              ⬇ Unduh template CSV
+              <Ikon i={ArrowDownIcon} /> Unduh template CSV
             </button>
           </div>
 
@@ -160,7 +162,7 @@ export function ImporBahanModal({ bahan, onClose }: { bahan: BahanDto[]; onClose
             )}
             {terbaca && (
               <div className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
-                📄 <b>{namaFile}</b> — <b>{terbaca.rows.length}</b> baris bahan terbaca
+                <Ikon i={FileTextIcon} /> <b>{namaFile}</b> — <b>{terbaca.rows.length}</b> baris bahan terbaca
                 {terbaca.dilewatiTanpaNama > 0 && (
                   <> · {terbaca.dilewatiTanpaNama} baris tanpa nama dilewati</>
                 )}
@@ -185,7 +187,7 @@ export function ImporBahanModal({ bahan, onClose }: { bahan: BahanDto[]; onClose
             */}
             {terbaca && terbaca.kolomHilang.length > 0 && (
               <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                ℹ️ Berkas ini tidak punya kolom{" "}
+                <Ikon i={InfoIcon} /> Berkas ini tidak punya kolom{" "}
                 <b>{terbaca.kolomHilang.join(", ")}</b>. Nilai kolom itu pada bahan yang sudah
                 ada <b>dibiarkan apa adanya</b> (tidak dikosongkan). Bahan baru memakai nilai
                 bawaan. Ingin mengubahnya juga? Mulai dari <b>template</b> di atas.
@@ -193,7 +195,7 @@ export function ImporBahanModal({ bahan, onClose }: { bahan: BahanDto[]; onClose
             )}
             {terbaca && terbaca.isiTakMasukAkal > 0 && (
               <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                ⚠️ <b>{terbaca.isiTakMasukAkal}</b> baris punya <b>isi</b> nol atau negatif. Isi
+                <Ikon i={TriangleAlertIcon} className="text-amber-500" /> <b>{terbaca.isiTakMasukAkal}</b> baris punya <b>isi</b> nol atau negatif. Isi
                 adalah pembagi harga (harga beli ÷ isi), jadi nol tak bisa dipakai — kolom itu
                 dilewati untuk baris tersebut, bukan diisi angka karangan. Bahan lama tetap
                 memakai isinya yang sekarang; bahan baru memakai <b>1</b>.
@@ -212,7 +214,7 @@ export function ImporBahanModal({ bahan, onClose }: { bahan: BahanDto[]; onClose
                   disabled={impor.isPending}
                   className="rounded-lg border border-orange-300 bg-orange-50 px-3 py-2.5 text-left hover:border-orange-500 disabled:opacity-50"
                 >
-                  <div className="text-sm font-bold text-orange-800">🔄 Perbarui semua</div>
+                  <div className="text-sm font-bold text-orange-800"><Ikon i={RefreshCwIcon} /> Perbarui semua</div>
                   <div className="text-xs text-stone-500">
                     Bahan yang sudah ada ditimpa dgn data CSV; yang baru ditambah.
                   </div>
@@ -222,7 +224,7 @@ export function ImporBahanModal({ bahan, onClose }: { bahan: BahanDto[]; onClose
                   disabled={impor.isPending}
                   className="rounded-lg border border-green-300 bg-green-50 px-3 py-2.5 text-left hover:border-green-500 disabled:opacity-50"
                 >
-                  <div className="text-sm font-bold text-green-800">➕ Tambah yang baru</div>
+                  <div className="text-sm font-bold text-green-800"><Ikon i={PlusIcon} /> Tambah yang baru</div>
                   <div className="text-xs text-stone-500">
                     Hanya bahan yang belum ada yang ditambah; yang lama tak disentuh.
                   </div>

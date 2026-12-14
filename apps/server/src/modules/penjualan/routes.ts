@@ -7,7 +7,8 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../../db/client";
 import { KOLOM_SALE } from "../../db/kolom-publik";
-import { branches, companies, saleItems, salePayments, sales, shifts, users } from "../../db/schema";
+import { branches, companies, mutasiDpReservasi, mutasiPiutang, saleItems, salePayments, sales, shifts, users } from "../../db/schema";
+import { catatKejadianTera, keadaan, uangBersihNota } from "../tera/antrean";
 import {
   bolehLihatBiaya,
   catatanBatalWajib,
@@ -35,6 +36,7 @@ import {
 import { refundSajian } from "./refund";
 import { izinRefundKasir, POLA_PIN_REFUND } from "../../lib/pin-refund";
 import { strukPenjualan } from "./struk";
+import { fiskalNota, notaSudahDifakturkan } from "../zatca/terbit";
 import { cadanganOpenBill, gerbangBerlaku, kebutuhanKeranjang, pesanStokKurang } from "./stok-keranjang";
 import { loadKatalog } from "../menu/service";
 import { kelompokkanAddon, muatAddonPenjualan, PilihanAddonBody } from "../menu/addon";
@@ -42,9 +44,9 @@ import { bahanKurang } from "../stok/service";
 import { createSale } from "./service";
 
 const alokasiBody = z.array(z.object({
-  metode: z.enum(["tunai", "qris", "transfer"]),
+  metode: z.enum(["tunai", "qris", "transfer", "piutang", "dp"]),
   nominal: z.number().positive().max(BATAS_UANG).multipleOf(0.01),
-}).strict()).max(3);
+}).strict()).max(5);
 
 export const SaleBody = z.object({
   branch_id: z.string().uuid().optional(),
@@ -67,7 +69,9 @@ export const SaleBody = z.object({
   total_dilihat: z.number().nonnegative().max(BATAS_UANG).optional(),
   versi_aturan: z.uuid().nullable().optional(),
   /** pembayaran */
-  metode_bayar: z.enum(["tunai", "qris", "transfer", "campuran"]).optional(),
+  metode_bayar: z.enum(["tunai", "qris", "transfer", "campuran", "piutang", "dp"]).optional(),
+  /** reservasi yang DP-nya dipakai (wajib bila ada bagian `dp`) atau yang tamunya datang */
+  reservasi_id: z.uuid().optional(),
   pembayaran: alokasiBody.min(2).optional(),
   uang_diterima: z.number().nonnegative().max(BATAS_UANG).optional(),
   /** no. referensi QRIS/transfer (opsional; diabaikan untuk tunai) */
@@ -238,6 +242,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           uangDiterima: body.uang_diterima,
           refBayar: body.ref_bayar,
           openBillId: body.open_bill_id,
+          reservasiId: body.reservasi_id,
           items: body.items,
         });
         /*
@@ -256,6 +261,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           auth.nama,
           bolehLihatBiaya(auth.role),
           result.pembayaran,
+          result.fiskal,
         );
       },
     );
@@ -412,6 +418,8 @@ export const penjualanRoutes = new Hono<AppEnv>()
      * di ponsel membaca `total_hpp` dari balasan POST
      * `/pesanan/:jenis/:id/item/:itemId/sajian`, bukan dari sini.
      */
+    // Faktur ZATCA nota ini (bila ada) — supaya struk yang dibuka ulang tetap ber-QR.
+    const fiskal = await fiskalNota(db, auth.company_id!, sale.id);
     return c.json(
       strukPenjualan(
         sale,
@@ -423,6 +431,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
         sale.metodeBayar === "campuran" ? (await db
             .select().from(salePayments).where(eq(salePayments.saleId, sale.id)))
             .flatMap(b => b.metode === "campuran" ? [] : [{ metode: b.metode, nominal: b.nominal }]) : [],
+        fiskal,
       ),
     );
   })
@@ -529,20 +538,56 @@ export const penjualanRoutes = new Hono<AppEnv>()
       if (shiftnya?.pos && (shiftnya.pos.poin_diperoleh || shiftnya.pos.poin_ditukar || shiftnya.pos.promo_id)) {
         throw new HTTPException(409, {message:"Gunakan Batalkan transaksi agar promo dan poin nota ini ikut dikoreksi."});
       }
+      // Nota berpiutang: menghapusnya akan meninggalkan utang member tanpa
+      // nota. Pembatalan (void) mengurangi piutangnya lewat buku yang sama.
+      const [berutang] = await db.select({ id: mutasiPiutang.id }).from(mutasiPiutang)
+        .where(and(eq(mutasiPiutang.saleId, c.req.param("id")), eq(mutasiPiutang.companyId, auth.company_id!)))
+        .limit(1);
+      if (berutang) {
+        throw new HTTPException(409, { message: "Nota ini memuat piutang member — gunakan Batalkan transaksi agar piutangnya ikut dikoreksi." });
+      }
+      // Nota yang memakai DP reservasi: menghapusnya membuat DP itu "terpakai"
+      // tanpa nota. Pembatalan (void) mengembalikannya ke saldo DP.
+      const [ber_dp] = await db.select({ id: mutasiDpReservasi.id }).from(mutasiDpReservasi)
+        .where(and(eq(mutasiDpReservasi.saleId, c.req.param("id")), eq(mutasiDpReservasi.companyId, auth.company_id!)))
+        .limit(1);
+      if (ber_dp) {
+        throw new HTTPException(409, { message: "Nota ini memakai DP reservasi — gunakan Batalkan transaksi agar DP-nya kembali." });
+      }
       // Cukup konfirmasi (tanpa password): SOFT-DELETE → Tempat Sampah,
       // bisa dipulihkan. Baris & item/konsumsi tetap ada (audit),
       // saldo stok pulih karena semua agregasi memfilter deleted_at IS NULL.
-      const [row] = await db
-        .update(sales)
-        .set({ deletedAt: new Date(), deletedBy: auth.sub })
-        .where(
-          and(
-            eq(sales.id, c.req.param("id")),
-            eq(sales.companyId, auth.company_id!),
-            isNull(sales.deletedAt),
-          ),
-        )
-        .returning();
+      // Satu transaksi: nota masuk Sampah dan pembaliknya masuk antrean
+      // TeraKuntansi bersama-sama, atau tidak sama sekali.
+      const row = await db.transaction(async (tx) => {
+        // ZATCA melarang faktur yang sudah terbit dihapus: koreksinya nota kredit.
+        if (await notaSudahDifakturkan(tx, auth.company_id!, c.req.param("id"))) {
+          throw new HTTPException(409, {
+            message: "Nota ini sudah difakturkan ke ZATCA dan tidak boleh dihapus. Gunakan Batalkan transaksi agar terbit nota kredit.",
+          });
+        }
+        const [baris] = await tx
+          .update(sales)
+          .set({ deletedAt: new Date(), deletedBy: auth.sub })
+          .where(
+            and(
+              eq(sales.id, c.req.param("id")),
+              eq(sales.companyId, auth.company_id!),
+              isNull(sales.deletedAt),
+            ),
+          )
+          .returning();
+        if (!baris) return null;
+        await catatKejadianTera(tx, {
+          jenis: "hapus",
+          nota: baris,
+          terjadi: baris.deletedAt ?? new Date(),
+          sebelum: keadaan(baris),
+          sesudah: null,
+          pembayaran: (await uangBersihNota(tx, baris)).map((b) => ({ ...b, nominal: -b.nominal })),
+        });
+        return baris;
+      });
       if (!row) throw new HTTPException(404, { message: "Transaksi tidak ditemukan" });
       return c.json({ ok: true, nomor: row.nomor });
   })

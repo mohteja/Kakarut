@@ -45,11 +45,14 @@ import { butaKomentar } from "../src/scripts/buta-komentar";
  * satelit yang menjawab "di cabang mana" untuk baris perusahaan itu.
  */
 const MILIK_PERUSAHAAN = new Map<string, string>([
+  ["GET /ulasan", "Halaman ulasan publik: nota dialamati token unik `sales.ulasan_kode`, bukan parameter cabang. Tanpa sesi, jadi tak ada cabang peminta untuk dikurung."],
+  ["PUT /ulasan", "Halaman ulasan publik: nota dialamati token unik `sales.ulasan_kode`; ulasan ditulis untuk nota itu saja (unik per sale_id)."],
   ["POST /pesan-meja/statis/gambar", "Token meja diverifikasi dengan mejaPublik; tagihan difilter berdasarkan meja, referensi, perusahaan dan cabang."],
   ["POST /pesan-meja/statis/bukti", "Token meja dan referensi tagihan yang sama diwajibkan sebelum menyimpan bukti."],
   ["POST /pesan-meja/midtrans", "Webhook sandbox memakai tagihan persisten untuk memilih cabang dan merchant. Nominal dan identitas diverifikasi ulang di gateway."],
   ["POST /pesan-meja", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
   ["GET /pesan-meja", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
+  ["POST /reservasi-publik", "Cabang diturunkan dari token reservasi unik milik cabang aktif (header X-Reservasi), bukan parameter pengguna; token salah/nonaktif → 404 yang sama. Diuji di verify-api."],
   ["GET /pesan-meja/status/:ref", "Cabang diturunkan dari token QR unik milik meja aktif, bukan parameter pengguna. Diuji lintas meja dalam verify-api."],
   [
     "GET /bahan/:id/detail",
@@ -66,6 +69,14 @@ const MILIK_PERUSAHAAN = new Map<string, string>([
   [
     "GET /profil/slip-gaji/:id",
     "slip gaji MILIK SENDIRI: `slipMilikSendiri(company, auth.sub)` menyaring per orang (404 bila bukan miliknya), jadi cabang tak relevan — `memberships` hanya satelit nama cabang di slip",
+  ],
+  [
+    "GET /piutang",
+    "utang MEMBER milik perusahaan: member yang berbelanja piutang di cabang A boleh melunasi di cabang B, jadi kasir harus melihat saldo lintas cabang. `mutasi_piutang.branch_id` hanya satelit 'dicatat di cabang mana'",
+  ],
+  [
+    "GET /piutang/member/:id",
+    "yang dialamati `customers` (milik perusahaan); riwayat `mutasi_piutang` lintas cabang adalah buku utang SATU member — memotongnya per cabang membuat saldo yang dilihat kasir berbeda dari yang ditagih",
   ],
   [
     "POST /profil/password",

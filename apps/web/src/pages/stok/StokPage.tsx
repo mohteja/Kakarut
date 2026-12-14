@@ -31,6 +31,8 @@ import {
   inputClass,
 } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
+import { MenuLainnya } from "../../components/MenuLainnya";
+import { ClipboardCheck, ClipboardList, FileClock, PackagePlus, ArchiveIcon, BeefIcon, Building2Icon, CircleXIcon, FactoryIcon, FileTextIcon, HourglassIcon, ShoppingCartIcon, SoupIcon, Trash2Icon, TriangleAlertIcon, WrenchIcon } from "lucide-react";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { CatatWasteModal } from "./CatatWasteModal";
 import { StokPerlengkapanTab } from "./StokPerlengkapanTab";
@@ -43,6 +45,7 @@ import {
   labelTahapPembelian,
   labelTahapProduksi,
 } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
 
 export function StokPage() {
   const { auth } = useAuth();
@@ -176,38 +179,72 @@ export function StokPage() {
       <PageTitle
         aksi={
           !isKantorData && tab !== "menu" ? (
-            <div className="flex flex-wrap gap-2">
-              {/* ACC/Tolak selisih kini per produk di dalam Riwayat Stock Opname. */}
+            /* SATU tombol utama per tab (+ SO Harian sebagai pendamping di
+               tab bahan, karena dikerjakan tiap hari); sisanya di "Lainnya".
+               Dulu lima tombol sejajar — di HP itu satu layar penuh sebelum
+               daftar stoknya terlihat. */
+            <div className="flex flex-wrap items-center gap-2">
+              <MenuLainnya
+                aksi={[
+                  /* ACC/Tolak selisih kini per produk di dalam Riwayat SO. */
+                  tab === "bahan" && {
+                    label: "Riwayat SO",
+                    ikon: FileClock,
+                    ke: "/stok/opname/riwayat",
+                    keterangan: "Riwayat stock opname bahan baku",
+                  },
+                  /* Stok Awal = saldo pembuka stok yang sudah ada (onboarding) */
+                  tab === "bahan" &&
+                    isManajemen && {
+                      label: "Stok Awal",
+                      ikon: PackagePlus,
+                      ke: "/stok/awal",
+                      keterangan: "Isi saldo pembuka stok yang sudah ada",
+                    },
+                  /* DUA jalur opname terpisah — bahan baku vs perlengkapan;
+                     keduanya dilakukan staf cabang & CK dari halaman Stok ini.
+                     Yang bukan milik tab ini pindah ke sini. */
+                  tab === "bahan"
+                    ? {
+                        label: "SO Perlengkapan",
+                        ikon: ClipboardCheck,
+                        ke: "/stok/opname-perlengkapan",
+                        keterangan: "Stock opname perlengkapan",
+                      }
+                    : {
+                        label: "SO Mingguan (bahan baku)",
+                        ikon: ClipboardList,
+                        ke: "/stok/opname",
+                        keterangan: "Stock opname bahan baku — hitung semua",
+                      },
+                ]}
+              />
               {tab === "bahan" && (
-                <Link to="/stok/opname/riwayat" className={btnSecondary}>
-                  🕑 Riwayat
+                <Link
+                  to="/stok/cek-harian"
+                  className={btnSecondary}
+                  title="Cek cepat tiap hari: tandai ada / tidak ada"
+                >
+                  SO Harian
                 </Link>
               )}
-              {/* Stok Awal = saldo pembuka stok yang sudah ada (onboarding) */}
-              {tab === "bahan" && isManajemen && (
-                <Link to="/stok/awal" className={btnSecondary}>
-                  📦 Stok Awal
+              {tab === "bahan" ? (
+                <Link
+                  to="/stok/opname"
+                  className={btnPrimary}
+                  title="Stock opname mingguan: hitung semua bahan"
+                >
+                  SO Mingguan
+                </Link>
+              ) : (
+                <Link
+                  to="/stok/opname-perlengkapan"
+                  className={btnPrimary}
+                  title="Stock opname perlengkapan"
+                >
+                  SO Perlengkapan
                 </Link>
               )}
-              {/* DUA jalur opname terpisah — bahan baku vs perlengkapan; keduanya
-                  dilakukan staf cabang & CK dari halaman Stok ini */}
-              {tab === "bahan" && (
-                <Link to="/stok/cek-harian" className={btnSecondary}>
-                  ✅ Cek Harian
-                </Link>
-              )}
-              <Link
-                to="/stok/opname"
-                className={tab === "bahan" ? btnPrimary : btnSecondary}
-              >
-                📋 SO Mingguan (Full Count)
-              </Link>
-              <Link
-                to="/stok/opname-perlengkapan"
-                className={tab === "perlengkapan" ? btnPrimary : btnSecondary}
-              >
-                🧰 Opname Perlengkapan
-              </Link>
             </div>
           ) : undefined
         }
@@ -224,9 +261,9 @@ export function StokPage() {
       {/* Kantor tak menyimpan stok fisik — arahkan ke lokasi yang menyimpan */}
       {isKantorData && (
         <Card className="p-6 text-center text-sm text-stone-500">
-          🏢 <b>Kantor</b> tidak menyimpan stok. Pilih cabang <b>store</b> (menyimpan bahan &
+          <Ikon i={Building2Icon} /> <b>Kantor</b> tidak menyimpan stok. Pilih cabang <b>store</b> (menyimpan bahan &
           menjual menu) atau <b>Central Kitchen</b> (menyimpan bahan produksi) di pemilih
-          <b> "Dari Kantor — data cabang"</b> di atas.
+          <b> "Data cabang"</b> di atas.
         </Card>
       )}
 
@@ -241,7 +278,7 @@ export function StokPage() {
               tab === "bahan" ? "bg-orange-600 text-white" : "bg-white text-stone-600 hover:bg-stone-50"
             }`}
           >
-            🥩 Stok Bahan
+            <Ikon i={BeefIcon} /> Stok Bahan
           </button>
           {bolehStokMenu && (
             <button
@@ -251,7 +288,7 @@ export function StokPage() {
                 tab === "menu" ? "bg-orange-600 text-white" : "bg-white text-stone-600 hover:bg-stone-50"
               }`}
             >
-              🍜 Stok Menu
+              <Ikon i={SoupIcon} /> Stok Menu
             </button>
           )}
           <button
@@ -261,7 +298,7 @@ export function StokPage() {
               tab === "perlengkapan" ? "bg-orange-600 text-white" : "bg-white text-stone-600 hover:bg-stone-50"
             }`}
           >
-            🧰 Perlengkapan
+            <Ikon i={WrenchIcon} /> Perlengkapan
           </button>
         </div>
       )}
@@ -440,7 +477,6 @@ export function StokPage() {
           <StatCard
             label={terfilter && !hargaDitahan ? "Nilai Stok (terfilter)" : "Nilai Stok"}
             value={formatRupiah(nilai.nilai)}
-            warna="text-orange-600"
             sub={
               <>
                 {nilai.bahan_bernilai} bahan · dinilai dengan harga beli terkini
@@ -482,7 +518,7 @@ export function StokPage() {
       */}
       {expGagal && (
         <div className="mb-3 rounded-lg border border-stone-300 bg-stone-50 px-3 py-2 text-sm text-stone-600">
-          ⏳ Peringatan kedaluwarsa tidak bisa dimuat — <b>bukan</b> berarti tak ada bahan yang
+          <Ikon i={HourglassIcon} /> Peringatan kedaluwarsa tidak bisa dimuat — <b>bukan</b> berarti tak ada bahan yang
           mendekati tanggalnya. Periksa lot manual atau muat ulang halaman ini.
         </div>
       )}
@@ -502,7 +538,7 @@ export function StokPage() {
             }`}
           >
             <span>
-              ⏳ {expLots.length}
+              <Ikon i={HourglassIcon} /> {expLots.length}
               {expTerpotong !== null ? "+" : ""} lot bahan{" "}
               {adaLewat ? "lewat/hampir" : "hampir"} kedaluwarsa (≤ 7 hari)
             </span>
@@ -524,7 +560,7 @@ export function StokPage() {
                   <div className="min-w-0 text-xs text-stone-700">
                     <b>{l.nama}</b> · masuk {formatAngka(l.qty_masuk)} {l.satuan}
                     {l.nomor && <> · {l.nomor}</>}
-                    {l.tempat && <> · 🗄 {l.tempat}</>}
+                    {l.tempat && <> · <Ikon i={ArchiveIcon} /> {l.tempat}</>}
                     <span
                       className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                         l.sisa_hari < 0
@@ -533,10 +569,10 @@ export function StokPage() {
                       }`}
                     >
                       {l.sisa_hari < 0
-                        ? `❌ lewat ${-l.sisa_hari} hr (exp ${l.exp_date})`
+                        ? <><Ikon i={CircleXIcon} /> lewat {-l.sisa_hari} hr (exp {l.exp_date})</>
                         : l.sisa_hari === 0
-                          ? "⚠ exp HARI INI"
-                          : `⚠ exp ${l.sisa_hari} hr lagi (${l.exp_date})`}
+                          ? <><Ikon i={TriangleAlertIcon} /> exp HARI INI</>
+                          : <><Ikon i={TriangleAlertIcon} /> exp {l.sisa_hari} hr lagi ({l.exp_date})</>}
                     </span>
                     <div className="text-[10px] text-stone-400">
                       qty saat masuk — saldo bahan kini {formatAngka(l.saldo)} {l.satuan}
@@ -553,7 +589,7 @@ export function StokPage() {
                         : "Catat waste (masuk alur ACC Riwayat SO)"
                     }
                   >
-                    🗑 Catat waste
+                    <Ikon i={Trash2Icon} /> Catat waste
                   </button>
                 </div>
               ))}
@@ -631,7 +667,7 @@ export function StokPage() {
                     className="ml-2 whitespace-nowrap rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800"
                     title={`Direncanakan ${formatAngka(s.produksi_berjalan.rencana)} · Dikerjakan ${formatAngka(s.produksi_berjalan.dikerjakan)} · Menunggu konfirmasi ${formatAngka(s.produksi_berjalan.menunggu)}`}
                   >
-                    🏭 +{formatAngka(s.produksi_berjalan.qty)} ·{" "}
+                    <Ikon i={FactoryIcon} /> +{formatAngka(s.produksi_berjalan.qty)} ·{" "}
                     {labelTahapProduksi(s.produksi_berjalan)}
                   </span>
                 )}
@@ -640,7 +676,7 @@ export function StokPage() {
                     className="ml-2 whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800"
                     title={`RAB ${formatAngka(s.pembelian_berjalan.rencana)} · Diproses ${formatAngka(s.pembelian_berjalan.dikerjakan)} · Dikirim ${formatAngka(s.pembelian_berjalan.menunggu)}`}
                   >
-                    🛒 +{formatAngka(s.pembelian_berjalan.qty)} ·{" "}
+                    <Ikon i={ShoppingCartIcon} /> +{formatAngka(s.pembelian_berjalan.qty)} ·{" "}
                     {labelTahapPembelian(s.pembelian_berjalan)}
                   </span>
                 )}
@@ -654,8 +690,8 @@ export function StokPage() {
                     title="Ada lot bahan ini yang hampir/lewat tanggal kedaluwarsa — lihat peringatan di atas"
                   >
                     {expByIng.get(s.ingredient_id)! < 0
-                      ? "⏳ lewat exp"
-                      : `⏳ exp ${expByIng.get(s.ingredient_id)} hr`}
+                      ? <><Ikon i={HourglassIcon} /> lewat exp</>
+                      : <><Ikon i={HourglassIcon} /> exp {expByIng.get(s.ingredient_id)} hr</>}
                   </span>
                 )}
               </>
@@ -745,7 +781,7 @@ export function StokPage() {
                 className="text-sm font-medium text-orange-600 hover:underline"
                 title="Buka kartu stok di tab baru"
               >
-                📄 Kartu
+                <Ikon i={FileTextIcon} /> Kartu
               </a>
             ),
           },

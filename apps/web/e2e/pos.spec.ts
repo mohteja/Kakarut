@@ -12,7 +12,7 @@
 import { expect, test } from "@playwright/test";
 import {
   KASIR_EMAIL, KASIR_PASS, OWNER_EMAIL, OWNER_PASS,
-  absenMasuk, kosongkanMeja, login, pastikanShiftTerbuka, pilihMeja,
+  absenMasuk, bukaGrupNav, kosongkanMeja, login, pastikanShiftTerbuka, pilihMeja,
 } from "./util";
 
 test("kasir: POS → tambah menu → dine-in → checkout → struk", async ({ page, request }) => {
@@ -30,7 +30,8 @@ test("kasir: POS → tambah menu → dine-in → checkout → struk", async ({ p
 
   // tambah PBA ke keranjang
   await page.getByRole("button", { name: /Premium Basooopa A/ }).click();
-  await expect(page.getByText("Keranjang")).toBeVisible();
+  // Judul kotaknya — bilah keranjang HP ("Lihat keranjang") juga ada di DOM.
+  await expect(page.getByRole("heading", { name: "Keranjang" })).toBeVisible();
 
   // catatan personalisasi baris menu
   await page.getByPlaceholder(/tanpa gula/).fill("tanpa gula");
@@ -107,7 +108,8 @@ test("owner: stok menunjukkan pemakaian & laporan menampilkan omzet", async ({ p
    */
   await expect(page).toHaveURL(/\/dashboard/);
 
-  await page.getByRole("link", { name: "📦 Stok" }).click();
+  // Ikon sidebar kini gambar garis (bukan emoji), jadi tautannya dicari lewat tujuannya.
+  await page.locator('aside nav a[href="/stok"]').click();
   await expect(page).toHaveURL(/\/stok/);
   const barisUrat = page.locator("tr", { hasText: "Baso urat besar" }).first();
   await expect(barisUrat).toBeVisible();
@@ -115,12 +117,13 @@ test("owner: stok menunjukkan pemakaian & laporan menampilkan omzet", async ({ p
 
   // Nama dipatok PERSIS: sejak "🧹 Laporan Kebersihan" ada, pola /Laporan/
   // cocok ke DUA tautan dan Playwright menolak klik yang ambigu.
-  await page.getByRole("link", { name: "📊 Laporan" }).click();
+  await page.locator('aside nav a[href="/laporan"]').click();
   await expect(page).toHaveURL(/\/laporan/);
   await expect(page.getByText("Omzet", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Estimasi Profit")).toBeVisible();
 
   // menu & HPP terlihat oleh owner
+  await bukaGrupNav(page, "menu");
   await page.getByRole("link", { name: /Menu & HPP/ }).click();
   await expect(page.getByText("Paket Premium").first()).toBeVisible();
   await expect(page.locator("tr", { hasText: "Premium Basooopa A" }).first()).toBeVisible();

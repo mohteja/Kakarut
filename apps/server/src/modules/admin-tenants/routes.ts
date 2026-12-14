@@ -159,6 +159,7 @@ export const adminTenantsRoutes = new Hono<AppEnv>()
           nama: body.owner_nama,
           // Dibuat oleh super admin → langsung terverifikasi (boleh login).
           emailVerifiedAt: new Date(),
+          emailDibuktikanAt: new Date(),
         })
         .returning();
       // Owner langsung dapat kode karyawan (barcode/QR absen)

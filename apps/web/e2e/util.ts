@@ -23,6 +23,18 @@ export const OWNER_PASS = process.env.E2E_OWNER_PASS ?? "Basooopa123!";
 export const BERKAS_SESI =
   process.env.E2E_SESI_FILE ?? new URL("../test-results/.sesi-e2e.json", import.meta.url).pathname;
 
+/**
+ * Sidebar dikelompokkan (`NavGrup`), dan sebagian kelompok terlipat bawaannya
+ * (Menu & Bahan di Kantor, Karyawan, Pengaturan, Absen & Profil owner/admin).
+ * Tautan di dalam kelompok terlipat ADA di DOM tapi tak terlihat — buka dulu.
+ * `id` = akhiran `data-testid="nav-grup-<id>"`.
+ */
+export async function bukaGrupNav(page: Page, id: string) {
+  const tombol = page.getByTestId(`nav-grup-${id}`).getByRole("button").first();
+  await tombol.waitFor({ state: "visible", timeout: 10_000 });
+  if ((await tombol.getAttribute("aria-expanded")) !== "true") await tombol.click();
+}
+
 export async function login(page: Page, email: string, pass: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);

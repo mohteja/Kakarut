@@ -8,7 +8,9 @@ import {
   capAbsenBerikutnya,
   jarakMeter,
   sesiHadirTerbuka,
+  terlambatMenit,
   type AbsenResult,
+  type JadwalHari,
   type CapAbsen,
   type AbsensiRow,
   type PengajuanKategori,
@@ -19,9 +21,11 @@ import {
 } from "@kakarut/shared";
 import { db } from "../../db/client";
 import { kunciAntrean } from "../../lib/kunci";
-import { attendances, branches, companies, memberships, users } from "../../db/schema";
+import { attendances, branches, companies, jadwalKerja, memberships, users } from "../../db/schema";
 import { tanggalDi } from "../../lib/time";
 import { requireRole, resolveBranchId, type AppEnv, cabangDariQuery} from "../../middleware/auth";
+import { menitLokal } from "../gaji/service";
+import { jadwalPadaRentang } from "../jadwal-kerja/routes";
 import {
   jumlahHari,
   pengajuanDisetujuiPadaRentang,
@@ -377,22 +381,44 @@ export async function sedangHadir(
  */
 export function nilaiHariRekap(
   tanggal: string,
-  cap: { masuk: string | null; keluar: string | null } | undefined,
+  cap: { masuk: string | null; keluar: string | null; masuk_menit?: number | null } | undefined,
   izin: { jenis: "cuti" | "libur"; kategori: PengajuanKategori } | undefined,
   jendela: { mulai: string; akhir: string | null },
+  /**
+   * JADWAL KERJA (2026-12-11). null/undefined = belum dijadwalkan → aturan
+   * lama persis (outlet buka tiap hari). Jadwal LIBUR tanpa cap → `libur`
+   * berkategori null (bukan alpa); ada cap pada hari libur → tetap hadir,
+   * ditandai `di_luar_jadwal`. Pengajuan yang disetujui tetap menang atas
+   * jadwal, sama seperti sebelumnya ia menang atas alpa.
+   */
+  jadwal?: JadwalHari | null,
 ): RekapAbsenHari {
+  const j = jadwal ?? null;
+  const tambahan = { jadwal: j, terlambat_menit: null, di_luar_jadwal: false };
   if (cap) {
-    return { tanggal, status: "hadir", kategori: null, masuk: cap.masuk, keluar: cap.keluar };
+    return {
+      tanggal,
+      status: "hadir",
+      kategori: null,
+      masuk: cap.masuk,
+      keluar: cap.keluar,
+      jadwal: j,
+      terlambat_menit: terlambatMenit(j, cap.masuk_menit ?? null),
+      di_luar_jadwal: j?.libur === true,
+    };
   }
   const dalamJendela =
     jendela.akhir !== null && tanggal >= jendela.mulai && tanggal <= jendela.akhir;
   if (!dalamJendela) {
-    return { tanggal, status: "kosong", kategori: null, masuk: null, keluar: null };
+    return { tanggal, status: "kosong", kategori: null, masuk: null, keluar: null, ...tambahan };
   }
   if (izin) {
-    return { tanggal, status: izin.jenis, kategori: izin.kategori, masuk: null, keluar: null };
+    return { tanggal, status: izin.jenis, kategori: izin.kategori, masuk: null, keluar: null, ...tambahan };
   }
-  return { tanggal, status: "alpa", kategori: null, masuk: null, keluar: null };
+  if (j?.libur) {
+    return { tanggal, status: "libur", kategori: null, masuk: null, keluar: null, ...tambahan };
+  }
+  return { tanggal, status: "alpa", kategori: null, masuk: null, keluar: null, ...tambahan };
 }
 
 /**
@@ -596,10 +622,12 @@ export const absensiRoutes = new Hono<AppEnv>()
    * `?branch_id=` (`all` = semua cabang), `?status=aktif|arsip|semua`
    * (bawaan `aktif` — karyawan yang sudah keluar tak ikut mengotori rekap).
    *
-   * Aturan hitung — "outlet buka tiap hari", tanpa tabel jadwal kerja:
-   *   ada cap absen           → hadir
+   * Aturan hitung (`nilaiHariRekap`):
+   *   ada cap absen           → hadir (+ terlambat / di luar jadwal)
    *   pengajuan DISETUJUI     → cuti / libur
-   *   selain itu (dan sudah lewat) → alpa
+   *   jadwal kerja LIBUR      → libur (kategori null)
+   *   selain itu (dan sudah lewat) → alpa — termasuk tanggal yang belum
+   *     dijadwalkan: tanpa jadwal berlaku aturan lama "outlet buka tiap hari"
    *   di luar jendela hitung  → kosong (tak pernah dihitung)
    * Jendela hitung per karyawan dipotong tanggal bergabung & tanggal diarsipkan
    * supaya karyawan baru/keluar tak terlihat alpa sebulan penuh.
@@ -736,13 +764,18 @@ export const absensiRoutes = new Hono<AppEnv>()
             )
             .groupBy(attendances.userId, attendances.attendDate);
 
-    const petaCap = new Map<string, { masuk: string | null; keluar: string | null }>();
+    const petaCap = new Map<
+      string,
+      { masuk: string | null; keluar: string | null; masuk_menit: number | null }
+    >();
     for (const r of cap) {
       petaCap.set(`${r.user_id}|${r.tanggal}`, {
         masuk: r.masuk ? new Date(r.masuk).toISOString() : null,
         keluar: r.keluar ? new Date(r.keluar).toISOString() : null,
+        masuk_menit: r.masuk ? menitLokal(tz, r.tanggal, new Date(r.masuk)) : null,
       });
     }
+    const petaJadwal = await jadwalPadaRentang(auth.company_id!, dari, sampai, idKaryawan);
 
     // (3) Cuti/libur DISETUJUI yang bertindih bulan ini → tebar per tanggal.
     // Per ORANG, dengan alasan yang sama seperti (2): `leaveRequests.branchId`
@@ -784,12 +817,19 @@ export const absensiRoutes = new Hono<AppEnv>()
       let alpa = 0;
       let cuti = 0;
       let libur = 0;
+      let terlambat = 0;
+      let diLuarJadwal = 0;
       const harian: RekapAbsenHari[] = semuaTanggal.map((tanggal) => {
         const kunci = `${k.user_id}|${tanggal}`;
-        const hari = nilaiHariRekap(tanggal, petaCap.get(kunci), petaIzin.get(kunci), {
-          mulai: mulaiHitung,
-          akhir: akhirHitung,
-        });
+        const hari = nilaiHariRekap(
+          tanggal,
+          petaCap.get(kunci),
+          petaIzin.get(kunci),
+          { mulai: mulaiHitung, akhir: akhirHitung },
+          petaJadwal.get(kunci),
+        );
+        if (hari.terlambat_menit != null) terlambat++;
+        if (hari.di_luar_jadwal) diLuarJadwal++;
         if (hari.status === "hadir") hadir++;
         else if (hari.status === "cuti") cuti++;
         else if (hari.status === "libur") libur++;
@@ -808,6 +848,8 @@ export const absensiRoutes = new Hono<AppEnv>()
         tidak_hadir: alpa,
         cuti,
         libur,
+        terlambat,
+        di_luar_jadwal: diLuarJadwal,
         harian,
       };
     });

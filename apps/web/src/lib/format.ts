@@ -1,9 +1,71 @@
-import { waktuKertas } from "@kakarut/shared";
+import { aturKaidahAngka, bulatUang, profilNegara, waktuKertas, type ProfilNegara } from "@kakarut/shared";
 const rupiah = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
   maximumFractionDigits: 0,
 });
+
+/**
+ * NEGARA PERUSAHAAN yang sedang aktif — nilai modul seperti zona waktu di
+ * bawah, dipasang `AuthContext` tiap sesi berganti.
+ *
+ * Menentukan tiga hal untuk SELURUH pemformat di berkas ini: mata uang yang
+ * dicetak, berapa angka di belakang koma, dan kaidah pemisah (Indonesia
+ * `1.234,5`; Saudi `1,234.50`). Bawaannya Indonesia, dan untuk Indonesia tak
+ * satu pun keluaran berubah: jalur rupiah memakai pemformat yang sama dengan
+ * sebelum negara kedua ada.
+ */
+let profilAktif: ProfilNegara = profilNegara("ID");
+let uangAktif: Intl.NumberFormat = rupiah;
+
+export function aturNegaraPerusahaan(negara: string | null | undefined): void {
+  profilAktif = profilNegara(negara);
+  aturKaidahAngka(profilAktif.lokalAngka);
+  uangAktif =
+    profilAktif.pecahan === 0
+      ? rupiah
+      : new Intl.NumberFormat(profilAktif.lokalAngka, {
+          style: "currency",
+          currency: profilAktif.mataUang,
+          currencyDisplay: "code",
+          minimumFractionDigits: profilAktif.pecahan,
+          maximumFractionDigits: profilAktif.pecahan,
+        });
+}
+
+/** Profil negara perusahaan aktif (mata uang, pecahan, jenis pajak). */
+export function negaraPerusahaan(): ProfilNegara {
+  return profilAktif;
+}
+
+/** Imbuhan mata uang untuk kotak isian & keterangan: "Rp" / "SAR". */
+export function simbolUang(): string {
+  return profilAktif.simbol;
+}
+
+/** Angka di belakang koma mata uang aktif: 0 (rupiah) atau 2 (riyal). */
+export function pecahanUang(): number {
+  return profilAktif.pecahan;
+}
+
+/**
+ * Nominal RAPAT untuk angka besar di layar kasir: "Rp34.000" / "SAR 34.50".
+ * Rupiah dicetak persis seperti sebelumnya (imbuhan menempel, tanpa pecahan
+ * paksa); mata uang berpecahan memakai pemformat mata uangnya.
+ */
+export function formatUangRapat(n: number): string {
+  return profilAktif.pecahan === 0 ? `Rp${formatAngka(n)}` : formatRupiah(n);
+}
+
+/** Nama metode non-tunai kedua: QRIS di Indonesia, kartu di Saudi. */
+export function labelMetodeQris(): string {
+  return profilAktif.negara === "SA" ? "Kartu" : "QRIS";
+}
+
+/** Nama pajak penjualan untuk layar & struk: "PB1" / "VAT". */
+export function labelPajak(): string {
+  return profilAktif.labelPajak;
+}
 
 /**
  * Angka yang bukan angka dicetak "—", bukan "NaN".
@@ -29,7 +91,7 @@ const TAK_DIKETAHUI = "—";
  */
 export function formatRupiah(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return TAK_DIKETAHUI;
-  return rupiah.format(Math.round(n));
+  return uangAktif.format(bulatUang(n, profilAktif.pecahan));
 }
 
 const rupiahTagihan = new Intl.NumberFormat("id-ID", {
@@ -38,7 +100,7 @@ const rupiahTagihan = new Intl.NumberFormat("id-ID", {
 
 /** Nominal yang ditunjukkan kepada tamu dan kasir saat membayar pesanan meja. */
 export function formatRupiahTagihan(n: number): string {
-  return rupiahTagihan.format(n);
+  return profilAktif.pecahan === 0 ? rupiahTagihan.format(n) : uangAktif.format(n);
 }
 
 /** Kode untuk mencocokkan pesanan QR di meja yang sama dengan layar pelanggan. */
@@ -48,7 +110,7 @@ export function kodePesananMeja(id: string): string {
 
 export function formatAngka(n: number | null | undefined, maxDecimals = 2): string {
   if (n == null || !Number.isFinite(n)) return TAK_DIKETAHUI;
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: maxDecimals }).format(n);
+  return new Intl.NumberFormat(profilAktif.lokalAngka, { maximumFractionDigits: maxDecimals }).format(n);
 }
 
 /**
@@ -81,6 +143,34 @@ export function zonaPerusahaan(): string {
 /** "YYYY-MM-DD" hari ini di zona perusahaan (nama lama dipertahankan: 40+ pemanggil). */
 export function hariIniWIB(timeZone = zonaPerusahaan()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+}
+
+/**
+ * Tanggal "YYYY-MM-DD" + jam "HH:MM" yang dibaca DI ZONA `tz` → ISO UTC.
+ * Peramban pelanggan/staf bisa saja berzona lain dari usahanya; jam reservasi
+ * selalu jam dinding usaha. Offset dihitung dua kali supaya benar di sekitar
+ * pergantian DST (zona Indonesia tak ber-DST, tapi usaha di luar negeri bisa).
+ */
+export function isoDariJamZona(tanggal: string, jam: string, tz = zonaPerusahaan()): string | null {
+  const t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tanggal);
+  const j = /^(\d{2}):(\d{2})$/.exec(jam);
+  if (!t || !j) return null;
+  const tebak = Date.UTC(+t[1], +t[2] - 1, +t[3], +j[1], +j[2]);
+  const selisih = (ms: number) => {
+    const bagian = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    }).formatToParts(new Date(ms));
+    const v = (k: string) => Number(bagian.find((p) => p.type === k)?.value);
+    return Date.UTC(v("year"), v("month") - 1, v("day"), v("hour"), v("minute")) - ms;
+  };
+  let ms = tebak - selisih(tebak);
+  ms = tebak - selisih(ms);
+  return new Date(ms).toISOString();
+}
+
+/** "HH:MM" sebuah titik waktu di zona `tz`. */
+export function jamDiZona(iso: string, tz = zonaPerusahaan()): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 }
 
 /** "YYYY-MM-DD" sebuah titik waktu di zona perusahaan. */

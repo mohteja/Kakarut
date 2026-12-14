@@ -47,6 +47,12 @@ const DASAR: Record<string, { berkas: number; alasan: string }> = {
     berkas: 2,
     alasan: "matematika viewport DOM (tinggi layar − posisi elemen), bukan aturan bisnis",
   },
+  "i - i": {
+    berkas: 2,
+    alasan:
+      "pemecah seri pengurut stabil (indeks asal) — urutan level member dan " +
+      "pembagian sisa pecahan biaya. Kebetulan sintaksis, bukan aturan angka",
+  },
   "length + length": {
     berkas: 2,
     alasan: "menjumlah panjang dua larik untuk hitungan tampilan",

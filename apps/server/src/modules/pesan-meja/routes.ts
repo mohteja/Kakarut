@@ -51,6 +51,9 @@ const itemBody = z
   .strict()
   .transform(({ harga_dilihat, ...it }) => ({ ...it, harga: harga_dilihat }));
 const orderBody = z.object({ ref: z.uuid(), bayar_dulu_dilihat: z.boolean().optional(), bayar: z.enum(["kasir","qris","statis"]).default("kasir"), items: z.array(itemBody).min(1).max(50) }).strict();
+/** Batas porsi satu pesanan QR (tanpa login) & tagihan QRIS berjalan per meja. */
+const MAKS_PORSI_QR = 100;
+const MAKS_QRIS_AKTIF_PER_MEJA = 2;
 const tidakAda = () =>
   new HTTPException(404, { message: "QR meja tidak aktif. Minta bantuan kasir." });
 
@@ -286,6 +289,36 @@ export const pesanMejaPublik = new Hono<AppEnv>()
           );
         if (pending.n >= 10)
           throw new HTTPException(429, { message: "Pesanan meja sedang menunggu. Hubungi kasir." });
+        /*
+         * REM PENCADANG STOK. Pesanan QR datang dari siapa pun yang memegang
+         * kode meja, tanpa login. Tagihan QRIS yang belum dibayar MENCADANGKAN
+         * bahannya (`cadanganOpenBill`) — sepuluh pesanan 50 baris × 99 porsi
+         * bisa mengunci seluruh stok cabang dan menolak penjualan kasir
+         * sampai QR-nya kedaluwarsa. Satu pesanan dibatasi 100 porsi, dan satu
+         * meja hanya boleh memegang 2 tagihan QRIS yang masih berjalan.
+         */
+        if (body.items.reduce((n, it) => n + it.qty, 0) > MAKS_PORSI_QR)
+          throw new HTTPException(400, {
+            message: `Maksimal ${MAKS_PORSI_QR} porsi per pesanan. Pesan sisanya lewat kasir.`,
+          });
+        if (body.bayar !== "kasir") {
+          const [aktif] = await tx
+            .select({ n: count() })
+            .from(pembayaranMeja)
+            .innerJoin(pesananMejaQr, eq(pesananMejaQr.id, pembayaranMeja.id))
+            .where(
+              and(
+                eq(pembayaranMeja.companyId, m.companyId),
+                eq(pesananMejaQr.mejaId, m.id),
+                inArray(pembayaranMeja.status, ["baru", "pending", "verifikasi"]),
+                gt(pembayaranMeja.berakhir, sql`now()`),
+              ),
+            );
+          if (aktif.n >= MAKS_QRIS_AKTIF_PER_MEJA)
+            throw new HTTPException(429, {
+              message: "Masih ada pembayaran QRIS yang belum selesai di meja ini. Selesaikan dulu atau hubungi kasir.",
+            });
+        }
         const list = new Map((await katalog(tx, m.companyId, m.branch)).map((x) => [x.id, x]));
         const items = body.items.map((it) => {
           const menu = list.get(it.menu_id);

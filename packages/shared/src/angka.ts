@@ -35,9 +35,35 @@
  * angka yang sah dan bermakna di stok, dan menjadikannya nilai kegagalan
  * membuat salah ketik tak bisa dibedakan dari "memang nol".
  */
+/**
+ * KAIDAH PEMISAH yang sedang dipakai layar — nilai modul, dipasang web saat
+ * sesi berganti (`aturNegaraPerusahaan` di `lib/format.ts`).
+ *
+ * Bawaannya "id-ID" dan seluruh aturan di atas berlaku apa adanya. Perusahaan
+ * Saudi melihat angkanya sebagai `1,234.50` (koma ribuan, titik desimal), jadi
+ * yang dibaca balik pun harus begitu: di kaidah "en-US" koma SELALU ribuan dan
+ * titik SELALU desimal — `1.500` adalah satu setengah, bukan seribu lima ratus.
+ *
+ * Nilai modul, bukan parameter: pembaca ini dipanggil dari dua ratusan kotak
+ * isian. Server tak pernah memanggilnya (angka dari klien sudah berupa number
+ * di JSON), jadi tak ada permintaan dua perusahaan yang berbagi nilai ini.
+ */
+const KAIDAH_ANGKA = ["id-ID", "en-US"] as const;
+export type KaidahAngka = (typeof KAIDAH_ANGKA)[number];
+let kaidahAktif: KaidahAngka = "id-ID";
+
+export function aturKaidahAngka(k: KaidahAngka | null | undefined): void {
+  kaidahAktif = k === "en-US" ? "en-US" : "id-ID";
+}
+
+export function kaidahAngka(): KaidahAngka {
+  return kaidahAktif;
+}
+
 export function angkaDari(teks: string | number | null | undefined): number {
   if (typeof teks === "number") return teks;
   if (teks == null) return NaN;
+  if (kaidahAktif === "en-US") return angkaDariTitikDesimal(teks);
 
   const bersih = teks
     .trim()
@@ -116,9 +142,30 @@ export function angkaDari(teks: string | number | null | undefined): number {
 export function teksAngka(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return "";
   const s = String(n);
+  // Kaidah titik-desimal membaca `String(n)` balik apa adanya.
+  if (kaidahAktif === "en-US") return s;
   // Notasi eksponen (|n| < 1e-6 atau ≥ 1e21) di luar jangkauan qty/harga
   // aplikasi ini; dibiarkan apa adanya daripada dikarang jadi angka lain.
   return s.includes("e") || s.includes("E") ? s : s.replace(".", ",");
+}
+
+/**
+ * Pembaca untuk kaidah "en-US": koma = ribuan, titik = desimal. Imbuhan mata
+ * uang di depan ("SAR 12.50", "Rp") dibuang seperti pada kaidah id-ID, dan
+ * yang bukan angka tetap ditolak (NaN), bukan ditebak.
+ */
+function angkaDariTitikDesimal(teks: string): number {
+  const bersih = teks
+    .trim()
+    .replace(/\s/g, "")
+    .replace(/^(sar|sr|rp)\.?/i, "")
+    .replace(/[,.]-$/, "");
+  if (bersih === "") return NaN;
+  if (!/^-?[\d.,]+$/.test(bersih)) return NaN;
+  const normal = bersih.replace(/,/g, "");
+  if (normal.split(".").length > 2) return NaN;
+  const n = Number(normal);
+  return Number.isFinite(n) ? n : NaN;
 }
 
 /** `angkaDari`, tapi memulangkan `null` alih-alih NaN — enak untuk badan JSON. */

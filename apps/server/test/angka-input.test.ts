@@ -92,6 +92,7 @@ const BOLEH_NUMBER: Record<string, { n: number; alasan: string }> = {
     n: 2,
     alasan: "tanggal mulai periode (1–28) & toleransi telat (menit) — bulat kecil; rupiahnya type=text",
   },
+  "pages/jadwal/JadwalKerjaPage.tsx": { n: 1, alasan: "toleransi telat shift (menit, 0–240) — bulat kecil" },
 };
 
 /** Semua `.tsx` di bawah `apps/web/src`. */

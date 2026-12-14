@@ -80,6 +80,10 @@ for (const p of berkasTs(SRC)) {
     for (const v of m[1].matchAll(/"([^"]+)"/g)) catat("zod", v[1]);
   }
   for (const m of s.matchAll(/(?:kode|sebab):\s*"([^"]+)"/g)) catat("kode", m[1]);
+  // Galat berkelas membawa sebabnya sebagai field: `readonly sebab = "…"`
+  // (`AlasanBatalWajib`). Tanpa pola ini sebab itu tak terlihat sebagai
+  // kontrak, dan klien yang bercabang padanya dituduh salah eja.
+  for (const m of s.matchAll(/readonly\s+(?:kode|sebab)\s*=\s*"([^"]+)"/g)) catat("kode", m[1]);
 }
 
 // 3) union literal bernama di `packages/shared` — kontrak yang dilihat klien.

@@ -7,6 +7,8 @@ import { Card, ErrorText, PageTitle, btnPrimary, btnSecondary } from "../../comp
 import { KategoriManagerModal } from "../../components/KategoriManagerModal";
 import { api } from "../../lib/api";
 import { BahanEditorGrid, angkaTakTerbaca, type BahanEditorRow } from "./BahanEditorGrid";
+import { Ikon } from "../../components/Ikon";
+import { FlaskConicalIcon, ShoppingCartIcon, TagIcon } from "lucide-react";
 
 function barisKosong(satuan: string): BahanEditorRow {
   return {
@@ -128,7 +130,7 @@ export function TambahBahanBakuPage() {
         aksi={
           <div className="flex items-center gap-2">
             <button onClick={() => setKelolaKategori(true)} className={btnSecondary}>
-              🏷 Kategori
+              <Ikon i={TagIcon} /> Kategori
             </button>
             <button onClick={() => navigate("/bahan")} className={btnSecondary}>
               ← Kembali
@@ -149,11 +151,11 @@ export function TambahBahanBakuPage() {
       <div className="mb-3 rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm">
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <span className="text-emerald-800">
-            <b>🛒 Belanja (RAB)</b> — satuan &amp; harga saat belanja di pasar (mis. garam{" "}
+            <b><Ikon i={ShoppingCartIcon} /> Belanja (RAB)</b> — satuan &amp; harga saat belanja di pasar (mis. garam{" "}
             <i>1 pack = Rp10.000</i>).
           </span>
           <span className="text-sky-800">
-            <b>🧪 Aturan resep</b> — satuan kerja untuk resep + konversinya (<i>1 pack = 200 gram</i>{" "}
+            <b><Ikon i={FlaskConicalIcon} /> Aturan resep</b> — satuan kerja untuk resep + konversinya (<i>1 pack = 200 gram</i>{" "}
             → harga otomatis <i>Rp50/gram</i>).
           </span>
         </div>

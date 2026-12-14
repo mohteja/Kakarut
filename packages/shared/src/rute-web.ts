@@ -11,6 +11,8 @@
 export const SEGMEN_RUTE_WEB: readonly string[] = [
   // publik
   "pesan-meja",
+  "ulasan",
+  "pesan-tempat",
   "tentang",
   "privasi",
   "syarat",
@@ -40,11 +42,14 @@ export const SEGMEN_RUTE_WEB: readonly string[] = [
   "perlengkapan",
   "permintaan-stok",
   "pesanan",
+  "piutang",
   "produksi",
   "profil",
   "rekap-absen",
+  "jadwal-kerja",
   "rekap-kebersihan",
   "resep",
+  "reservasi",
   "sampah",
   "stok",
   "superadmin",

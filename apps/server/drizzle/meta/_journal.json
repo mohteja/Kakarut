@@ -918,6 +918,90 @@
       "when": 1796431115810,
       "tag": "0130_bayar_dulu_qr_meja",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1796997630827,
+      "tag": "0131_ulasan",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797222243345,
+      "tag": "0132_piutang_member",
+      "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1797222260625,
+      "tag": "0133_reservasi_meja",
+      "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1797222363170,
+      "tag": "0134_level_member",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797222420231,
+      "tag": "0135_laba_rugi",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797222444326,
+      "tag": "0136_jadwal_kerja",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797222489531,
+      "tag": "0137_email_stok",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797222506727,
+      "tag": "0138_email_dibuktikan",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797222506728,
+      "tag": "0139_audit_indeks",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797222729363,
+      "tag": "0140_integrasi_tera",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1797222901163,
+      "tag": "0141_negara_perusahaan",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1797222901164,
+      "tag": "0142_zatca",
+      "breakpoints": true
     }
   ]
 }

@@ -1243,7 +1243,10 @@ cek "member-cari hasil punya nama & wa" "V == 1" \
   "$(api "$KASIR" GET "/member-cari?q=Budi" | jq '(.[0] | (.nama|length>0) and (.wa|length>0)) | if . then 1 else 0 end')"
 cek "member-cari via WA '0812' → member Budi" "V == 1" \
   "$(api "$KASIR" GET "/member-cari?q=0812" | jq --arg id "$CUST_ID" '[.[] | select(.id == $id)] | length')"
-cek "member-cari tanpa q → daftar member" "V >= 1" "$(api "$KASIR" GET /member-cari | jq 'length')"
+# Tanpa q dulu memulangkan 8 member TERBARU (nama + WA) ke siapa pun —
+# daftar kontak pelanggan tanpa mengetik apa pun. Kini kosong (audit 2026-12-12);
+# tak ada klien yang memanggilnya tanpa ketikan.
+cek "member-cari tanpa q → kosong (bukan daftar member terbaru)" "V == 0" "$(api "$KASIR" GET /member-cari | jq 'length')"
 
 echo "== 34. Menu terlaris (ranking qty & omzet) =="
 api "$KASIR" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu_id\":\"$PYO_ID\",\"qty\":4}]}" > /dev/null
@@ -4052,12 +4055,15 @@ cek "undang duplikat → 409" "V == 409" \
 cek "daftar undangan memuat email" "V == 1" \
   "$(api "$OWNER" GET /karyawan/undangan | jq '[.[]|select(.email=="undangan96@example.com")]|length')"
 REG2=$(api "" POST /auth/register '{"nama":"Undangan 96","email":"undangan96@example.com","password":"Rahasia123"}')
-# auto-join terjadi saat DAFTAR → undangan langsung hilang dari pending
-cek "undangan diterima saat daftar → hilang dari pending" "V == 0" \
+# Auto-join BUKAN saat daftar (pendaftar belum membuktikan inbox-nya) —
+# undangan masih menunggu sampai kode verifikasi dimasukkan.
+cek "undangan BELUM diterima saat daftar (inbox belum dibuktikan)" "V == 1" \
   "$(api "$OWNER" GET /karyawan/undangan | jq '[.[]|select(.email=="undangan96@example.com")]|length')"
 # verifikasi email → sesi memuat keanggotaan hasil auto-join (role cashier)
 VT2=$(echo "$REG2" | jq -r '.dev_verify_kode')
 V2=$(api "" POST /auth/verify-email "{\"email\":\"undangan96@example.com\",\"kode\":\"$VT2\"}")
+cek "undangan diterima saat verifikasi → hilang dari pending" "V == 0" \
+  "$(api "$OWNER" GET /karyawan/undangan | jq '[.[]|select(.email=="undangan96@example.com")]|length')"
 cek "verifikasi via undangan: sesi role cashier" "V == 1" "$(echo "$V2" | jq '(.user.role=="cashier")|if . then 1 else 0 end')"
 cek "verifikasi via undangan: company = perusahaan OWNER" "V == 1" \
   "$(echo "$V2" | jq --arg c "$COID" '(.company.id==$c)|if . then 1 else 0 end')"
@@ -6173,10 +6179,13 @@ cek "ETag gzip = ETag polos setelah awalan W/ dilepas" "V == 1" \
 # satu tenant, `no-cache` = wajib revalidasi (bukan "jangan simpan").
 cek "GET /menu membawa Cache-Control private, no-cache" "V == 1" \
   "$([ "$(hdr_of "$OWNER" /menu 'Cache-Control')" = "private, no-cache" ] && echo 1 || echo 0)"
+# `grep` TANPA `-q`: `-q` berhenti di baris pertama yang cocok, `tr` di
+# depannya lalu kena SIGPIPE, dan di bawah `pipefail` pipanya gagal walau
+# header-nya ada — terukur merah acak di CI 2026-12-11 ("tr: write error").
 cek "Cache-Control ikut terbawa pada respons 304" "V == 1" \
   "$(curl -s -o /dev/null -D - -X GET "$BASE/api/menu" -H "Authorization: Bearer $OWNER" \
       -H "If-None-Match: $(etag_of "$OWNER" /menu)" | tr -d '\r' \
-      | grep -qi '^cache-control: private, no-cache' && echo 1 || echo 0)"
+      | grep -i '^cache-control: private, no-cache' >/dev/null && echo 1 || echo 0)"
 # Vary berisi daftar nama header. Periksa setiap nama utuh tanpa bergantung
 # pada kapitalisasi, urutan, atau pemisahan menjadi beberapa baris header.
 VARY_MENU=$(hdr_of "$OWNER" /menu 'Vary' | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
@@ -12954,6 +12963,10 @@ BON229=$(api "$REISS105" GET "/open-bill/$BID228/bon?paper=58")
 T229=$(echo "$BON229" | jq -r '.teks // ""')
 cek "dasar §229: bon terbentuk & byte-nya tidak kosong" "V == 1" \
   "$(echo "$BON229" | jq '((.data|length) > 50) | if . then 1 else 0 end')"
+# Bon dwibahasa (`arab`) hanya untuk perusahaan Arab Saudi — perusahaan
+# Indonesia tak pernah menerimanya, dan kuncinya tetap ada (null).
+cek "bon perusahaan Indonesia: arab null" "V == 1" \
+  "$(echo "$BON229" | jq 'if has("arab") and .arab == null then 1 else 0 end')"
 
 # INTI 1 — peringatannya ada DUA kali: sebelum angkanya dibaca dan sesudahnya.
 # Yang dibawa pulang orang dari selembar kertas adalah baris terakhir yang
@@ -15631,7 +15644,7 @@ done
 # dipaku DUA ARAH terhadap kontraknya, bukan terhadap daftar yang diketik di
 # skrip ini.
 K273C=$(medan296 CompanyRow)
-cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (24 medan)" "V == 24" \
+cek "§273 premis: kontrak CompanyRow terbaca dari types.ts (27 medan)" "V == 27" \
   "$(echo "$K273C" | grep -c .)"
 cek "§273 aturan bayar di kasir QR meja bernilai boolean" "V == 1" \
   "$(jq 'if (.bayarDuluQrMeja | type) == "boolean" then 1 else 0 end' <<<"$CO273")"
@@ -17696,7 +17709,7 @@ R296L=$(curl -s -X POST "$BASE/api/auth/login" -H 'Content-Type: application/jso
 R296M=$(api "$OWNER" GET "/auth/me")
 R296C=$(api "$OWNER" GET "/cabang")
 R296CK=$(api "$REISS105" GET "/cabang")
-cek "§296 premis: kontrak terbaca dari types.ts (AuthUser 8 + CompanyDto 9 + SesiDto 3 + SesiLogin 1 + CabangDto 14)" "V == 35" \
+cek "§296 premis: kontrak terbaca dari types.ts (AuthUser 8 + CompanyDto 10 + SesiDto 3 + SesiLogin 1 + CabangDto 14)" "V == 36" \
   "$(printf '%s\n%s\n%s\n%s\n%s\n' "$K296_USER" "$K296_CO" "$K296_SESI" "$(medan296 SesiLogin)" "$K296_CAB" | grep -c .)"
 cek "§296 premis: owner punya company (bukan null) dan /cabang ≥ 2 baris" "V == 1" \
   "$([ "$(jq -r '.company|type' <<<"$R296M")" = object ] && [ "$(jq 'length' <<<"$R296C")" -ge 2 ] && echo 1 || echo 0)"
@@ -17773,7 +17786,7 @@ R298=$(api "$REISS105" POST /penjualan "{\"is_dine_in\":false,\"items\":[{\"menu
 ID298=$(jq -r '.sale.id // ""' <<<"$R298")
 G298K=$(api "$REISS105" GET "/penjualan/$ID298")
 G298O=$(api "$OWNER" GET "/penjualan/$ID298")
-cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 42 + SaleItemRow 18 + SaleResult 4)" "V == 64" \
+cek "§298 premis: kontrak terbaca dari types.ts (SaleRow 43 + SaleItemRow 18 + SaleResult 5)" "V == 66" \
   "$(printf '%s\n%s\n%s\n' "$K298_SALE" "$K298_ITEM" "$K298_ATAS" | grep -c .)"
 cek "§298 premis: kasir berhasil membuat transaksi (ada sale.id & satu baris)" "V == 1" \
   "$([ -n "$ID298" ] && [ "$(jq '.items|length' <<<"$R298")" -ge 1 ] && echo 1 || echo 0)"
@@ -18483,6 +18496,12 @@ cek "§308 tiap tanggal item berbentuk YYYY-MM-DD" "V == 1" \
 # disidik dari HIMPUNAN KUNCI-nya, dan yang cocok satu interface `types.ts`
 # diadu medan demi medan. Yang tak tersidik DILEWATI — itu batas yang disebut,
 # dan populasinya persis vena "amplop tanpa kontrak".
+# ── prasyarat §309 untuk `/reservasi/:id`: rute daftarnya (`/reservasi`, hari
+# ini, cabang kasir) harus berisi saat sapuan lewat. Waktunya "menit ini"
+# (≤ sekarang, ≥ sejam lalu) supaya jatuh di tanggal hari ini di zona usaha.
+RSV309=$(api "$REISS105" POST /reservasi "$(jq -nc --arg r "$(cat /proc/sys/kernel/random/uuid)" --arg w "$(date -u +%Y-%m-%dT%H:%M:00.000Z)" \
+  '{client_ref:$r,nama:"Sapu 309",wa:"0812345678309",jumlah_orang:2,waktu:$w}')" | jq -r '.id // ""')
+cek "§309 prasyarat: reservasi hari ini tercatat (sumber id /reservasi/:id)" "V == 1" "$([ -n "$RSV309" ] && echo 1 || echo 0)"
 ADU309="apps/server/test/util/adu-tipe-kawat.ts"
 # PASANGAN lebih dulu: contoh benar → 0, contoh yang tipenya SENGAJA salah → 1.
 # Tanpa ini "0 selisih" tak membedakan penjaga yang bekerja dari yang mati.
@@ -19109,11 +19128,19 @@ cek "§325 HRD tak bisa menambah owner → 403" "V == 403" \
   "$(status_code_body "$THRD" POST /karyawan '{"nama":"O325","email":"owner325@basooopa.id","password":"Owner325Pass!","role":"owner"}')"
 cek "§325 HRD tak bisa mengubah akun owner → 403" "V == 403" \
   "$(status_code_body "$THRD" PATCH "/karyawan/$OWNER_UID" '{"nama":"Diubah HRD"}')"
-cek "§325 HRD menambah admin → 201" "V == 201" \
+# Keputusan pemilik 2026-12-12: HRD hanya mengatur staf lantai — akun
+# admin/finance/HRD lain diatur owner (HRD yang memegang password admin bisa
+# membuka omzet).
+cek "§325 HRD menambah admin → 403" "V == 403" \
   "$(status_code_body "$THRD" POST /karyawan '{"nama":"Admin 325","email":"admin325@basooopa.id","password":"Admin325Pass!","role":"admin"}')"
+cek "§325 HRD menambah finance → 403" "V == 403" \
+  "$(status_code_body "$THRD" POST /karyawan '{"nama":"Fin 325","email":"fin325@basooopa.id","password":"Fin325Pass!!","role":"finance"}')"
+api "$OWNER" POST /karyawan '{"nama":"Admin 325","email":"admin325@basooopa.id","password":"Admin325Pass!","role":"admin"}' > /dev/null
 ADM325=$(api "$THRD" GET /karyawan | jq -r '[.[]|select(.email=="admin325@basooopa.id")][0].user_id')
-cek "§325 HRD mengubah nama admin → 200" "V == 200" \
+cek "§325 HRD mengubah akun admin → 403" "V == 403" \
   "$(status_code_body "$THRD" PATCH "/karyawan/$ADM325" '{"nama":"Admin 325 Baru"}')"
+cek "§325 HRD mengubah nama dirinya sendiri → 200" "V == 200" \
+  "$(status_code_body "$THRD" PATCH "/karyawan/$(api "$THRD" GET /auth/me | jq -r '.user.sub')" '{"nama":"HRD 325"}')"
 cek "§325 HRD tak bisa menjadikan admin owner → 403" "V == 403" \
   "$(status_code_body "$THRD" PATCH "/karyawan/$ADM325" '{"role":"owner"}')"
 # Cuti: HRD melihat pengajuan seluruh perusahaan & memutuskannya.
@@ -19891,9 +19918,882 @@ cek "laporan diskon: penukaran poin dijumlah terpisah" "V == 1" \
 cek "laporan diskon: alasan penukaran poin bukan Promo" "V == 1" \
   "$(jq --arg n "$(jq -r .sale.nomor <<<"$POIN344")" '[.rows[]|select(.nomor==$n and .alasan=="Poin member — Penukaran 3 poin")]|length' <<<"$LAP344")"
 
+# §347 JAM HP TERTINGGAL BEBERAPA DETIK (2026-12-11). Kasir HP baru mengoreksi
+# jamnya bila selisih dengan server ≥ 30 detik, jadi nota offline yang dibuat
+# sesaat sesudah owner menyimpan aturan bisa bercap SEBELUM versi yang dibawanya.
+# Dulu nota itu ditolak 409 "Versi aturan transaksi tidak sah" saat sinkron dan
+# tertahan di antrean selamanya, padahal uangnya sudah diterima. Sekarang
+# ditoleransi selebar `SKEW_MENIT` — dan versi yang jauh lebih muda dari notanya
+# tetap ditolak.
+echo "── §347 Nota offline dengan jam HP tertinggal ──"
+pasang344 "[$(promo344 "Jam HP 347" happy_hour 50 00:00 00:00 "$MX344")]"
+VER347=$(jq -r .versi <<<"$ATUR344"); T347=$(date -u +%s)
+sync347() { # sync347 <epoch> → .hasil[0] ringkas
+  local p
+  p=$(jq -nc --argjson it "$I1_344" --arg v "$VER347" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:5000,versi_aturan:$v}')
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$p" \
+    '{device_id:"uji347",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')" \
+    | jq -c '.hasil[0] | {status, kode, diskon: .data.sale.diskon}'
+}
+J347=$(sync347 $((T347 - 20)))
+cek "§347 nota bercap 20 detik SEBELUM versi aturannya tetap masuk saat sinkron" "V == 1" \
+  "$(jq 'if .status=="ok" and .kode==201 then 1 else 0 end' <<<"$J347")"
+cek "§347 …dan ditagih dengan aturan yang dibawa perangkat (promo 50%)" "V == 5000" "$(jq '.diskon // 0' <<<"$J347")"
+cek "§347 versi 10 menit lebih muda dari notanya tetap ditolak (409)" "V == 409" \
+  "$(sync347 $((T347 - 600)) | jq '.kode // 0')"
+
 cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
+
+# §350 — ULASAN PELANGGAN (2026-12): tautan struk WA + QR struk cetak.
+# Pembeli memberi bintang 1–5 + komentar tanpa login lewat token nota
+# (`sales.ulasan_kode`, header X-Ulasan); staf membaca di /laporan/ulasan.
+# ═══════════════════════════════════════════════════════════════════════════
+ulasan350() { # ulasan350 <kode> <method> [body] → "<http>\t<badan>"
+  local out
+  if [ -n "${3:-}" ]; then
+    out=$(curl -s -w '\n%{http_code}' -X "$2" "$BASE/api/ulasan" -H "X-Ulasan: $1" \
+      -H 'Content-Type: application/json' -d "$3")
+  else
+    out=$(curl -s -w '\n%{http_code}' -X "$2" "$BASE/api/ulasan" -H "X-Ulasan: $1")
+  fi
+  printf '%s\t%s' "${out##*$'\n'}" "${out%$'\n'*}"
+}
+kode350() { cut -f1 <<<"$1"; }
+badan350() { cut -f2- <<<"$1"; }
+
+cek "§350 ulasan bawaan MATI" "V == 0" \
+  "$(api "$OWNER" GET /company | jq 'if .ulasanAktif == false then 0 else 1 end')"
+JUAL350=$(api "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I1_344" --arg r "$(uuid99)" \
+  '{items:$it,is_dine_in:false,metode_bayar:"tunai",client_ref:$r}')")
+SALE350=$(jq -r '.sale.id // ""' <<<"$JUAL350")
+NOMOR350=$(jq -r '.sale.nomor // ""' <<<"$JUAL350")
+KODE350=$(jq -r '.sale.ulasanKode // ""' <<<"$JUAL350")
+cek "§350 nota baru membawa ulasanKode (uuid)" "V == 1" \
+  "$(grep -Eq '^[0-9a-f-]{36}$' <<<"$KODE350" && echo 1 || echo 0)"
+cek "§350 GET /penjualan/:id memulangkan kode yang sama" "V == 1" \
+  "$(api "$REISS105" GET "/penjualan/$SALE350" | jq --arg k "$KODE350" 'if .sale.ulasanKode==$k then 1 else 0 end')"
+cek "§350 fitur mati → halaman ulasan 404" "V == 404" "$(kode350 "$(ulasan350 "$KODE350" GET)")"
+cek "§350 hanya pemilik yang menyalakan ulasan (finance 403)" "V == 403" \
+  "$(status_code_body "$TFIN" PATCH /company '{"ulasan_aktif":true}')"
+cek "§350 pemilik menyalakan ulasan" "V == 1" \
+  "$(api "$OWNER" PATCH /company '{"ulasan_aktif":true}' | jq 'if .ulasanAktif==true then 1 else 0 end')"
+
+R350=$(ulasan350 "$KODE350" GET)
+cek "§350 GET /ulasan publik 200" "V == 200" "$(kode350 "$R350")"
+cek "§350 nota terbaca: nomor, item, belum diulas, masih bisa diubah" "V == 1" \
+  "$(badan350 "$R350" | jq --arg n "$NOMOR350" 'if .nomor==$n and (.items|length)>=1 and .ulasan==null and .bisa_ubah==true and (.batas|length)>0 then 1 else 0 end')"
+cek "§350 halaman publik tak membawa harga/total/id" "V == 0" \
+  "$(badan350 "$R350" | jq '[paths|map(tostring)|join(".")|select(test("total|harga|hpp|id$|company|cashier"))]|length')"
+cek "§350 tanpa token → 404" "V == 404" "$(kode350 "$(ulasan350 "" GET)")"
+cek "§350 token asing → 404" "V == 404" "$(kode350 "$(ulasan350 "$(uuid99)" GET)")"
+cek "§350 token staf saja tak membuka ulasan" "V == 404" "$(status_code "$OWNER" GET /ulasan)"
+cek "§350 bintang 6 ditolak" "V == 400" "$(kode350 "$(ulasan350 "$KODE350" PUT '{"rating":6}')")"
+cek "§350 bintang 0 ditolak" "V == 400" "$(kode350 "$(ulasan350 "$KODE350" PUT '{"rating":0}')")"
+cek "§350 kunci asing ditolak" "V == 400" "$(kode350 "$(ulasan350 "$KODE350" PUT '{"rating":3,"sale_id":"x"}')")"
+cek "§350 komentar > 500 huruf ditolak" "V == 400" \
+  "$(kode350 "$(ulasan350 "$KODE350" PUT "$(jq -nc '{rating:3,komentar:("a"*501)}')")")"
+B0_350=$(api "$OWNER" GET /laporan/ulasan/ringkas | jq '.buruk_terbuka')
+R350=$(ulasan350 "$KODE350" PUT '{"rating":1,"komentar":"  Kuahnya dingin  "}')
+cek "§350 ulasan 1 bintang tersimpan (komentar dirapikan)" "V == 1" \
+  "$(badan350 "$R350" | jq 'if .ulasan.rating==1 and .ulasan.komentar=="Kuahnya dingin" then 1 else 0 end')"
+cek "§350 lencana: ulasan buruk terbuka bertambah satu" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b+1 then 1 else 0 end')"
+LAP350=$(api "$OWNER" GET "/laporan/ulasan?branch_id=all")
+ID350=$(jq -r --arg s "$SALE350" '[.items[]|select(.sale_id==$s)][0].id // ""' <<<"$LAP350")
+cek "§350 laporan memuat ulasan nota ini (nomor, kasir, komentar)" "V == 1" \
+  "$(jq --arg s "$SALE350" --arg n "$NOMOR350" '[.items[]|select(.sale_id==$s and .nomor==$n and .rating==1 and .komentar=="Kuahnya dingin" and .kasir!=null and .ditindaklanjuti_at==null)]|length' <<<"$LAP350")"
+cek "§350 ringkasan: jumlah, rata, per bintang, per cabang/kasir/hari" "V == 1" \
+  "$(jq 'if .ringkas.jumlah>=1 and .ringkas.rata!=null and (.ringkas.per_bintang|length)==5 and .ringkas.per_bintang[0]>=1 and (.per_cabang|length)>=1 and (.per_kasir|length)>=1 and (.per_hari|length)>=1 and .terpotong==false then 1 else 0 end' <<<"$LAP350")"
+cek "§350 buruk belum ditangani didahulukan" "V == 1" \
+  "$(jq 'if .items[0].rating<=2 and .items[0].ditindaklanjuti_at==null then 1 else 0 end' <<<"$LAP350")"
+cek "§350 finance boleh membaca laporan ulasan" "V == 200" "$(status_code "$TFIN" GET /laporan/ulasan)"
+cek "§350 kasir tak boleh membaca laporan ulasan" "V == 403" "$(status_code "$REISS105" GET /laporan/ulasan)"
+cek "§350 tenant lain tak melihat ulasan ini" "V == 0" \
+  "$(api "$UJI260" GET "/laporan/ulasan?branch_id=all&dari=2020-01-01" | jq --arg i "$ID350" '[.items[]?|select(.id==$i)]|length')"
+cek "§350 tenant lain tak bisa menindaklanjuti" "V == 404" \
+  "$(status_code_body "$UJI260" PATCH "/laporan/ulasan/$ID350/tindak-lanjut" '{"catatan":"x"}')"
+cek "§350 tindak lanjut tanpa catatan ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PATCH "/laporan/ulasan/$ID350/tindak-lanjut" '{"catatan":"  "}')"
+cek "§350 id bukan uuid → 404" "V == 404" \
+  "$(status_code_body "$OWNER" PATCH "/laporan/ulasan/bukan-id/tindak-lanjut" '{"catatan":"x"}')"
+TL350=$(api "$OWNER" PATCH "/laporan/ulasan/$ID350/tindak-lanjut" '{"catatan":"Sudah ditelepon, diberi voucher"}')
+cek "§350 tindak lanjut tercatat (waktu, nama, catatan)" "V == 1" \
+  "$(jq 'if .ditindaklanjuti_at!=null and .ditindaklanjuti_oleh!=null and .catatan_tindak_lanjut=="Sudah ditelepon, diberi voucher" then 1 else 0 end' <<<"$TL350")"
+cek "§350 lencana turun setelah ditindaklanjuti" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b then 1 else 0 end')"
+ulasan350 "$KODE350" PUT '{"rating":1,"komentar":"Kuahnya dingin"}' > /dev/null
+cek "§350 kirim ulang isi yang sama: tindak lanjut tetap" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b then 1 else 0 end')"
+ulasan350 "$KODE350" PUT '{"rating":2,"komentar":"Kuahnya dingin, pelayan lama"}' > /dev/null
+cek "§350 isi berubah = keluhan baru: tindak lanjut lama gugur" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b+1 then 1 else 0 end')"
+R350=$(ulasan350 "$KODE350" PUT '{"rating":5,"komentar":null}')
+cek "§350 diubah jadi 5 bintang (masih dalam 7 hari)" "V == 1" \
+  "$(badan350 "$R350" | jq 'if .ulasan.rating==5 and .ulasan.komentar==null then 1 else 0 end')"
+cek "§350 ulasan baik tak masuk lencana" "V == 1" \
+  "$(api "$OWNER" GET /laporan/ulasan/ringkas | jq --argjson b "$B0_350" 'if .buruk_terbuka==$b then 1 else 0 end')"
+cek "§350 satu ulasan per nota (diubah, bukan bertambah)" "V == 1" \
+  "$(api "$OWNER" GET "/laporan/ulasan?branch_id=all" | jq --arg s "$SALE350" '[.items[]|select(.sale_id==$s)]|length')"
+cek "§350 pemilik mematikan ulasan" "V == 200" "$(status_code_body "$OWNER" PATCH /company '{"ulasan_aktif":false}')"
+cek "§350 fitur dimatikan → tautan lama 404" "V == 404" "$(kode350 "$(ulasan350 "$KODE350" GET)")"
+# ═══════════════════════════════════════════════════════════════════════════
+# §345 POIN MEMBER (poin 9) — kriteria penerimaan: transaksi tanpa member,
+# retry pembayaran, dua perangkat menukar saldo yang sama, refund sesudah
+# poinnya dibelanjakan, poin offline muncul sesudah sinkron, penukaran wajib
+# online, identitas member konsisten (WA bentuk lain, nama kosong), dan setiap
+# gerakan saldo merujuk satu nota.
+echo "── §345 Poin member ──"
+PB1_345=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+M345=$(api "$OWNER" POST /menu "{\"nama\":\"Poin345\",\"category_id\":\"$CAT336\",\"harga_jual\":10000,\"mult\":1}" | jq -r '.id // ""')
+ATUR345_ASLI=$(api "$OWNER" GET /aturan-kasir)
+ATUR345=$(api "$OWNER" PUT /aturan-kasir "$(jq -c '.aturan.promo=[] | .aturan.service_persen=0 | .aturan.komisi={} | .aturan.harga={} | .aturan.rupiah_per_poin=1000 | .aturan.nilai_poin=100 | {versi, aturan}' <<<"$ATUR345_ASLI")")
+VER345=$(jq -r .versi <<<"$ATUR345")
+I345="[{\"menu_id\":\"$M345\",\"qty\":1}]"
+WA345="0812345$(printf '%05d' $((RANDOM % 100000)))"
+MEM345=".customer_nama=\"Sari345\"|.customer_wa=\"$WA345\""
+jual345() { # jual345 <total_dilihat> [jq tambahan] [client_ref]
+  api "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --argjson t "$1" --arg r "${3:-$(uuid99)}" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r}' | jq -c "${2:-.}")"
+}
+
+cek "tanpa member: nota tanpa poin & tanpa member" "V == 1" \
+  "$(jual345 10000 | jq 'if .sale.customerId==null and (.sale.pos.poin_diperoleh // 0)==0 then 1 else 0 end')"
+cek "tanpa member: penukaran poin ditolak" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" '{items:$it,tukar_poin:1,total_dilihat:9900}')")"
+
+CR345=$(uuid99)
+N345=$(jual345 10000 "$MEM345" "$CR345")
+ID345=$(jq -r .sale.id <<<"$N345"); MID345=$(jq -r .sale.customerId <<<"$N345")
+cek "member memperoleh 10 poin dari Rp10.000" "V == 10" "$(jq '.sale.pos.poin_diperoleh // 0' <<<"$N345")"
+cek "retry pembayaran mengembalikan nota yang sama" "V == 1" \
+  "$(jual345 10000 "$MEM345" "$CR345" | jq --arg i "$ID345" 'if .sale.id==$i then 1 else 0 end')"
+cek "retry tidak menggandakan perolehan poin" "V == 10" "$(api "$OWNER" GET "/aturan-kasir/member/$MID345" | jq .saldo)"
+
+TK345=$(mktemp -d)
+for n in 1 2; do (jual345 9000 "$MEM345|.tukar_poin=10" > "$TK345/$n.json") & done; wait
+cek "dua perangkat menukar saldo yang sama: tepat satu berhasil" "V == 1" \
+  "$(jq -s '[.[]|select(.sale.diskon==1000 and .sale.diskonKategori=="poin")]|length' "$TK345"/1.json "$TK345"/2.json)"
+cek "perangkat yang kalah ditolak karena saldo" "V == 1" \
+  "$(jq -s '[.[]|select((.error // "")|test("Poin melebihi saldo"))]|length' "$TK345"/1.json "$TK345"/2.json)"
+TUKAR345=$(jq -s -c '[.[]|select(.sale.id)][0]' "$TK345"/1.json "$TK345"/2.json)
+rm -rf "$TK345"
+cek "saldo sesudah penukaran = 10 − 10 + 9 perolehan nota penukaran" "V == 9" "$(api "$OWNER" GET "/aturan-kasir/member/$MID345" | jq .saldo)"
+
+R345=$(api "$OWNER" POST "/penjualan/$ID345/refund" "$(jq -nc --arg i "$(jq -r '.items[0].id' <<<"$N345")" --arg r "$(uuid99)" --arg p "$PIN_OWNER" '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],pin_owner:$p}')")
+cek "refund nota perolehan sesudah poinnya dibelanjakan diterima" "abs(V - 10000) < 0.001" "$(jq -r '.nominal // 0' <<<"$R345")"
+cek "saldo boleh negatif sesudah refund itu (−1)" "V == -1" "$(api "$OWNER" GET "/aturan-kasir/member/$MID345" | jq .saldo)"
+cek "saldo negatif tak bisa ditukar" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --arg wa "$WA345" '{items:$it,customer_wa:$wa,tukar_poin:1,total_dilihat:9900}')")"
+
+WAKTU345=$(date -u -d '+5 sec' +%Y-%m-%dT%H:%M:%S.000Z)
+sync345() { # sync345 <payload>
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$WAKTU345" --argjson p "$1" \
+    '{device_id:"uji345",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')"
+}
+P345=$(jq -nc --argjson it "$I345" --arg wa "$WA345" --arg v "$VER345" \
+  '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:10000,customer_nama:"Sari345",customer_wa:$wa,versi_aturan:$v}')
+cek "penjualan offline memperoleh poin saat sinkron" "V == 10" \
+  "$(sync345 "$P345" | jq '.hasil[0].data.sale.pos.poin_diperoleh // 0')"
+cek "penukaran poin dari antrean offline ditolak (wajib online)" "V == 1" \
+  "$(sync345 "$(jq -c '.tukar_poin=1 | .total_dilihat=9900' <<<"$P345")" | jq 'if .hasil[0].status=="gagal" and (.hasil[0].error|test("memerlukan koneksi")) then 1 else 0 end')"
+cek "saldo sesudah sinkron offline (−1 + 10)" "V == 9" "$(api "$OWNER" GET "/aturan-kasir/member/$MID345" | jq .saldo)"
+
+WA345_62="+62${WA345:1}"
+cek "WA bentuk +62 tercatat ke member yang sama" "V == 1" \
+  "$(jual345 10000 ".customer_wa=\"$WA345_62\"" | jq --arg m "$MID345" 'if .sale.customerId==$m then 1 else 0 end')"
+cek "nama kosong tak menimpa nama member" "V == 1" \
+  "$(api "$OWNER" GET "/customer/$MID345" | jq 'if .nama=="Sari345" then 1 else 0 end')"
+
+VOID345=$(jq -r .sale.id <<<"$TUKAR345")
+cek "void nota penukaran diterima" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$VOID345/batal" "$(jq -nc --arg r "$(uuid99)" '{kategori:"salah_input",client_ref:$r}')")"
+RIW345=$(api "$OWNER" GET "/aturan-kasir/member/$MID345")
+cek "void mengembalikan poin yang ditukar dan membalik perolehannya" "V == 1" \
+  "$(jq --arg n "$(jq -r .sale.nomor <<<"$TUKAR345")" 'if ([.riwayat[]|select(.nomor==$n and .jenis=="refund")|.perubahan]|sort)==[-9,10] then 1 else 0 end' <<<"$RIW345")"
+cek "saldo akhir = jumlah seluruh mutasi" "V == 1" "$(jq 'if (.saldo == ([.riwayat[].perubahan]|add)) and .saldo==20 then 1 else 0 end' <<<"$RIW345")"
+cek "setiap gerakan saldo merujuk satu nota" "V == 0" "$(jq '[.riwayat[]|select(.nomor==null or .nomor=="")]|length' <<<"$RIW345")"
+
+cek "§345 aturan kasir dikembalikan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$VER345" '.versi=$v | {versi, aturan}' <<<"$ATUR345_ASLI")")"
+cek "§345 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_345")"
+# ═══════════════════════════════════════════════════════════════════════════
+# §346 JADWAL PROMO (hari & tanggal) DAN KANAL — promo bisa dibatasi ke hari
+# tertentu, rentang tanggal, dan kanal penjualan. Aturan lama tanpa medan ini
+# tetap berlaku setiap hari di semua kanal.
+echo "── §346 Jadwal & kanal promo ──"
+PB1_346=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+HARI_INI346=$(TZ=Asia/Jakarta date +%F); KEMARIN346=$(TZ=Asia/Jakarta date -d yesterday +%F); BESOK346=$(TZ=Asia/Jakarta date -d tomorrow +%F)
+HARI346=$(TZ=Asia/Jakarta date +%u); LAIN346=$(( HARI346 % 7 + 1 ))
+M346=$(api "$OWNER" POST /menu "{\"nama\":\"Jadwal346\",\"category_id\":\"$CAT336\",\"harga_jual\":10000,\"mult\":1}" | jq -r '.id // ""')
+ATUR346_ASLI=$(api "$OWNER" GET /aturan-kasir)
+VER346=$(jq -r .versi <<<"$ATUR346_ASLI")
+pasang346() { # pasang346 <jq atas satu promo> → KODE346 (HTTP). BUKAN lewat $(…): versinya harus tersimpan.
+  local p body
+  p=$(jq -nc --arg id "$(uuid99)" '{id:$id,nama:"Jadwal 346",aktif:true,jenis:"happy_hour",persen:50,mulai:"00:00",selesai:"00:00",menu_id:null,branch_id:null,beli:2,gratis:1,kode:"",kuota:1}' | jq -c "$1")
+  body=$(jq -c --arg v "$VER346" --argjson p "[$p]" '.versi=$v | .aturan.promo=$p | .aturan.service_persen=0 | .aturan.rupiah_per_poin=0 | .aturan.nilai_poin=0 | .aturan.komisi={} | .aturan.harga={} | {versi, aturan}' <<<"$ATUR346_ASLI")
+  KODE346=$(curl -s -o "$TMP346" -w '%{http_code}' -X PUT "$BASE/api/aturan-kasir" -H "Authorization: Bearer $OWNER" -H 'Content-Type: application/json' -d "$body")
+  if [ "$KODE346" = 200 ]; then VER346=$(jq -r .versi "$TMP346"); fi
+}
+TMP346=$(mktemp)
+diskon346() { # diskon346 <kanal> <total_dilihat> → diskon nota (atau pesan galat)
+  api "$REISS105" POST /penjualan "$(jq -nc --arg m "$M346" --arg k "$1" --argjson t "$2" --arg r "$(uuid99)" \
+    '{items:[{menu_id:$m,qty:1}],kanal:$k,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r}')" \
+    | jq -r '.sale.diskon // .error // "?"'
+}
+cocok346() { # cocok346 <kanal> <total_dilihat> <diskon diharapkan> → 1/0 (sesudah pasang346 di shell induk)
+  [ "$KODE346" = 200 ] && [ "$(diskon346 "$1" "$2")" = "$3" ] && echo 1 || echo 0
+}
+pasang346 ".hari=[$HARI346]"
+cek "promo berjadwal hari ini berlaku" "V == 1" "$(cocok346 toko 5000 5000)"
+pasang346 ".hari=[$LAIN346]"
+cek "promo berjadwal hari lain tidak berlaku" "V == 1" "$(cocok346 toko 10000 0)"
+pasang346 ".tanggal_mulai=\"$HARI_INI346\" | .tanggal_selesai=\"$HARI_INI346\""
+cek "rentang tanggal yang mencakup hari ini berlaku (inklusif)" "V == 1" "$(cocok346 toko 5000 5000)"
+pasang346 ".tanggal_selesai=\"$KEMARIN346\""
+cek "promo yang berakhir kemarin tidak berlaku" "V == 1" "$(cocok346 toko 10000 0)"
+pasang346 ".tanggal_mulai=\"$BESOK346\""
+cek "promo yang baru mulai besok tidak berlaku" "V == 1" "$(cocok346 toko 10000 0)"
+pasang346 '.kanal=["toko"]'
+cek "promo khusus toko berlaku di toko" "V == 1" "$(cocok346 toko 5000 5000)"
+cek "promo khusus toko tidak berlaku di GoFood" "V == 1" "$([ "$(diskon346 gofood 10000)" = 0 ] && echo 1 || echo 0)"
+pasang346 '.'
+cek "promo tanpa batas kanal tetap berlaku di GoFood (aturan lama)" "V == 1" "$(cocok346 gofood 5000 5000)"
+tolak346() { pasang346 "$1"; echo "$KODE346"; } # 400 tak mengubah versi, jadi subshell aman
+cek "tanggal mulai sesudah tanggal selesai ditolak" "V == 400" "$(tolak346 ".tanggal_mulai=\"$BESOK346\" | .tanggal_selesai=\"$HARI_INI346\"")"
+cek "tanggal yang tak ada di kalender ditolak" "V == 400" "$(tolak346 '.tanggal_mulai="2026-02-30"')"
+cek "hari di luar 1–7 ditolak" "V == 400" "$(tolak346 '.hari=[8]')"
+cek "hari berulang ditolak" "V == 400" "$(tolak346 '.hari=[1,1]')"
+cek "kanal tak dikenal ditolak" "V == 400" "$(tolak346 '.kanal=["tokopedia"]')"
+cek "tanggal promo tahun 9999 ditolak" "V == 400" "$(tolak346 '.tanggal_selesai="9999-12-31"')"
+rm -f "$TMP346"
+cek "§346 aturan kasir dikembalikan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$VER346" '.versi=$v | {versi, aturan}' <<<"$ATUR346_ASLI")")"
+cek "§346 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_346")"
+# ═══════════════════════════════════════════════════════════════════════════
+# §345 PIUTANG MEMBER (bayar nanti) — keputusan pemilik 2026-12-11: kasir boleh
+# mencatat piutang HANYA untuk member ber-WA dan dalam batas dari owner/admin;
+# boleh DP lewat campuran; pelunasan oleh kasir (tunai → kas shift) & owner.
+echo "── §345 Piutang member ──"
+PB1_345=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+MEM345=$(api "$OWNER" POST /customer '{"nama":"Utang 345","wa":"0812345678345"}' | jq -r '.id // ""')
+cek "§345 premis: member uji dibuat" "V == 1" "$([ -n "$MEM345" ] && echo 1 || echo 0)"
+jual345() { # jual345 <metode> <qty> [pembayaran-json] [wa]
+  jq -nc --arg m "$M336" --arg me "$1" --argjson q "$2" --argjson p "${3:-null}" --arg wa "${4-0812345678345}" --arg r "$(uuid99)" \
+    '{client_ref:$r,items:[{menu_id:$m,qty:$q}],is_dine_in:true,metode_bayar:$me}
+     + (if $wa=="" then {} else {customer_nama:"Utang 345",customer_wa:$wa} end)
+     + (if $p==null then {} else {pembayaran:$p} end)
+     + (if ($p|type)=="array" then {uang_diterima:([$p[]|select(.metode=="tunai")|.nominal]|add // 0)} else {} end)'; }
+saldo345() { api "$OWNER" GET "/piutang/member/$MEM345" | jq '.saldo'; }
+cek "§345 piutang tanpa member ditolak (400)" "V == 400" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jual345 piutang 1 null "")")"
+cek "§345 member tanpa batas piutang ditolak (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jual345 piutang 1)")"
+cek "§345 kasir tak boleh mengatur batas piutang (403)" "V == 403" \
+  "$(status_code_body "$REISS105" PUT "/piutang/member/$MEM345/batas" '{"batas_piutang":25000}')"
+cek "§345 owner mengatur batas Rp25.000" "V == 25000" \
+  "$(api "$OWNER" PUT "/piutang/member/$MEM345/batas" '{"batas_piutang":25000}' | jq '.batas')"
+AWAL345=$(api "$REISS105" GET /shift/aktif)
+NOTA345=$(api "$REISS105" POST /penjualan "$(jual345 piutang 1)")
+cek "§345 penjualan piutang penuh tercatat (metode piutang)" "V == 1" \
+  "$(jq 'if .sale.metodeBayar=="piutang" and .sale.total==10000 then 1 else 0 end' <<<"$NOTA345")"
+cek "§345 saldo piutang member Rp10.000" "V == 10000" "$(saldo345)"
+cek "§345 sinkron offline piutang ditolak — batasnya hanya bisa diperiksa daring" "V == 409" \
+  "$(api "$REISS105" POST /sync "$(sync316 "$(jual345 piutang 1 | jq -c 'del(.client_ref)')")" | jq '.hasil[0].kode')"
+DP345=$(api "$REISS105" POST /penjualan "$(jual345 campuran 2 '[{"metode":"tunai","nominal":5000},{"metode":"piutang","nominal":15000}]')")
+cek "§345 DP: campuran tunai Rp5.000 + piutang Rp15.000" "V == 1" \
+  "$(jq 'if .sale.metodeBayar=="campuran" and ([.sale.pembayaran[]|select(.metode=="piutang")|.nominal]==[15000]) then 1 else 0 end' <<<"$DP345")"
+cek "§345 saldo naik jadi Rp25.000 (pas batas)" "V == 25000" "$(saldo345)"
+cek "§345 melewati batas ditolak (409) dengan sisa batas disebut" "V == 1" \
+  "$(api "$REISS105" POST /penjualan "$(jual345 piutang 1)" | jq '(.error // "")|test("Melebihi batas piutang")|if . then 1 else 0 end')"
+AKHIR345=$(api "$REISS105" GET /shift/aktif)
+cek "§345 rekap shift: piutang terpisah (+Rp25.000), tunai hanya +Rp5.000" "V == 1" \
+  "$(jq -n --argjson a "$AWAL345" --argjson b "$AKHIR345" 'if (($b.penjualan_piutang // 0) - ($a.penjualan_piutang // 0))==25000 and ($b.penjualan_nontunai - $a.penjualan_nontunai)==0 then 1 else 0 end')"
+DPID345=$(jq -r .sale.id <<<"$DP345")
+REFDP345() { jq -nc --arg i "$(jq -r '.items[0].id' <<<"$DP345")" --arg r "$1" --argjson a "$2" '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],alokasi_kembali:$a}'; }
+cek "§345 refund nota DP tanpa bagian piutang ditolak (utang dipotong dulu)" "V == 400" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$DPID345/refund" "$(REFDP345 "$(uuid99)" '[{"metode":"tunai","nominal":10000}]')")"
+R345=$(uuid99)
+cek "§345 refund 1 porsi memotong piutang Rp10.000" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$DPID345/refund" "$(REFDP345 "$R345" '[{"metode":"piutang","nominal":10000}]')")"
+cek "§345 refund diulang tidak memotong dua kali" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$DPID345/refund" "$(REFDP345 "$R345" '[{"metode":"piutang","nominal":10000}]')")"
+cek "§345 saldo Rp15.000 sesudah refund" "V == 15000" "$(saldo345)"
+NID345=$(jq -r .sale.id <<<"$NOTA345")
+cek "§345 void nota piutang dengan metode kembali uang ditolak (400)" "V == 400" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$NID345/batal" '{"kategori":"pelanggan_batal","metode_kembali":"tunai"}')"
+cek "§345 void nota piutang menghapus utangnya" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$NID345/batal" '{"kategori":"pelanggan_batal"}')"
+cek "§345 saldo Rp5.000 sesudah void" "V == 5000" "$(saldo345)"
+cek "§345 hapus nota berpiutang ditolak — pakai Batalkan (409)" "V == 409" "$(status_code "$OWNER" DELETE "/penjualan/$DPID345")"
+SHIFT345=$(jq -r .id <<<"$AKHIR345")
+L345=$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"tunai",nominal:3000,catatan:"cicil"}')
+LUNAS345=$(api "$REISS105" POST /piutang/pelunasan "$L345")
+cek "§345 kasir menerima pelunasan tunai Rp3.000 → masuk kas shift" "V == 1" \
+  "$(jq 'if .saldo_sebelum==5000 and .saldo_sesudah==2000 and .masuk_kas_shift==true and (.nomor|startswith("LP-")) then 1 else 0 end' <<<"$LUNAS345")"
+cek "§345 pelunasan diulang memulangkan baris yang sama" "V == 1" \
+  "$(api "$REISS105" POST /piutang/pelunasan "$L345" | jq --arg i "$(jq -r .id <<<"$LUNAS345")" 'if .id==$i and $i!="null" then 1 else 0 end')"
+cek "§345 kas shift mencatat pelunasan sekali" "V == 1" \
+  "$(api "$OWNER" GET "/shift/$SHIFT345/mutasi-kas" | jq '[.[]|select(.jenis=="masuk" and .nominal==3000 and (.alasan|test("Pelunasan piutang Utang 345")))]|length')"
+cek "§345 pelunasan melebihi utang ditolak (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"tunai",nominal:5000}')")"
+cek "§345 owner melunasi sisa lewat transfer" "V == 0" \
+  "$(api "$OWNER" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"transfer",nominal:2000}')" | jq '.saldo_sesudah')"
+DAF345=$(api "$REISS105" GET /piutang)
+cek "§345 daftar piutang memuat member (saldo 0, batas tetap)" "V == 1" \
+  "$(jq --arg m "$MEM345" '[.items[]|select(.id==$m and .saldo==0 and .batas==25000)]|length' <<<"$DAF345")"
+cek "§345 pencarian piutang menemukan member lewat WA" "V == 1" \
+  "$(api "$REISS105" GET "/piutang?q=678345" | jq --arg m "$MEM345" '[.items[]|select(.id==$m)]|length')"
+DET345=$(api "$REISS105" GET "/piutang/member/$MEM345")
+cek "§345 riwayat menjumlah ke saldo, pelaku terisi" "V == 1" \
+  "$(jq 'if ([.riwayat[].perubahan]|add)==.saldo and ([.riwayat[]|select(.oleh==null)]|length)==0 and .sisa_batas==25000 then 1 else 0 end' <<<"$DET345")"
+# Keputusan pemilik 2026-12-12: pelunasan QRIS/transfer oleh kasir wajib PIN
+# owner/admin; saldo minus = DEPOSIT member yang dipakai nota piutang berikutnya.
+TOTAL0_345=$(api "$OWNER" GET /piutang | jq '.total_piutang')
+NPIN345=$(api "$REISS105" POST /penjualan "$(jual345 piutang 1)" | jq -r '.sale.id // ""')
+cek "§345 premis: nota piutang Rp10.000 untuk uji PIN & deposit" "V == 10000" "$(saldo345)"
+LQ345() { jq -nc --arg m "$MEM345" --arg r "$1" --arg p "$2" '{client_ref:$r,member_id:$m,metode:"qris",nominal:10000} + (if $p=="" then {} else {pin_owner:$p} end)'; }
+cek "§345 kasir melunasi lewat QRIS tanpa PIN ditolak (403)" "V == 403" \
+  "$(status_code_body "$REISS105" POST /piutang/pelunasan "$(LQ345 "$(uuid99)" "")")"
+# PIN SALAH sengaja tak diuji di sini: jalurnya milik `izinRefundKasir` (sudah
+# diuji §341), dan tiap PIN salah menambah hitungan kunci 5×/15 menit kasir ini
+# — e2e sesudahnya (batal-sebelum-bayar) ikut terkunci.
+cek "§345 kasir melunasi lewat QRIS dengan PIN owner → lunas" "V == 0" \
+  "$(api "$REISS105" POST /piutang/pelunasan "$(LQ345 "$(uuid99)" "$PIN_OWNER")" | jq '.saldo_sesudah')"
+cek "§345 riwayat mencatat penyetuju PIN pelunasan QRIS" "V == 1" \
+  "$(api "$OWNER" GET "/piutang/member/$MEM345" | jq '[.riwayat[]|select(.jenis=="pelunasan" and .metode=="qris" and .disetujui_oleh!=null)]|length')"
+cek "§345 void nota yang sudah lunas → saldo minus jadi deposit Rp10.000" "V == 1" \
+  "$(api "$OWNER" POST "/penjualan/$NPIN345/batal" '{"kategori":"pelanggan_batal"}' >/dev/null; api "$OWNER" GET "/piutang/member/$MEM345" | jq 'if .saldo==-10000 and .deposit==10000 and .sisa_batas==35000 then 1 else 0 end')"
+DAFD345=$(api "$OWNER" GET /piutang)
+cek "§345 deposit dijumlah terpisah, tak mengecilkan total utang" "V == 1" \
+  "$(jq --argjson t0 "$TOTAL0_345" 'if .total_piutang==$t0 and .total_deposit>=10000 then 1 else 0 end' <<<"$DAFD345")"
+cek "§345 pelunasan saat ada deposit ditolak, deposit disebut (409)" "V == 1" \
+  "$(api "$OWNER" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"tunai",nominal:1000}')" | jq '(.error // "")|test("deposit")|if . then 1 else 0 end')"
+api "$OWNER" PUT "/piutang/member/$MEM345/batas" '{"batas_piutang":0}' > /dev/null
+cek "§345 deposit dipakai nota piutang walau batas 0" "V == 0" \
+  "$(api "$REISS105" POST /penjualan "$(jual345 piutang 1)" >/dev/null; saldo345)"
+cek "§345 deposit habis + batas 0 → piutang ditolak (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jual345 piutang 1)")"
+cek "§345 piutang member tenant lain tak terjangkau (404)" "V == 404" "$(status_code "$UJI260" GET "/piutang/member/$MEM345")"
+cek "§345 pelunasan member tenant lain ditolak (404)" "V == 404" \
+  "$(status_code_body "$UJI260" POST /piutang/pelunasan "$(jq -nc --arg m "$MEM345" --arg r "$(uuid99)" '{client_ref:$r,member_id:$m,metode:"qris",nominal:1000}')")"
+# Buku piutang tak boleh hilang bersama membernya (dulu FK cascade).
+cek "§345 member berriwayat piutang tak bisa dihapus (409)" "V == 409" "$(status_code "$OWNER" DELETE "/customer/$MEM345")"
+cek "§345 buku piutangnya tetap ada sesudah hapus ditolak" "V == 200" "$(status_code "$OWNER" GET "/piutang/member/$MEM345")"
+cek "§345 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_345")"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# §346 RESERVASI MEJA + DP — keputusan pemilik 2026-12-11: staf & pelanggan
+# online (tautan cabang) boleh memesan; online masuk MENUNGGU sampai staf
+# konfirmasi; DP diterima staf (tunai → kas shift) lalu dipotong dari tagihan
+# sebagai metode "dp"; sisa DP reservasi yang berakhir diputuskan owner/admin.
+echo "── §346 Reservasi meja + DP ──"
+PB1_346=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+nanti346() { date -u -d "$1" +%Y-%m-%dT%H:%M:00.000Z; }
+rsv346() { # rsv346 <nama> <waktu> [meja] [ref]
+  jq -nc --arg n "$1" --arg w "$2" --arg m "${3:-}" --arg r "${4:-$(uuid99)}" \
+    '{client_ref:$r,nama:$n,wa:"0812345678346",jumlah_orang:4,waktu:$w} + (if $m=="" then {} else {meja_id:$m} end)'; }
+publik346() { # publik346 <token> [json-body] → badan + baris terakhir kode status
+  if [ -n "${2:-}" ]; then
+    curl -s -w '\n%{http_code}' -X POST "$BASE/api/reservasi-publik" -H "X-Reservasi: $1" -H 'Content-Type: application/json' -d "$2"
+  else
+    curl -s -w '\n%{http_code}' "$BASE/api/reservasi-publik" -H "X-Reservasi: $1"
+  fi; }
+MEJA346=$(api "$REISS105" GET /meja | jq -r '[.[]|select(.tipe=="dine_in" and .is_active)][0].id // ""')
+cek "§346 premis: cabang kasir punya meja dine-in" "V == 1" "$([ -n "$MEJA346" ] && echo 1 || echo 0)"
+REF346=$(uuid99)
+A346=$(api "$REISS105" POST /reservasi "$(rsv346 "Tamu A 346" "$(nanti346 '+3 hours')" "" "$REF346")")
+AID346=$(jq -r '.id // ""' <<<"$A346"); CAB346=$(jq -r '.branch_id // ""' <<<"$A346")
+cek "§346 kasir mencatat reservasi → langsung terkonfirmasi, sumber staf" "V == 1" \
+  "$(jq 'if .status=="dikonfirmasi" and .sumber=="staf" and .saldo_dp==0 and (.nomor|startswith("RSV-")) then 1 else 0 end' <<<"$A346")"
+cek "§346 kirim ulang client_ref yang sama memulangkan reservasi yang sama (200)" "V == 1" \
+  "$(api "$REISS105" POST /reservasi "$(rsv346 "Tamu A 346" "$(nanti346 '+3 hours')" "" "$REF346")" | jq --arg i "$AID346" 'if .id==$i then 1 else 0 end')"
+cek "§346 waktu yang sudah lewat > 1 jam ditolak (400)" "V == 400" \
+  "$(status_code_body "$REISS105" POST /reservasi "$(rsv346 "Lewat 346" "$(nanti346 '-3 hours')")")"
+# Daftar per tanggal memakai rentang stempel di zona usaha (indeks cabang+waktu).
+TZ346=$(api "$OWNER" GET /company | jq -r '.timezone // "Asia/Jakarta"')
+TGL346=$(TZ="$TZ346" date -d "$(jq -r .waktu <<<"$A346")" +%Y-%m-%d)
+cek "§346 daftar per tanggal (zona usaha) memuat reservasi hari itu" "V == 1" \
+  "$(api "$REISS105" GET "/reservasi?tanggal=$TGL346" | jq --arg i "$AID346" '[.items[]|select(.id==$i)]|length')"
+cek "§346 daftar sehari sesudahnya tak memuatnya" "V == 0" \
+  "$(api "$REISS105" GET "/reservasi?tanggal=$(date -d "$TGL346 +1 day" +%Y-%m-%d)" | jq --arg i "$AID346" '[.items[]|select(.id==$i)]|length')"
+cek "§346 staf mengubah jumlah orang & catatan reservasi" "V == 1" \
+  "$(api "$REISS105" PUT "/reservasi/$AID346" '{"jumlah_orang":6,"catatan":"ulang tahun"}' | jq 'if .jumlah_orang==6 and .catatan=="ulang tahun" and .status=="dikonfirmasi" then 1 else 0 end')"
+cek "§346 kasir tak boleh mengatur tautan online (403)" "V == 403" \
+  "$(status_code_body "$REISS105" PUT /reservasi/tautan "$(jq -nc --arg b "$CAB346" '{branch_id:$b,aktif:true}')")"
+TOK346=$(api "$OWNER" PUT /reservasi/tautan "$(jq -nc --arg b "$CAB346" '{branch_id:$b,aktif:true}')" | jq -r '.token // ""')
+cek "§346 owner mengaktifkan tautan reservasi cabang" "V == 1" "$([ -n "$TOK346" ] && echo 1 || echo 0)"
+INFO346=$(publik346 "$TOK346")
+cek "§346 info publik: nama usaha & zona dari token" "V == 1" \
+  "$(head -n -1 <<<"$INFO346" | jq 'if (.usaha|length)>0 and (.zona|length)>0 then 1 else 0 end')"
+cek "§346 token salah → 404" "V == 404" "$(publik346 "$(uuid99)" | tail -1)"
+cek "§346 tanpa token → 404" "V == 404" "$(publik346 "" | tail -1)"
+ON346=$(jq -nc --arg r "$(uuid99)" --arg w "$(nanti346 '+1 day')" '{client_ref:$r,nama:"Online 346",wa:"0812345678347",jumlah_orang:3,waktu:$w,catatan:"dekat jendela"}')
+POST346=$(publik346 "$TOK346" "$ON346")
+cek "§346 formulir publik → 201 menunggu" "V == 1" \
+  "$([ "$(tail -1 <<<"$POST346")" = 201 ] && head -n -1 <<<"$POST346" | jq 'if .status=="menunggu" and (.nomor|startswith("RSV-")) then 1 else 0 end' || echo 0)"
+cek "§346 kirim ulang formulir yang sama tak menggandakan" "V == 1" \
+  "$(publik346 "$TOK346" "$ON346" | head -n -1 | jq --arg n "$(head -n -1 <<<"$POST346" | jq -r .nomor)" 'if .nomor==$n then 1 else 0 end')"
+cek "§346 formulir publik < 30 menit dari sekarang ditolak (400)" "V == 400" \
+  "$(publik346 "$TOK346" "$(jq -nc --arg r "$(uuid99)" --arg w "$(nanti346 '+10 minutes')" '{client_ref:$r,nama:"Kilat",wa:"0812345678348",jumlah_orang:2,waktu:$w}')" | tail -1)"
+MENUNGGU346=$(api "$REISS105" GET "/reservasi?status=menunggu")
+OID346=$(jq -r '[.items[]|select(.nama=="Online 346")][0].id // ""' <<<"$MENUNGGU346")
+cek "§346 permintaan online muncul di daftar menunggu staf (dengan hitungannya)" "V == 1" \
+  "$(jq --arg i "$OID346" 'if $i!="" and .menunggu>=1 and ([.items[]|select(.id==$i and .sumber=="online")]|length)==1 then 1 else 0 end' <<<"$MENUNGGU346")"
+cek "§346 staf mengonfirmasi & memilih meja" "V == 1" \
+  "$(api "$REISS105" POST "/reservasi/$OID346/konfirmasi" "$(jq -nc --arg m "$MEJA346" '{meja_id:$m}')" | jq --arg m "$MEJA346" 'if .status=="dikonfirmasi" and .meja_id==$m then 1 else 0 end')"
+cek "§346 konfirmasi kedua ditolak (409)" "V == 409" "$(status_code_body "$REISS105" POST "/reservasi/$OID346/konfirmasi" '{}')"
+cek "§346 tautan dinonaktifkan → token lama 404" "V == 404" \
+  "$(api "$OWNER" PUT /reservasi/tautan "$(jq -nc --arg b "$CAB346" '{branch_id:$b,aktif:false}')" >/dev/null; publik346 "$TOK346" | tail -1)"
+
+AWAL346=$(api "$REISS105" GET /shift/aktif); SHIFT346=$(jq -r .id <<<"$AWAL346")
+DPREF346=$(uuid99)
+DPA346=$(jq -nc --arg r "$DPREF346" '{client_ref:$r,metode:"tunai",nominal:30000}')
+TERIMA346=$(api "$REISS105" POST "/reservasi/$AID346/dp" "$DPA346")
+cek "§346 kasir menerima DP tunai Rp30.000 → masuk kas shift" "V == 1" \
+  "$(jq 'if .saldo_dp==30000 and .masuk_kas_shift==true then 1 else 0 end' <<<"$TERIMA346")"
+cek "§346 DP diulang memulangkan baris yang sama" "V == 1" \
+  "$(api "$REISS105" POST "/reservasi/$AID346/dp" "$DPA346" | jq --arg i "$(jq -r .id <<<"$TERIMA346")" 'if .id==$i and .saldo_dp==30000 then 1 else 0 end')"
+cek "§346 kas shift mencatat DP sekali" "V == 1" \
+  "$(api "$OWNER" GET "/shift/$SHIFT346/mutasi-kas" | jq '[.[]|select(.jenis=="masuk" and .nominal==30000 and (.alasan|test("DP reservasi Tamu A 346")))]|length')"
+cek "§346 daftar DP aktif memuat reservasi (saldo Rp30.000)" "V == 1" \
+  "$(api "$REISS105" GET "/reservasi?dp_aktif=1" | jq --arg i "$AID346" '[.items[]|select(.id==$i and .saldo_dp==30000)]|length')"
+jual346() { # jual346 <metode> <qty> [pembayaran-json] [reservasi-id]
+  jq -nc --arg m "$M336" --arg me "$1" --argjson q "$2" --argjson p "${3:-null}" --arg rv "${4-$AID346}" --arg r "$(uuid99)" \
+    '{client_ref:$r,items:[{menu_id:$m,qty:$q}],is_dine_in:true,metode_bayar:$me}
+     + (if $rv=="" then {} else {reservasi_id:$rv} end)
+     + (if $p==null then {} else {pembayaran:$p} end)
+     + (if ($p|type)=="array" then {uang_diterima:([$p[]|select(.metode=="tunai")|.nominal]|add // 0)} else {} end)'; }
+cek "§346 metode dp tanpa reservasi ditolak (400)" "V == 400" "$(status_code_body "$REISS105" POST /penjualan "$(jual346 dp 1 null "")")"
+cek "§346 DP melebihi saldo ditolak (409)" "V == 409" "$(status_code_body "$REISS105" POST /penjualan "$(jual346 dp 4)")"
+N1_346=$(api "$REISS105" POST /penjualan "$(jual346 dp 1)")
+cek "§346 bayar penuh dengan DP: metode dp, total Rp10.000" "V == 1" \
+  "$(jq 'if .sale.metodeBayar=="dp" and .sale.total==10000 then 1 else 0 end' <<<"$N1_346")"
+DETA346=$(api "$REISS105" GET "/reservasi/$AID346")
+cek "§346 saldo DP Rp20.000 & tamu otomatis 'datang'" "V == 1" \
+  "$(jq 'if .saldo_dp==20000 and .status=="datang" and ([.riwayat_dp[]|select(.jenis=="pakai" and .perubahan==-10000)]|length)==1 then 1 else 0 end' <<<"$DETA346")"
+N2_346=$(api "$REISS105" POST /penjualan "$(jual346 campuran 3 '[{"metode":"dp","nominal":20000},{"metode":"tunai","nominal":10000}]')")
+cek "§346 campuran DP Rp20.000 + tunai Rp10.000" "V == 1" \
+  "$(jq 'if .sale.metodeBayar=="campuran" and ([.sale.pembayaran[]|select(.metode=="dp")|.nominal]==[20000]) then 1 else 0 end' <<<"$N2_346")"
+cek "§346 saldo DP habis (0) & keluar dari daftar DP aktif" "V == 0" \
+  "$(api "$REISS105" GET "/reservasi?dp_aktif=1" | jq --arg i "$AID346" '[.items[]|select(.id==$i)]|length')"
+AKHIR346=$(api "$REISS105" GET /shift/aktif)
+cek "§346 rekap shift: dibayar DP +Rp30.000 terpisah, non-tunai tak bertambah" "V == 1" \
+  "$(jq -n --argjson a "$AWAL346" --argjson b "$AKHIR346" 'if (($b.penjualan_dp // 0) - ($a.penjualan_dp // 0))==30000 and ($b.penjualan_nontunai - $a.penjualan_nontunai)==0 then 1 else 0 end')"
+N2ID346=$(jq -r .sale.id <<<"$N2_346")
+cek "§346 hapus nota ber-DP ditolak — pakai Batalkan (409)" "V == 409" "$(status_code "$OWNER" DELETE "/penjualan/$N2ID346")"
+REFR346() { jq -nc --arg i "$(jq -r '.items[0].id' <<<"$N2_346")" --arg r "$1" --argjson a "$2" '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],alokasi_kembali:$a}'; }
+cek "§346 refund bagian DP melebihi DP yang dipakai nota ditolak (400)" "V == 400" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$N2ID346/refund" "$(jq -nc --arg i "$(jq -r '.items[0].id' <<<"$N2_346")" --arg r "$(uuid99)" '{client_ref:$r,items:[{sale_item_id:$i,qty:3}],alokasi_kembali:[{metode:"dp",nominal:30000}]}')")"
+cek "§346 refund 1 porsi → Rp10.000 kembali ke saldo DP" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$N2ID346/refund" "$(REFR346 "$(uuid99)" '[{"metode":"dp","nominal":10000}]')")"
+cek "§346 void nota DP penuh → DP-nya kembali (saldo Rp20.000)" "V == 20000" \
+  "$(api "$OWNER" POST "/penjualan/$(jq -r .sale.id <<<"$N1_346")/batal" '{"kategori":"pelanggan_batal"}' >/dev/null; api "$REISS105" GET "/reservasi/$AID346" | jq .saldo_dp)"
+cek "§346 kasir tak boleh memutuskan sisa DP (403)" "V == 403" \
+  "$(status_code_body "$REISS105" POST "/reservasi/$AID346/tutup-dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"hangus"}')")"
+cek "§346 kembalikan DP tanpa cara ditolak (400)" "V == 400" \
+  "$(status_code_body "$OWNER" POST "/reservasi/$AID346/tutup-dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"kembalikan"}')")"
+TUTUP346=$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"kembalikan",metode:"tunai"}')
+cek "§346 owner mengembalikan sisa DP tunai dari laci → saldo 0" "V == 0" \
+  "$(api "$OWNER" POST "/reservasi/$AID346/tutup-dp" "$TUTUP346" | jq .saldo_dp)"
+cek "§346 keputusan diulang tak mengeluarkan uang dua kali" "V == 1" \
+  "$(api "$OWNER" POST "/reservasi/$AID346/tutup-dp" "$TUTUP346" >/dev/null; api "$OWNER" GET "/shift/$SHIFT346/mutasi-kas" | jq '[.[]|select(.jenis=="keluar" and .nominal==20000 and (.alasan|test("Pengembalian DP reservasi Tamu A 346")))]|length')"
+# reservasi online yang batal dengan DP tertahan → owner memutuskan hangus
+api "$REISS105" POST "/reservasi/$OID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"transfer",nominal:50000}')" > /dev/null
+cek "§346 batal tetap boleh walau ada DP (tertahan untuk keputusan owner)" "V == 1" \
+  "$(api "$REISS105" POST "/reservasi/$OID346/batal" '{"status":"tidak_datang"}' | jq 'if .status=="tidak_datang" and .saldo_dp==50000 then 1 else 0 end')"
+cek "§346 reservasi yang sudah berakhir tak bisa diubah (409)" "V == 409" \
+  "$(status_code_body "$REISS105" PUT "/reservasi/$OID346" '{"jumlah_orang":2}')"
+cek "§346 reservasi yang berakhir tak bisa menerima DP lagi (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST "/reservasi/$OID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"qris",nominal:1000}')")"
+cek "§346 DP reservasi yang berakhir tak bisa dipakai bayar (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jual346 dp 1 null "$OID346")")"
+cek "§346 daftar 'perlu keputusan' memuatnya" "V == 1" \
+  "$(api "$OWNER" GET "/reservasi?status=perlu_keputusan&branch_id=$CAB346" | jq --arg i "$OID346" 'if .perlu_keputusan>=1 and ([.items[]|select(.id==$i)]|length)==1 then 1 else 0 end')"
+cek "§346 owner menghanguskan DP → saldo 0, riwayat menjumlah ke 0" "V == 1" \
+  "$(api "$OWNER" POST "/reservasi/$OID346/tutup-dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"hangus"}')" >/dev/null; api "$OWNER" GET "/reservasi/$OID346" | jq 'if .saldo_dp==0 and ([.riwayat_dp[].perubahan]|add)==0 and ([.riwayat_dp[]|select(.jenis=="terima" and .oleh==null)]|length)==0 then 1 else 0 end')"
+# papan meja: reservasi terkonfirmasi ≤ 60 menit lagi menandai mejanya
+C346=$(api "$REISS105" POST /reservasi "$(rsv346 "Tamu C 346" "$(nanti346 '+40 minutes')" "$MEJA346")" | jq -r '.id // ""')
+cek "§346 papan meja menandai 'dipesan' (peringatan, bukan halangan)" "V == 1" \
+  "$(api "$REISS105" GET /meja/status | jq --arg m "$MEJA346" --arg i "$C346" '[.[]|select(.meja_id==$m and .reservasi_berikut.id==$i and .reservasi_berikut.nama=="Tamu C 346")]|length')"
+api "$REISS105" POST "/reservasi/$C346/batal" '{"status":"batal"}' > /dev/null
+cek "§346 reservasi dibatalkan → tanda di meja hilang" "V == 0" \
+  "$(api "$REISS105" GET /meja/status | jq --arg i "$C346" '[.[]|select(.reservasi_berikut.id==$i)]|length')"
+cek "§346 reservasi tenant lain tak terjangkau (404)" "V == 404" "$(status_code "$UJI260" GET "/reservasi/$AID346")"
+cek "§346 DP ke reservasi tenant lain ditolak (404)" "V == 404" \
+  "$(status_code_body "$UJI260" POST "/reservasi/$AID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"qris",nominal:1000}')")"
+cek "§346 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_346")"
+
+# §345 LEVEL MEMBER & PROMO KHUSUS MEMBER (poin 7) — level otomatis dari
+# belanja 12 bulan, promo bersasaran level/member, kunci level oleh owner,
+# promo ulang tahun sekali setahun (termasuk dua kasir serempak), dan nota
+# susulan offline yang tak boleh memakai status member.
+echo "── §345 Level member ──"
+PB1_345=$(api "$OWNER" GET /company | jq -c '{pb1_enabled:.pb1Enabled}')
+api "$OWNER" PATCH /company '{"pb1_enabled":false}' > /dev/null
+TZ345=$(api "$OWNER" GET /company | jq -r '.timezone // "Asia/Jakarta"')
+BLN345=$(TZ="$TZ345" date +%m)
+LAIN345=$(printf %02d $(( 10#$BLN345 % 12 + 1 )))
+ATUR345_ASLI=$(api "$OWNER" GET /aturan-kasir)
+SILVER345=$(uuid99); GOLD345=$(uuid99)
+LV345=$(jq -nc --arg s "$SILVER345" --arg g "$GOLD345" '[{id:$s,nama:"Silver",min_belanja:15000},{id:$g,nama:"Gold",min_belanja:30000}]')
+pr345() { # pr345 <nama> <persen> <sasaran> <level_id|null> <ulang_tahun>
+  jq -nc --arg id "$(uuid99)" --arg n "$1" --argjson p "$2" --arg s "$3" --arg l "$4" --argjson u "$5" \
+    '{id:$id,nama:$n,aktif:true,jenis:"happy_hour",persen:$p,mulai:"00:00",selesai:"00:00",menu_id:null,branch_id:null,beli:2,gratis:1,kode:"",kuota:1,sasaran:$s,level_id:(if $l=="null" then null else $l end),ulang_tahun:$u}'
+}
+PROMO345="[$(pr345 "Gold 20" 20 level "$GOLD345" false),$(pr345 "Member 5" 5 member null false),$(pr345 "Ultah 50" 50 member null true)]"
+BADAN345=$(jq -c --argjson p "$PROMO345" --argjson l "$LV345" '.aturan.promo=$p | .aturan.level_member=$l | .aturan.service_persen=0 | .aturan.rupiah_per_poin=0 | .aturan.nilai_poin=0 | .aturan.komisi={} | .aturan.harga={} | {versi, aturan}' <<<"$ATUR345_ASLI")
+cek "promo bersasaran level yang tak ada ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg x "$(uuid99)" '.aturan.promo[0].level_id=$x' <<<"$BADAN345")")"
+cek "nama level ganda ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c '.aturan.level_member[1].nama="silver"' <<<"$BADAN345")")"
+ATUR345=$(api "$OWNER" PUT /aturan-kasir "$BADAN345")
+cek "aturan dengan level member tersimpan" "V == 2" "$(jq '.aturan.level_member|length' <<<"$ATUR345")"
+VER345=$(jq -r .versi <<<"$ATUR345")
+
+WA345="0813345$((RANDOM % 9000 + 1000))$((RANDOM % 9 + 1))"
+MEM345=$(api "$OWNER" POST /customer "{\"nama\":\"Member345\",\"wa\":\"$WA345\",\"tanggal_lahir\":\"1990-$LAIN345-15\"}" | jq -r '.id // ""')
+cek "member baru dengan tanggal lahir tersimpan" "V == 1" "$([ -n "$MEM345" ] && echo 1 || echo 0)"
+cek "tanggal lahir di masa depan ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PUT "/customer/$MEM345" '{"tanggal_lahir":"2999-01-01"}')"
+st345() { api "$REISS105" GET "/aturan-kasir/status-member?wa=$1"; }
+cek "status member baru: terdaftar, belum berlevel, bukan bulan lahir" "V == 1" \
+  "$(st345 "$WA345" | jq 'if .terdaftar and .level_id==null and .ulang_tahun==false and .belanja_12_bulan==0 then 1 else 0 end')"
+cek "nomor yang belum terdaftar: terdaftar false" "V == 1" \
+  "$(st345 0899000345000 | jq 'if .terdaftar==false and .level_id==null then 1 else 0 end')"
+
+I345="[{\"menu_id\":\"$MX344\",\"qty\":1}]"
+I4_345="[{\"menu_id\":\"$MX344\",\"qty\":4}]"
+jm345() { jual344 "$1" "$2" ".customer_nama=\"Member345\"|.customer_wa=\"$WA345\"${3:-}"; }
+cek "tanpa member: promo member tak berlaku" "V == 1" \
+  "$(jual344 "$I345" 10000 | jq 'if .sale.diskon==0 and .sale.pos.promo_id==null then 1 else 0 end')"
+cek "member tanpa level: promo semua member (5%)" "V == 1" \
+  "$(jm345 "$I345" 9500 | jq 'if .sale.diskon==500 and .sale.pos.promo_nama=="Member 5" then 1 else 0 end')"
+cek "total HP yang mengaku Gold ditolak sebelum levelnya tercapai" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --arg r "$(uuid99)" --arg w "$WA345" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:8000,client_ref:$r,customer_nama:"Member345",customer_wa:$w}')")"
+jm345 "$I4_345" 38000 > /dev/null
+cek "belanja 12 bulan 47.500 → level Gold otomatis" "V == 1" \
+  "$(st345 "$WA345" | jq 'if .level_nama=="Gold" and .level_dikunci==false and .belanja_12_bulan==47500 then 1 else 0 end')"
+cek "member Gold mendapat promo Gold 20%" "V == 1" \
+  "$(jm345 "$I345" 8000 | jq 'if .sale.diskon==2000 and .sale.pos.promo_nama=="Gold 20" then 1 else 0 end')"
+
+# Nota susulan offline: status member tak dihitung — Gold tak berlaku, promo
+# semua-member tetap (cukup tahu ada member).
+sync345() { # sync345 <total_dilihat> → diskon nota atau "gagal"
+  local p
+  p=$(jq -nc --argjson it "$I345" --argjson t "$1" --arg v "$VER345" --arg w "$WA345" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,versi_aturan:$v,customer_nama:"Member345",customer_wa:$w}')
+  # Beberapa detik KE DEPAN (dalam skew 5 menit): stempel yang dibulatkan ke
+  # detik bisa jatuh sebelum versi aturan yang baru dibuat → "versi tak sah".
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$(date -u -d '+5 seconds' +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$p" \
+    '{device_id:"uji345",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')" \
+    | jq -r '.hasil[0] | if .status=="gagal" then "gagal" else (.data.sale.diskon|tostring) end'
+}
+cek "nota susulan offline: promo semua member tetap" "V == 1" "$([ "$(sync345 9500)" = 500 ] && echo 1 || echo 0)"
+cek "nota susulan offline: level Gold tak berlaku (total Gold ditolak)" "V == 1" "$([ "$(sync345 8000)" = gagal ] && echo 1 || echo 0)"
+
+# Kunci level oleh owner menang atas belanja.
+cek "kunci level dengan id liar ditolak" "V == 400" \
+  "$(status_code_body "$OWNER" PUT "/customer/$MEM345" "{\"level_kunci\":\"$(uuid99)\"}")"
+cek "kasir tak bisa mengunci level member" "V == 403" \
+  "$(status_code_body "$REISS105" PUT "/customer/$MEM345" "{\"level_kunci\":\"$SILVER345\"}")"
+api "$OWNER" PUT "/customer/$MEM345" "{\"level_kunci\":\"$SILVER345\"}" > /dev/null
+cek "level dikunci Silver menang atas belanja Gold" "V == 1" \
+  "$(st345 "$WA345" | jq 'if .level_nama=="Silver" and .level_dikunci then 1 else 0 end')"
+cek "member terkunci Silver tak lagi mendapat promo Gold" "V == 1" \
+  "$(jm345 "$I345" 9500 | jq 'if .sale.diskon==500 then 1 else 0 end')"
+cek "detail member menyebut level, kunci, dan tanggal lahir" "V == 1" \
+  "$(api "$OWNER" GET "/customer/$MEM345" | jq --arg s "$SILVER345" --arg t "1990-$LAIN345-15" 'if .status.level_nama=="Silver" and .level_kunci==$s and .tanggal_lahir==$t then 1 else 0 end')"
+
+# Ulang tahun: bulan lahir → sekali setahun.
+api "$OWNER" PUT "/customer/$MEM345" "{\"tanggal_lahir\":\"1990-$BLN345-01\",\"level_kunci\":null}" > /dev/null
+cek "bulan lahir: status ulang tahun aktif" "V == 1" "$(st345 "$WA345" | jq 'if .ulang_tahun then 1 else 0 end')"
+cek "promo ulang tahun 50% terpakai" "V == 1" \
+  "$(jm345 "$I345" 5000 | jq 'if .sale.diskon==5000 and .sale.pos.promo_nama=="Ultah 50" then 1 else 0 end')"
+cek "sesudah dipakai, status ulang tahun mati untuk tahun ini" "V == 1" "$(st345 "$WA345" | jq 'if .ulang_tahun==false then 1 else 0 end')"
+cek "promo ulang tahun kedua di tahun yang sama ditolak (total berubah)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --arg r "$(uuid99)" --arg w "$WA345" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:5000,client_ref:$r,customer_nama:"Member345",customer_wa:$w}')")"
+
+# Dua kasir serempak untuk member yang sama: tepat satu mendapat jatahnya.
+WB345="0813346$((RANDOM % 9000 + 1000))$((RANDOM % 9 + 1))"
+api "$OWNER" POST /customer "{\"nama\":\"Kembar345\",\"wa\":\"$WB345\",\"tanggal_lahir\":\"1995-$BLN345-20\"}" > /dev/null
+UL345=$(mktemp -d)
+for n in 1 2; do (jual344 "$I345" 5000 ".customer_nama=\"Kembar345\"|.customer_wa=\"$WB345\"" > "$UL345/$n.json") & done; wait
+cek "ulang tahun dari dua kasir serempak: tepat satu nota berpromo" "V == 1" \
+  "$(jq -s '[.[]|select(.sale.diskon==5000)]|length' "$UL345"/1.json "$UL345"/2.json)"
+cek "kasir yang kalah mendapat penolakan, bukan potongan ganda" "V == 1" \
+  "$(jq -s '[.[]|select(.sale == null)]|length' "$UL345"/1.json "$UL345"/2.json)"
+rm -rf "$UL345"
+
+cek "§345 aturan kasir dikembalikan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$VER345" '.versi=$v | {versi, aturan}' <<<"$ATUR345_ASLI")")"
+cek "§345 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_345")"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# §348 BIAYA OPERASIONAL & LABA RUGI (2026-12-11) — kas keluar laci berjenis,
+# biaya sekali/terbagi bulan, biaya rutin, biaya bersama dibagi menurut omzet.
+echo "── §348 Biaya operasional & laba rugi ──"
+B348="${TODAY:0:7}"
+BR348=$(api "$REISS105" GET /auth/me | jq -r '.user.branch_id')
+SHIFT348=$(api "$REISS105" GET /shift/aktif | jq -r .id)
+mutasi348() { jq -nc --arg s "$SHIFT348" --arg r "$(uuid99)" "{shift_id:\$s, client_ref:\$r, nominal:7000, alasan:\"Token listrik\"} + $1"; }
+cek "§348 kas keluar ber-jenis biaya TANPA kategori → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /shift/mutasi-kas "$(mutasi348 '{jenis:"keluar",jenis_keluar:"biaya"}')")"
+cek "§348 jenis kas keluar pada kas MASUK → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /shift/mutasi-kas "$(mutasi348 '{jenis:"masuk",jenis_keluar:"setoran"}')")"
+cek "§348 kategori biaya tanpa jenis biaya → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /shift/mutasi-kas "$(mutasi348 '{jenis:"keluar",jenis_keluar:"setoran",kategori_biaya:"listrik_air"}')")"
+MUT348=$(mutasi348 '{jenis:"keluar",jenis_keluar:"biaya",kategori_biaya:"listrik_air"}')
+KAS348=$(api "$REISS105" POST /shift/mutasi-kas "$MUT348" | jq -r .id)
+cek "§348 kas keluar biaya listrik dicatat kasir" "V == 1" "$([ -n "$KAS348" ] && [ "$KAS348" != null ] && echo 1 || echo 0)"
+cek "§348 pengulangan dengan jenis lain ditolak (409)" "V == 409" \
+  "$(status_code_body "$REISS105" POST /shift/mutasi-kas "$(jq -c '.jenis_keluar="setoran" | del(.kategori_biaya)' <<<"$MUT348")")"
+cek "§348 riwayat laci memuat jenis & kategori" "V == 1" \
+  "$(api "$OWNER" GET "/shift/$SHIFT348/mutasi-kas" | jq --arg i "$KAS348" '[.[]|select(.id==$i and .jenis_keluar=="biaya" and .kategori_biaya=="listrik_air")]|length')"
+
+DAFTAR348=$(api "$TFIN" GET "/biaya?bulan=$B348&branch_id=all")
+cek "§348 finance membaca daftar biaya; kas laci biaya ikut" "V == 1" \
+  "$(jq --arg i "$KAS348" '[.kas_laci[]|select(.id==$i and .jenis_keluar=="biaya" and .kategori_biaya=="listrik_air" and .nominal==7000)]|length' <<<"$DAFTAR348")"
+cek "§348 kas keluar lama (§342) tampil belum dipilah" "V == 1" \
+  "$(jq --arg i "$ID342" '[.kas_laci[]|select(.id==$i and .jenis_keluar==null)]|length' <<<"$DAFTAR348")"
+cek "§348 pilah kas: biaya tanpa kategori → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PATCH "/biaya/kas-laci/$ID342" '{"jenis_keluar":"biaya"}')"
+cek "§348 pilah kas tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" PATCH "/biaya/kas-laci/$ID342" '{"jenis_keluar":"setoran","kategori_biaya":null}')"
+cek "§348 kasir tak boleh memilah kas (403)" "V == 403" \
+  "$(status_code_body "$REISS105" PATCH "/biaya/kas-laci/$ID342" '{"jenis_keluar":"setoran","kategori_biaya":null}')"
+cek "§348 owner memilah kas §342 sebagai setoran" "V == 1" \
+  "$(api "$OWNER" PATCH "/biaya/kas-laci/$ID342" '{"jenis_keluar":"setoran","kategori_biaya":null}' | jq --arg i "$ID342" 'if .id==$i and .jenis_keluar=="setoran" and .kategori_biaya==null then 1 else 0 end')"
+
+REF348=$(uuid99)
+SEWA348=$(jq -nc --arg r "$REF348" --arg b "$BR348" --arg m "$B348" '{client_ref:$r, branch_id:$b, kategori:"sewa", nama:"Sewa ruko 1 tahun", nominal:1000000, bulan:$m, jumlah_bulan:12}')
+cek "§348 kasir tak boleh mencatat biaya (403)" "V == 403" "$(status_code_body "$REISS105" POST /biaya "$SEWA348")"
+cek "§348 bulan tak sah → 400" "V == 400" "$(status_code_body "$OWNER" POST /biaya "$(jq -c '.bulan="2026-13"' <<<"$SEWA348")")"
+cek "§348 jumlah bulan > 36 → 400" "V == 400" "$(status_code_body "$OWNER" POST /biaya "$(jq -c '.jumlah_bulan=37' <<<"$SEWA348")")"
+cek "§348 nominal pecahan sen ditolak (400)" "V == 400" "$(status_code_body "$OWNER" POST /biaya "$(jq -c '.nominal=10.005' <<<"$SEWA348")")"
+cek "§348 cabang tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" POST /biaya "$(jq -c --arg r "$(uuid99)" '.client_ref=$r' <<<"$SEWA348")")"
+SEWA348R=$(api "$TFIN" POST /biaya "$SEWA348")
+SEWAID348=$(jq -r .id <<<"$SEWA348R")
+cek "§348 sewa setahun: porsi bulan pertama = 1/12 dibulatkan ke bawah per sen" "V == 1" \
+  "$(jq 'if .porsi_bulan==83333.33 and .jumlah_bulan==12 and .nominal==1000000 and .kategori=="sewa" and (.dicatat_oleh|length)>0 then 1 else 0 end' <<<"$SEWA348R")"
+cek "§348 kiriman ulang yang sama → catatan yang sama" "V == 1" \
+  "$(api "$TFIN" POST /biaya "$SEWA348" | jq --arg i "$SEWAID348" 'if .id==$i then 1 else 0 end')"
+cek "§348 client_ref sama, isi beda → 409" "V == 409" \
+  "$(status_code_body "$TFIN" POST /biaya "$(jq -c '.nominal=999999' <<<"$SEWA348")")"
+BULAN_AKHIR348=$(python3 -c "y,m=map(int,'$B348'.split('-'));i=y*12+m-1+11;print(f'{i//12:04d}-{i%12+1:02d}')")
+cek "§348 sisa pembulatan jatuh di bulan terakhir (83.333,37)" "V == 1" \
+  "$(api "$OWNER" GET "/biaya?bulan=$BULAN_AKHIR348&branch_id=$BR348" | jq --arg i "$SEWAID348" '[.items[]|select(.id==$i and .porsi_bulan==83333.37)]|length')"
+cek "§348 sewa tak muncul sesudah 12 bulan" "V == 0" \
+  "$(api "$OWNER" GET "/biaya?bulan=$(python3 -c "y,m=map(int,'$B348'.split('-'));i=y*12+m-1+12;print(f'{i//12:04d}-{i%12+1:02d}')")&branch_id=all" | jq --arg i "$SEWAID348" '[.items[]|select(.id==$i)]|length')"
+
+BERSAMA348=$(jq -nc --arg r "$(uuid99)" --arg m "$B348" '{client_ref:$r, branch_id:null, kategori:"internet_telepon", nama:"Internet kantor pusat", nominal:300000, bulan:$m}')
+BSID348=$(api "$OWNER" POST /biaya "$BERSAMA348" | jq -r .id)
+cek "§348 biaya bersama (tanpa cabang) tercatat" "V == 1" \
+  "$(api "$OWNER" GET "/biaya?bulan=$B348&branch_id=$BR348" | jq --arg i "$BSID348" '[.items[]|select(.id==$i and .branch_id==null and .nominal==300000)]|length')"
+
+RUTIN348=$(api "$OWNER" POST /biaya/rutin "$(jq -nc --arg b "$BR348" '{branch_id:$b, kategori:"listrik_air", nama:"PLN bulanan", nominal_perkiraan:500000}')")
+RID348=$(jq -r .id <<<"$RUTIN348")
+cek "§348 biaya rutin dibuat (aktif)" "V == 1" "$(jq 'if .aktif==true and .nominal_perkiraan==500000 then 1 else 0 end' <<<"$RUTIN348")"
+cek "§348 rutin bulan ini tampil belum dicatat" "V == 1" \
+  "$(api "$OWNER" GET "/biaya?bulan=$B348&branch_id=all" | jq --arg i "$RID348" '[.rutin_belum[]|select(.id==$i)]|length')"
+CATAT348=$(jq -nc --arg r "$(uuid99)" --arg b "$BR348" --arg m "$B348" --arg ru "$RID348" '{client_ref:$r, branch_id:$b, kategori:"listrik_air", nama:"PLN bulanan", nominal:512345.5, bulan:$m, rutin_id:$ru}')
+cek "§348 rutin dicatat dengan nominal sebenarnya → 201" "V == 201" "$(status_code_body "$OWNER" POST /biaya "$CATAT348")"
+cek "§348 rutin yang sama dicatat dua kali sebulan → 409" "V == 409" \
+  "$(status_code_body "$OWNER" POST /biaya "$(jq -c --arg r "$(uuid99)" '.client_ref=$r' <<<"$CATAT348")")"
+cek "§348 rutin cabang berbeda → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /biaya "$(jq -c --arg r "$(uuid99)" '.client_ref=$r | .branch_id=null' <<<"$CATAT348")")"
+cek "§348 rutin tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" POST /biaya "$(jq -c --arg r "$(uuid99)" '.client_ref=$r | .branch_id=null' <<<"$CATAT348")")"
+cek "§348 sesudah dicatat, rutin tak lagi 'belum'" "V == 0" \
+  "$(api "$OWNER" GET "/biaya?bulan=$B348&branch_id=all" | jq --arg i "$RID348" '[.rutin_belum[]|select(.id==$i)]|length')"
+cek "§348 rutin dinonaktifkan (PUT)" "V == 1" \
+  "$(api "$OWNER" PUT "/biaya/rutin/$RID348" "$(jq -nc --arg b "$BR348" '{branch_id:$b, kategori:"listrik_air", nama:"PLN bulanan", nominal_perkiraan:500000, aktif:false}')" | jq 'if .aktif==false then 1 else 0 end')"
+cek "§348 daftar rutin memuat yang nonaktif" "V == 1" \
+  "$(api "$TFIN" GET /biaya/rutin | jq --arg i "$RID348" '[.[]|select(.id==$i and .aktif==false)]|length')"
+cek "§348 rutin tenant lain tak bisa diubah (404)" "V == 404" \
+  "$(status_code_body "$UJI260" PUT "/biaya/rutin/$RID348" '{"branch_id":null,"kategori":"sewa","nama":"x","nominal_perkiraan":1,"aktif":true}')"
+
+LR348=$(api "$TFIN" GET "/laporan/laba-rugi?bulan=$B348&branch_id=all")
+cek "§348 laba rugi: laba bersih = laba kotor − total biaya di tiap baris" "V == 1" \
+  "$(jq '[.cabang[], .total] | map(((.laba_bersih - (.laba_kotor - .total_biaya))|fabs) < 0.01 and ((.laba_kotor - (.pendapatan - .hpp))|fabs) < 0.01) | if all then 1 else 0 end' <<<"$LR348")"
+cek "§348 laba rugi: biaya bersama terbagi habis ke cabang" "V == 1" \
+  "$(jq 'if ((([.cabang[].biaya_bersama]|add // 0) - .bersama.total)|fabs) < 0.05 and .bersama.total >= 300000 then 1 else 0 end' <<<"$LR348")"
+cek "§348 laba rugi cabang: listrik = kas laci + rutin, sewa = porsi bulan ini" "V == 1" \
+  "$(jq --arg b "$BR348" '[.cabang[]|select(.branch_id==$b)][0] | ([.biaya[]|select(.kategori=="listrik_air")|.nominal][0] // 0) as $l | ([.biaya[]|select(.kategori=="sewa")|.nominal][0] // 0) as $s | if $l >= 519345.5 and $s >= 83333.33 then 1 else 0 end' <<<"$LR348")"
+cek "§348 laba rugi: total semua cabang = jumlah baris" "V == 1" \
+  "$(jq 'if ((([.cabang[].laba_bersih]|add // 0) - .total.laba_bersih)|fabs) < 0.05 then 1 else 0 end' <<<"$LR348")"
+cek "§348 laba rugi satu cabang = baris cabang itu di laporan semua" "V == 1" \
+  "$(api "$OWNER" GET "/laporan/laba-rugi?bulan=$B348&branch_id=$BR348" | jq --argjson semua "$LR348" --arg b "$BR348" '([$semua.cabang[]|select(.branch_id==$b)][0].laba_bersih) as $x | if ((.total.laba_bersih - $x)|fabs) < 0.01 then 1 else 0 end')"
+cek "§348 laba rugi: bulan tak sah → 400" "V == 400" "$(status_code "$OWNER" GET "/laporan/laba-rugi?bulan=2026-1")"
+cek "§348 kasir tak boleh membaca laba rugi (403)" "V == 403" "$(status_code "$REISS105" GET "/laporan/laba-rugi")"
+# Laba rugi memuat gaji per cabang; admin tak boleh melihat gaji (/gaji/* owner & HRD).
+cek "§348 admin tak boleh membaca laba rugi — memuat gaji (403)" "V == 403" "$(status_code "$TADM250" GET "/laporan/laba-rugi")"
+cek "§348 kasir tak boleh membaca biaya (403)" "V == 403" "$(status_code "$REISS105" GET "/biaya")"
+cek "§348 tenant lain tak melihat biaya kita" "V == 0" \
+  "$(api "$UJI260" GET "/biaya?bulan=$B348&branch_id=all" | jq --arg i "$SEWAID348" '[.items[]|select(.id==$i)]|length')"
+
+cek "§348 hapus biaya tenant lain → 404" "V == 404" "$(status_code "$UJI260" DELETE "/biaya/$BSID348")"
+cek "§348 hapus biaya bersama → 200" "V == 200" "$(status_code "$OWNER" DELETE "/biaya/$BSID348")"
+cek "§348 hapus ulang → 404" "V == 404" "$(status_code "$OWNER" DELETE "/biaya/$BSID348")"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# §349 JADWAL KERJA (2026-12-11) — template shift, grid per tanggal, salin
+# minggu, jadwal sendiri, dan penandanya di rekap absen (terlambat / di luar
+# jadwal). Gaji sengaja tidak membaca jadwal.
+echo "── §349 Jadwal kerja ──"
+hari349() { python3 -c "import datetime as d;print((d.date.fromisoformat('$1')+d.timedelta(days=$2)).isoformat())"; }
+SENIN349=$(python3 -c "import datetime as d;t=d.date.fromisoformat('$TODAY');print((t+d.timedelta(days=7-t.weekday())).isoformat())")
+KASIR349=$(api "$REISS105" GET /auth/me | jq -r '.user.sub')
+OWNERID349=$(api "$OWNER" GET /auth/me | jq -r '.user.sub')
+cek "§349 kasir tak boleh membuat shift (403)" "V == 403" \
+  "$(status_code_body "$REISS105" POST /jadwal-kerja/shift '{"nama":"X","jam_mulai":"07:00","jam_selesai":"15:00"}')"
+cek "§349 jam tak sah → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /jadwal-kerja/shift '{"nama":"X","jam_mulai":"24:00","jam_selesai":"08:00"}')"
+cek "§349 jam mulai = selesai → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /jadwal-kerja/shift '{"nama":"X","jam_mulai":"07:00","jam_selesai":"07:00"}')"
+cek "§349 kunci asing pada shift → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /jadwal-kerja/shift '{"nama":"X","jam_mulai":"07:00","jam_selesai":"15:00","warna":"merah"}')"
+# Mulai 00:00 bertoleransi 0: cap masuk kasir hari ini pasti sesudahnya.
+SH349=$(api "$THRD" POST /jadwal-kerja/shift '{"nama":"Dini 349","jam_mulai":"00:00","jam_selesai":"08:00","toleransi_telat_menit":0}')
+SHID349=$(jq -r .id <<<"$SH349")
+cek "§349 HRD membuat shift (aktif)" "V == 1" \
+  "$(jq 'if .nama=="Dini 349" and .jam_mulai=="00:00" and .aktif==true and .toleransi_telat_menit==0 then 1 else 0 end' <<<"$SH349")"
+SH349B=$(api "$OWNER" POST /jadwal-kerja/shift '{"nama":"Malam 349","jam_mulai":"22:00","jam_selesai":"06:00","toleransi_telat_menit":10}' | jq -r .id)
+cek "§349 shift lintas tengah malam diterima, daftar shift memuatnya" "V == 2" \
+  "$(api "$OWNER" GET /jadwal-kerja/shift | jq --arg a "$SHID349" --arg b "$SH349B" '[.[]|select(.id==$a or .id==$b)]|length')"
+cek "§349 shift tenant lain tak bisa diubah (404)" "V == 404" \
+  "$(status_code_body "$UJI260" PUT "/jadwal-kerja/shift/$SHID349" '{"nama":"x","jam_mulai":"01:00","jam_selesai":"02:00","toleransi_telat_menit":0,"aktif":true}')"
+
+sel349() { jq -nc --arg u "$1" --arg t "$2" --arg i "$3" --arg s "${4:-}" '{sel:[{user_id:$u,tanggal:$t,isi:$i} + (if $s=="" then {} else {shift_id:$s} end)]}'; }
+cek "§349 kasir tak boleh menyusun jadwal (403)" "V == 403" \
+  "$(status_code_body "$REISS105" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" libur)")"
+cek "§349 isi shift tanpa shift_id → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" shift)")"
+cek "§349 owner tak bisa dijadwalkan (404)" "V == 404" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(sel349 "$OWNERID349" "$TODAY" libur)")"
+cek "§349 karyawan tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" libur)")"
+cek "§349 sel ganda dalam satu kiriman → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(jq -nc --arg u "$KASIR349" --arg t "$TODAY" '{sel:[{user_id:$u,tanggal:$t,isi:"libur"},{user_id:$u,tanggal:$t,isi:"kosong"}]}')")"
+cek "§349 tanggal dua tahun ke depan → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$(hari349 "$TODAY" 800)" libur)")"
+
+# Hari ini LIBUR padahal kasir sudah absen masuk → hadir, di luar jadwal.
+cek "§349 jadwalkan kasir LIBUR hari ini" "V == 1" \
+  "$(api "$OWNER" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" libur)" | jq 'if .disimpan==1 and .dihapus==0 then 1 else 0 end')"
+BULAN349="${TODAY:0:7}"
+REKAP349() { api "$OWNER" GET "/absensi/rekap?bulan=$BULAN349&branch_id=all" | jq --arg u "$KASIR349" --arg t "$TODAY" '[.rows[]|select(.user_id==$u)][0] as $r | {r:$r, h:([$r.harian[]|select(.tanggal==$t)][0])}'; }
+R349=$(REKAP349)
+cek "§349 premis: kasir punya cap masuk hari ini" "V == 1" "$(jq 'if .h.status=="hadir" and .h.masuk!=null then 1 else 0 end' <<<"$R349")"
+cek "§349 rekap: hadir pada hari libur → di luar jadwal" "V == 1" \
+  "$(jq 'if .h.di_luar_jadwal==true and .h.jadwal.libur==true and .h.terlambat_menit==null and .r.di_luar_jadwal>=1 then 1 else 0 end' <<<"$R349")"
+# Hari ini shift 00:00 bertoleransi 0 → terlambat.
+cek "§349 ganti jadwal hari ini ke shift Dini" "V == 1" \
+  "$(api "$THRD" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$TODAY" shift "$SHID349")" | jq '.disimpan')"
+R349=$(REKAP349)
+cek "§349 rekap: masuk sesudah jam mulai → terlambat, bukan di luar jadwal" "V == 1" \
+  "$(jq 'if .h.terlambat_menit>0 and .h.di_luar_jadwal==false and .h.jadwal.nama_shift=="Dini 349" and .r.terlambat>=1 then 1 else 0 end' <<<"$R349")"
+cek "§349 jadwal saya (kasir) memuat shift hari ini" "V == 1" \
+  "$(api "$REISS105" GET /jadwal-kerja/saya | jq --arg t "$TODAY" '[.hari[]|select(.tanggal==$t and .jadwal.nama_shift=="Dini 349" and .jadwal.jam_mulai=="00:00")]|length')"
+cek "§349 jadwal saya: rentang > 42 hari → 400" "V == 400" \
+  "$(status_code "$REISS105" GET "/jadwal-kerja/saya?dari=$TODAY&sampai=$(hari349 "$TODAY" 50)")"
+# Template diubah → jadwal yang sudah tersusun TIDAK ikut berubah.
+cek "§349 ubah jam template shift" "V == 200" \
+  "$(status_code_body "$OWNER" PUT "/jadwal-kerja/shift/$SHID349" '{"nama":"Dini 349","jam_mulai":"01:00","jam_selesai":"08:00","toleransi_telat_menit":0,"aktif":true}')"
+cek "§349 grid: sel lama tetap jam salinannya (00:00)" "V == 1" \
+  "$(api "$OWNER" GET "/jadwal-kerja?dari=$TODAY&sampai=$TODAY&branch_id=all" | jq --arg u "$KASIR349" '[.sel[]|select(.user_id==$u and .jam_mulai=="00:00" and .shift_id!=null)]|length')"
+cek "§349 grid memuat kasir sebagai karyawan, bukan owner" "V == 1" \
+  "$(api "$OWNER" GET "/jadwal-kerja?dari=$TODAY&sampai=$TODAY&branch_id=all" | jq --arg u "$KASIR349" --arg o "$OWNERID349" 'if ([.karyawan[]|select(.user_id==$u)]|length)==1 and ([.karyawan[]|select(.user_id==$o)]|length)==0 then 1 else 0 end')"
+cek "§349 tenant lain tak melihat karyawan kita di grid" "V == 0" \
+  "$(api "$UJI260" GET "/jadwal-kerja?branch_id=all" | jq --arg u "$KASIR349" '[.karyawan[]|select(.user_id==$u)]|length')"
+cek "§349 kasir tak boleh membaca grid (403)" "V == 403" "$(status_code "$REISS105" GET /jadwal-kerja)"
+
+# Salin minggu: Senin depan → Senin sesudahnya.
+SENIN349B=$(hari349 "$SENIN349" 7)
+api "$OWNER" PUT /jadwal-kerja "$(jq -nc --arg u "$KASIR349" --arg a "$SENIN349" --arg b "$(hari349 "$SENIN349" 1)" --arg s "$SHID349" '{sel:[{user_id:$u,tanggal:$a,isi:"shift",shift_id:$s},{user_id:$u,tanggal:$b,isi:"libur"}]}')" > /dev/null
+SALIN349=$(jq -nc --arg a "$SENIN349" --arg b "$SENIN349B" '{dari:$a, ke:$b, jumlah_hari:7, branch_id:null, timpa:false}')
+cek "§349 salin minggu: dua sel tersalin" "V == 1" \
+  "$(api "$OWNER" POST /jadwal-kerja/salin "$SALIN349" | jq 'if .disalin>=2 and .dilewati==0 then 1 else 0 end')"
+cek "§349 salin ulang tanpa timpa: tak ada yang ditimpa" "V == 1" \
+  "$(api "$OWNER" POST /jadwal-kerja/salin "$SALIN349" | jq 'if .disalin==0 and .dilewati>=2 then 1 else 0 end')"
+cek "§349 salinan membawa isi sel asal" "V == 1" \
+  "$(api "$OWNER" GET "/jadwal-kerja?dari=$SENIN349B&sampai=$(hari349 "$SENIN349B" 6)&branch_id=all" | jq --arg u "$KASIR349" --arg t "$SENIN349B" --arg t2 "$(hari349 "$SENIN349B" 1)" 'if ([.sel[]|select(.user_id==$u and .tanggal==$t and .nama_shift=="Dini 349")]|length)==1 and ([.sel[]|select(.user_id==$u and .tanggal==$t2 and .libur)]|length)==1 then 1 else 0 end')"
+cek "§349 rentang asal & tujuan bertumpuk → 400" "V == 400" \
+  "$(status_code_body "$OWNER" POST /jadwal-kerja/salin "$(jq -c --arg b "$(hari349 "$SENIN349" 3)" '.ke=$b' <<<"$SALIN349")")"
+cek "§349 salin ke cabang tenant lain → 404" "V == 404" \
+  "$(status_code_body "$UJI260" POST /jadwal-kerja/salin "$(jq -c --arg b "$(api "$REISS105" GET /auth/me | jq -r .user.branch_id)" '.branch_id=$b' <<<"$SALIN349")")"
+cek "§349 shift dinonaktifkan" "V == 200" \
+  "$(status_code_body "$OWNER" PUT "/jadwal-kerja/shift/$SH349B" '{"nama":"Malam 349","jam_mulai":"22:00","jam_selesai":"06:00","toleransi_telat_menit":10,"aktif":false}')"
+cek "§349 shift nonaktif tak bisa dijadwalkan (400)" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /jadwal-kerja "$(sel349 "$KASIR349" "$SENIN349" shift "$SH349B")")"
+
+# Bersih-bersih: rekap kasir kembali ke aturan lama untuk uji sesudahnya.
+BERSIH349=$(jq -nc --arg u "$KASIR349" --arg t0 "$TODAY" --arg a "$SENIN349" --arg b "$(hari349 "$SENIN349" 1)" --arg c "$SENIN349B" --arg d "$(hari349 "$SENIN349B" 1)" \
+  '{sel:[$t0,$a,$b,$c,$d]|map({user_id:$u,tanggal:.,isi:"kosong"})}')
+cek "§349 kosongkan sel uji" "V == 5" "$(api "$OWNER" PUT /jadwal-kerja "$BERSIH349" | jq '.dihapus')"
+cek "§349 sesudah dikosongkan, rekap hari ini tanpa jadwal" "V == 1" \
+  "$(REKAP349 | jq 'if .h.jadwal==null and .h.terlambat_menit==null and .h.di_luar_jadwal==false then 1 else 0 end')"
+
+# §351 — UNDUH LAPORAN PER NOTA & EMAIL STOK HARIAN (2026-12).
+# ═══════════════════════════════════════════════════════════════════════════
+NOTA351=$(api "$OWNER" GET "/laporan/nota?branch_id=all")
+LAP351=$(api "$OWNER" GET "/laporan?branch_id=all")
+cek "§351 daftar per nota hari ini berisi nota" "V == 1" \
+  "$(jq 'if (.rows|length)>=1 and .terpotong==false and (.dari|length)==10 then 1 else 0 end' <<<"$NOTA351")"
+cek "§351 tiap baris lengkap (nomor, cabang, metode, angka)" "V == 0" \
+  "$(jq '[.rows[]|select((.nomor|type)!="string" or (.cabang|length)==0 or (.metode|type)!="string" or (.total|type)!="number" or (.subtotal|type)!="number" or (.dibatalkan|type)!="boolean")]|length' <<<"$NOTA351")"
+# Nota dibatalkan ikut di keduanya (laporan Penjualan pun menghitungnya), ditandai kolomnya sendiri.
+cek "§351 jumlah nota == jumlah transaksi laporan Penjualan" "V == 1" \
+  "$(jq -n --argjson n "$NOTA351" --argjson l "$LAP351" 'if ($n.rows|length)==$l.jumlah_transaksi then 1 else 0 end')"
+cek "§351 urut waktu (nota pertama paling awal)" "V == 1" \
+  "$(jq 'if ([.rows[].waktu] == ([.rows[].waktu]|sort)) then 1 else 0 end' <<<"$NOTA351")"
+CAB351=$(jq -r '.rows[0].cabang // ""' <<<"$NOTA351")
+CABID351=$(api "$OWNER" GET /cabang | jq -r --arg n "$CAB351" '[.[]|select(.nama==$n)][0].id // ""')
+cek "§351 saring satu cabang: semua baris cabang itu" "V == 0" \
+  "$(api "$OWNER" GET "/laporan/nota?branch_id=$CABID351" | jq --arg n "$CAB351" '[.rows[]|select(.cabang!=$n)]|length')"
+cek "§351 tanggal mustahil ditolak" "V == 400" "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-02-30")"
+cek "§351 rentang 93 hari ditolak (langit-langit pindaian)" "V == 400" \
+  "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-01-01&sampai=2026-04-03&branch_id=all")"
+cek "§351 rentang 92 hari diterima" "V == 200" \
+  "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-01-01&sampai=2026-04-02&branch_id=all")"
+cek "§351 tanggal awal sesudah tanggal akhir ditolak" "V == 400" \
+  "$(status_code "$OWNER" GET "/laporan/nota?dari=2026-03-02&sampai=2026-03-01")"
+cek "§351 finance boleh mengunduh per nota" "V == 200" "$(status_code "$TFIN" GET "/laporan/nota?branch_id=all")"
+cek "§351 kasir tak boleh mengunduh per nota" "V == 403" "$(status_code "$REISS105" GET "/laporan/nota")"
+cek "§351 tenant lain tak melihat nota tenant ini" "V == 0" \
+  "$(api "$UJI260" GET "/laporan/nota?branch_id=all" | jq --argjson n "$NOTA351" '[.rows[]?.id] - ([.rows[]?.id] - [$n.rows[].id]) | length')"
+
+ES351=$(api "$OWNER" GET /company/email-stok)
+cek "§351 email stok bawaan mati, jam 7, owner jadi penerima" "V == 1" \
+  "$(jq --arg e "$OWNER_EMAIL" 'if .aktif==false and .jam==7 and (.penerima|index($e))!=null and (.cabang|type)=="array" then 1 else 0 end' <<<"$ES351")"
+cek "§351 pratinjau: hanya bahan menipis/habis, habis lebih dulu" "V == 0" \
+  "$(jq '[.cabang[]|select((.bahan|length)==0 or ([.bahan[].status]|map(if .=="habis" then 0 else 1 end)) != ([.bahan[].status]|map(if .=="habis" then 0 else 1 end)|sort) or (.habis+.menipis)<(.bahan|length))]|length' <<<"$ES351")"
+EBR351=$(jq -r '.cabang[0].branch_id // ""' <<<"$ES351")
+if [ -n "$EBR351" ]; then
+  cek "§351 pratinjau cocok dengan layar Stok cabang itu" "V == 1" \
+    "$(jq -n --argjson e "$ES351" --argjson s "$(api "$OWNER" GET "/stok?branch_id=$EBR351")" \
+      '($e.cabang[0]) as $c | if ($c.habis==([$s[]|select(.status=="habis")]|length) and $c.menipis==([$s[]|select(.status=="menipis")]|length)) then 1 else 0 end')"
+fi
+cek "§351 admin boleh melihat pratinjau" "V == 200" "$(status_code "$TADM250" GET /company/email-stok)"
+cek "§351 kasir tak boleh melihat pratinjau" "V == 403" "$(status_code "$REISS105" GET /company/email-stok)"
+cek "§351 admin tak boleh menyalakan email stok" "V == 403" \
+  "$(status_code_body "$TADM250" PATCH /company '{"email_stok_aktif":true}')"
+cek "§351 pemilik menyalakan email stok" "V == 1" \
+  "$(api "$OWNER" PATCH /company '{"email_stok_aktif":true}' | jq 'if .emailStokAktif==true then 1 else 0 end')"
+cek "§351 pratinjau membaca setelan terbaru" "V == 1" \
+  "$(api "$OWNER" GET /company/email-stok | jq 'if .aktif==true then 1 else 0 end')"
+cek "§351 bukan boolean ditolak" "V == 400" "$(status_code_body "$OWNER" PATCH /company '{"email_stok_aktif":"ya"}')"
+cek "§351 pemilik mematikan lagi" "V == 1" \
+  "$(api "$OWNER" PATCH /company '{"email_stok_aktif":false}' | jq 'if .emailStokAktif==false then 1 else 0 end')"
 
 if BASE="$BASE" KASIR_QR="$REISS105" TENANT_LAIN_QR="$UJI260" node scripts/verify-pesan-meja.mjs; then
   cek "Pesanan QR, harga, batas cabang, otorisasi kasir dan pengiriman ulang" "V == 1" 1
@@ -19901,6 +20801,821 @@ else
   gagal "Verifikasi pesanan QR meja"
 fi
 
+echo "── §370 audit: eskalasi peran, gaji & cuti sendiri, kategori lintas tenant ──"
+# HRD tak bisa menaikkan dirinya; admin tak menyentuh HRD; non-owner tak
+# mengubah peran sendiri. (Temuan audit 2026-12: HRD → admin membuka omzet,
+# admin → hrd membuka seluruh gaji.)
+UHRD370=$(api "$THRD" GET /auth/me | jq -r '.user.sub')
+cek "§370 HRD mengubah perannya sendiri jadi admin → 403" "V == 403" \
+  "$(status_code_body "$THRD" PATCH "/karyawan/$UHRD370" '{"role":"admin"}')"
+cek "§370 …perannya tetap hrd" "V == 1" \
+  "$(api "$THRD" GET /auth/me | jq '(.user.role=="hrd")|if . then 1 else 0 end')"
+UADM370=$(api "$TADM250" GET /auth/me | jq -r '.user.sub')
+cek "§370 admin mengubah perannya sendiri jadi hrd → 403" "V == 403" \
+  "$(status_code_body "$TADM250" PATCH "/karyawan/$UADM370" '{"role":"hrd"}')"
+cek "§370 admin membuat akun HRD → 403" "V == 403" \
+  "$(status_code_body "$TADM250" POST /karyawan '{"nama":"H370","email":"hrd370@basooopa.id","password":"Hrd370Pass!","role":"hrd"}')"
+cek "§370 admin mengundang HRD → 403" "V == 403" \
+  "$(status_code_body "$TADM250" POST /karyawan/undang '{"email":"hrd370b@basooopa.id","role":"hrd"}')"
+cek "§370 admin mengganti password akun HRD → 403" "V == 403" \
+  "$(status_code_body "$TADM250" PATCH "/karyawan/$UHRD370" '{"password":"Diambil370!"}')"
+cek "§370 …HRD tetap bisa masuk dengan password lamanya" "V == 1" \
+  "$([ -n "$(login hrd325@basooopa.id 'Hrd325Pass!')" ] && echo 1 || echo 0)"
+cek "§370 owner tetap mengubah akun HRD (nama) → 200" "V == 200" \
+  "$(status_code_body "$OWNER" PATCH "/karyawan/$UHRD370" '{"nama":"HRD 325"}')"
+# Gaji sendiri: HRD tak mengatur setelan/kasbon/slipnya sendiri.
+cek "§370 HRD mengatur gajinya sendiri → 403" "V == 403" \
+  "$(status_code_body "$THRD" PUT "/gaji/karyawan/$UHRD370" "$SET326")"
+cek "§370 HRD memberi kasbon ke dirinya → 403" "V == 403" \
+  "$(status_code_body "$THRD" POST /gaji/kasbon "{\"user_id\":\"$UHRD370\",\"tanggal\":\"$(TZ=Asia/Jakarta date +%F)\",\"nominal\":1000,\"cicilan_per_periode\":1000}")"
+cek "§370 owner tetap mengatur gaji HRD (200)" "V == 200" \
+  "$(status_code_body "$OWNER" PUT "/gaji/karyawan/$UHRD370" "$SET326")"
+# Cuti sendiri: admin tak menyetujui pengajuannya sendiri; owner boleh.
+M370=$(python3 -c "import datetime;print((datetime.date.today()+datetime.timedelta(days=230)).isoformat())")
+P370=$(api "$TADM250" POST /pengajuan "{\"kategori\":\"izin\",\"tanggal_mulai\":\"$M370\",\"tanggal_selesai\":\"$M370\",\"alasan\":\"uji 370\"}" | jq -r '.id // ""')
+cek "§370 premis: admin mengajukan izin" "V == 1" "$([ -n "$P370" ] && echo 1 || echo 0)"
+cek "§370 admin menyetujui pengajuannya sendiri → 403" "V == 403" \
+  "$(status_code_body "$TADM250" PATCH "/pengajuan/$P370" '{"status":"disetujui"}')"
+cek "§370 owner memutus pengajuan admin → 200" "V == 200" \
+  "$(status_code_body "$OWNER" PATCH "/pengajuan/$P370" '{"status":"ditolak","alasan_tolak":"uji 370"}')"
+# Kategori menu milik tenant lain ditolak.
+KLAIN370=$(api "$UJI260" POST /kategori '{"nama":"Kategori Tenant Lain 370","sort_order":98}' | jq -r '.id // ""')
+cek "§370 premis: tenant lain punya kategori" "V == 1" "$([ -n "$KLAIN370" ] && echo 1 || echo 0)"
+cek "§370 menu ditautkan ke kategori tenant lain → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT "/menu/$MK_ID" "{\"nama\":\"Uji Kode Menu\",\"category_id\":\"$KLAIN370\",\"tipe\":\"regular\",\"mult\":2,\"harga_jual\":12000,\"komponen\":[]}")"
+
+# Kunci perangkat hanya untuk peran lantai (keputusan pemilik 2026-12-12).
+cek "§370 owner tak mendapat kunci perangkat → 403" "V == 403" \
+  "$(status_code_body "$OWNER" POST /auth/perangkat '{"nama":"HP owner 370"}')"
+cek "§370 HRD tak mendapat kunci perangkat → 403" "V == 403" \
+  "$(status_code_body "$THRD" POST /auth/perangkat '{"nama":"HP hrd 370"}')"
+cek "§370 kasir tetap mendapat kunci perangkat → 201" "V == 201" \
+  "$(status_code_body "$REISS105" POST /auth/perangkat '{"nama":"HP kasir 370"}')"
+
+echo "── §372 open bill: semua porsi ditagih; kurangi porsi = pembatalan (alasan + PIN) ──"
+# Keputusan pemilik 2026-12-12. Bill 3 porsi menu §336 (Rp10.000).
+B372=$(api "$REISS105" POST /open-bill "{\"customer_nama\":\"Tamu 372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":3}]}")
+BID372=$(echo "$B372" | jq -r '.id // ""'); IT372=$(echo "$B372" | jq -r '.items[0].id // ""')
+cek "§372 premis: bill 3 porsi tersimpan" "V == 1" "$([ -n "$IT372" ] && echo 1 || echo 0)"
+J372=$(api "$REISS105" POST /penjualan "{\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$BID372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1,\"open_bill_item_id\":\"$IT372\"}]}")
+cek "§372 bayar 1 dari 3 porsi bill → 409 porsi_bill_tak_cocok" "V == 1" \
+  "$(echo "$J372" | jq '(.sebab=="porsi_bill_tak_cocok")|if . then 1 else 0 end')"
+cek "§372 kurangi porsi 3 → 1 TANPA alasan → 400" "V == 400" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID372" "{\"items\":[{\"id\":\"$IT372\",\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§372 …alasan tanpa PIN (kasir) → 403" "V == 403" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID372" "{\"izin_batal\":{\"kategori\":\"pelanggan_batal\"},\"items\":[{\"id\":\"$IT372\",\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§372 …porsi tetap 3" "V == 3" "$(api "$REISS105" GET "/open-bill/$BID372" | jq '.items[0].qty')"
+cek "§372 menambah porsi tak butuh izin (3 → 4) → 200" "V == 200" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID372" "{\"items\":[{\"id\":\"$IT372\",\"menu_id\":\"$M336\",\"qty\":4}]}")"
+cek "§372 alasan + PIN → porsi 4 → 1 (200)" "V == 200" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BID372" "{\"izin_batal\":{\"kategori\":\"pelanggan_batal\",\"catatan\":\"tamu kenyang\",\"pin_owner\":\"$PIN_OWNER\"},\"items\":[{\"id\":\"$IT372\",\"menu_id\":\"$M336\",\"qty\":1}]}")"
+cek "§372 laporan: pengurangan tercatat (3 porsi, Rp30.000)" "V == 1" \
+  "$(api "$OWNER" GET "/laporan/void-refund?branch_id=all" | jq --arg i "$BID372" '[.rows[]|select(.sale_id==$i and .jenis=="batal_pesanan")]|((length==1) and (.[0].nominal==30000))|if . then 1 else 0 end')"
+cek "§372 bayar seluruh porsi bill → 201" "V == 201" \
+  "$(status_code_body "$REISS105" POST /penjualan "{\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$BID372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1,\"open_bill_item_id\":\"$IT372\"}]}")"
+
+echo "── §373 audit ronde 2: sisa keamanan ──"
+# Login GAGAL dihitung per AKUN lintas IP: 30 salah/jam → akun ditahan, bahkan
+# untuk password yang benar. Tiap IP hanya 6 salah (di bawah batas IP+email 10).
+E373="tebak373@example.com"
+cek "§373 premis: akun $E373 dibuat" "V == 201" \
+  "$(status_code_body "$OWNER" POST /karyawan "{\"nama\":\"Tebak 373\",\"email\":\"$E373\",\"password\":\"Benar373Pass!\",\"role\":\"admin\"}")"
+for i in $(seq 1 30); do
+  curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+    -H "X-Forwarded-For: 203.0.113.$((140 + i % 5))" -d "{\"email\":\"$E373\",\"password\":\"Salah373-$i\"}"
+done
+cek "§373 30 password salah lintas IP → akun ditahan (password benar pun 429)" "V == 429" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+      -H 'X-Forwarded-For: 203.0.113.150' -d "{\"email\":\"$E373\",\"password\":\"Benar373Pass!\"}")"
+# Tempat Sampah: hapus permanen hanya owner.
+cek "§373 admin kosongkan Tempat Sampah → 403" "V == 403" "$(status_code "$TADM250" POST /sampah/kosongkan)"
+# Pencarian member: wildcard LIKE di-escape, ketikan < 2 karakter kosong, dapur ditolak.
+cek "§373 member-cari '__' tak lagi mencocokkan semua member" "V == 0" \
+  "$(api "$OWNER" GET "/member-cari?q=__" | jq 'length')"
+cek "§373 member-cari '%%' tak lagi mencocokkan semua member" "V == 0" \
+  "$(api "$OWNER" GET "/member-cari?q=%25%25" | jq 'length')"
+cek "§373 member-cari 1 karakter → kosong" "V == 0" \
+  "$(api "$OWNER" GET "/member-cari?q=0" | jq 'length')"
+cek "§373 dapur membuka member-cari → 403" "V == 403" "$(status_code "$KIT269" GET "/member-cari?q=Bu")"
+# Hitung buta: daftar transaksi shift ikut tertutup (total+metode = kas sistem).
+SH373=$(api "$REISS105" GET /shift/aktif | jq -r '.id // ""')
+D373=$(api "$REISS105" GET "/shift/$SH373")
+cek "§373 premis: shift kasir REISS105 sedang hitung buta" "V == 1" \
+  "$(echo "$D373" | jq 'if .hitung_buta == true then 1 else 0 end')"
+cek "§373 hitung buta → daftar transaksi shift tak dikirim" "V == 0" \
+  "$(echo "$D373" | jq '.transaksi | length')"
+cek "§373 owner tetap melihat daftar transaksi shift itu" "V >= 1" \
+  "$(api "$OWNER" GET "/shift/$SH373" | jq '.transaksi | length')"
+
+echo "── §371 audit: undangan & pendaftaran butuh bukti pemilik inbox ──"
+# Tenant membuat akun ber-email X (password pilihannya); perusahaan lain
+# mengundang X. Akun buatan tenant TAK boleh melihat / menerima undangan itu.
+E371="incaran371@example.com"
+cek "§371 tenant lain membuat akun $E371 dgn password sendiri → 201" "V == 201" \
+  "$(status_code_body "$UJI260" POST /karyawan "{\"nama\":\"Palsu 371\",\"email\":\"$E371\",\"password\":\"Penyerang371!\",\"role\":\"admin\"}")"
+INV371=$(api "$OWNER" POST /karyawan/undang "{\"email\":\"$E371\",\"role\":\"admin\"}" | jq -r '.id // ""')
+cek "§371 premis: Basooopa mengundang $E371 sebagai admin" "V == 1" "$([ -n "$INV371" ] && echo 1 || echo 0)"
+TP371=$(login "$E371" 'Penyerang371!')
+cek "§371 akun buatan tenant tak melihat undangan perusahaan lain" "V == 0" \
+  "$(api "$TP371" GET /onboarding/status | jq '.undangan|length')"
+cek "§371 …dan tak bisa menerimanya → 403" "V == 403" \
+  "$(status_code "$TP371" POST "/onboarding/undangan/$INV371/terima")"
+cek "§371 …undangan tetap menunggu" "V == 1" \
+  "$(api "$OWNER" GET /karyawan/undangan | jq --arg e "$E371" '[.[]|select(.email==$e)]|length')"
+api "$OWNER" DELETE "/karyawan/undangan/$INV371" > /dev/null 2>&1 || true
+# Pre-account takeover: pendaftar pertama (penyerang) memilih password; pemilik
+# asli mendaftar sesudahnya — password PEMILIK yang berlaku.
+E371B="korban371@example.com"
+# Kode dari pendaftaran PERTAMA berangkat ke inbox pemilik asli (dev: ikut
+# dipulangkan); pemilik memakainya sesudah mendaftar ulang dgn passwordnya.
+# Ember pendaftaran sendiri (`batasRegister` 20/IP/jam) — pola §97b/§284.
+XFF371="X-Forwarded-For: 203.0.113.71"
+daftar371() { curl -s -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -H "$XFF371" -d "$1"; }
+K371=$(daftar371 "{\"nama\":\"Penyerang\",\"email\":\"$E371B\",\"password\":\"Penyerang371!\"}" | jq -r '.dev_verify_kode // ""')
+cek "§371 premis: kode verifikasi pendaftaran pertama tersedia (dev)" "V == 1" "$([ -n "$K371" ] && echo 1 || echo 0)"
+daftar371 "{\"nama\":\"Pemilik\",\"email\":\"$E371B\",\"password\":\"Pemilik371!\"}" > /dev/null
+curl -s -X POST "$BASE/api/auth/verify-email" -H 'Content-Type: application/json' -H "$XFF371" \
+  -d "{\"email\":\"$E371B\",\"kode\":\"$K371\"}" > /dev/null
+cek "§371 password pendaftar pertama (penyerang) ditolak → 401" "V == 401" \
+  "$(status_code_body "" POST /auth/login "{\"email\":\"$E371B\",\"password\":\"Penyerang371!\"}")"
+cek "§371 password pemilik (pendaftar terakhir) berlaku → 200" "V == 200" \
+  "$(status_code_body "" POST /auth/login "{\"email\":\"$E371B\",\"password\":\"Pemilik371!\"}")"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# §345 SAMBUNGAN TERAKUNTANSI — antrean keluar diuji terhadap penerima tiruan
+# ═══════════════════════════════════════════════════════════════════════════
+# Yang diuji di sini PENGIRIMnya: apa yang benar-benar berangkat di kawat, ke
+# mana, memakai kunci siapa, dan apa yang terjadi saat penerima menolak.
+# Penerima tiruannya (`scripts/penerima-tera-palsu.mjs`) memegang KONTRAK yang
+# sama dengan penerima asli di TeraKuntansi: bentuk kejadian tertutup, id sama
+# + isi sama = jawaban sama, isi beda = 409.
+#
+# Server WAJIB diboot dengan `TERA_AKUNTANSI_URL=http://127.0.0.1:3917` dan
+# `TERA_ENCRYPTION_KEY=<32 byte base64>`. Tanpa itu seksi ini GAGAL, bukan
+# dilewati: sambungan yang tak pernah diuji adalah pintu ke buku besar yang
+# tak dijaga siapa pun.
+echo "── §345 Sambungan TeraKuntansi ──"
+PORT345="${TERA_PORT_UJI:-3917}"
+T345="http://127.0.0.1:$PORT345"
+if [ "$(api "$OWNER" GET /integrasi/tera | jq -r '.tersedia // false')" != true ]; then
+  gagal "§345 server tak diboot dengan TERA_AKUNTANSI_URL=$T345 + TERA_ENCRYPTION_KEY — sambungan TeraKuntansi TAK TERUJI"
+else
+node scripts/penerima-tera-palsu.mjs "$PORT345" > /tmp/penerima345.log 2>&1 &
+PID345=$!
+for _ in $(seq 1 50); do curl -sf "$T345/__uji/kejadian" > /dev/null 2>&1 && break; sleep 0.2; done
+atur345()  { curl -s -X POST "$T345/__uji/atur" -H 'Content-Type: application/json' -d "$1" > /dev/null; }
+lihat345() { curl -s "$T345/__uji/kejadian"; }
+tera345()  { api "$OWNER" GET /integrasi/tera; }
+daftar345(){ api "$OWNER" GET /integrasi/tera/kejadian; }
+# Pengirim berputar tiap 5 detik; tiap penantian dibatasi 30 detik.
+tunggu345() { # tunggu345 <perintah penghasil JSON> <saringan jq → true>
+  local i
+  for i in $(seq 1 60); do
+    [ "$($1 | jq -r "$2" 2>/dev/null)" = true ] && { echo 1; return; }
+    sleep 0.5
+  done
+  echo 0
+}
+kunci345() { echo "tks_$(openssl rand -hex 8)_$(openssl rand -base64 60 | tr -d '+/=\n' | cut -c1-43)"; }
+jual345()  { # jual345 [jq tambahan pada badan]
+  api "$REISS105" POST /penjualan "$(jq -nc --arg m "$MX344" --arg r "$(uuid99)" \
+    '{items:[{menu_id:$m,qty:2}],is_dine_in:false,metode_bayar:"tunai",client_ref:$r}' | jq -c "${1:-.}")"
+}
+K1_345=$(kunci345); K2_345=$(kunci345)
+RAHASIA1_345=${K1_345:21}; RAHASIA2_345=${K2_345:21}
+
+# A. Gerbang: hanya pemilik. Kunci ini memberi hak menulis ke buku besar.
+cek "§345 premis: belum tersambung" "V == 1" "$(tera345 | jq 'if .tersambung==false and .petunjuk==null then 1 else 0 end')"
+cek "§345 kasir tak boleh melihat setelan sambungan → 403" "V == 403" "$(status_code "$REISS105" GET /integrasi/tera)"
+cek "§345 admin tak boleh melihat setelan sambungan → 403" "V == 403" "$(status_code "$TADM250" GET /integrasi/tera)"
+cek "§345 admin tak boleh memasang kunci → 403" "V == 403" \
+  "$(status_code_body "$TADM250" PUT /integrasi/tera "{\"kunci\":\"$K1_345\"}")"
+cek "§345 admin tak boleh memutus sambungan → 403" "V == 403" "$(status_code "$TADM250" DELETE /integrasi/tera)"
+cek "§345 admin tak boleh membaca daftar kejadian → 403" "V == 403" "$(status_code "$TADM250" GET /integrasi/tera/kejadian)"
+
+# B. Yang ditolak tidak tersimpan — dan tujuan pengiriman bukan isian.
+cek "§345 kunci berbentuk salah → 400" "V == 400" "$(status_code_body "$OWNER" PUT /integrasi/tera '{"kunci":"bukan-kunci"}')"
+cek "§345 badan membawa alamat tujuan sendiri → 400 (kunci asing ditolak)" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K1_345\",\"url\":\"http://127.0.0.1:1/curi\"}")"
+atur345 '{"kunci_sah":[],"mode":"posted"}'
+cek "§345 kunci yang ditolak TeraKuntansi → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K1_345\"}")"
+cek "§345 …dan tidak tersimpan" "V == 1" "$(tera345 | jq 'if .tersambung==false then 1 else 0 end')"
+
+# C. Menyambung: kunci diperiksa dulu, lalu tak pernah keluar lagi.
+atur345 "$(jq -nc --arg k "$K1_345" '{kunci_sah:[$k],ready:false,missing:["cash","revenue"]}')"
+SB345=$(api "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K1_345\"}")
+cek "§345 tersambung; pemetaan yang belum lengkap disampaikan" "V == 1" \
+  "$(jq 'if .tersambung and .siap==false and (.belum_dipetakan|length)==2 and .nama_tera=="PT Uji TeraKuntansi" then 1 else 0 end' <<<"$SB345")"
+cek "§345 petunjuk = awalan kunci (id kunci saja)" "V == 1" \
+  "$([ "$(jq -r .petunjuk <<<"$SB345")" = "${K1_345:0:20}" ] && echo 1 || echo 0)"
+cek "§345 balasan sambung tak memuat bagian rahasia kunci" "V == 0" "$(grep -c -- "$RAHASIA1_345" <<<"$SB345" || true)"
+cek "§345 status sambungan tak memuat bagian rahasia kunci" "V == 0" "$(tera345 | grep -c -- "$RAHASIA1_345" || true)"
+atur345 '{"ready":true,"missing":[]}'
+
+# D. Penjualan → satu kejadian, seimbang, tanpa data pelanggan.
+J345=$(jual345 '.customer_nama="Budi Rahasia345" | .catatan="titip345"')
+SID345=$(jq -r '.sale.id // ""' <<<"$J345"); NO345=$(jq -r '.sale.nomor // ""' <<<"$J345")
+TOT345=$(jq -r '.sale.total // 0' <<<"$J345")
+cek "§345 premis: penjualan tersimpan bersama nama pelanggannya" "V == 1" \
+  "$(api "$OWNER" GET "/penjualan/$SID345" | jq 'if .sale.customerNama=="Budi Rahasia345" then 1 else 0 end')"
+cek "§345 kejadian penjualan tiba di penerima" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.sale_id==\"$SID345\" and .isi.type==\"sale\")]|length==1")"
+EV345=$(lihat345 | jq -c --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)][0]')
+cek "§345 isinya: total, pajak, dan pembayaran sama dengan notanya" "V == 1" \
+  "$(jq --argjson j "$J345" 'if (.isi.delta.total|tonumber)==$j.sale.total and (.isi.delta.gross|tonumber)==$j.sale.subtotal
+      and (.isi.delta.tax|tonumber)==$j.sale.pb1Amount and (.isi.delta.payments|length)==1
+      and .isi.delta.payments[0].method=="cash" and (.isi.delta.payments[0].amount|tonumber)==$j.sale.total
+      and .isi.receipt_number==$j.sale.nomor and .isi.sequence==1 and .isi.currency=="IDR"
+      and (.isi.lines|length)==1 and .isi.lines[0].quantity=="2" then 1 else 0 end' <<<"$EV345")"
+cek "§345 uang dikirim sebagai teks dua desimal" "V == 1" \
+  "$(jq 'if ([.isi.delta.gross,.isi.delta.tax,.isi.delta.total,.isi.delta.cogs,.isi.delta.payments[0].amount]|all(test("^-?[0-9]+\\.[0-9]{2}$"))) then 1 else 0 end' <<<"$EV345")"
+cek "§345 dikirim memakai kunci perusahaan ini" "V == 1" "$([ "$(jq -r .kunci <<<"$EV345")" = "${K1_345:0:20}" ] && echo 1 || echo 0)"
+cek "§345 nama pelanggan & catatan TIDAK ikut terkirim" "V == 0" "$(lihat345 | grep -c 'Rahasia345\|titip345' || true)"
+cek "§345 layar pemilik: dibukukan, bernomor jurnal" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.nomor==\"$NO345\" and .status==\"terkirim\" and .jurnal==\"KSR/$NO345\")]|length==1")"
+cek "§345 daftar kejadian tak memuat kunci" "V == 0" "$(daftar345 | grep -c 'tks_' || true)"
+
+# E. Refund sebagian → SELISIHNYA saja, bertanda negatif.
+IT345=$(jq -r '.items[0].id' <<<"$J345")
+RF345=$(api "$OWNER" POST "/penjualan/$SID345/refund" "$(jq -nc --arg i "$IT345" --arg r "$(uuid99)" --arg p "$PIN_OWNER" \
+  '{client_ref:$r,items:[{sale_item_id:$i,qty:1}],pin_owner:$p}')")
+NOM345=$(jq -r '.nominal // 0' <<<"$RF345")
+cek "§345 premis: refund satu porsi berhasil" "V > 0" "$NOM345"
+cek "§345 kejadian refund tiba" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.sale_id==\"$SID345\" and .isi.type==\"refund\")]|length==1")"
+cek "§345 refund membawa selisih uangnya saja (negatif), urutan 2" "V == 1" \
+  "$(lihat345 | jq --arg s "$SID345" --argjson n "$NOM345" '[.kejadian[]|select(.isi.sale_id==$s and .isi.type=="refund")][0]
+      | if (.isi.delta.total|tonumber)==-$n and (.isi.delta.payments[0].amount|tonumber)==-$n and .isi.sequence==2 then 1 else 0 end')"
+
+# F. Hapus → pembalik sisa nota; pulih → membukukannya lagi.
+cek "§345 nota dihapus ke Tempat Sampah" "V == 200" "$(status_code "$OWNER" DELETE "/penjualan/$SID345")"
+cek "§345 kejadian hapus tiba" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.sale_id==\"$SID345\" and .isi.type==\"delete\")]|length==1")"
+cek "§345 jumlah seluruh kejadian nota yang dihapus = 0" "abs(V) < 0.001" \
+  "$(lihat345 | jq --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)|.isi.delta.total|tonumber]|add')"
+api "$OWNER" POST /sampah/pulihkan "{\"jenis\":\"penjualan\",\"key\":\"$SID345\"}" > /dev/null
+cek "§345 kejadian pulih tiba" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.sale_id==\"$SID345\" and .isi.type==\"restore\")]|length==1")"
+SISA345=$(api "$OWNER" GET "/penjualan/$SID345" | jq '.sale.total')
+cek "§345 INTI: jumlah seluruh kejadian = total nota sekarang (buku = kasir)" "abs(V - $SISA345) < 0.001" \
+  "$(lihat345 | jq --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)|.isi.delta.total|tonumber]|add')"
+cek "§345 …begitu juga uang per metode" "abs(V - $SISA345) < 0.001" \
+  "$(lihat345 | jq --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)|.isi.delta.payments[]|select(.method=="cash")|.amount|tonumber]|add')"
+cek "§345 empat kejadian, urutannya 1–4, masing-masing terkirim sekali" "V == 1" \
+  "$(lihat345 | jq --arg s "$SID345" '[.kejadian[]|select(.isi.sale_id==$s)] | if ([.[].isi.sequence]|sort)==[1,2,3,4] and ([.[].kali]|all(.==1)) then 1 else 0 end')"
+
+# G. Ditolak permanen → terlihat pemilik; kirim ulang memakai ID YANG SAMA.
+atur345 '{"mode":"422"}'
+NO2_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 kejadian yang ditolak penerima tampil sebagai ditolak" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.nomor==\"$NO2_345\" and .status==\"ditolak\" and (.keterangan|test(\"ditolak\")))]|length==1")"
+ID2_345=$(daftar345 | jq -r --arg n "$NO2_345" '[.[]|select(.nomor==$n)][0].id')
+cek "§345 hitungan ditolak di ringkasan" "V == 1" "$(tera345 | jq '.antrean.ditolak')"
+cek "§345 perusahaan LAIN tak bisa mengirim ulang kejadian ini → 404" "V == 404" \
+  "$(status_code "$UJI260" POST "/integrasi/tera/kejadian/$ID2_345/ulang")"
+cek "§345 perusahaan LAIN: daftar kejadiannya kosong" "V == 0" "$(api "$UJI260" GET /integrasi/tera/kejadian | jq 'length')"
+cek "§345 perusahaan LAIN: tidak ikut tersambung" "V == 1" \
+  "$(api "$UJI260" GET /integrasi/tera | jq 'if .tersambung==false and .petunjuk==null and .antrean.dibukukan==0 then 1 else 0 end')"
+cek "§345 kirim ulang kejadian yang TIDAK ditolak → 404" "V == 404" \
+  "$(status_code "$OWNER" POST "/integrasi/tera/kejadian/$(daftar345 | jq -r --arg n "$NO345" '[.[]|select(.nomor==$n)][0].id')/ulang")"
+cek "§345 id kejadian ngawur → 404" "V == 404" "$(status_code "$OWNER" POST /integrasi/tera/kejadian/bukan-uuid/ulang)"
+atur345 '{"mode":"posted"}'
+cek "§345 pemilik mengirim ulang → 200" "V == 200" "$(status_code "$OWNER" POST "/integrasi/tera/kejadian/$ID2_345/ulang")"
+cek "§345 …lalu dibukukan" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.id==\"$ID2_345\" and .status==\"terkirim\")]|length==1")"
+cek "§345 id kejadian di penerima = id baris antrean (tak pernah id baru)" "V == 1" \
+  "$(lihat345 | jq --arg i "$ID2_345" '[.kejadian[]|select(.id==$i)]|length')"
+
+# H. Ditahan di TeraKuntansi → diperiksa ulang dengan id yang sama.
+atur345 '{"mode":"held"}'
+NO3_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 kejadian yang ditahan tampil sebagai ditahan beserta alasannya" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.nomor==\"$NO3_345\" and .status==\"ditahan\" and (.keterangan|test(\"belum dipilih\")))]|length==1")"
+ID3_345=$(daftar345 | jq -r --arg n "$NO3_345" '[.[]|select(.nomor==$n)][0].id')
+cek "§345 hitungan ditahan di ringkasan" "V == 1" "$(tera345 | jq '.antrean.ditahan')"
+cek "§345 saringan ditahan hanya memuat yang ditahan" "V == 1" \
+  "$(api "$OWNER" GET '/integrasi/tera/kejadian?status=ditahan' | jq --arg i "$ID3_345" 'if length==1 and .[0].id==$i then 1 else 0 end')"
+cek "§345 saringan status tak dikenal → 400" "V == 400" "$(status_code "$OWNER" GET '/integrasi/tera/kejadian?status=semua')"
+atur345 '{"mode":"posted"}'
+cek "§345 periksa sekarang: satu kejadian ditanyakan lagi" "V == 1" \
+  "$(api "$OWNER" POST /integrasi/tera/kejadian/periksa-ditahan | jq '.diperiksa')"
+cek "§345 …dan statusnya ikut berubah jadi dibukukan" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.id==\"$ID3_345\" and .status==\"terkirim\" and .jurnal!=null)]|length==1")"
+cek "§345 penerima melihat id yang sama dua kali — satu kejadian, bukan dua" "V == 1" \
+  "$(lihat345 | jq --arg i "$ID3_345" '[.kejadian[]|select(.id==$i)] | if length==1 and .[0].kali==2 then 1 else 0 end')"
+cek "§345 perusahaan LAIN menekan periksa → tak menyentuh apa pun" "V == 0" \
+  "$(api "$UJI260" POST /integrasi/tera/kejadian/periksa-ditahan | jq '.diperiksa')"
+
+# I. Kunci dicabut di tengah jalan → tak ada yang hilang; ganti kunci → terkirim.
+atur345 '{"mode":"401"}'
+NO4_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 kunci ditolak: gangguannya tampil di setelan" "V == 1" \
+  "$(tunggu345 tera345 '(.galat // "")|test("Kunci sambungan ditolak")')"
+cek "§345 …kejadiannya TETAP menunggu (bukan ditolak, bukan dibuang)" "V == 1" \
+  "$(daftar345 | jq --arg n "$NO4_345" '[.[]|select(.nomor==$n and .status=="menunggu")]|length')"
+atur345 "$(jq -nc --arg k "$K2_345" '{kunci_sah:[$k],mode:"posted"}')"
+cek "§345 kunci lama (sudah dicabut) tak bisa dipasang lagi → 400" "V == 400" \
+  "$(status_code_body "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K1_345\"}")"
+SB2_345=$(api "$OWNER" PUT /integrasi/tera "{\"kunci\":\"$K2_345\"}")
+cek "§345 kunci pengganti terpasang, gangguan terhapus" "V == 1" \
+  "$(jq --arg p "${K2_345:0:20}" 'if .petunjuk==$p and .galat==null and .siap==true then 1 else 0 end' <<<"$SB2_345")"
+cek "§345 balasan ganti kunci tak memuat rahasia kunci mana pun" "V == 0" \
+  "$(grep -c -- "$RAHASIA1_345\|$RAHASIA2_345" <<<"$SB2_345" || true)"
+cek "§345 kejadian yang tertahan terkirim dengan kunci baru" "V == 1" \
+  "$(tunggu345 lihat345 "[.kejadian[]|select(.isi.receipt_number==\"$NO4_345\" and .kunci==\"${K2_345:0:20}\")]|length==1")"
+
+# J. Memutus: yang belum terkirim dibuang DENGAN hitungan; sesudahnya tak ada
+# yang ditulis ke antrean.
+atur345 '{"mode":"500"}'
+NO5_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 penerima gangguan: kejadian menunggu, penjualan tetap jalan" "V == 1" \
+  "$(tunggu345 daftar345 "[.[]|select(.nomor==\"$NO5_345\" and .status==\"menunggu\" and .percobaan>=1 and .keterangan!=null)]|length==1")"
+PT345=$(api "$OWNER" DELETE /integrasi/tera)
+cek "§345 putus: satu kejadian belum terkirim dibuang, dan itu dikatakan" "V == 1" "$(jq '.kejadian_dibuang' <<<"$PT345")"
+cek "§345 sesudah putus: tak tersambung, petunjuk kosong" "V == 1" \
+  "$(tera345 | jq 'if .tersambung==false and .petunjuk==null and .antrean.menunggu==0 then 1 else 0 end')"
+cek "§345 riwayat yang sudah dibukukan tetap terbaca" "V == 1" \
+  "$(daftar345 | jq --arg n "$NO345" '[.[]|select(.nomor==$n and .status=="terkirim")]|length|if .>=1 then 1 else 0 end')"
+JUM345=$(daftar345 | jq 'length')
+NO6_345=$(jual345 | jq -r '.sale.nomor // ""')
+cek "§345 premis: penjualan sesudah putus berhasil" "V == 1" "$([ -n "$NO6_345" ] && echo 1 || echo 0)"
+cek "§345 penjualan sesudah putus TIDAK masuk antrean" "V == $JUM345" "$(daftar345 | jq 'length')"
+cek "§345 putus dua kali → 404" "V == 404" "$(status_code "$OWNER" DELETE /integrasi/tera)"
+cek "§345 kirim ulang sesudah putus tak menghidupkan apa pun → 404" "V == 404" \
+  "$(status_code "$OWNER" POST "/integrasi/tera/kejadian/$ID2_345/ulang")"
+cek "§345 penerima tak pernah menerima kunci asing" "V == 1" \
+  "$(lihat345 | jq --arg a "${K1_345:0:20}" --arg b "${K2_345:0:20}" 'if ([.kejadian[].kunci]|all(.==$a or .==$b)) then 1 else 0 end')"
+kill "$PID345" 2> /dev/null || true
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════
+# §346 PERUSAHAAN ARAB SAUDI — negara per perusahaan: SAR, dua desimal, VAT 15%
+# ═══════════════════════════════════════════════════════════════════════════
+# Negara dipilih SEKALI saat perusahaan dibuat dan menurunkan mata uang,
+# pecahan uang, zona, dan jenis pajaknya. Yang diuji di sini lewat HTTP:
+#   - perusahaan Saudi lahir dengan zona Riyadh + VAT 15% menyala;
+#   - VAT dibulatkan ke HALALAH (15% × 12,50 = 1,88 — bukan 2, bukan 1,87);
+#   - diskon persen & refund sebagian menjaga halalah;
+#   - perusahaan Indonesia tak berubah apa pun;
+#   - kejadian ke TeraKuntansi membawa SAR + vat.
+echo "── §346 Perusahaan Arab Saudi (SAR, VAT 15%) ──"
+XFF346="X-Forwarded-For: 203.0.113.146"
+dv346() { # <email> <nama> → token sesi
+  local r k
+  r=$(curl -s -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -H "$XFF346" \
+    -d "{\"nama\":\"$2\",\"email\":\"$1\",\"password\":\"Rahasia346!\"}")
+  k=$(jq -r '.dev_verify_kode // ""' <<<"$r")
+  [ -z "$k" ] && return 0
+  curl -s -X POST "$BASE/api/auth/verify-email" -H 'Content-Type: application/json' -H "$XFF346" \
+    -d "{\"email\":\"$1\",\"kode\":\"$k\"}" | jq -r '.token // ""'
+}
+SUF346="$(date +%s)$RANDOM"
+TA346=$(dv346 "pemilik346-$SUF346@example.com" "Pemilik 346")
+cek "§346 premis: akun baru terverifikasi, tanpa perusahaan" "V == 1" \
+  "$([ -n "$TA346" ] && api "$TA346" GET /auth/me | jq 'if .company==null then 1 else 0 end' || echo 0)"
+PROF346='"nama":"Matam Uji 346","jenis_usaha":"kafe_kopi","alamat":"King Fahd Rd 346, Riyadh","telepon":"+966 50 123 4567"'
+cek "§346 negara di luar daftar → 400" "V == 400" \
+  "$(status_code_body "$TA346" POST /onboarding/perusahaan "{$PROF346,\"negara\":\"US\"}")"
+# `timezone` ikut dikirim dan HARUS diabaikan: zona Saudi dipasang dari negaranya.
+S346=$(api "$TA346" POST /onboarding/perusahaan "{$PROF346,\"negara\":\"SA\",\"timezone\":\"Asia/Makassar\"}")
+TO346=$(jq -r '.token // ""' <<<"$S346")
+cek "§346 sesi membawa negara SA + zona Riyadh" "V == 1" \
+  "$(jq 'if (.user.role=="owner" and .company.negara=="SA" and .company.timezone=="Asia/Riyadh") then 1 else 0 end' <<<"$S346")"
+CO346=$(api "$TO346" GET /company)
+cek "§346 GET /company: SA, Riyadh, VAT menyala di 15%" "V == 1" \
+  "$(jq 'if (.negara=="SA" and .timezone=="Asia/Riyadh" and .pb1Enabled==true and .pb1Rate==15) then 1 else 0 end' <<<"$CO346")"
+cek "§346 /auth/me memantulkan negara yang sama" "V == 1" \
+  "$(api "$TO346" GET /auth/me | jq 'if .company.negara=="SA" then 1 else 0 end')"
+cek "§346 PATCH /company tak menerima negara → 400" "V == 400" \
+  "$(status_code_body "$TO346" PATCH /company '{"negara":"ID"}')"
+cek "§346 …dan negaranya tetap SA" "V == 1" "$(api "$TO346" GET /company | jq 'if .negara=="SA" then 1 else 0 end')"
+cek "§346 perusahaan Indonesia: negara ID, tak tersentuh" "V == 1" \
+  "$(api "$OWNER" GET /company | jq 'if .negara=="ID" then 1 else 0 end')"
+cek "§346 …sesi Indonesia pun membawa negara ID" "V == 1" \
+  "$(api "$OWNER" GET /auth/me | jq 'if .company.negara=="ID" then 1 else 0 end')"
+
+# Menu berharga pecahan + kasir dengan gerbang wajibnya (absen → buka kasir).
+KAT346=$(api "$TO346" GET /kategori | jq -r '.[0].id // ""')
+CB346=$(api "$TO346" GET /cabang | jq -r '[.[]|select(.tipe=="store")][0].id // ""')
+M346=$(api "$TO346" POST /menu "{\"nama\":\"Qahwa 346\",\"category_id\":\"$KAT346\",\"harga_jual\":12.5,\"mult\":1}" | jq -r '.id // ""')
+cek "§346 premis: menu SAR 12,50 tersimpan dengan pecahannya" "V == 12.5" \
+  "$(api "$TO346" GET "/menu/$M346" | jq '.harga_jual // .hargaJual // 0')"
+EK346="kasir346-$SUF346@example.com"
+api "$TO346" POST /karyawan "{\"nama\":\"Kasir 346\",\"email\":\"$EK346\",\"password\":\"Kasir346Pass!\",\"role\":\"cashier\",\"branch_id\":\"$CB346\"}" > /dev/null
+K346=$(login "$EK346" "Kasir346Pass!")
+api "$K346" POST /absensi/saya '{"foto_url":"https://example.com/absen.jpg"}' > /dev/null
+api "$K346" POST /shift/buka '{"modal_awal":100.5}' > /dev/null
+jual346() { # jual346 <qty> [jq tambahan pada badan]
+  api "$K346" POST /penjualan "$(jq -nc --arg m "$M346" --arg r "$(uuid99)" --argjson q "$1" \
+    '{items:[{menu_id:$m,qty:$q}],is_dine_in:false,metode_bayar:"tunai",client_ref:$r}' | jq -c "${2:-.}")"
+}
+
+# A. VAT ke halalah.
+J1_346=$(jual346 1 '.+{uang_diterima:20}')
+cek "§346 1 × 12,50 → subtotal 12,50" "V == 12.5" "$(jq '.sale.subtotal // -1' <<<"$J1_346")"
+cek "§346 …VAT 15% = 1,88 (bukan 2 dan bukan 1,87)" "V == 1.88" "$(jq '.sale.pb1Amount // -1' <<<"$J1_346")"
+cek "§346 …total 14,38" "V == 14.38" "$(jq '.sale.total // -1' <<<"$J1_346")"
+cek "§346 uang tunai 20 diterima apa adanya" "V == 20" "$(jq '.sale.uangDiterima // -1' <<<"$J1_346")"
+# 1,50 × 15% = 0,225 → 0,23: titik tengah yang floating point gelincirkan ke 0,22.
+MB346=$(api "$TO346" POST /menu "{\"nama\":\"Tamr 346\",\"category_id\":\"$KAT346\",\"harga_jual\":1.5,\"mult\":1}" | jq -r '.id // ""')
+J1B_346=$(api "$K346" POST /penjualan "{\"items\":[{\"menu_id\":\"$MB346\",\"qty\":1}],\"is_dine_in\":false,\"metode_bayar\":\"tunai\",\"client_ref\":\"$(uuid99)\"}")
+cek "§346 1 × 1,50 → VAT 0,23 (titik tengah dibulatkan ke atas)" "V == 0.23" "$(jq '.sale.pb1Amount // -1' <<<"$J1B_346")"
+cek "§346 …total 1,73" "V == 1.73" "$(jq '.sale.total // -1' <<<"$J1B_346")"
+
+# B. Diskon persen + total yang dilihat kasir harus sama dengan hitungan server.
+J2_346=$(jual346 3 '.+{diskon_tipe:"persen",diskon_nilai:10,diskon_kategori:"member",total_dilihat:38.81}')
+S2_346=$(jq -r '.sale.id // ""' <<<"$J2_346")
+cek "§346 3 × 12,50 diskon 10% → diskon 3,75" "V == 3.75" "$(jq '.sale.diskon // -1' <<<"$J2_346")"
+cek "§346 …VAT atas 33,75 = 5,06" "V == 5.06" "$(jq '.sale.pb1Amount // -1' <<<"$J2_346")"
+cek "§346 …total 38,81" "V == 38.81" "$(jq '.sale.total // -1' <<<"$J2_346")"
+cek "§346 total_dilihat yang dibulatkan ke riyal utuh (39) → 409" "V == 409" \
+  "$(status_code_body "$K346" POST /penjualan "$(jq -nc --arg m "$M346" --arg r "$(uuid99)" \
+    '{items:[{menu_id:$m,qty:3}],is_dine_in:false,metode_bayar:"tunai",client_ref:$r,diskon_tipe:"persen",diskon_nilai:10,diskon_kategori:"member",total_dilihat:39}')")"
+
+# C. Refund satu dari tiga porsi: diskon & VAT menyusut sebanding, sampai halalah.
+IT2_346=$(jq -r '.items[0].id // ""' <<<"$J2_346")
+api "$TO346" POST "/penjualan/$S2_346/refund" "{\"alasan\":\"Uji 346\",\"items\":[{\"sale_item_id\":\"$IT2_346\",\"qty\":1}]}" > /dev/null
+D2_346=$(api "$TO346" GET "/penjualan/$S2_346")
+cek "§346 sesudah refund 1 porsi: subtotal 25" "V == 25" "$(jq '.sale.subtotal // -1' <<<"$D2_346")"
+cek "§346 …diskon 2,50" "V == 2.5" "$(jq '.sale.diskon // -1' <<<"$D2_346")"
+cek "§346 …VAT 3,37 (5,06 × 22,50 / 33,75)" "V == 3.37" "$(jq '.sale.pb1Amount // -1' <<<"$D2_346")"
+cek "§346 …total 25,87" "V == 25.87" "$(jq '.sale.total // -1' <<<"$D2_346")"
+cek "§346 …uang kembali 12,94 = total lama − total baru" "V == 12.94" "$(jq '.sale.refundTotal // -1' <<<"$D2_346")"
+
+# D. Kejadian ke TeraKuntansi membawa mata uang & jenis pajak negaranya.
+if [ "$(api "$TO346" GET /integrasi/tera | jq -r '.tersedia // false')" = true ]; then
+  node scripts/penerima-tera-palsu.mjs "$PORT345" > /tmp/penerima346.log 2>&1 &
+  PID346=$!
+  for _ in $(seq 1 50); do curl -sf "$T345/__uji/kejadian" > /dev/null 2>&1 && break; sleep 0.2; done
+  K346_KUNCI=$(kunci345)
+  # Penerima tiruan lahir tanpa kunci sah: tanpa ini PUT ditolak 400 dan lengan
+  # di bawah gagal karena PREMISNYA, bukan karena yang diujinya.
+  atur345 "$(jq -nc --arg k "$K346_KUNCI" '{kunci_sah:[$k],ready:true,missing:[],mode:"posted"}')"
+  cek "§346 premis: perusahaan Saudi tersambung ke TeraKuntansi" "V == 1" \
+    "$(api "$TO346" PUT /integrasi/tera "{\"kunci\":\"$K346_KUNCI\"}" | jq 'if .tersambung and .siap then 1 else 0 end')"
+  NO346=$(jual346 1 | jq -r '.sale.nomor // ""')
+  ada346() { lihat345 | jq --arg n "$NO346" '[.kejadian[]|select(.isi.receipt_number==$n)]|length==1'; }
+  cek "§346 kejadian penjualan Saudi sampai di penerima" "V == 1" "$(tunggu345 ada346 '.')"
+  E346=$(lihat345 | jq -c --arg n "$NO346" '[.kejadian[]|select(.isi.receipt_number==$n)][0].isi')
+  cek "§346 …mata uang SAR, pajak vat, zona Riyadh" "V == 1" \
+    "$(jq 'if (.currency=="SAR" and .tax_kind=="vat" and .timezone=="Asia/Riyadh") then 1 else 0 end' <<<"$E346")"
+  cek "§346 …nominalnya berdesimal: kotor 12.50, pajak 1.88, total 14.38" "V == 1" \
+    "$(jq 'if (.delta.gross=="12.50" and .delta.tax=="1.88" and .delta.total=="14.38") then 1 else 0 end' <<<"$E346")"
+  api "$TO346" DELETE /integrasi/tera > /dev/null
+  kill "$PID346" 2> /dev/null || true
+else
+  gagal "§346 server tak diboot dengan TERA_AKUNTANSI_URL — kejadian Saudi ke TeraKuntansi TAK TERUJI"
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════
+# §347 FAKTUR ZATCA — unit penerbit, faktur saat jual, nota kredit saat refund
+# ═══════════════════════════════════════════════════════════════════════════
+# Yang diuji PENERBITnya, terhadap API Fatoora TIRUAN (`scripts/zatca-palsu.ts`):
+#   - pendaftaran: data penjual → CSR → OTP → tiga dokumen contoh → aktif;
+#   - tiap penjualan Saudi melahirkan faktur bertanda + QR di transaksi yang sama;
+#   - refund/batal melahirkan NOTA KREDIT yang merujuk faktur asal;
+#   - nota yang sudah difakturkan tak bisa dihapus;
+#   - rantai ICV/PIH tak putus, urutan lapor = urutan terbit, juga saat ZATCA
+#     mati atau menolak;
+#   - kunci penanda & rahasia unit tak pernah keluar lewat API.
+# Server tiruan itu BUKAN ZATCA: lulus di sini bukti alurnya utuh, bukan bukti
+# kepatuhan. Kepatuhan dibuktikan langkah aktivasi terhadap sandbox ZATCA asli.
+#
+# Server WAJIB diboot dengan `ZATCA_URL=http://127.0.0.1:3918/e-invoicing/developer-portal`
+# dan `ZATCA_ENCRYPTION_KEY=<32 byte base64>`. Tanpa itu seksi ini GAGAL, bukan
+# dilewati.
+echo "── §347 Faktur ZATCA (Arab Saudi) ──"
+PORT347="${ZATCA_PORT_UJI:-3918}"
+Z347="http://127.0.0.1:$PORT347"
+if [ "$(api "$TO346" GET /zatca | jq -r '.tersedia // false')" != true ]; then
+  gagal "§347 server tak diboot dengan ZATCA_URL=$Z347/e-invoicing/developer-portal + ZATCA_ENCRYPTION_KEY — faktur ZATCA TAK TERUJI"
+else
+node --import tsx scripts/zatca-palsu.ts "$PORT347" > /tmp/zatca347.log 2>&1 &
+PID347=$!
+for _ in $(seq 1 150); do curl -sf "$Z347/__uji/keadaan" > /dev/null 2>&1 && break; sleep 0.2; done
+atur347()  { curl -s -X POST "$Z347/__uji/atur" -H 'Content-Type: application/json' -d "$1" > /dev/null; }
+z347()     { curl -s "$Z347/__uji/keadaan"; }
+st347()    { api "$TO346" GET /zatca; }
+unit347()  { st347 | jq -c --arg b "$CB346" '[.unit[]|select(.branch_id==$b)][0]'; }
+dok347()   { api "$TO346" GET /zatca/dokumen; }
+# Pelapor berputar tiap 5 detik; jeda ulang pertamanya 30 detik.
+tunggu347() { # tunggu347 <perintah penghasil JSON> <saringan jq → true> [detik]
+  local i
+  for i in $(seq 1 $(( ${3:-30} * 2 ))); do
+    [ "$($1 | jq -r "$2" 2>/dev/null)" = true ] && { echo 1; return; }
+    sleep 0.5
+  done
+  echo 0
+}
+status347() { echo "[.[]|select(.nomor==\"$1\" and .status==\"$2\")]|length==1"; }
+lapor347()  { # lapor347 <nomor> → catatan pelaporan TERAKHIR nomor itu di server tiruan
+  z347 | jq -c --arg n "$1" '[.catatan[]|select(.jalur=="/invoices/reporting/single" and .nomor==$n)][-1] // {}'
+}
+qr347() { # qr347 <qr base64> <tag> → nilai tag itu sebagai teks
+  python3 -c '
+import base64, sys
+b = base64.b64decode(sys.argv[1]); p = 0; tag = {}
+while p + 2 <= len(b):
+    tag[b[p]] = b[p + 2:p + 2 + b[p + 1]]; p += 2 + b[p + 1]
+sys.stdout.write(tag.get(int(sys.argv[2]), b"").decode("utf-8", "replace"))' "$1" "$2"
+}
+qrhex347() { # qrhex347 <qr base64> <tag> → nilai tag itu sebagai heksa (untuk tag biner)
+  python3 -c '
+import base64, sys
+b = base64.b64decode(sys.argv[1]); p = 0; tag = {}
+while p + 2 <= len(b):
+    tag[b[p]] = b[p + 2:p + 2 + b[p + 1]]; p += 2 + b[p + 1]
+sys.stdout.write(tag.get(int(sys.argv[2]), b"").hex())' "$1" "$2"
+}
+sama347() { [ "$1" = "$2" ] && echo 1 || echo 0; }
+PEN347='{"nama":"Matam Uji 346 & Co","nomorVat":"399999999900003","crn":"1010010000","bidangUsaha":"Food","jalan":"King Fahd Rd","noBangunan":"2322","distrik":"Al Olaya","kota":"Riyadh","kodePos":"12211"}'
+CBID347=$(api "$OWNER" GET /cabang | jq -r '[.[]|select(.tipe=="store")][0].id // ""')
+
+# A. Gerbang: hanya pemilik, hanya perusahaan Saudi, hanya cabang sendiri.
+cek "§347 premis: tersedia, berlaku untuk perusahaan Saudi, belum ada unit" "V == 1" \
+  "$(st347 | jq 'if (.tersedia and .berlaku and (.unit|length)>=1 and all(.unit[]; .status==null and .icv==0)) then 1 else 0 end')"
+cek "§347 kasir tak boleh melihat setelan ZATCA → 403" "V == 403" "$(status_code "$K346" GET /zatca)"
+cek "§347 kasir tak boleh mendaftarkan unit → 403" "V == 403" "$(status_code_body "$K346" PUT "/zatca/unit/$CB346" "$PEN347")"
+cek "§347 kasir tak boleh mengaktifkan unit → 403" "V == 403" "$(status_code_body "$K346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+cek "§347 kasir tak boleh memperbarui sertifikat unit → 403" "V == 403" "$(status_code_body "$K346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')"
+cek "§347 kasir tak boleh membaca arsip dokumen → 403" "V == 403" "$(status_code "$K346" GET /zatca/dokumen)"
+cek "§347 perusahaan Indonesia: tidak berlaku" "V == 1" "$(api "$OWNER" GET /zatca | jq 'if .berlaku==false then 1 else 0 end')"
+cek "§347 …dan tak bisa mendaftarkan unit → 409" "V == 409" "$(status_code_body "$OWNER" PUT "/zatca/unit/$CBID347" "$PEN347")"
+cek "§347 cabang milik perusahaan lain → 404" "V == 404" "$(status_code_body "$TO346" PUT "/zatca/unit/$CBID347" "$PEN347")"
+cek "§347 id cabang cacat → 404" "V == 404" "$(status_code_body "$TO346" PUT "/zatca/unit/bukan-uuid" "$PEN347")"
+
+# B. Draf: data penjual → kunci dibuat di server → CSR.
+cek "§347 nomor VAT salah bentuk → 400" "V == 400" \
+  "$(status_code_body "$TO346" PUT "/zatca/unit/$CB346" "$(jq -c '.nomorVat="123456789012345"' <<<"$PEN347")")"
+cek "§347 badan membawa alamat tujuan sendiri → 400 (kunci asing ditolak)" "V == 400" \
+  "$(status_code_body "$TO346" PUT "/zatca/unit/$CB346" "$(jq -c '.+{url:"http://127.0.0.1:9/curi"}' <<<"$PEN347")")"
+cek "§347 aktivasi sebelum data penjual diisi → 404" "V == 404" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+cek "§347 pembaruan sertifikat sebelum ada unit → 409" "V == 409" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')"
+D347=$(api "$TO346" PUT "/zatca/unit/$CB346" "$PEN347")
+cek "§347 data penjual tersimpan → unit draf" "V == 1" \
+  "$(jq --arg b "$CB346" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="draf" and .penjual.nomorVat=="399999999900003" and .icv==0)) then 1 else 0 end' <<<"$D347")"
+cek "§347 balasan TIDAK membawa kunci, CSR, rahasia, atau sertifikat" "V == 0" \
+  "$(grep -c -E 'BEGIN|PRIVATE|"kunci"|"csr"|"rahasia"|"sertifikat"|"secret"' <<<"$D347" || true)"
+cek "§347 unit draf bisa dihapus → 200" "V == 200" "$(status_code "$TO346" DELETE "/zatca/unit/$CB346")"
+cek "§347 …dan cabangnya kembali tanpa unit" "V == 1" "$(unit347 | jq 'if .status==null then 1 else 0 end')"
+api "$TO346" PUT "/zatca/unit/$CB346" "$PEN347" > /dev/null
+cek "§347 unit draf tak bisa 'diperbarui' sertifikatnya → 409" "V == 409" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')"
+cek "§347 …dan tak satu pun CSR berangkat ke ZATCA karenanya" "V == 0" "$(z347 | jq '.csr|length')"
+JD347=$(jual346 1)
+cek "§347 unit masih draf: penjualan tetap jalan, tanpa faktur" "V == 1" \
+  "$(jq 'if (has("fiskal") and .fiskal==null and (.sale.id|type)=="string") then 1 else 0 end' <<<"$JD347")"
+
+# Aktivasi: OTP → sertifikat kepatuhan → tiga dokumen contoh → sertifikat produksi.
+cek "§347 OTP bukan 6 angka → 400" "V == 400" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"12ab"}')"
+cek "§347 OTP salah → 400" "V == 400" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"000000"}')"
+cek "§347 …unit tetap draf dan sebabnya tercatat" "V == 1" \
+  "$(unit347 | jq 'if (.status=="draf" and (.galat|type)=="string" and (.galat|test("OTP"))) then 1 else 0 end')"
+cek "§347 …CSR yang berangkat bertanda-diri sah dan memuat nama unit" "V == 1" \
+  "$(z347 | jq 'if ((.csr|length)==1 and .csr[0].tandaDiriSah and .csr[0].otp=="000000" and (.csr[0].subjek|test("TeraKasir-"))) then 1 else 0 end')"
+atur347 '{"mode":"500"}'
+cek "§347 ZATCA mati saat aktivasi → 502, unit tetap draf" "V == 1" \
+  "$([ "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')" = 502 ] && unit347 | jq 'if .status=="draf" then 1 else 0 end' || echo 0)"
+atur347 '{"mode":"normal"}'
+A347=$(api "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')
+cek "§347 OTP benar → unit AKTIF, penghitung di 3 (tiga dokumen contoh)" "V == 1" \
+  "$(jq --arg b "$CB346" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="aktif" and .icv==3 and .galat==null and (.sertifikat_sampai|type)=="string")) then 1 else 0 end' <<<"$A347")"
+cek "§347 …balasan aktivasi pun tak membawa rahasia" "V == 0" \
+  "$(grep -c -E 'BEGIN|PRIVATE|"kunci"|"csr"|"rahasia"|"sertifikat"|"secret"|binarySecurityToken' <<<"$A347" || true)"
+cek "§347 …ZATCA menerima faktur, nota kredit, nota debit contoh — berurutan ICV 1,2,3" "V == 1" \
+  "$(z347 | jq 'if ([.catatan[]|select(.jalur=="/compliance/invoices")|[.jenis,.icv,.status]]==[["388","1",200],["381","2",200],["383","3",200]]) then 1 else 0 end')"
+cek "§347 …dan sertifikat produksi terbit sesudah ketiganya lolos" "V == 1" \
+  "$(z347 | jq 'if ([.kredensial[]|select(.jenis=="produksi")]|length)==1 and ([.kredensial[]|select(.jenis=="kepatuhan" and (.lolos|length)==3)]|length)==1 then 1 else 0 end')"
+cek "§347 unit aktif tak bisa diisi ulang datanya → 409" "V == 409" "$(status_code_body "$TO346" PUT "/zatca/unit/$CB346" "$PEN347")"
+cek "§347 unit aktif tak bisa dihapus → 404" "V == 404" "$(status_code "$TO346" DELETE "/zatca/unit/$CB346")"
+cek "§347 unit aktif tak bisa diaktifkan lagi → 409" "V == 409" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+
+# C. Penjualan → faktur bertanda + QR, lahir di transaksi yang sama.
+J347=$(jual346 1 '.+{uang_diterima:20}')
+S347=$(jq -r '.sale.id // ""' <<<"$J347"); NO347=$(jq -r '.sale.nomor // ""' <<<"$J347"); QR347=$(jq -r '.fiskal.qr // ""' <<<"$J347")
+cek "§347 penjualan Saudi memulangkan faktur: nomor = nomor nota, QR ada" "V == 1" \
+  "$(jq 'if (.fiskal.jenis=="faktur" and .fiskal.nomor==.sale.nomor and .fiskal.nomor_vat=="399999999900003" and (.fiskal.qr|length)>200 and .sale.total==14.38) then 1 else 0 end' <<<"$J347")"
+cek "§347 QR tag 1 = nama penjual terdaftar" "V == 1" "$(sama347 "$(qr347 "$QR347" 1)" "Matam Uji 346 & Co")"
+cek "§347 QR tag 2 = nomor VAT" "V == 1" "$(sama347 "$(qr347 "$QR347" 2)" "399999999900003")"
+cek "§347 QR tag 3 = waktu terbit setempat (tanpa zona)" "V == 1" \
+  "$(qr347 "$QR347" 3 | grep -c -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$' || true)"
+cek "§347 QR tag 4 = total 14.38" "V == 1" "$(sama347 "$(qr347 "$QR347" 4)" "14.38")"
+cek "§347 QR tag 5 = VAT 1.88" "V == 1" "$(sama347 "$(qr347 "$QR347" 5)" "1.88")"
+cek "§347 struk yang dibuka ulang membawa QR dan nomor VAT yang SAMA" "V == 1" \
+  "$(sama347 "$(api "$TO346" GET "/penjualan/$S347" | jq -r '(.fiskal.qr // "") + "|" + (.fiskal.nomor_vat // "")')" "$QR347|399999999900003")"
+cek "§347 faktur dilaporkan ke ZATCA oleh pelapor latar" "V == 1" "$(tunggu347 dok347 "$(status347 "$NO347" dilaporkan)")"
+cek "§347 …yang diterima ZATCA: faktur 388, ICV 4, total 14.38, VAT 1.88" "V == 1" \
+  "$(lapor347 "$NO347" | jq 'if (.jenis=="388" and .icv=="4" and .total=="14.38" and .vat=="1.88" and .status==200 and (.galat|length)==0) then 1 else 0 end')"
+DOK347=$(dok347 | jq -c --arg n "$NO347" '[.[]|select(.nomor==$n)][0]')
+ID347=$(jq -r '.id // ""' <<<"$DOK347")
+cek "§347 arsip: jenis faktur, ICV 4, total & VAT sama dengan nota, sekali kirim" "V == 1" \
+  "$(jq --arg b "$CB346" 'if (.jenis=="faktur" and .icv==4 and .total==14.38 and .vat==1.88 and .percobaan==1 and .branch_id==$b and (.dilaporkan|type)=="string") then 1 else 0 end' <<<"$DOK347")"
+XML347=$(curl -s "$BASE/api/zatca/dokumen/$ID347/xml" -H "Authorization: Bearer $TO346")
+cek "§347 XML bertanda bisa diunduh pemilik dan memuat nomor fakturnya" "V == 1" \
+  "$(grep -c -F "<cbc:ID>$NO347</cbc:ID>" <<<"$XML347" || true)"
+cek "§347 …XML-nya terurai (well-formed) dan bertanda tangan" "V == 1" \
+  "$(python3 -c 'import sys, xml.dom.minidom as m; d = m.parseString(sys.stdin.buffer.read()); print(1 if d.getElementsByTagName("ds:SignatureValue") else 0)' <<<"$XML347" 2> /dev/null || echo 0)"
+cek "§347 kasir tak boleh mengunduh XML → 403" "V == 403" "$(status_code "$K346" GET "/zatca/dokumen/$ID347/xml")"
+cek "§347 perusahaan lain tak bisa mengunduh XML → 404" "V == 404" "$(status_code "$OWNER" GET "/zatca/dokumen/$ID347/xml")"
+cek "§347 perusahaan lain tak melihat dokumennya di arsip" "V == 0" "$(api "$OWNER" GET /zatca/dokumen | jq 'length')"
+cek "§347 id dokumen cacat → 404" "V == 404" "$(status_code "$TO346" GET "/zatca/dokumen/bukan-uuid/xml")"
+
+# Diskon persen: faktur membawa potongan, totalnya tetap sama dengan nota.
+J347B=$(jual346 3 '.+{diskon_tipe:"persen",diskon_nilai:10,diskon_kategori:"member",total_dilihat:38.81}')
+S347B=$(jq -r '.sale.id // ""' <<<"$J347B"); NO347B=$(jq -r '.sale.nomor // ""' <<<"$J347B"); IT347B=$(jq -r '.items[0].id // ""' <<<"$J347B")
+cek "§347 nota berdiskon ikut difakturkan" "V == 1" "$(jq 'if (.fiskal.jenis=="faktur" and .sale.total==38.81) then 1 else 0 end' <<<"$J347B")"
+cek "§347 …dilaporkan" "V == 1" "$(tunggu347 dok347 "$(status347 "$NO347B" dilaporkan)")"
+cek "§347 …ZATCA menerima: kena pajak 33.75, VAT 5.06, total 38.81, ICV 5" "V == 1" \
+  "$(lapor347 "$NO347B" | jq 'if (.kenaPajak=="33.75" and .vat=="5.06" and .total=="38.81" and .icv=="5" and .status==200) then 1 else 0 end')"
+
+# D. Refund → nota kredit yang merujuk faktur asal.
+api "$TO346" POST "/penjualan/$S347B/refund" "{\"alasan\":\"Uji 347\",\"items\":[{\"sale_item_id\":\"$IT347B\",\"qty\":1}]}" > /dev/null
+cek "§347 refund 1 dari 3 porsi → nota kredit ${NO347B}-K1 dilaporkan" "V == 1" "$(tunggu347 dok347 "$(status347 "${NO347B}-K1" dilaporkan)")"
+cek "§347 …arsip: nota kredit 12,94 dengan VAT 1,69 (selisih nota sebelum−sesudah)" "V == 1" \
+  "$(dok347 | jq --arg n "${NO347B}-K1" 'if ([.[]|select(.nomor==$n)][0]|(.jenis=="nota_kredit" and .total==12.94 and .vat==1.69 and .icv==6)) then 1 else 0 end')"
+cek "§347 …ZATCA menerima 381 yang merujuk faktur asal beserta alasannya" "V == 1" \
+  "$(lapor347 "${NO347B}-K1" | jq --arg n "$NO347B" 'if (.jenis=="381" and .acuan==$n and .alasan=="Uji 347" and .total=="12.94" and .vat=="1.69" and .status==200) then 1 else 0 end')"
+api "$TO346" POST "/penjualan/$S347B/refund" "{\"alasan\":\"Uji 347 kedua\",\"items\":[{\"sale_item_id\":\"$IT347B\",\"qty\":1}]}" > /dev/null
+cek "§347 refund kedua → nota kredit ${NO347B}-K2 dilaporkan" "V == 1" "$(tunggu347 dok347 "$(status347 "${NO347B}-K2" dilaporkan)")"
+SISA347=$(api "$TO346" GET "/penjualan/$S347B" | jq '.sale.total // -1')
+cek "§347 …faktur − dua nota kredit = total nota sekarang, sampai halalah" "V == 1" \
+  "$(dok347 | jq --arg n "$NO347B" --argjson sisa "$SISA347" '([.[]|select(.nomor==$n+"-K1" or .nomor==$n+"-K2")|.total*100|round]|add) as $k | if (3881 - $k) == ($sisa*100|round) then 1 else 0 end')"
+cek "§347 …VAT nota kredit kedua = angka kasir (boleh selisih pembulatan dari 15%), tetap diterima" "V == 1" \
+  "$(lapor347 "${NO347B}-K2" | jq 'if (.jenis=="381" and .status==200 and (.galat|length)==0) then 1 else 0 end')"
+HAPUS347=$(api "$TO346" DELETE "/penjualan/$S347B")
+cek "§347 nota yang sudah difakturkan TIDAK bisa dihapus → pesan menyebut ZATCA" "V == 1" \
+  "$(jq 'if ((.error // "")|test("ZATCA")) then 1 else 0 end' <<<"$HAPUS347")"
+cek "§347 …statusnya 409" "V == 409" "$(status_code "$TO346" DELETE "/penjualan/$S347B")"
+cek "§347 …dan notanya masih ada" "V == 1" "$(api "$TO346" GET "/penjualan/$S347B" | jq --arg s "$S347B" 'if .sale.id==$s then 1 else 0 end')"
+# Batal seluruh nota = nota kredit sebesar fakturnya.
+api "$TO346" POST "/penjualan/$S347/batal" '{"kategori":"dobel_input","catatan":"Uji 347 batal"}' > /dev/null
+cek "§347 batal transaksi → nota kredit ${NO347}-K1 sebesar fakturnya (14,38 / 1,88)" "V == 1" \
+  "$(tunggu347 dok347 "[.[]|select(.nomor==\"${NO347}-K1\" and .status==\"dilaporkan\" and .total==14.38 and .vat==1.88)]|length==1")"
+# Nota yang dijual SEBELUM unit aktif tak punya faktur: refundnya tak menerbitkan apa pun.
+N347=$(dok347 | jq 'length')
+api "$TO346" POST "/penjualan/$S2_346/refund" "{\"alasan\":\"Uji 347 pra-aktif\",\"items\":[{\"sale_item_id\":\"$IT2_346\",\"qty\":1}]}" > /dev/null
+cek "§347 refund nota pra-aktivasi tak menerbitkan nota kredit" "V == $N347" "$(dok347 | jq 'length')"
+
+# E. Service: harus kena VAT; bila ya, ikut jadi biaya di faktur.
+atur_service347() { # <persen> <kena VAT: true|false>
+  api "$TO346" PUT /aturan-kasir "$(api "$TO346" GET /aturan-kasir | jq -c --argjson p "$1" --argjson k "$2" '.aturan.service_persen=$p | .aturan.service_kena_pb1=$k | {versi, aturan}')" > /dev/null
+}
+# Nota beraturan (service) wajib membawa total yang dilihat kasir.
+jual_makan347() { # <total yang dilihat kasir>
+  api "$K346" POST /penjualan "$(jq -nc --arg m "$M346" --arg r "$(uuid99)" --argjson t "$1" \
+    '{items:[{menu_id:$m,qty:1}],is_dine_in:true,metode_bayar:"tunai",client_ref:$r,total_dilihat:$t}')"
+}
+atur_service347 10 false
+# 12,50 + service 1,25 + VAT 1,88 (atas 12,50 saja) = 15,63: sah bagi kasir, tak sah bagi faktur.
+JS347=$(jual_makan347 15.63)
+cek "§347 service tanpa VAT → penjualan ditolak dengan sebab yang jelas" "V == 1" \
+  "$(jq 'if ((.error // "")|test("service")) and (has("sale")|not) then 1 else 0 end' <<<"$JS347")"
+atur_service347 10 true
+JS347=$(jual_makan347 15.81); NOS347=$(jq -r '.sale.nomor // ""' <<<"$JS347")
+cek "§347 service kena VAT: 12,50 + service 1,25 + VAT 2,06 = 15,81, difakturkan" "V == 1" \
+  "$(jq 'if (.sale.total==15.81 and .sale.pb1Amount==2.06 and .fiskal.jenis=="faktur") then 1 else 0 end' <<<"$JS347")"
+cek "§347 …dilaporkan" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOS347" dilaporkan)")"
+cek "§347 …ZATCA menerima kena pajak 13.75 (termasuk service)" "V == 1" \
+  "$(lapor347 "$NOS347" | jq 'if (.kenaPajak=="13.75" and .vat=="2.06" and .total=="15.81" and .status==200) then 1 else 0 end')"
+atur_service347 0 false
+
+# F. ZATCA mati: kasir tak menunggu, urutan lapor tetap urutan terbit.
+atur347 '{"mode":"500"}'
+JM1_347=$(jual346 1); NOM1_347=$(jq -r '.sale.nomor // ""' <<<"$JM1_347")
+cek "§347 ZATCA mati: penjualan tetap berhasil dan tetap berfaktur + QR" "V == 1" \
+  "$(jq 'if (.fiskal.jenis=="faktur" and (.fiskal.qr|length)>200) then 1 else 0 end' <<<"$JM1_347")"
+cek "§347 …dokumennya menunggu, sebabnya tercatat" "V == 1" \
+  "$(tunggu347 dok347 "[.[]|select(.nomor==\"$NOM1_347\" and .status==\"menunggu\" and .percobaan>=1 and (.keterangan|type)==\"string\")]|length==1" 15)"
+JM2_347=$(jual346 1); NOM2_347=$(jq -r '.sale.nomor // ""' <<<"$JM2_347")
+sleep 7
+cek "§347 …dokumen berikutnya TIDAK mendahului yang tertunda (belum dicoba)" "V == 1" \
+  "$(dok347 | jq --arg n "$NOM2_347" 'if ([.[]|select(.nomor==$n)][0]|(.status=="menunggu" and .percobaan==0)) then 1 else 0 end')"
+atur347 '{"mode":"normal"}'
+cek "§347 ZATCA pulih: yang tertunda terkirim sendiri" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOM1_347" dilaporkan)" 60)"
+cek "§347 …disusul dokumen berikutnya" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOM2_347" dilaporkan)" 30)"
+cek "§347 …ZATCA menerimanya menurut urutan terbit" "V == 1" \
+  "$(z347 | jq --arg a "$NOM1_347" --arg b "$NOM2_347" '[.catatan[]|select(.status==200)|.nomor] as $u | if ($u|index($a)) < ($u|index($b)) then 1 else 0 end')"
+
+# G. ZATCA menolak isi dokumen: tercatat, tak menahan penerusnya, bisa dikirim ulang.
+atur347 '{"mode":"tolak"}'
+JT347=$(jual346 1); NOT347=$(jq -r '.sale.nomor // ""' <<<"$JT347")
+cek "§347 ZATCA menolak → dokumen DITOLAK beserta sebabnya" "V == 1" \
+  "$(tunggu347 dok347 "[.[]|select(.nomor==\"$NOT347\" and .status==\"ditolak\" and (.keterangan|type)==\"string\" and (.catatan|length)>=1)]|length==1" 20)"
+IDT347=$(dok347 | jq -r --arg n "$NOT347" '[.[]|select(.nomor==$n)][0].id // ""')
+cek "§347 …terhitung di ringkasan cabang" "V == 1" "$(unit347 | jq 'if .dokumen.ditolak==1 then 1 else 0 end')"
+atur347 '{"mode":"peringatan"}'
+JP347=$(jual346 1); NOP347=$(jq -r '.sale.nomor // ""' <<<"$JP347")
+cek "§347 dokumen berikutnya tetap terkirim; peringatan ZATCA disimpan" "V == 1" \
+  "$(tunggu347 dok347 "[.[]|select(.nomor==\"$NOP347\" and .status==\"dilaporkan\" and (.catatan|length)==1)]|length==1" 20)"
+atur347 '{"mode":"normal"}'
+cek "§347 kasir tak boleh mengirim ulang → 403" "V == 403" "$(status_code "$K346" POST "/zatca/dokumen/$IDT347/ulang")"
+cek "§347 dokumen yang tidak ditolak tak bisa 'dikirim ulang' → 404" "V == 404" "$(status_code "$TO346" POST "/zatca/dokumen/$ID347/ulang")"
+cek "§347 pemilik mengirim ulang dokumen yang ditolak → 200" "V == 200" "$(status_code "$TO346" POST "/zatca/dokumen/$IDT347/ulang")"
+cek "§347 …dan kali ini diterima" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOT347" dilaporkan)" 20)"
+
+# H. Rantai: sepanjang seksi ini tak satu pun dokumen datang dengan ICV/PIH putus.
+cek "§347 rantai utuh: nol galat ICV/PIH di seluruh kiriman" "V == 0" \
+  "$(z347 | jq '[.catatan[]|.galat[]|select(test("ICV|PIH"))]|length')"
+cek "§347 …ICV dokumen yang diterima unik dan menaik" "V == 1" \
+  "$(z347 | jq '[.catatan[]|select(.jalur=="/compliance/invoices" or (.status==200 or .status==202))|.icv|tonumber] as $i | if (($i|unique|length)==($i|length) and ($i|length)>=12) then 1 else 0 end')"
+cek "§347 …arsip: penghitung unit = jumlah dokumen terbit + 3 contoh" "V == 1" \
+  "$(jq -n --argjson u "$(unit347)" --argjson n "$(dok347 | jq 'length')" 'if $u.icv == $n + 3 then 1 else 0 end')"
+
+# I. Kredensial ditolak: dicatat di UNIT (bukan menyalahkan dokumennya).
+atur347 '{"mode":"401"}'
+JK347=$(jual346 1); NOK347=$(jq -r '.sale.nomor // ""' <<<"$JK347")
+cek "§347 kredensial ditolak ZATCA → tercatat di unit" "V == 1" \
+  "$(tunggu347 unit347 '(.galat|type)=="string" and (.galat|test("Kredensial"))' 20)"
+cek "§347 …dokumennya tetap MENUNGGU, bukan ditolak" "V == 1" \
+  "$(dok347 | jq --arg n "$NOK347" 'if ([.[]|select(.nomor==$n)][0].status=="menunggu") then 1 else 0 end')"
+cek "§347 …dan kasir tetap bisa berjualan" "V == 1" "$(jual346 1 | jq 'if .fiskal.jenis=="faktur" then 1 else 0 end')"
+
+# K. PEMBARUAN SERTIFIKAT — jalan pulih unit yang kredensialnya ditolak.
+# Server tiruan mencabut semua kredensial yang SUDAH terbit (yang terbit
+# sesudahnya berlaku): meniru sertifikat yang kedaluwarsa atau dicabut. Antrean
+# unit ini sedang ditahan 15 menit oleh penolakan di I — dalam rentang seksi
+# ini yang bisa melepasnya hanya pembaruan sertifikat.
+atur347 '{"mode":"normal","cabut":true,"hariBerlaku":500}'
+U0_347=$(unit347); SAMPAI0_347=$(jq -r '.sertifikat_sampai // ""' <<<"$U0_347")
+cek "§347 premis pembaruan: unit aktif, kredensialnya tercatat ditolak, ada dokumen yang menunggu" "V == 1" \
+  "$(jq 'if (.status=="aktif" and (.galat|test("Kredensial")) and .dokumen.menunggu>=2) then 1 else 0 end' <<<"$U0_347")"
+cek "§347 …kalimat galatnya menunjuk ke pembaruan sertifikat" "V == 1" "$(jq 'if (.galat|test("Perbarui sertifikat")) then 1 else 0 end' <<<"$U0_347")"
+cek "§347 pembaruan: perusahaan Indonesia → 409" "V == 409" "$(status_code_body "$OWNER" POST "/zatca/unit/$CBID347/perbarui" '{"otp":"123456"}')"
+cek "§347 pembaruan: cabang milik perusahaan lain → 404" "V == 404" "$(status_code_body "$TO346" POST "/zatca/unit/$CBID347/perbarui" '{"otp":"123456"}')"
+cek "§347 pembaruan: OTP bukan 6 angka → 400" "V == 400" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"12ab"}')"
+cek "§347 pembaruan: badan membawa kunci sendiri → 400 (kunci asing ditolak)" "V == 400" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456","kunci":"-----BEGIN PRIVATE KEY-----"}')"
+NCSR0_347=$(z347 | jq '.csr|length')
+cek "§347 pembaruan: OTP salah → 400" "V == 400" "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"000000"}')"
+cek "§347 …unit TETAP aktif dengan sertifikat lama; catatan kredensialnya tak tertimpa; tak satu ICV pun terpakai" "V == 1" \
+  "$(unit347 | jq --arg s "$SAMPAI0_347" --argjson i "$(jq '.icv' <<<"$U0_347")" 'if (.status=="aktif" and .sertifikat_sampai==$s and .icv==$i and (.galat|test("Kredensial"))) then 1 else 0 end')"
+cek "§347 …CSR pembaruan berangkat: bertanda-diri sah, untuk nama unit yang SAMA dengan pendaftaran pertama" "V == 1" \
+  "$(z347 | jq --argjson n "$NCSR0_347" 'if ((.csr|length)==$n+1 and .csr[-1].tandaDiriSah and .csr[-1].otp=="000000" and .csr[-1].subjek==.csr[0].subjek) then 1 else 0 end')"
+atur347 '{"mode":"500"}'
+cek "§347 ZATCA mati saat pembaruan → 502, unit tetap aktif dengan sertifikat lama" "V == 1" \
+  "$([ "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')" = 502 ] && unit347 | jq --arg s "$SAMPAI0_347" 'if (.status=="aktif" and .sertifikat_sampai==$s) then 1 else 0 end' || echo 0)"
+atur347 '{"mode":"normal"}'
+JL347=$(jual346 1); QRL347=$(jq -r '.fiskal.qr // ""' <<<"$JL347")
+cek "§347 …dan kasir tetap berjualan: faktur bertanda kunci LAMA (QR tag 8 = milik faktur pertama)" "V == 1" \
+  "$([ -n "$(qrhex347 "$QRL347" 8)" ] && sama347 "$(qrhex347 "$QRL347" 8)" "$(qrhex347 "$QR347" 8)" || echo 0)"
+ICV1_347=$(unit347 | jq '.icv')
+P347=$(api "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')
+cek "§347 OTP benar → sertifikat BARU terpasang: aktif, galat hilang, masa berlaku maju, ICV +3" "V == 1" \
+  "$(jq --arg b "$CB346" --arg s "$SAMPAI0_347" --argjson i "$ICV1_347" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="aktif" and .galat==null and .sertifikat_sampai>$s and .icv==$i+3)) then 1 else 0 end' <<<"$P347")"
+cek "§347 …balasan pembaruan tak membawa kunci, CSR, rahasia, atau sertifikat" "V == 0" \
+  "$(grep -c -E 'BEGIN|PRIVATE|"kunci"|"csr"|"rahasia"|"sertifikat"|"secret"|binarySecurityToken' <<<"$P347" || true)"
+cek "§347 …ZATCA menguji tiga dokumen contoh BARU yang menyambung ICV unit" "V == 1" \
+  "$(z347 | jq --argjson i "$ICV1_347" 'if ([.catatan[]|select(.jalur=="/compliance/invoices")|[.jenis,(.icv|tonumber),.status]][-3:]==[["388",$i+1,200],["381",$i+2,200],["383",$i+3,200]]) then 1 else 0 end')"
+cek "§347 …dua sertifikat produksi untuk SATU unit: yang lama tercabut, yang baru berlaku" "V == 1" \
+  "$(z347 | jq '[.kredensial[]|select(.jenis=="produksi")] as $p | if (($p|length)==2 and ($p|map(.unit)|unique|length)==1 and ($p|map(.dicabut))==[true,false]) then 1 else 0 end')"
+cek "§347 antrean yang ditahan terkirim sendiri sesudah pembaruan (tanpa menunggu 15 menit)" "V == 1" \
+  "$(tunggu347 dok347 "$(status347 "$NOK347" dilaporkan)" 30)"
+cek "§347 …sampai habis: tak ada lagi dokumen yang menunggu" "V == 1" "$(tunggu347 unit347 '.dokumen.menunggu==0' 60)"
+cek "§347 …faktur bertanda sertifikat LAMA diterima lewat kredensial baru, utuh" "V == 1" \
+  "$(lapor347 "$NOK347" | jq 'if (.jenis=="388" and .status==200 and (.galat|length)==0) then 1 else 0 end')"
+cek "§347 …catatan galat unit tetap bersih sesudah antrean terkirim" "V == 1" "$(unit347 | jq 'if .galat==null then 1 else 0 end')"
+JB347=$(jual346 1); NOB347=$(jq -r '.sale.nomor // ""' <<<"$JB347"); QRB347=$(jq -r '.fiskal.qr // ""' <<<"$JB347")
+cek "§347 penjualan sesudah pembaruan: faktur bertanda kunci BARU (QR tag 8 berubah)" "V == 1" \
+  "$([ -n "$(qrhex347 "$QRB347" 8)" ] && [ "$(qrhex347 "$QRB347" 8)" != "$(qrhex347 "$QRL347" 8)" ] && echo 1 || echo 0)"
+cek "§347 …dilaporkan dan diterima ZATCA" "V == 1" "$(tunggu347 dok347 "$(status347 "$NOB347" dilaporkan)" 30)"
+cek "§347 …ICV-nya menyambung tepat sesudah tiga contoh pembaruan" "V == 1" \
+  "$(dok347 | jq --arg n "$NOB347" --argjson i "$ICV1_347" 'if ([.[]|select(.nomor==$n)][0].icv==$i+4) then 1 else 0 end')"
+cek "§347 struk faktur lama yang dibuka ulang tetap membawa QR aslinya" "V == 1" \
+  "$(sama347 "$(api "$TO346" GET "/penjualan/$S347" | jq -r '.fiskal.qr // ""')" "$QR347")"
+# Pembaruan KEDUA sambil kasir berjualan: dokumen contoh dan faktur berebut
+# nomor urut di rantai yang sama.
+( for _ in 1 2 3 4 5; do jual346 1 > /dev/null; done ) &
+PIDJ347=$!
+P2_347=$(api "$TO346" POST "/zatca/unit/$CB346/perbarui" '{"otp":"123456"}')
+wait "$PIDJ347" || true
+cek "§347 pembaruan kedua SAMBIL kasir berjualan → berhasil" "V == 1" \
+  "$(jq --arg b "$CB346" 'if ([.unit[]|select(.branch_id==$b)][0]|(.status=="aktif" and .galat==null)) then 1 else 0 end' <<<"$P2_347")"
+cek "§347 …semua faktur yang terbit selama itu dilaporkan" "V == 1" "$(tunggu347 unit347 '.dokumen.menunggu==0 and .dokumen.ditolak==0' 60)"
+cek "§347 …tiga sertifikat produksi, tetap satu unit" "V == 1" \
+  "$(z347 | jq '[.kredensial[]|select(.jenis=="produksi")] as $p | if (($p|length)==3 and ($p|map(.unit)|unique|length)==1) then 1 else 0 end')"
+cek "§347 unit yang sudah diperbarui tetap tak bisa diaktifkan ulang → 409" "V == 409" \
+  "$(status_code_body "$TO346" POST "/zatca/unit/$CB346/aktifkan" '{"otp":"123456"}')"
+# Rantai sesudah dua pembaruan — termasuk dokumen yang datang TIDAK berurutan.
+cek "§347 rantai sesudah pembaruan: nol galat ICV/PIH/sertifikat di seluruh kiriman" "V == 0" \
+  "$(z347 | jq '[.catatan[]|.galat[]|select(test("ICV|PIH|sertifikat"))]|length')"
+cek "§347 …satu rantai, tanpa nomor yang tak pernah datang, ujungnya = penghitung unit" "V == 1" \
+  "$(jq -n --argjson z "$(z347 | jq -c '.rantai')" --argjson u "$(unit347)" 'if (($z|length)==1 and $z[0].bolong==[] and $z[0].ujung==$u.icv and $z[0].jumlah==$u.icv) then 1 else 0 end')"
+cek "§347 …penghitung unit = dokumen terbit + 3 contoh × 3 pendaftaran" "V == 1" \
+  "$(jq -n --argjson u "$(unit347)" --argjson n "$(dok347 | jq 'length')" 'if $u.icv == $n + 9 then 1 else 0 end')"
+
+# J. Perusahaan Indonesia tak tersentuh.
+if declare -F jual345 > /dev/null; then
+  cek "§347 penjualan Indonesia: medan fiskal ada dan null" "V == 1" \
+    "$(jual345 | jq 'if (has("fiskal") and .fiskal==null and (.sale.id|type)=="string") then 1 else 0 end')"
+fi
+kill "$PID347" 2> /dev/null || true
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════
 # §309/§310 mengetuk rutenya SENDIRI, jadi jangkauannya berhenti di yang bisa

@@ -172,6 +172,57 @@ const KaryawanBody = z.object({
 /** kasir, tim, kitchen & bar terikat ke satu cabang — wajib punya lokasi kerja */
 const WAJIB_CABANG = new Set(["cashier", "tim", "kitchen", "bar"]);
 
+/**
+ * SIAPA BOLEH MEMBERI PERAN APA — penjaga eskalasi antarperan.
+ *
+ * Pintu `/karyawan/*` terbuka untuk owner, admin, dan HRD, dan dulu satu-satunya
+ * batasnya "bukan owner". Dua jalan pintas lahir dari celah itu:
+ *
+ * - SIAPA PUN bisa mengubah PERANNYA SENDIRI: HRD mem-PATCH dirinya jadi
+ *   `admin` (omzet, stok, laporan — yang sengaja ditutup `penjaga-hrd`), admin
+ *   mem-PATCH dirinya jadi `hrd` (seluruh gaji & kasbon). Peran dibaca ulang
+ *   dari `memberships` tiap permintaan, jadi berlaku seketika.
+ * - Admin bisa MEMBUAT akun `hrd` dengan password pilihannya, atau mengganti
+ *   password HRD yang ada, lalu masuk sebagai HRD — padahal penggajian
+ *   ditutup untuk admin (`app.ts`: "admin tidak").
+ *
+ * Karena itu, selain owner: peran sendiri tak bisa diubah, dan admin tak
+ * menyentuh akun HRD maupun memberi peran HRD.
+ */
+function pastikanBolehAturPeran(
+  auth: { role: string | null; sub: string },
+  target: { userId?: string; peranLama?: string | null },
+  peranBaru: string | undefined,
+) {
+  if (auth.role === "owner") return;
+  if (
+    target.userId === auth.sub &&
+    peranBaru !== undefined &&
+    peranBaru !== target.peranLama
+  ) {
+    throw new HTTPException(403, { message: "Peran sendiri hanya bisa diubah owner" });
+  }
+  if (auth.role === "admin" && (peranBaru === "hrd" || target.peranLama === "hrd")) {
+    throw new HTTPException(403, { message: "Akun & peran HRD hanya diatur owner" });
+  }
+  /*
+   * HRD = PERSONALIA STAF LANTAI (keputusan pemilik 2026-12-12). HRD yang
+   * boleh membuat akun admin/finance dengan password pilihannya bisa masuk
+   * sebagai akun itu dan membuka omzet — persis yang ditutup `penjaga-hrd`.
+   * Akun admin/finance/HRD lain diatur owner; profilnya sendiri tetap boleh.
+   */
+  if (auth.role === "hrd") {
+    const bukanStaf = (r: string | null | undefined) => r != null && !WAJIB_CABANG.has(r);
+    const diriSendiri = target.userId === auth.sub;
+    if (bukanStaf(peranBaru) && !(diriSendiri && peranBaru === target.peranLama)) {
+      throw new HTTPException(403, { message: "HRD hanya mengatur akun kasir, tim, kitchen & bar" });
+    }
+    if (!diriSendiri && bukanStaf(target.peranLama)) {
+      throw new HTTPException(403, { message: "HRD hanya mengatur akun kasir, tim, kitchen & bar" });
+    }
+  }
+}
+
 /** Undang karyawan via email (alur "menunggu diundang" — tanpa buat password). */
 const UndangBody = z.object({
   email: z.string().trim().toLowerCase().email("Email tidak valid"),
@@ -293,6 +344,7 @@ export const karyawanRoutes = new Hono<AppEnv>()
     if (body.role === "owner" && auth.role !== "owner") {
       throw new HTTPException(403, { message: "Hanya owner yang boleh menambah owner" });
     }
+    pastikanBolehAturPeran(auth, {}, body.role);
     if (WAJIB_CABANG.has(body.role)) {
       if (!body.branch_id) {
         throw new HTTPException(400, { message: "Kasir/Tim/Kitchen/Bar wajib punya cabang" });
@@ -392,6 +444,7 @@ export const karyawanRoutes = new Hono<AppEnv>()
     if (body.role === "owner" && auth.role !== "owner") {
       throw new HTTPException(403, { message: "Hanya owner yang boleh mengundang owner" });
     }
+    pastikanBolehAturPeran(auth, {}, body.role);
     if (WAJIB_CABANG.has(body.role)) {
       if (!body.branch_id) {
         throw new HTTPException(400, { message: "Kasir/Tim/Kitchen/Bar wajib punya cabang" });
@@ -651,6 +704,7 @@ export const karyawanRoutes = new Hono<AppEnv>()
         throw new HTTPException(403, { message: "Hanya owner yang boleh memberi peran owner" });
       }
     }
+    pastikanBolehAturPeran(auth, { userId, peranLama: member.role }, body.role);
 
     // Guard lintas-perusahaan: identitas login (email/password) & status aktif
     // ada di baris `users` GLOBAL yang dibagi ke SEMUA keanggotaan orang ini.
@@ -815,12 +869,19 @@ export const karyawanRoutes = new Hono<AppEnv>()
           .update(users)
           .set({
             ...(body.nama !== undefined && { nama: body.nama }),
-            ...(body.email !== undefined && { email: body.email }),
+            ...(body.email !== undefined && {
+              email: body.email,
+              // Alamat yang DIGANTI perusahaan belum dibuktikan pemilik inbox-nya.
+              emailDibuktikanAt: sql`case when ${users.email} = ${body.email} then ${users.emailDibuktikanAt} else null end`,
+            }),
             ...(aktifGlobal !== undefined && { isActive: aktifGlobal }),
             ...(body.password && {
               passwordHash: bcrypt.hashSync(body.password, 10),
               // Reset password oleh admin → cabut semua sesi karyawan (token lama batal).
               tokenVersion: sql`${users.tokenVersion} + 1`,
+              // Perusahaan kini tahu passwordnya → akun ini tak lagi bukti
+              // kepemilikan email (lihat `users.emailDibuktikanAt`).
+              emailDibuktikanAt: null,
             }),
           })
           .where(eq(users.id, userId));

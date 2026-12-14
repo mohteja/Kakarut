@@ -40,6 +40,54 @@ import { SRC, berkasTs } from "./util/sql-mentah";
  */
 const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
   [
+    "modules/ulasan/routes.ts",
+    {
+      situs: 1,
+      alasan:
+        "ULASAN PUBLIK: `sale_items` dibaca lewat `n.id`, nota yang BARU SAJA disaring " +
+        "`notaPublik` (deleted_at & dibatalkan_at IS NULL) di handler yang sama",
+    },
+  ],
+  [
+    "modules/piutang/routes.ts",
+    {
+      situs: 1,
+      alasan:
+        "riwayat PIUTANG menyambung `sales` HANYA untuk nama kasir nota (pelaku baris penjualan). " +
+        "Nota yang sudah dibatalkan/dibuang tetap bagian buku utang member — mutasi koreksinya " +
+        "ikut tampil, jadi menyaringnya justru membuat riwayat tak lagi menjumlah ke saldo",
+    },
+  ],
+  [
+    "modules/biaya/laba-rugi.ts",
+    {
+      situs: 1,
+      alasan:
+        "LABA RUGI: cabang yang sudah dinonaktifkan tetap punya penjualan & biaya di bulan-bulan " +
+        "lampau — barisnya wajib ikut, dan `isActive` dibaca untuk memilih penanggung biaya bersama " +
+        "serta cabang yang ditampilkan",
+    },
+  ],
+  [
+    "modules/tera/antrean.ts",
+    {
+      situs: 1,
+      alasan:
+        "uangBersihNota: dipanggil saat nota DIHAPUS atau DIPULIHKAN — baris `sales`-nya memang " +
+        "sedang (atau baru saja) ber-deletedAt, dan justru uang nota itulah yang harus dibalik di " +
+        "buku. Join ke `sales` di sana hanya mengurung perusahaannya, bukan memilih nota",
+    },
+  ],
+  [
+    "modules/sampah/routes.ts",
+    {
+      situs: 1,
+      alasan:
+        "PULIHKAN: membaca shift dari penjualan yang MEMANG sedang di Tempat Sampah — " +
+        "pagar shift-tertutup harus melihat baris terhapus itu, justru itu yang dipulihkan",
+    },
+  ],
+  [
     "modules/gaji/routes.ts",
     {
       situs: 2,

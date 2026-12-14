@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import jsQR from "jsqr";
-import { jarakMeter, type AbsenResult, type AbsensiRow } from "@kakarut/shared";
+import { jarakMeter, type AbsenResult, type AbsensiRow, type JadwalSayaDto } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, btnPrimary, btnSecondary, inputClass } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useBranch, type Cabang } from "../../context/BranchContext";
 import { PengajuanCutiSection } from "../../components/PengajuanCutiSection";
 import { api } from "../../lib/api";
-import { formatWaktu } from "../../lib/format";
+import { formatWaktu, hariIniWIB } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { BanIcon, CameraIcon, CircleCheckIcon, HandIcon, MapPinIcon, UserRoundIcon } from "lucide-react";
 
 /**
  * Koordinat perangkat (GPS) — untuk validasi radius absen di server. null bila
@@ -83,29 +85,29 @@ function RadiusPanel({ branch }: { branch?: Cabang }) {
   if (s.mode === "off")
     return box(
       "bg-stone-50 text-stone-500",
-      <>📍 {nama}: titik lokasi belum diatur — absen diterima tanpa batas lokasi.</>,
+      <><Ikon i={MapPinIcon} /> {nama}: titik lokasi belum diatur — absen diterima tanpa batas lokasi.</>,
     );
   if (s.mode === "denied")
     return box(
       "bg-amber-50 text-amber-800",
       <>
-        📍 <b>GPS belum aktif/diizinkan.</b> Izinkan akses lokasi di perangkat — absen di{" "}
+        <Ikon i={MapPinIcon} /> <b>GPS belum aktif/diizinkan.</b> Izinkan akses lokasi di perangkat — absen di{" "}
         {nama} dibatasi radius <b>{s.radius} m</b>.
       </>,
     );
   if (s.mode === "pending")
-    return box("bg-blue-50 text-blue-800", <>📍 Membaca lokasi… (radius {s.radius} m di {nama})</>);
+    return box("bg-blue-50 text-blue-800", <><Ikon i={MapPinIcon} /> Membaca lokasi… (radius {s.radius} m di {nama})</>);
   if (s.mode === "in")
     return box(
       "bg-green-50 font-medium text-green-800 ring-1 ring-green-200",
       <>
-        ✅ Dalam radius {nama} — jarak <b>{s.jarak} m</b> (maks {s.radius} m). Siap absen.
+        <Ikon i={CircleCheckIcon} /> Dalam radius {nama} — jarak <b>{s.jarak} m</b> (maks {s.radius} m). Siap absen.
       </>,
     );
   return box(
     "bg-red-50 font-medium text-red-700 ring-1 ring-red-200",
     <>
-      🚫 Di luar radius {nama} — jarak <b>{s.jarak} m</b> (maks {s.radius} m). Dekati lokasi
+      <Ikon i={BanIcon} /> Di luar radius {nama} — jarak <b>{s.jarak} m</b> (maks {s.radius} m). Dekati lokasi
       cabang dulu.
     </>,
   );
@@ -303,7 +305,7 @@ export function AbsenPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageTitle>🖐 Absen Karyawan</PageTitle>
+      <PageTitle><Ikon i={HandIcon} /> Absen Karyawan</PageTitle>
 
       {/* Deteksi radius cabang — untuk tim maupun kasir */}
       <RadiusPanel branch={branch} />
@@ -315,7 +317,7 @@ export function AbsenPage() {
             masuk ? "bg-green-50 ring-1 ring-green-200" : "bg-blue-50 ring-1 ring-blue-200"
           }`}
         >
-          <div className="text-4xl">{masuk ? "✅" : "👋"}</div>
+          <div className="text-4xl">{masuk ? <Ikon i={CircleCheckIcon} className="text-green-600" /> : "👋"}</div>
           <div className="mt-1 text-xl font-bold text-stone-800">
             {masuk ? "Selamat datang" : "Sampai jumpa"}, {hasil.nama}!
           </div>
@@ -391,7 +393,7 @@ export function AbsenPage() {
               disabled={absen.isPending}
               className={btnPrimary}
             >
-              {absen.isPending ? "Memproses…" : "📸 Ambil Foto & Absen"}
+              {absen.isPending ? "Memproses…" : <><Ikon i={CameraIcon} /> Ambil Foto & Absen</>}
             </button>
           </div>
         ) : (
@@ -421,7 +423,7 @@ export function AbsenPage() {
             disabled={absen.isPending}
             className={`${btnPrimary} mt-3 w-full py-3 text-base`}
           >
-            📸 Absen Sekarang (swafoto)
+            <Ikon i={CameraIcon} /> Absen Sekarang (swafoto)
           </button>
         </Card>
       )}
@@ -430,7 +432,7 @@ export function AbsenPage() {
       {mode === "idle" && bisaStasiun && (
         <Card className="p-5">
           <div className="mb-3 text-sm font-semibold text-stone-700">
-            🧑‍💼 Stasiun pindai karyawan
+            <Ikon i={UserRoundIcon} /> Stasiun pindai karyawan
           </div>
           <form onSubmit={onSubmitKode} className="space-y-3">
             <input
@@ -443,14 +445,14 @@ export function AbsenPage() {
               autoComplete="off"
             />
             <p className="text-center text-xs text-stone-400">
-              📸 Absen wajib disertai foto sebagai bukti kehadiran.
+              <Ikon i={CameraIcon} /> Absen wajib disertai foto sebagai bukti kehadiran.
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => void startCamera("scan")} className={btnSecondary}>
-                📷 Scan QR
+                <Ikon i={CameraIcon} /> Scan QR
               </button>
               <button type="submit" disabled={!kode.trim() || absen.isPending} className={btnPrimary}>
-                📸 Foto & Absen
+                <Ikon i={CameraIcon} /> Foto & Absen
               </button>
             </div>
           </form>
@@ -556,7 +558,59 @@ export function AbsenPage() {
 
       {/* Pengajuan cuti & libur — semua peran boleh mengajukan; owner/admin
           yang menyetujui dari halaman Rekap Absen. */}
+      <JadwalSaya />
+
       <PengajuanCutiSection />
     </div>
+  );
+}
+
+const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+/**
+ * JADWAL SAYA (2026-12-11) — dua minggu mulai Senin ini, dari
+ * `GET /jadwal-kerja/saya`. Disembunyikan bila belum pernah dijadwalkan:
+ * outlet yang tak memakai jadwal kerja tak perlu melihat kartu kosong.
+ */
+function JadwalSaya() {
+  const { data, error } = useQuery({
+    queryKey: ["jadwal-saya"],
+    queryFn: () => api<JadwalSayaDto>("/jadwal-kerja/saya"),
+  });
+  const hariIni = hariIniWIB();
+  if (error) {
+    return (
+      <Card className="mb-4 p-4">
+        <ErrorText error={error} />
+      </Card>
+    );
+  }
+  if (!data || !data.hari.some((h) => h.jadwal)) return null;
+  const tampil = data.hari.filter((h) => h.tanggal >= hariIni).slice(0, 7);
+  return (
+    <Card className="mb-4 p-4" data-testid="jadwal-saya">
+      <div className="mb-2 font-semibold text-stone-800">📅 Jadwal saya</div>
+      <ul className="divide-y divide-stone-100 text-sm">
+        {tampil.map((h) => (
+          <li
+            key={h.tanggal}
+            className={`flex justify-between py-1.5 ${h.tanggal === hariIni ? "font-semibold" : ""}`}
+          >
+            <span className="text-stone-600">
+              {HARI[new Date(`${h.tanggal}T12:00:00Z`).getUTCDay()]} {Number(h.tanggal.slice(8))}/
+              {Number(h.tanggal.slice(5, 7))}
+              {h.tanggal === hariIni && " (hari ini)"}
+            </span>
+            <span className={h.jadwal?.libur ? "text-stone-500" : h.jadwal ? "text-green-700" : "text-stone-400"}>
+              {!h.jadwal
+                ? "—"
+                : h.jadwal.libur
+                  ? "Libur"
+                  : `${h.jadwal.nama_shift} ${h.jadwal.jam_mulai}–${h.jadwal.jam_selesai}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

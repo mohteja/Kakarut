@@ -11,6 +11,8 @@ import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggal, hariIniWIB } from "../../lib/format";
 import { AreaCetak } from "../../components/AreaCetak";
+import { Ikon } from "../../components/Ikon";
+import { NotebookPenIcon, PrinterIcon } from "lucide-react";
 
 const LAIN = "__lain__";
 
@@ -178,7 +180,7 @@ export function LihatMenuPage() {
               }}
               className={btnSecondary}
             >
-              🖨 Cetak Menu
+              <Ikon i={PrinterIcon} /> Cetak Menu
             </button>
             <button
               onClick={() => {
@@ -187,7 +189,7 @@ export function LihatMenuPage() {
               }}
               className={btnSecondary}
             >
-              📝 Cetak Kertas Pesanan
+              <Ikon i={NotebookPenIcon} /> Cetak Kertas Pesanan
             </button>
             {dirty && (
               <button onClick={simpanUrutan} disabled={simpan.isPending} className={btnPrimary}>

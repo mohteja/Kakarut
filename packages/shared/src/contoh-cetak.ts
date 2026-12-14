@@ -124,6 +124,7 @@ export function contohStruk(opts: OpsiContohStruk): SaleResult {
     })),
     branch_nama: opts.branchNama,
     kasir: opts.kasir ?? "Contoh Kasir",
+    fiskal: null,
   };
 }
 

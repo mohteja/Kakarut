@@ -13,6 +13,8 @@ import {
 } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
 import { api } from "../../lib/api";
+import { Ikon } from "../../components/Ikon";
+import { BookTextIcon } from "lucide-react";
 
 interface FormState {
   id?: string;
@@ -207,7 +209,7 @@ export function SupplierPage() {
                   to={`/pengaturan/supplier/${s.id}`}
                   className="text-sm font-medium text-stone-600 hover:underline"
                 >
-                  📒 Kartu
+                  <Ikon i={BookTextIcon} /> Kartu
                 </Link>
                 <button
                   onClick={() =>

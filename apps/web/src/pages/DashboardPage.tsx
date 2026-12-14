@@ -11,23 +11,27 @@ import {
   type StokRowDto,
 } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, Spinner, StatCard, StatusBadge, tdClass, thClass } from "../components/ui";
+import { PemilihLokasi } from "../components/PemilihLokasi";
+import { Istilah } from "../components/Istilah";
 import { PanduanAwal } from "../components/PanduanAwal";
 import { useAuth } from "../context/AuthContext";
 import { labelCabang, useBranch } from "../context/BranchContext";
 import { api } from "../lib/api";
 import { formatAngka, formatRupiah, formatTanggal, hariIniWIB } from "../lib/format";
+import { Ikon } from "../components/Ikon";
+import { FactoryIcon, FlameIcon, HourglassIcon, PackageCheckIcon, ShoppingCartIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
 
 /**
  * Kartu "perlu perhatian": jumlah + tautan ke halaman terkait; menyala bila
  * > 0. to=null → kartu info saja (halamannya di luar divisi lokasi saat ini).
  */
-function AttnCard({ to, ikon, label, jumlah, satuan, aktif }: { to: string | null; ikon: string; label: string; jumlah: number; satuan: string; aktif: boolean }) {
+function AttnCard({ to, ikon, label, jumlah, satuan, aktif }: { to: string | null; ikon: LucideIcon; label: string; jumlah: number; satuan: string; aktif: boolean }) {
   const kelas = `flex items-center gap-3 rounded-xl border p-4 shadow-sm transition ${
     aktif ? "border-orange-300 bg-orange-50" : "border-stone-200 bg-white"
   }`;
   const isi = (
     <>
-      <span className="text-2xl">{ikon}</span>
+      <Ikon i={ikon} className={`text-2xl ${aktif ? "text-orange-600" : "text-stone-400"}`} />
       <div className="min-w-0">
         <div className={`text-2xl font-bold ${aktif ? "text-orange-600" : "text-stone-700"}`}>
           {formatAngka(jumlah)} <span className="text-sm font-normal text-stone-400">{satuan}</span>
@@ -81,7 +85,7 @@ function SelisihMenungguKartu() {
     return (
       <Card className="mb-4 border-amber-300 bg-amber-50 p-4">
         <div className="text-sm font-bold text-amber-900">
-          ⚠ Jumlah selisih kas yang menunggu <b>tidak terbaca</b>
+          <Ikon i={TriangleAlertIcon} /> Jumlah selisih kas yang menunggu <b>tidak terbaca</b>
         </div>
         <ErrorText error={gagal} />
         <div className="mt-1 text-sm text-amber-900">
@@ -103,7 +107,7 @@ function SelisihMenungguKartu() {
     <Card className="mb-4 border-red-300 bg-red-50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-sm font-bold text-red-800">
-          ⏳ {formatAngka(data.menunggu)} selisih kas menunggu keputusan Anda
+          <Ikon i={HourglassIcon} /> {formatAngka(data.menunggu)} selisih kas menunggu keputusan Anda
           {data.terpotong ? "+" : ""}
         </div>
         <Link
@@ -246,31 +250,16 @@ export function DashboardPage() {
 
       {/* Dari Kantor: pilih cabang yang dilihat (penjualan, stok, kiriman) */}
       {dariKantor && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          <button
-            onClick={() => setLihat("all")}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium ${
-              lihat === "all"
-                ? "bg-orange-600 text-white"
-                : "bg-white text-stone-600 hover:bg-stone-100"
-            }`}
-          >
-            🏢 Semua lokasi
-          </button>
-          {lokasiData.map((b) => (
-            <button
-              key={b.id}
-              onClick={() => setLihat(b.id)}
-              className={`rounded-full px-4 py-1.5 text-sm font-medium ${
-                lihat === b.id
-                  ? "bg-orange-600 text-white"
-                  : "bg-white text-stone-600 hover:bg-stone-100"
-              }`}
-            >
-              {labelCabang(b)}
-            </button>
-          ))}
-        </div>
+        <PemilihLokasi
+          label="Lihat lokasi"
+          ariaLabel="Pilih lokasi beranda"
+          value={lihat}
+          opsi={[
+            { id: "all", label: "Semua lokasi" },
+            ...lokasiData.map((b) => ({ id: b.id, label: labelCabang(b) })),
+          ]}
+          onChange={setLihat}
+        />
       )}
 
       <SelisihMenungguKartu />
@@ -295,16 +284,15 @@ export function DashboardPage() {
                 label="Penjualan"
                 value={formatRupiah(jual.omzet)}
                 sub={`${jual.jumlah_transaksi} transaksi`}
-                warna="text-orange-600"
               />
               <StatCard besar label="Belanja bahan" value={formatRupiah(beli.total_pengeluaran)} />
               <StatCard besar
-                label="Laba kotor (est.)"
+                label={<Istilah k="laba_kotor">Laba kotor (est.)</Istilah>}
                 value={formatRupiah(jual.estimasi_profit)}
                 sub="omzet − HPP terpakai"
                 warna={jual.estimasi_profit >= 0 ? "text-green-600" : "text-red-600"}
               />
-              <StatCard besar label="HPP terpakai" value={formatRupiah(jual.total_hpp)} />
+              <StatCard besar label={<Istilah k="hpp">HPP terpakai</Istilah>} value={formatRupiah(jual.total_hpp)} />
             </div>
           </div>
 
@@ -312,7 +300,7 @@ export function DashboardPage() {
           {laris && laris.items.length > 0 && (
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-stone-700">🔥 Menu terlaris hari ini</h2>
+                <h2 className="text-lg font-semibold text-stone-700"><Ikon i={FlameIcon} /> Menu terlaris hari ini</h2>
                 {/* Laporan hanya dibuka dari Kantor — divisi store tak punya nav-nya */}
                 {divisi !== "store" && (
                   <Link to="/laporan/menu-laris" className="text-sm font-medium text-orange-600 hover:underline">
@@ -329,7 +317,7 @@ export function DashboardPage() {
                     <div className="min-w-0 flex-1 truncate font-medium text-stone-800">{m.nama}</div>
                     <div className="shrink-0 text-right text-sm">
                       <span className="font-bold text-stone-800">{formatAngka(m.qty)} porsi</span>
-                      <span className="ml-2 text-orange-600">{formatRupiah(m.omzet)}</span>
+                      <span className="ml-2 text-stone-500">{formatRupiah(m.omzet)}</span>
                     </div>
                   </div>
                 ))}
@@ -343,7 +331,7 @@ export function DashboardPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <AttnCard
                 to="/penerimaan"
-                ikon="📥"
+                ikon={PackageCheckIcon}
                 label="Kiriman menunggu diterima"
                 jumlah={jumlahMenunggu}
                 satuan="kiriman"
@@ -351,7 +339,7 @@ export function DashboardPage() {
               />
               <AttnCard
                 to="/stok"
-                ikon="⚠️"
+                ikon={TriangleAlertIcon}
                 label="Bahan menipis / habis"
                 jumlah={jumlahKritis}
                 satuan="bahan"
@@ -359,7 +347,7 @@ export function DashboardPage() {
               />
               <AttnCard
                 to={divisi === "store" ? null : "/produksi"}
-                ikon="🏭"
+                ikon={FactoryIcon}
                 label="Produksi sedang berjalan"
                 jumlah={jumlahBerjalan}
                 satuan="bahan"

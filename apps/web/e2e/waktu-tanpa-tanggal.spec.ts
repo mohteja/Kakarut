@@ -55,7 +55,7 @@ test("kartu Beli Perlengkapan (bentuk bawaan) menyebut TANGGAL fakturnya", async
   // tampil. Dipastikan, bukan diandaikan: kalau sakelarnya pernah diubah jadi
   // tabel sebagai bawaan, lengan ini menguji hal yang salah tanpa suara.
   await page.goto("/perlengkapan/beli");
-  await expect(page.getByRole("button", { name: "🗂 Kartu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kartu", exact: true })).toBeVisible();
   const nomor = page.getByText(teratas.nomor!, { exact: true }).first();
   await expect(nomor).toBeVisible({ timeout: 10_000 });
 
@@ -81,9 +81,9 @@ test("modal riwayat opname di tab Stok Perlengkapan menyebut TANGGAL tiap sesi",
   await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await page.goto("/stok");
   // Tab-nya `useState`, bukan URL — jadi diklik, bukan dituju lewat ?tab=.
-  await page.getByRole("button", { name: "🧰 Perlengkapan" }).click();
-  await page.getByRole("button", { name: "🗂 Riwayat Opname" }).click();
-  await expect(page.getByText("🗂 Riwayat Opname Perlengkapan")).toBeVisible();
+  await page.getByRole("button", { name: "Perlengkapan", exact: true }).click();
+  await page.getByRole("button", { name: "Riwayat Opname", exact: true }).click();
+  await expect(page.getByText("Riwayat Opname Perlengkapan")).toBeVisible();
 
   const nomor = page.getByText(teratas.nomor!, { exact: true }).first();
   await expect(nomor).toBeVisible({ timeout: 10_000 });

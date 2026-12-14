@@ -27,6 +27,9 @@ import {
   labelStatus,
   useMejaStatus,
 } from "./MejaStatusPanel";
+import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { PencilIcon, ReceiptIcon, ShoppingBagIcon } from "lucide-react";
 
 interface FormState {
   id?: string;
@@ -369,7 +372,7 @@ export function MejaPage() {
           ) : bolehAtur ? (
             <div className="flex items-center gap-2">
               <button type="button" onClick={masukEdit} className={btnSecondary}>
-                ✏️ Atur Denah
+                <Ikon i={PencilIcon} /> Atur Denah
               </button>
               <button
                 type="button"
@@ -436,7 +439,7 @@ export function MejaPage() {
           </div>
         </div>
       ) : (
-        <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+        <Penjelasan id="meja" judul="Arti warna meja">
           <b className="text-red-700">Merah</b> = ada pesanan belum dibayar ·{" "}
           <b className="text-amber-700">Kuning</b> = sudah bayar tapi tamu masih duduk ·{" "}
           <b className="text-green-700">Hijau</b> = siap ditempati ·{" "}
@@ -444,7 +447,7 @@ export function MejaPage() {
           Meja tetap terisi setelah dibayar — tekan <b>Kosongkan</b> saat tamunya benar-benar
           pergi. Meja <b>Kasir &amp; Take Away</b> (wajib satu, letakkan di posisi kasir) menampung
           semua pesanan bawa pulang, jadi tidak punya status.
-        </div>
+        </Penjelasan>
       )}
 
       <ErrorText error={galatTerbaru(toggle, hapus, simpanTataLetak, hapusRuangan) ?? gagalRuangan} />
@@ -524,7 +527,7 @@ export function MejaPage() {
                     editing && langkah === "meja" ? "cursor-grab active:cursor-grabbing" : ""
                   } ${editing && langkah === "ruangan" ? "pointer-events-none opacity-50" : ""} ${m.is_active || takeaway ? warna : "border-stone-300 bg-stone-100 text-stone-400"}`}
                 >
-                  <span>{takeaway ? `🥡 ${m.nama}` : m.nama}</span>
+                  <span>{takeaway ? <><Ikon i={ShoppingBagIcon} /> {m.nama}</> : m.nama}</span>
                   {!takeaway && !editing && st && st.status === "isi" && (
                     <span className="text-[10px] font-medium opacity-80">{labelStatus(st)}</span>
                   )}
@@ -537,7 +540,7 @@ export function MejaPage() {
               ? langkah === "ruangan"
                 ? 'Tip: seret ruangan untuk memindahkan, tarik sudut oranye untuk mengubah ukuran, lalu tekan "Simpan".'
                 : 'Tip: seret meja ke dalam ruangannya, lalu tekan "Simpan".'
-              : "🟥 belum bayar · 🟨 sudah bayar, masih duduk · 🟩 siap ditempati · 🥡 ruang tunggu."}
+              : <><span className="inline-block h-3 w-3 rounded-sm bg-red-500 align-[-1px]" aria-hidden /> belum bayar · <span className="inline-block h-3 w-3 rounded-sm bg-yellow-400 align-[-1px]" aria-hidden /> sudah bayar, masih duduk · <span className="inline-block h-3 w-3 rounded-sm bg-green-500 align-[-1px]" aria-hidden /> siap ditempati · <Ikon i={ShoppingBagIcon} /> ruang tunggu.</>}
           </div>
         </Card>
 
@@ -636,7 +639,7 @@ export function MejaPage() {
                           : "bg-blue-100 text-blue-700"
                       }`}
                     >
-                      {m.tipe === "takeaway" ? "🧾 Kasir & take away" : "Dine-in"}
+                      {m.tipe === "takeaway" ? <><Ikon i={ReceiptIcon} /> Kasir & take away</> : "Dine-in"}
                     </span>
                     {!m.is_active && (
                       <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-500">

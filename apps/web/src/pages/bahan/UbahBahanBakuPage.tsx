@@ -15,6 +15,8 @@ import {
 import { KategoriManagerModal } from "../../components/KategoriManagerModal";
 import { api } from "../../lib/api";
 import { BahanEditorGrid, angkaTakTerbaca, type BahanEditorRow } from "./BahanEditorGrid";
+import { Ikon } from "../../components/Ikon";
+import { FlaskConicalIcon, ShoppingCartIcon, TagIcon } from "lucide-react";
 
 function keBaris(b: BahanDto): BahanEditorRow {
   return {
@@ -162,7 +164,7 @@ export function UbahBahanBakuPage() {
         aksi={
           <div className="flex items-center gap-2">
             <button onClick={() => setKelolaKategori(true)} className={btnSecondary}>
-              🏷 Kategori
+              <Ikon i={TagIcon} /> Kategori
             </button>
             <button onClick={() => navigate("/bahan")} className={btnSecondary}>
               ← Kembali
@@ -210,10 +212,10 @@ export function UbahBahanBakuPage() {
           <div className="mb-3 rounded-lg border border-stone-200 bg-white px-4 py-3 text-sm">
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               <span className="text-emerald-800">
-                <b>🛒 Belanja (RAB)</b> — satuan &amp; harga saat belanja di pasar.
+                <b><Ikon i={ShoppingCartIcon} /> Belanja (RAB)</b> — satuan &amp; harga saat belanja di pasar.
               </span>
               <span className="text-sky-800">
-                <b>🧪 Aturan resep</b> — satuan kerja + konversi → harga per satuan resep
+                <b><Ikon i={FlaskConicalIcon} /> Aturan resep</b> — satuan kerja + konversi → harga per satuan resep
                 otomatis.
               </span>
             </div>

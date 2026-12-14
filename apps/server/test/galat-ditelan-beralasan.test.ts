@@ -44,6 +44,7 @@ import { situsDitelan } from "./util/galat-ditelan";
  */
 const PER_BERKAS = new Map<string, number>([
   ["web/pages/publik/PesanMejaPage.tsx", 1], // sessionStorage dapat ditolak. Keranjang tetap di state tab.
+  ["web/pages/publik/PesanTempatPage.tsx", 2], // sessionStorage dapat ditolak: draft baru / tetap di state tab.
   // 1 → 3 pada 2026-09-11: middleware perekam balasan (`ADU_TIPE=`) menambah
   // dua telanan, keduanya alat ukur yang menumpang jalur permintaan dan tak
   // boleh menggagalkan yang diukurnya. Yang menagih kalau ia diam terlalu
@@ -56,6 +57,11 @@ const PER_BERKAS = new Map<string, number>([
   ["server/lib/error-log.ts", 1],
   ["server/lib/pangkas-token.ts", 1],
   ["server/lib/sapu-unggahan.ts", 2],
+  // Klien ZATCA: balasan bukan-JSON (statusnya saja yang dipakai) dan
+  // pembatalan aliran yang sudah habis. Pemeriksa: sertifikat tak terbaca
+  // dicatat sebagai temuan beberapa baris di bawahnya, bukan dibuang.
+  ["server/modules/zatca/klien.ts", 2],
+  ["server/modules/zatca/periksa.ts", 1],
   /*
    * `server/modules/auth/routes.ts` (2) dan `server/modules/users/routes.ts` (1)
    * PERNAH ada di sini, dan hilangnya 2026-09-01 adalah temuan berkas ini
@@ -86,6 +92,11 @@ const PER_BERKAS = new Map<string, number>([
    */
   ["server/modules/sync/idempoten.ts", 1],
   ["server/modules/sync/routes.ts", 2],
+  // Dua-duanya di pembaca balasan TeraKuntansi: balasan yang bukan JSON
+  // diperlakukan sebagai balasan tanpa isi (status HTTP-nya yang memutuskan),
+  // dan gagal membatalkan aliran yang sudah dilewati batasnya tak mengubah
+  // apa pun — kelebihannya memang sudah dibuang.
+  ["server/modules/tera/klien.ts", 2],
   ["server/modules/upload/backup-storage.ts", 1],
   ["server/scripts/restore-backup.ts", 1],
   ["server/seed/guest.ts", 1],

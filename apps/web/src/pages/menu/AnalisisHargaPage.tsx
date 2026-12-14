@@ -12,7 +12,9 @@ import {
   inputClass,
 } from "../../components/ui";
 import { api, bacaTerpotong } from "../../lib/api";
-import { formatAngka, formatRupiah, formatTanggalRingkas } from "../../lib/format";
+import { formatAngka, formatRupiah, formatTanggalRingkas, simbolUang } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { ThumbsUpIcon, TriangleAlertIcon } from "lucide-react";
 
 const SEBAB_LABEL: Record<MenuPriceLogRow["sebab"], string> = {
   buat: "menu dibuat",
@@ -52,7 +54,7 @@ function Rincian({ row }: { row: AnalisisHargaRow }) {
                 >
                   <span className="min-w-32 flex-1 font-medium text-stone-700">{p.nama}</span>
                   <span className="text-xs text-stone-500">
-                    {formatAngka(p.qty)} {p.satuan} × Rp {formatAngka(p.harga_per_unit, 2)}
+                    {formatAngka(p.qty)} {p.satuan} × {simbolUang()} {formatAngka(p.harga_per_unit, 2)}
                   </span>
                   <span className="font-semibold text-stone-700">
                     {formatRupiah(p.kontribusi)}
@@ -237,7 +239,7 @@ export function AnalisisHargaPage() {
           onClick={() => setHanyaLewat(true)}
           className={hanyaLewat ? btnPrimary : btnSecondary}
         >
-          ⚠ Di atas ambang ({lewat.length})
+          <Ikon i={TriangleAlertIcon} /> Di atas ambang ({lewat.length})
         </button>
         <button
           onClick={() => setHanyaLewat(false)}
@@ -260,7 +262,7 @@ export function AnalisisHargaPage() {
         <input
           value={cari}
           onChange={(e) => setCari(e.target.value)}
-          placeholder="🔍 Cari menu / kode…"
+          placeholder="Cari menu / kode…"
           aria-label="Cari menu"
           className={`${inputClass} max-w-72`}
         />
@@ -331,7 +333,7 @@ export function AnalisisHargaPage() {
                 filterKat ? ` di kategori "${filterKat}"` : ""
               }${hanyaLewat ? " di atas ambang" : ""}.`
             : hanyaLewat
-              ? `Tidak ada menu di atas ambang ${formatAngka(ambang, 0)}%. 👍`
+              ? <>Tidak ada menu di atas ambang {formatAngka(ambang, 0)}%. <Ikon i={ThumbsUpIcon} /></>
               : "Belum ada menu."}
         </Card>
       ) : (
@@ -378,7 +380,7 @@ export function AnalisisHargaPage() {
                             : undefined
                         }
                       >
-                        {lewatAmbang && "⚠ "}
+                        {lewatAmbang && <><Ikon i={TriangleAlertIcon} className="text-amber-500" /> </>}
                         {takTerhitung ? "—" : `${r.food_cost_persen!.toFixed(1)}%`}
                       </span>
                       {r.harga_jual_bulat !== r.harga_jual && (

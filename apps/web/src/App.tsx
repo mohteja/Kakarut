@@ -1,4 +1,6 @@
 import { PesanMejaPage } from "./pages/publik/PesanMejaPage";
+import { UlasanPage } from "./pages/publik/UlasanPage";
+import { PesanTempatPage } from "./pages/publik/PesanTempatPage";
 import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -28,6 +30,7 @@ import { VerifikasiEmailPage } from "./pages/VerifikasiEmailPage";
 const PrinterPage = lazy(() => import("./pages/pengaturan/PrinterPage").then((m) => ({ default: m.PrinterPage })));
 const AbsenPage = lazy(() => import("./pages/absen/AbsenPage").then((m) => ({ default: m.AbsenPage })));
 const RekapAbsenPage = lazy(() => import("./pages/absen/RekapAbsenPage").then((m) => ({ default: m.RekapAbsenPage })));
+const JadwalKerjaPage = lazy(() => import("./pages/jadwal/JadwalKerjaPage").then((m) => ({ default: m.JadwalKerjaPage })));
 const LaporanKebersihanPage = lazy(() => import("./pages/kebersihan/LaporanKebersihanPage").then((m) => ({ default: m.LaporanKebersihanPage })));
 const RekapKebersihanPage = lazy(() => import("./pages/kebersihan/RekapKebersihanPage").then((m) => ({ default: m.RekapKebersihanPage })));
 const ProfilPage = lazy(() => import("./pages/profil/ProfilPage").then((m) => ({ default: m.ProfilPage })));
@@ -43,10 +46,13 @@ const LaporanPage = lazy(() => import("./pages/laporan/LaporanPage").then((m) =>
 const LaporanMenuLarisPage = lazy(() => import("./pages/laporan/LaporanMenuLarisPage").then((m) => ({ default: m.LaporanMenuLarisPage })));
 const LaporanDurasiPesananPage = lazy(() => import("./pages/laporan/LaporanDurasiPesananPage").then((m) => ({ default: m.LaporanDurasiPesananPage })));
 const LaporanSelisihPage = lazy(() => import("./pages/laporan/LaporanSelisihPage").then((m) => ({ default: m.LaporanSelisihPage })));
+const LaporanUlasanPage = lazy(() => import("./pages/laporan/LaporanUlasanPage").then((m) => ({ default: m.LaporanUlasanPage })));
 const LaporanDiskonPage = lazy(() => import("./pages/laporan/LaporanDiskonPage").then((m) => ({ default: m.LaporanDiskonPage })));
 const TutupTokoPage = lazy(() => import("./pages/laporan/TutupTokoPage").then((m) => ({ default: m.TutupTokoPage })));
 const LaporanVoidRefundPage = lazy(() => import("./pages/laporan/LaporanVoidRefundPage").then((m) => ({ default: m.LaporanVoidRefundPage })));
 const LaporanPembelianPage = lazy(() => import("./pages/laporan/LaporanPembelianPage").then((m) => ({ default: m.LaporanPembelianPage })));
+const LaporanLabaRugiPage = lazy(() => import("./pages/laporan/LaporanLabaRugiPage").then((m) => ({ default: m.LaporanLabaRugiPage })));
+const BiayaPage = lazy(() => import("./pages/laporan/BiayaPage").then((m) => ({ default: m.BiayaPage })));
 const DashboardPage = lazy(() => import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
 const SmtpPage = lazy(() => import("./pages/superadmin/SmtpPage").then((m) => ({ default: m.SmtpPage })));
 const RiwayatEmailPage = lazy(() =>
@@ -55,6 +61,8 @@ const RiwayatEmailPage = lazy(() =>
 const OperasionalPage = lazy(() => import("./pages/operasional/OperasionalPage").then((m) => ({ default: m.OperasionalPage })));
 const TimBerandaPage = lazy(() => import("./pages/TimBerandaPage").then((m) => ({ default: m.TimBerandaPage })));
 const MemberPage = lazy(() => import("./pages/member/MemberPage").then((m) => ({ default: m.MemberPage })));
+const PiutangPage = lazy(() => import("./pages/member/PiutangPage").then((m) => ({ default: m.PiutangPage })));
+const ReservasiPage = lazy(() => import("./pages/member/ReservasiPage").then((m) => ({ default: m.ReservasiPage })));
 const LihatMenuPage = lazy(() => import("./pages/menu/LihatMenuPage").then((m) => ({ default: m.LihatMenuPage })));
 const MenuFormPage = lazy(() => import("./pages/menu/MenuFormPage").then((m) => ({ default: m.MenuFormPage })));
 const MenuListPage = lazy(() => import("./pages/menu/MenuListPage").then((m) => ({ default: m.MenuListPage })));
@@ -98,6 +106,8 @@ const SetelanGajiPage = lazy(() => import("./pages/gaji/SetelanGajiPage").then((
 const KasbonPage = lazy(() => import("./pages/gaji/KasbonPage").then((m) => ({ default: m.KasbonPage })));
 const CekHarianPage = lazy(() => import("./pages/stok/CekHarianPage").then((m) => ({ default: m.CekHarianPage })));
 const TempatSampahPage = lazy(() => import("./pages/TempatSampahPage").then((m) => ({ default: m.TempatSampahPage })));
+const SambunganTeraPage = lazy(() => import("./pages/pengaturan/SambunganTeraPage").then((m) => ({ default: m.SambunganTeraPage })));
+const FakturZatcaPage = lazy(() => import("./pages/pengaturan/FakturZatcaPage").then((m) => ({ default: m.FakturZatcaPage })));
 
 /** Fallback saat chunk halaman sedang dimuat (lazy). */
 function PageLoading() {
@@ -125,6 +135,8 @@ export default function App() {
   // Jalur yang bukan rute mana pun → "tidak ditemukan" (server menjawab 404).
   if (!ruteWebDikenal(pathname)) return <TidakDitemukanPage />;
   if (pathname === "/pesan-meja") return <PesanMejaPage />;
+  if (pathname === "/ulasan") return <UlasanPage />;
+  if (pathname === "/pesan-tempat") return <PesanTempatPage />;
   if (pathname === "/tentang") return <LandingPage />;
   if (pathname === "/privasi") return <PrivasiPage />;
   if (pathname === "/syarat") return <SyaratPage />;
@@ -181,6 +193,7 @@ export default function App() {
               <Route path="/login" element={<Navigate to="/rekap-absen" replace />} />
               <Route element={<Layout />}>
                 <Route path="/rekap-absen" element={<RekapAbsenPage />} />
+                <Route path="/jadwal-kerja" element={<JadwalKerjaPage />} />
                 <Route path="/pengaturan/karyawan" element={<KaryawanPage />} />
                 <Route path="/rekap-kebersihan" element={<RekapKebersihanPage />} />
                 <Route path="/absen" element={<AbsenPage />} />
@@ -221,6 +234,9 @@ export default function App() {
                 <Route path="/laporan/tutup-toko" element={<TutupTokoPage />} />
                 <Route path="/laporan/void-refund" element={<LaporanVoidRefundPage />} />
                 <Route path="/laporan/diskon" element={<LaporanDiskonPage />} />
+                <Route path="/laporan/ulasan" element={<LaporanUlasanPage />} />
+                <Route path="/laporan/laba-rugi" element={<LaporanLabaRugiPage />} />
+                <Route path="/laporan/biaya" element={<BiayaPage />} />
                 <Route path="/profil" element={<ProfilPage />} />
                 <Route path="/kasir/riwayat" element={<RiwayatPage />} />
                 <Route path="/stok" element={<StokPage />} />
@@ -322,6 +338,9 @@ export default function App() {
                   <Route path="/kasir/tutup" element={<ShiftPage />} />
                 </>
               )}
+              {/* Piutang member: kasir (terima pelunasan) + owner/admin (atur batas) */}
+              {(isKasir || isManajemen) && <Route path="/piutang" element={<PiutangPage />} />}
+              {(isKasir || isManajemen) && <Route path="/reservasi" element={<ReservasiPage />} />}
               {/* Produksi/beli/bahan: manajemen + karyawan Central Kitchen
                   (server menolak tim non-CK; menu hanya tampil utk tim CK) */}
               {(isManajemen || isTim) && (
@@ -370,6 +389,7 @@ export default function App() {
                   <Route path="/stok/awal" element={<StokAwalPage />} />
                   <Route path="/permintaan-stok" element={<PermintaanStokPage />} />
                   <Route path="/rekap-absen" element={<RekapAbsenPage />} />
+                  <Route path="/jadwal-kerja" element={<JadwalKerjaPage />} />
                   <Route path="/rekap-kebersihan" element={<RekapKebersihanPage />} />
                   <Route path="/laporan" element={<LaporanPage />} />
                   <Route path="/laporan/pembelian" element={<LaporanPembelianPage />} />
@@ -379,6 +399,9 @@ export default function App() {
                 <Route path="/laporan/tutup-toko" element={<TutupTokoPage />} />
                 <Route path="/laporan/void-refund" element={<LaporanVoidRefundPage />} />
                 <Route path="/laporan/diskon" element={<LaporanDiskonPage />} />
+                <Route path="/laporan/ulasan" element={<LaporanUlasanPage />} />
+                <Route path="/laporan/laba-rugi" element={<LaporanLabaRugiPage />} />
+                <Route path="/laporan/biaya" element={<BiayaPage />} />
                   <Route path="/sampah" element={<TempatSampahPage />} />
                   <Route path="/member" element={<MemberPage />} />
                   <Route path="/menu" element={<MenuListPage />} />
@@ -404,6 +427,12 @@ export default function App() {
                   <Route path="/gaji/periode/:id" element={<DetailPeriodeGajiPage />} />
                   <Route path="/gaji/karyawan" element={<SetelanGajiPage />} />
                   <Route path="/gaji/kasbon" element={<KasbonPage />} />
+                  {/* Sambungan TeraKuntansi: kuncinya memberi hak menulis ke buku
+                      besar — pemilik saja, sama dengan gerbang `/integrasi/*`. */}
+                  <Route path="/pengaturan/tera" element={<SambunganTeraPage />} />
+                  {/* Faktur ZATCA (Arab Saudi): halamannya sendiri menolak
+                      perusahaan non-Saudi; gerbang pemiliknya sama dengan server. */}
+                  <Route path="/pengaturan/zatca" element={<FakturZatcaPage />} />
                 </>
               )}
             </>

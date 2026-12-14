@@ -3,16 +3,11 @@
  * auto-print setelah pembayaran, dan Cetak Tes di pengaturan printer.
  */
 import { teksAddon } from "./addon";
-import { EscPosBuilder } from "./escpos";
-import { KETERANGAN_SALINAN_STRUK, cetakTandaSalinan, labelCabangKertas } from "./order-slip";
+import { EscPosBuilder, type PelukisTeks } from "./escpos";
+import { penerjemahKertas, type PenerjemahKertas } from "./label-kertas";
+import { cetakTandaSalinanKertas, labelCabangNegara } from "./order-slip";
+import { profilNegara } from "./negara";
 import type { MetodeBayar } from "./types";
-
-const METODE_LABEL: Record<MetodeBayar, string> = {
-  campuran: "Campuran",
-  tunai: "Tunai",
-  qris: "QRIS",
-  transfer: "Transfer",
-};
 
 export interface ReceiptItem {
   nama: string;
@@ -39,12 +34,26 @@ export interface AddonKertas {
  * dalam kurung, BUKAN di kolom kanan: kolom kanan adalah total baris, dan
  * angka add-on di sana terbaca sebagai baris tagihan kedua.
  */
-export function teksAddonKertas(a: AddonKertas): string {
+export function teksAddonKertas(a: AddonKertas, negara?: string | null): string {
+  return `${AWALAN_ADDON_KERTAS}${isiAddonKertas(a, negara)}`;
+}
+
+/** Awalan baris add-on & catatan di struk/bon — dicetak MENJOROK (`b.menjorok`). */
+export const AWALAN_ADDON_KERTAS = "  + ";
+export const AWALAN_CATATAN_KERTAS = "  * ";
+
+/** Isi baris add-on tanpa awalannya: "Extra mie x2 (+Rp6.000)". */
+export function isiAddonKertas(a: AddonKertas, negara?: string | null): string {
   const tambah = a.harga * a.jumlah;
-  return `  + ${teksAddon(a)}${tambah > 0 ? ` (+${formatRupiahAscii(tambah)})` : ""}`;
+  return `${teksAddon(a)}${tambah > 0 ? ` (+${formatRupiahAscii(tambah, negara)})` : ""}`;
 }
 
 export interface ReceiptData {
+  /**
+   * Negara perusahaan (`NEGARA`) — menentukan mata uang & nama pajak di
+   * kertas. Kosong = Indonesia, jadi pemanggil lama tak berubah.
+   */
+  negara?: string | null;
   companyNama: string;
   alamat?: string | null;
   telepon?: string | null;
@@ -94,6 +103,14 @@ export interface ReceiptData {
   footer?: string | null;
   /** cetakan KEDUA dst. dari nota yang sama — kepala & kaki bertanda SALINAN */
   salinan?: boolean;
+  /** tautan ulasan (`tautanUlasan`) — dicetak sebagai QR di bawah footer; null = tanpa */
+  ulasanUrl?: string | null;
+  /**
+   * Faktur ZATCA nota ini (Arab Saudi, cabang berunit aktif): isi QR dan nomor
+   * VAT penjual. Ada = kertasnya berjudul faktur pajak sederhana dan memuat
+   * QR; kosong = struk biasa.
+   */
+  fiskal?: { qr: string; nomorVat?: string | null } | null;
 }
 
 export interface ReceiptOptions {
@@ -101,45 +118,107 @@ export interface ReceiptOptions {
   cut: boolean;
   drawerKick: boolean;
   feedLines: number;
+  /**
+   * Pelukis teks perangkat ini — diisi pemanggil HANYA untuk perusahaan yang
+   * kertasnya memuat huruf Arab (Arab Saudi). Kosong = seluruh kertas ASCII,
+   * persis seperti sebelum raster ada. Lihat `GambarCetak` di `escpos.ts`.
+   */
+  pelukis?: PelukisTeks | null;
 }
 
 /**
  * Format rupiah ASCII murni ("Rp34.000"). Jangan pakai Intl "id-ID" untuk
  * struk thermal — hasilnya mengandung no-break space (0xA0).
  */
-export function formatRupiahAscii(n: number): string {
-  const v = Math.round(Math.abs(n));
+export function formatRupiahAscii(n: number, negara?: string | null): string {
+  const profil = profilNegara(negara);
   const sign = n < 0 ? "-" : "";
+  if (profil.pecahan > 0) {
+    // "SAR 1,234.50" — koma ribuan, titik desimal, tetap ASCII murni.
+    const [bulat, pecah] = Math.abs(n).toFixed(profil.pecahan).split(".");
+    return `${sign}${profil.simbol} ${bulat.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${pecah}`;
+  }
+  const v = Math.round(Math.abs(n));
   return `${sign}Rp${v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
 }
 
+/**
+ * Kembalian yang tertulis di struk (cetak maupun WhatsApp) — SATU rumah:
+ * uang diterima dikurangi bagian TUNAI (pembayaran campuran) atau total,
+ * tak pernah minus.
+ */
+export function kembalianStruk(
+  total: number,
+  uangDiterima: number,
+  pembayaran?: readonly { metode: MetodeBayar; nominal: number }[] | null,
+): number {
+  const tunai = pembayaran?.find((b) => b.metode === "tunai")?.nominal ?? total;
+  return Math.max(0, uangDiterima - tunai);
+}
+
+/**
+ * Label baris pajak: "PB1 10%" · "VAT 15%" · "VAT 15% / ضريبة القيمة المضافة".
+ * Nama pajaknya dari profil negara, bukan dari tabel label — supaya negara
+ * berikutnya cukup mengisi profilnya.
+ */
+export function labelPajakKertas(
+  negara: string | null | undefined,
+  tarif: number | null | undefined,
+  t: PenerjemahKertas,
+): string {
+  const dasar = `${profilNegara(negara).labelPajak}${tarif ? ` ${tarif}%` : ""}`;
+  const arab = t.arab("pajak");
+  return arab ? `${dasar} / ${arab}` : dasar;
+}
+
 export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint8Array {
-  const b = new EscPosBuilder(opts.charsPerLine);
+  const b = new EscPosBuilder(opts.charsPerLine, opts.pelukis ?? null);
+  // Mata uang & nama pajak ikut negara perusahaan; kosong = Indonesia.
+  const rp = (n: number) => formatRupiahAscii(n, data.negara);
+  const profil = profilNegara(data.negara);
+  // Label kertas ikut negara: Indonesia apa adanya; Saudi Inggris + Arab
+  // (Arabnya hanya bila perangkat ini sanggup melukisnya). Saudi tak mengenal
+  // QRIS — slot non-tunai yang sama terbaca kartu (`LABEL_KERTAS.qris`).
+  const t = penerjemahKertas(data.negara, b.bisaArab);
   b.init();
   if (opts.drawerKick) b.drawerKick();
-  if (data.salinan) cetakTandaSalinan(b, KETERANGAN_SALINAN_STRUK);
+  if (data.salinan) cetakTandaSalinanKertas(b, t, "cetakUlang");
 
   // Header
   b.align("center").bold(true).size("tall").text(data.companyNama).size("normal").bold(false);
   if (data.showAlamat) {
     if (data.alamat) b.text(data.alamat);
-    if (data.telepon) b.text(`Telp: ${data.telepon}`);
+    if (data.telepon) b.text(t.titik("telp", data.telepon));
   }
-  b.text(labelCabangKertas(data.branchNama));
+  b.text(labelCabangNegara(data.branchNama, t));
+  // Faktur pajak sederhana (ZATCA): judul + nomor VAT penjual di kepala.
+  // Judul Arabnya di barisnya sendiri, di ATAS judul Inggris.
+  if (data.fiskal) {
+    b.bold(true);
+    if (t.arab("fakturPajak")) b.text(t.arab("fakturPajak"));
+    b.text("Simplified Tax Invoice").bold(false);
+    // Dwibahasa: label di barisnya sendiri, nomornya di bawah sebagai teks
+    // printer. Satu baris "VAT No: 3101… / الرقم الضريبي" tak muat di kertas
+    // 58 mm dan terbungkus DI TENGAH label Arabnya.
+    if (data.fiskal.nomorVat) {
+      if (t.arab("nomorVat")) b.text(t.l("nomorVat")).text(data.fiskal.nomorVat);
+      else b.text(t.titik("nomorVat", data.fiskal.nomorVat));
+    }
+  }
   b.align("left").divider();
   b.line(data.nomor, data.waktu);
-  b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
+  b.text(t.l(data.isDineIn ? "dineIn" : "bawaPulang"));
   // Nomor antrian (urutan hari ini, dari akhir nomor struk) — paling menonjol
   const antrian = Number(data.nomor.slice(-4));
   if (Number.isFinite(antrian) && antrian > 0) {
-    b.align("center").bold(true).size("tall").text(`Antrian ${antrian}`).size("normal").bold(false).align("left");
+    b.align("center").bold(true).size("tall").text(t.nilai("antrian", antrian)).size("normal").bold(false).align("left");
   }
   // Identitas pesanan: nama konsumen bila ada, jika tidak → meja
   const pesananUntuk = data.customerNama || data.mejaLabel;
   if (pesananUntuk) {
     b.align("center").bold(true).text(pesananUntuk).bold(false).align("left");
   }
-  if (data.customerNama && data.mejaLabel) b.text(`Meja: ${data.mejaLabel}`);
+  if (data.customerNama && data.mejaLabel) b.text(t.titik("meja", data.mejaLabel));
   // Catatan: nomor WhatsApp konsumen SENGAJA tidak dicetak (privasi).
   b.divider();
 
@@ -148,57 +227,62 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
     b.text(it.nama);
     const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : it.qty.toFixed(2);
     const tag = it.tag ? ` (${it.tag})` : "";
-    b.line(`  ${qtyStr} x ${formatRupiahAscii(it.hargaSatuan)}${tag}`, formatRupiahAscii(it.lineTotal));
-    for (const a of it.addons ?? []) b.text(teksAddonKertas(a));
-    if (it.catatan?.trim()) b.text(`  * ${it.catatan.trim()}`);
+    b.line(`  ${qtyStr} x ${rp(it.hargaSatuan)}${tag}`, rp(it.lineTotal));
+    // `menjorok`, bukan `text`: `text` membuang spasi depan, jadi add-on &
+    // catatan dulu tercetak sejajar nama menu. Cermin `_teksMenjorok` ponsel.
+    for (const a of it.addons ?? []) b.menjorok(AWALAN_ADDON_KERTAS, isiAddonKertas(a, data.negara));
+    if (it.catatan?.trim()) b.menjorok(AWALAN_CATATAN_KERTAS, it.catatan.trim());
   }
   b.divider();
 
   // Total
-  b.line("Subtotal", formatRupiahAscii(data.subtotal));
+  b.line(t.l("subtotal"), rp(data.subtotal));
   if (data.diskon && data.diskon > 0) {
     b.line(
-      `Diskon${data.diskonPersen ? ` ${data.diskonPersen}%` : ""}`,
-      formatRupiahAscii(-data.diskon),
+      data.diskonPersen ? t.nilai("diskon", `${data.diskonPersen}%`) : t.l("diskon"),
+      rp(-data.diskon),
     );
   }
   if (data.pos) {
     const p = data.pos;
-    if (p.kanal !== "toko") b.text("Kanal: " + p.kanal);
-    if (p.promo_nama) b.line("Termasuk " + p.promo_nama, formatRupiahAscii(p.promo));
-    if (p.service > 0) b.line("Service", formatRupiahAscii(p.service));
-    if (p.poin_ditukar) b.line("Poin ditukar (" + p.poin_ditukar + ")", formatRupiahAscii(p.tebus));
-    if (p.poin_diperoleh) b.line("Poin diperoleh", String(p.poin_diperoleh));
+    if (p.kanal !== "toko") b.text(t.titik("kanal", p.kanal));
+    if (p.promo_nama) b.line(t.nilai("termasuk", p.promo_nama), rp(p.promo));
+    if (p.service > 0) b.line(t.l("service"), rp(p.service));
+    if (p.poin_ditukar) b.line(t.nilai("poinDitukar", "(" + p.poin_ditukar + ")"), rp(p.tebus));
+    if (p.poin_diperoleh) b.line(t.l("poinDiperoleh"), String(p.poin_diperoleh));
   }
   if (data.pb1Amount > 0) {
-    b.line(`PB1${data.pb1Rate ? ` ${data.pb1Rate}%` : ""}`, formatRupiahAscii(data.pb1Amount));
+    b.line(labelPajakKertas(data.negara, data.pb1Rate, t), rp(data.pb1Amount));
   }
-  b.bold(true).size("tall").line("TOTAL", formatRupiahAscii(data.total)).size("normal").bold(false);
+  b.bold(true).size("tall").line(t.l("total"), rp(data.total)).size("normal").bold(false);
   if (data.refundTotal && data.refundTotal > 0) {
-    b.line("Sudah dikembalikan", formatRupiahAscii(data.refundTotal));
+    b.line(t.l("sudahDikembalikan"), rp(data.refundTotal));
   }
 
   // Metode bayar + kembalian (tunai)
   if (data.metodeBayar) {
-    b.text(`Metode: ${METODE_LABEL[data.metodeBayar]}`);
-    for (const bagian of data.pembayaran ?? []) b.line(METODE_LABEL[bagian.metode], formatRupiahAscii(bagian.nominal));
-    const tunai = data.pembayaran?.find(b => b.metode === "tunai")?.nominal ?? data.total;
+    b.text(t.pasangan("metode", data.metodeBayar));
+    for (const bagian of data.pembayaran ?? []) b.line(t.l(bagian.metode), rp(bagian.nominal));
     if ((data.metodeBayar === "tunai" || data.metodeBayar === "campuran") && data.uangDiterima != null) {
-      b.line("Uang diterima", formatRupiahAscii(data.uangDiterima));
-      b.line("Kembali", formatRupiahAscii(Math.max(0, data.uangDiterima - tunai)));
+      b.line(t.l("uangDiterima"), rp(data.uangDiterima));
+      b.line(t.l("kembali"), formatRupiahAscii(kembalianStruk(data.total, data.uangDiterima, data.pembayaran), data.negara));
     }
   }
 
   if (data.catatan) {
-    b.divider().text(`Catatan: ${data.catatan}`);
+    b.divider().text(t.titik("catatan", data.catatan));
   }
 
   // Nama kasir yang melayani (di bawah nota)
-  if (data.kasir) b.align("left").text(`Kasir: ${data.kasir}`);
+  if (data.kasir) b.align("left").text(t.titik("kasir", data.kasir));
+
+  // QR faktur ZATCA — di atas footer supaya tak terpotong sobekan kertas.
+  if (data.fiskal?.qr) b.align("center").qr(data.fiskal.qr);
 
   // Footer
-  b.align("center").text(data.footer?.trim() ? data.footer : "Terima kasih!");
-  if (data.salinan) cetakTandaSalinan(b.divider(), KETERANGAN_SALINAN_STRUK);
+  b.align("center").text(data.footer?.trim() ? data.footer : t.l("terimaKasih"));
+  if (data.ulasanUrl?.trim()) b.feed(1).text(t.l("pindaiUlasan")).qr(data.ulasanUrl.trim());
+  if (data.salinan) cetakTandaSalinanKertas(b.divider(), t, "cetakUlang");
 
   b.feed(opts.feedLines);
   if (opts.cut) b.cut();
@@ -206,8 +290,12 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
 }
 
 /** Halaman tes: penggaris kolom + contoh gaya, untuk cek lebar & koneksi. */
-export function buildTestPrintBytes(opts: ReceiptOptions): Uint8Array {
-  const b = new EscPosBuilder(opts.charsPerLine);
+/**
+ * `negara`: negara perusahaan pemilik printer — menentukan mata uang pada baris
+ * contoh ("Rp 34.000" · "SAR 34,000.00"). Tak diisi = Indonesia.
+ */
+export function buildTestPrintBytes(opts: ReceiptOptions, negara?: string | null): Uint8Array {
+  const b = new EscPosBuilder(opts.charsPerLine, opts.pelukis ?? null);
   b.init();
   b.align("center").bold(true).text("=== CETAK TES ===").bold(false);
   b.align("left");
@@ -218,7 +306,13 @@ export function buildTestPrintBytes(opts: ReceiptOptions): Uint8Array {
   b.bold(true).text("Teks tebal").bold(false);
   b.size("tall").text("Teks tinggi 2x").size("normal");
   b.line("Kiri", "Kanan");
-  b.line("Contoh item", formatRupiahAscii(34000));
+  b.line("Contoh item", formatRupiahAscii(34000, negara));
+  // Printer perusahaan Saudi: dua baris bergambar, supaya pemilik bisa melihat
+  // sendiri printernya mencetak huruf Arab (raster) sebelum dipakai berjualan.
+  if (b.bisaArab) {
+    b.line("Arabic / عربي", formatRupiahAscii(12.5, negara));
+    b.align("center").bold(true).text("اختبار الطباعة العربية").bold(false);
+  }
   b.align("center").text("Jika semua baris rapi,");
   b.text("printer siap dipakai.");
   b.feed(opts.feedLines);

@@ -1,3 +1,4 @@
+import type { JenisKasKeluar, KategoriBiaya } from "./biaya-operasional";
 import type {
   BahanKategori,
   DivisiProduksi,
@@ -70,6 +71,11 @@ export interface CompanyRow {
   logoUrl: string | null;
   timezone: string;
   /**
+   * Negara perusahaan (`NEGARA`): menurunkan mata uang, pecahan uang, dan
+   * jenis pajak lewat `profilNegara`. Dipilih sekali saat perusahaan dibuat.
+   */
+  negara: import("./negara").Negara;
+  /**
    * Kode `JENIS_USAHA` (`profil-usaha.ts`); `null` untuk perusahaan yang lahir
    * sebelum kolomnya ada, atau dibuat super admin / seed.
    */
@@ -80,6 +86,10 @@ export interface CompanyRow {
   receiptShowAlamat: boolean;
   diskonMaksPersen: number;
   bayarDuluQrMeja?: boolean;
+  /** ulasan pelanggan lewat tautan struk WA + QR struk cetak (bawaan mati) */
+  ulasanAktif?: boolean;
+  /** email harian bahan menipis/habis ke owner & admin (bawaan mati) */
+  emailStokAktif?: boolean;
   blokirJualMinus: boolean;
   /**
    * target omzet bulanan; `null` = belum diatur ATAU peminta bukan manajemen
@@ -135,6 +145,8 @@ export interface CompanyDto {
    */
   blokir_jual_minus: boolean;
   timezone: string;
+  /** Negara perusahaan — kasir menurunkan mata uang & pecahannya (`profilNegara`). */
+  negara: import("./negara").Negara;
 }
 
 /** Cabang tempat sesi ini terikat — identitasnya saja. */
@@ -1098,7 +1110,6 @@ export type MenuDtoPenuh = MenuDto & {
 /** Varian `BahanDto` yang harganya PASTI ada — keluaran `toDto` bahan. */
 export type BahanDtoPenuh = BahanDto & { harga_beli: number; harga_per_unit: number };
 
-
 /**
  * Satu bahan penyumbang HPP sebuah menu — dipakai halaman Analisis Harga untuk
  * menjawab "kenapa food cost menu ini naik padahal harga jualnya tak diubah".
@@ -1546,12 +1557,7 @@ export interface PermintaanStokDaftar {
  * dikonfirmasi (masuk stok). 'ditolak' khusus jalur beli (kiriman ditolak
  * penerima; bisa dibatalkan → dikonfirmasi). Stok terhitung saat 'dikonfirmasi'.
  */
-export type KonfirmasiStatus =
-  | "rencana"
-  | "dikerjakan"
-  | "menunggu"
-  | "dikonfirmasi"
-  | "ditolak";
+export type KonfirmasiStatus = "rencana" | "dikerjakan" | "menunggu" | "dikonfirmasi" | "ditolak";
 
 /** Produksi in-house yang sedang berjalan (belum masuk saldo stok). */
 export interface ProduksiBerjalan {
@@ -2164,6 +2170,20 @@ export interface MejaStatusDto {
    */
   konsumen_nama: string | null;
   konsumen_wa: string | null;
+  /**
+   * Reservasi terkonfirmasi untuk meja ini yang jatuh tempo dalam 60 menit
+   * ke depan (atau sudah lewat ≤ 30 menit tapi tamunya belum datang). Kasir
+   * hanya DIPERINGATKAN, tidak dihalangi — keputusan tetap di lapangan.
+   */
+  reservasi_berikut?: ReservasiMejaRingkas | null;
+}
+
+/** Ringkasan reservasi yang menandai satu meja di papan status. */
+export interface ReservasiMejaRingkas {
+  id: string;
+  nama: string;
+  waktu: string;
+  jumlah_orang: number;
 }
 
 /** Satu baris riwayat "meja dibereskan" — dari `GET /api/meja/:id/log`. */
@@ -2567,6 +2587,13 @@ export type SebabPenjualanGagal =
    * lalu menagih ulang tanpa baris itu.
    */
   | "baris_dibatalkan"
+  /**
+   * Porsi yang ditagih tak sama dengan porsi baris bill (keputusan pemilik
+   * 2026-12-12: semua porsi bill wajib ditagih). Transaksinya TIDAK
+   * tercatat: muat ulang bill, atau kurangi porsinya di bill dulu (alasan +
+   * PIN owner/admin).
+   */
+  | "porsi_bill_tak_cocok"
   | "kasir_belum_dibuka"
   | "shift_tidak_cocok";
 
@@ -2661,6 +2688,11 @@ export interface SaleRow {
   diskonCatatan: string | null;
   /** owner/admin yang PIN-nya mengizinkan diskon di atas batas kasir */
   diskonDisetujuiOleh: string | null;
+  /**
+   * kunci tautan ulasan publik (`tautanUlasan`); null = nota lahir sebelum
+   * fitur ulasan ada. Tautan hanya ditampilkan bila `CompanyRow.ulasanAktif`.
+   */
+  ulasanKode?: string | null;
 }
 
 /** Satu baris `sale_items` pada struk. */
@@ -2726,6 +2758,8 @@ export interface SaleResult {
   branch_nama: string;
   /** nama kasir yang melayani (untuk dicetak di nota) */
   kasir: string | null;
+  /** faktur ZATCA nota ini (Arab Saudi, cabang berunit aktif); selain itu null */
+  fiskal: FiskalNotaDto | null;
 }
 
 /** Baris riwayat transaksi kasir (untuk cek pesanan / cetak ulang struk). */
@@ -2825,6 +2859,11 @@ export interface CustomerDetail extends CustomerDto {
    * melewati baris ke-300.
    */
   transaksi_terpotong: boolean;
+  /** "YYYY-MM-DD" atau null bila belum diisi. */
+  tanggal_lahir: string | null;
+  /** Level yang dikunci owner (id dari `level_member`), null = otomatis. */
+  level_kunci: string | null;
+  status: StatusMemberDto;
 }
 
 /**
@@ -2865,7 +2904,8 @@ export interface SampahRow {
 }
 
 /** Metode pembayaran transaksi. */
-export type MetodeTunggal = "tunai" | "qris" | "transfer";
+/** `piutang` = bagian yang BELUM dibayar (dicatat ke buku piutang member). */
+export type MetodeTunggal = "tunai" | "qris" | "transfer" | "piutang" | "dp";
 export type MetodeBayar = MetodeTunggal | "campuran";
 export interface BagianBayar {
   metode: MetodeTunggal;
@@ -2879,6 +2919,114 @@ export interface MutasiKasRow {
   alasan: string;
   kasir: string;
   waktu: string;
+  /** Kas keluar: `biaya` / `setoran`; null = kas masuk atau belum dipilah. */
+  jenis_keluar: JenisKasKeluar | null;
+  /** Kategori biaya bila `jenis_keluar = biaya`. */
+  kategori_biaya: KategoriBiaya | null;
+}
+
+/** Satu catatan biaya operasional (`/biaya`). */
+export interface BiayaRow {
+  id: string;
+  /** null = biaya bersama (dibagi ke cabang menurut pendapatan) */
+  branch_id: string | null;
+  cabang_nama: string | null;
+  kategori: KategoriBiaya;
+  nama: string;
+  /** nominal SELURUH catatan (mis. sewa setahun) */
+  nominal: number;
+  /** bulan pertama yang ditanggung, `YYYY-MM` */
+  bulan: string;
+  jumlah_bulan: number;
+  /** porsi yang ditanggung bulan yang sedang dilihat */
+  porsi_bulan: number;
+  tanggal: string | null;
+  catatan: string | null;
+  rutin_id: string | null;
+  dicatat_oleh: string;
+  dibuat_pada: string;
+}
+
+/** Biaya rutin — muncul "belum dicatat" tiap bulan sampai diisi. */
+export interface BiayaRutinRow {
+  id: string;
+  branch_id: string | null;
+  cabang_nama: string | null;
+  kategori: KategoriBiaya;
+  nama: string;
+  nominal_perkiraan: number;
+  aktif: boolean;
+}
+
+/** Kas keluar laci pada sebuah bulan — untuk dipilah owner/admin/finance. */
+export interface KasLaciBiayaRow {
+  id: string;
+  branch_id: string;
+  cabang_nama: string;
+  nominal: number;
+  alasan: string;
+  kasir: string;
+  waktu: string;
+  jenis_keluar: JenisKasKeluar | null;
+  kategori_biaya: KategoriBiaya | null;
+}
+
+export interface DaftarBiayaDto {
+  bulan: string;
+  items: BiayaRow[];
+  /** biaya rutin aktif yang BELUM dicatat untuk bulan ini */
+  rutin_belum: BiayaRutinRow[];
+  kas_laci: KasLaciBiayaRow[];
+  /** daftar kas laci dipotong di batas server */
+  kas_laci_terpotong: boolean;
+}
+
+export interface NilaiKategoriBiaya {
+  kategori: KategoriBiaya;
+  nominal: number;
+}
+
+/** Laba rugi satu cabang (atau gabungan) pada satu bulan. */
+export interface LabaRugiBaris {
+  branch_id: string | null;
+  cabang_nama: string;
+  /** Σ subtotal nota (sesudah refund) */
+  omzet: number;
+  diskon: number;
+  /** service charge */
+  service: number;
+  /** omzet − diskon + service (PB1 titipan pajak, tak termasuk) */
+  pendapatan: number;
+  hpp: number;
+  laba_kotor: number;
+  /** komisi platform ojol */
+  komisi_ojol: number;
+  /** gaji (bruto slip final/dibayar) karyawan cabang ini */
+  gaji: number;
+  /** biaya yang dicatat + kas laci ber-jenis biaya, per kategori */
+  biaya: NilaiKategoriBiaya[];
+  /** bagian biaya & gaji bersama yang ditanggung cabang ini */
+  biaya_bersama: number;
+  total_biaya: number;
+  laba_bersih: number;
+}
+
+export interface LabaRugiDto {
+  bulan: string;
+  dari: string;
+  sampai: string;
+  /** cabang yang dilihat (satu bila `branch_id` cabang; semua bila `all`) */
+  cabang: LabaRugiBaris[];
+  /** gabungan `cabang` — biaya bersama masuk utuh */
+  total: LabaRugiBaris;
+  /** rincian biaya bersama SEBELUM dibagi ke cabang */
+  bersama: { gaji: number; biaya: NilaiKategoriBiaya[]; total: number };
+  /** kas keluar laci bulan ini yang belum dipilah — TIDAK dihitung */
+  kas_laci_belum_dipilah: { jumlah: number; nominal: number };
+  /** biaya rutin aktif yang belum dicatat bulan ini */
+  rutin_belum: number;
+  /** periode gaji yang menyentuh bulan ini tapi masih draft — TIDAK dihitung */
+  gaji_draft: number;
 }
 
 /** Dasar perhitungan BEP: riwayat penjualan pada rentang, atau rata-rata katalog bila rentangnya tanpa penjualan. */
@@ -2917,7 +3065,15 @@ export interface LaporanPerJenisRow {
 }
 
 export interface LaporanHarian {
-  per_kanal: {kanal: KanalJual; jumlah: number; bruto: number; bersih_menu: number; service: number; komisi: number; penerimaan: number}[];
+  per_kanal: {
+    kanal: KanalJual;
+    jumlah: number;
+    bruto: number;
+    bersih_menu: number;
+    service: number;
+    komisi: number;
+    penerimaan: number;
+  }[];
   dari: string;
   sampai: string;
   omzet: number;
@@ -3396,6 +3552,10 @@ export interface Shift {
   /** null saat `hitung_buta` — SENGAJA null, bukan 0 (0 berarti "tak ada penjualan tunai") */
   penjualan_tunai: number | null;
   penjualan_nontunai: number;
+  /** bagian nota yang dicatat sebagai PIUTANG member (belum dibayar); tak masuk laci maupun non-tunai */
+  penjualan_piutang?: number;
+  /** bagian nota yang dibayar dengan DP reservasi (uangnya masuk saat DP diterima) */
+  penjualan_dp?: number;
   jumlah_transaksi: number;
   /** kas seharusnya di laci = modal_awal + penjualan_tunai; null bila `hitung_buta` */
   kas_sistem: number | null;
@@ -3919,6 +4079,80 @@ export interface RekapAbsenHari {
   masuk: string | null;
   /** jam keluar terakhir (ISO); null bila belum/tak ada cap keluar */
   keluar: string | null;
+  /**
+   * Jadwal kerja tanggal itu; null = belum dijadwalkan (aturan lama: dianggap
+   * hari kerja). Jadwal libur tanpa cap → status `libur` dengan kategori null.
+   */
+  jadwal: JadwalHari | null;
+  /** menit terlambat dari jam mulai shift, bila melewati toleransinya */
+  terlambat_menit: number | null;
+  /** ada cap absen padahal jadwalnya libur */
+  di_luar_jadwal: boolean;
+}
+
+/** Isi jadwal satu tanggal — salinan jam saat dijadwalkan. */
+export interface JadwalHari {
+  libur: boolean;
+  /** template asalnya; null bila libur atau templatenya sudah dihapus */
+  shift_id: string | null;
+  nama_shift: string | null;
+  /** "HH:MM"; selesai < mulai = melewati tengah malam */
+  jam_mulai: string | null;
+  jam_selesai: string | null;
+  toleransi_telat_menit: number | null;
+}
+
+/** Template shift kerja (`/jadwal-kerja/shift`). */
+export interface ShiftKerjaRow {
+  id: string;
+  nama: string;
+  jam_mulai: string;
+  jam_selesai: string;
+  toleransi_telat_menit: number;
+  aktif: boolean;
+}
+
+/** Satu sel grid jadwal. */
+export interface JadwalSel extends JadwalHari {
+  user_id: string;
+  tanggal: string;
+}
+
+/** Karyawan pada grid jadwal. */
+export interface JadwalKaryawan {
+  user_id: string;
+  nama: string;
+  employee_code: string | null;
+  role: UserRole | null;
+  cabang: string | null;
+}
+
+/** `GET /jadwal-kerja` — grid karyawan × tanggal. */
+export interface JadwalGridDto {
+  dari: string;
+  sampai: string;
+  karyawan: JadwalKaryawan[];
+  /** hanya sel yang terisi; tanggal tanpa sel = belum dijadwalkan */
+  sel: JadwalSel[];
+}
+
+/** `GET /jadwal-kerja/saya` — jadwal pemanggil sendiri. */
+export interface JadwalSayaDto {
+  dari: string;
+  sampai: string;
+  hari: { tanggal: string; jadwal: JadwalHari | null }[];
+}
+
+/** `PUT /jadwal-kerja` — jumlah sel yang diisi & dikosongkan. */
+export interface SimpanJadwalDto {
+  disimpan: number;
+  dihapus: number;
+}
+
+/** `POST /jadwal-kerja/salin`. */
+export interface SalinJadwalDto {
+  disalin: number;
+  dilewati: number;
 }
 
 /** Satu baris (satu karyawan) pada rekap absen bulanan. */
@@ -3938,6 +4172,10 @@ export interface RekapAbsenRow {
   tidak_hadir: number;
   cuti: number;
   libur: number;
+  /** hari hadir yang masuknya melewati toleransi jadwal */
+  terlambat: number;
+  /** hari hadir yang jadwalnya libur */
+  di_luar_jadwal: number;
   /** satu entri per tanggal dalam bulan itu, urut tanggal 1..akhir */
   harian: RekapAbsenHari[];
 }
@@ -4268,13 +4506,7 @@ export interface LaporanPembelian {
  * Jenis mutasi ledger perlengkapan: masuk (+), pakai/auto (−), koreksi (±),
  * kirim (− transfer keluar) / terima (+ transfer masuk) antar cabang.
  */
-export type PerlengkapanMutasiTipe =
-  | "masuk"
-  | "pakai"
-  | "auto"
-  | "koreksi"
-  | "kirim"
-  | "terima";
+export type PerlengkapanMutasiTipe = "masuk" | "pakai" | "auto" | "koreksi" | "kirim" | "terima";
 
 /** Metode konsumsi perlengkapan: otomatis (jadwal harian) vs manual (stock opname). */
 export type PerlengkapanAturanMetode = "otomatis" | "manual";
@@ -4930,11 +5162,29 @@ export interface LaporanTutupToko {
 export type KanalJual = "toko" | "gofood" | "grabfood" | "shopeefood";
 export type KanalOjol = Exclude<KanalJual, "toko">;
 
+/**
+ * Siapa yang boleh menikmati promo. "level" = member pada level `level_id`
+ * ATAU yang lebih tinggi (diurutkan dari `min_belanja`).
+ */
+export type SasaranPromo = "semua" | "member" | "level";
+
+/** Level member; ambangnya total belanja bersih 12 bulan terakhir. */
+export interface LevelMember {
+  id: string;
+  nama: string;
+  min_belanja: number;
+}
+
 export interface PromoKasir {
   id: string;
   nama: string;
   aktif: boolean;
   jenis: "happy_hour" | "beli_gratis" | "voucher";
+  /** Tidak ada = "semua" (promo lama sebelum level member). */
+  sasaran?: SasaranPromo;
+  level_id?: string | null;
+  /** Hanya untuk member di bulan lahirnya, satu nota per tahun. */
+  ulang_tahun?: boolean;
   menu_id: string | null;
   branch_id: string | null;
   persen: number;
@@ -4944,6 +5194,17 @@ export interface PromoKasir {
   gratis: number;
   kode: string;
   kuota: number;
+  /**
+   * Hari berlaku, ISO: 1 = Senin … 7 = Minggu. Null/kosong = setiap hari.
+   * Happy hour lintas tengah malam (22:00–02:00) memakai hari MULAINYA:
+   * "Jumat" mencakup Sabtu 01:00.
+   */
+  hari?: number[] | null;
+  /** Rentang tanggal berlaku (YYYY-MM-DD, inklusif, zona perusahaan). Null = tanpa batas. */
+  tanggal_mulai?: string | null;
+  tanggal_selesai?: string | null;
+  /** Kanal penjualan tempat promo berlaku. Null/kosong = semua kanal. */
+  kanal?: KanalJual[] | null;
 }
 
 export interface AturanKasir {
@@ -4956,6 +5217,19 @@ export interface AturanKasir {
   rupiah_per_poin: number;
   nilai_poin: number;
   promo: PromoKasir[];
+  /** Tidak ada = belum memakai level member. */
+  level_member?: LevelMember[];
+}
+
+/** Status member untuk promo, dihitung server pada saat ini. */
+export interface StatusMemberDto {
+  terdaftar: boolean;
+  member_id: string | null;
+  level_id: string | null;
+  level_nama: string | null;
+  level_dikunci: boolean;
+  belanja_12_bulan: number;
+  ulang_tahun: boolean;
 }
 
 export interface VersiAturanKasir {
@@ -5005,6 +5279,62 @@ export interface SaldoPoinMember {
   riwayat_terpotong: boolean;
 }
 
+/** Piutang member (bayar nanti). Saldo positif = member masih berutang. */
+export interface PiutangMemberRow {
+  id: string;
+  nama: string;
+  wa: string;
+  saldo: number;
+  batas: number;
+  /** Waktu mutasi piutang terakhir; null bila belum pernah berutang. */
+  terakhir: string | null;
+}
+export interface DaftarPiutangDto {
+  items: PiutangMemberRow[];
+  /** Jumlah seluruh utang member (saldo plus saja; tak ikut terpotong). */
+  total_piutang: number;
+  /** Jumlah deposit member (saldo minus) — dipakai nota piutang berikutnya. */
+  total_deposit: number;
+  /** true bila daftar dipotong di 300 member teratas. */
+  rows_terpotong: boolean;
+}
+/** Jenis baris buku piutang: utang lahir (penjualan), dikoreksi (refund/batal), dibayar (pelunasan). */
+export type JenisMutasiPiutang = "penjualan" | "refund" | "pelunasan";
+export interface RiwayatPiutang {
+  id: string;
+  waktu: string;
+  nomor: string;
+  jenis: JenisMutasiPiutang;
+  perubahan: number;
+  metode: MetodeBayar | null;
+  catatan: string | null;
+  oleh: string | null;
+  /** owner/admin yang PIN-nya mengizinkan pelunasan non-tunai oleh kasir */
+  disetujui_oleh: string | null;
+  cabang: string | null;
+}
+export interface PiutangMemberDetail {
+  member: { id: string; nama: string; wa: string };
+  saldo: number;
+  batas: number;
+  /** batas − saldo (deposit ikut menambah), tak kurang dari 0 (dihitung server). */
+  sisa_batas: number;
+  /** saldo minus = deposit member; 0 bila berutang/nol. */
+  deposit: number;
+  riwayat: RiwayatPiutang[];
+  riwayat_terpotong: boolean;
+}
+export interface PelunasanPiutangHasil {
+  id: string;
+  nomor: string;
+  nominal: number;
+  metode: "tunai" | "qris" | "transfer";
+  saldo_sebelum: number;
+  saldo_sesudah: number;
+  /** true bila pelunasan tunai dicatat sebagai kas masuk shift yang buka. */
+  masuk_kas_shift: boolean;
+}
+
 /** Menu publik QR hanya memuat pilihan yang boleh dilihat pelanggan. */
 export interface KatalogMejaQrDto {
   meja: string;
@@ -5027,7 +5357,6 @@ export interface StatusMejaQrDto {
     qr_url: string | null;
     berakhir: string;
   };
-
 }
 export interface TagihanKasirMejaDto {
   total: number;
@@ -5069,4 +5398,357 @@ export interface PemeriksaanQrStatisDto {
   nominal: number;
   png: string;
   tiket: string;
+}
+
+// ── ULASAN PELANGGAN (2026-12) ─────────────────────────────────────────────
+
+/** `GET/PUT /ulasan` (publik, header `X-Ulasan`) — nota yang diulas. */
+export interface UlasanPublikDto {
+  usaha: string;
+  cabang: string;
+  nomor: string;
+  /** ISO — waktu nota */
+  waktu: string;
+  items: { nama: string; qty: number }[];
+  ulasan: { rating: number; komentar: string | null } | null;
+  /** false = masa ubah sudah lewat; ulasan terkunci */
+  bisa_ubah: boolean;
+  /** ISO — batas terakhir menulis/mengubah ulasan */
+  batas: string;
+}
+
+/** Satu ulasan di laporan staf. */
+export interface UlasanItemDto {
+  id: string;
+  sale_id: string;
+  nomor: string;
+  tanggal: string;
+  cabang: string;
+  kasir: string | null;
+  rating: number;
+  komentar: string | null;
+  /** ISO — kapan ulasan terakhir ditulis */
+  diubah_at: string;
+  /** ISO; null = belum ditindaklanjuti */
+  ditindaklanjuti_at: string | null;
+  ditindaklanjuti_oleh: string | null;
+  catatan_tindak_lanjut: string | null;
+}
+
+export interface UlasanKelompok {
+  /** tanggal (per_hari), branch_id (per_cabang), atau user_id (per_kasir) */
+  kunci: string;
+  nama: string;
+  jumlah: number;
+  rata: number;
+}
+
+/** `GET /laporan/ulasan` */
+export interface LaporanUlasanDto {
+  dari: string;
+  sampai: string;
+  ringkas: {
+    jumlah: number;
+    /** null = belum ada ulasan di periode ini */
+    rata: number | null;
+    /** jumlah ulasan per bintang; indeks 0 = bintang 1 */
+    per_bintang: number[];
+  };
+  per_hari: UlasanKelompok[];
+  per_cabang: UlasanKelompok[];
+  per_kasir: UlasanKelompok[];
+  /** buruk yang belum ditindaklanjuti dulu, lalu terbaru */
+  items: UlasanItemDto[];
+  /** true = daftar `items` dipotong di `BATAS_DAFTAR_ULASAN` */
+  terpotong: boolean;
+  /** ulasan 1–2 bintang yang belum ditindaklanjuti — SELURUH waktu, semua cabang */
+  buruk_terbuka: number;
+}
+
+/** `GET /laporan/ulasan/ringkas` — lencana menu Laporan. */
+export interface UlasanRingkasDto {
+  buruk_terbuka: number;
+}
+
+// ── Reservasi meja (poin 8) ─────────────────────────────────────────────────
+
+export type StatusReservasi = "menunggu" | "dikonfirmasi" | "datang" | "batal" | "tidak_datang";
+export type SumberReservasi = "staf" | "online";
+export type JenisMutasiDp = "terima" | "pakai" | "refund" | "kembali" | "hangus";
+export type KeputusanDp = "kembalikan" | "hangus";
+
+export interface ReservasiRow {
+  id: string;
+  nomor: string;
+  branch_id: string;
+  meja_id: string | null;
+  meja_nama: string | null;
+  nama: string;
+  wa: string;
+  jumlah_orang: number;
+  /** ISO */
+  waktu: string;
+  catatan: string | null;
+  status: StatusReservasi;
+  sumber: SumberReservasi;
+  /** sisa DP yang belum dipakai/dikembalikan/hangus */
+  saldo_dp: number;
+}
+
+export interface DaftarReservasiDto {
+  items: ReservasiRow[];
+  rows_terpotong: boolean;
+  /** reservasi online yang belum dikonfirmasi (semua tanggal) */
+  menunggu: number;
+  /**
+   * Reservasi batal / tidak datang / sudah datang yang masih menyisakan DP —
+   * menunggu owner/admin memutuskan dikembalikan atau hangus.
+   */
+  perlu_keputusan: number;
+}
+
+export interface RiwayatDpReservasi {
+  jenis: JenisMutasiDp;
+  nomor: string;
+  perubahan: number;
+  metode: MetodeTunggal | null;
+  waktu: string;
+  oleh: string | null;
+}
+
+export interface ReservasiDetail extends ReservasiRow {
+  riwayat_dp: RiwayatDpReservasi[];
+}
+
+export interface HasilDpReservasi {
+  id: string;
+  saldo_dp: number;
+  masuk_kas_shift: boolean;
+}
+
+/** Halaman publik /pesan-tempat — identitas cabang yang dipesan. */
+export interface InfoReservasiPublik {
+  usaha: string;
+  cabang: string;
+  alamat: string | null;
+  jam_buka: string | null;
+  jam_tutup: string | null;
+  /** Zona waktu usaha (IANA) — jam yang dipilih pelanggan dibaca di zona ini. */
+  zona: string;
+}
+
+/** Balasan `POST /reservasi-publik` — permintaan tercatat, menunggu staf. */
+export interface HasilReservasiPublik {
+  nomor: string;
+  status: "menunggu";
+}
+
+export interface TautanReservasiCabang {
+  branch_id: string;
+  nama: string;
+  token: string | null;
+}
+
+// ── EMAIL STOK HARIAN & UNDUH LAPORAN (2026-12) ─────────────────────────────
+
+/** Satu bahan di email stok harian. */
+export interface BahanStokEmail {
+  nama: string;
+  saldo: number;
+  satuan: string;
+  /** ambang yang dipakai layar Stok; 0 = rasio bawaan */
+  stok_minimum: number;
+  status: "habis" | "menipis";
+}
+
+export interface CabangStokEmail {
+  branch_id: string;
+  nama: string;
+  habis: number;
+  menipis: number;
+  /** habis dulu, lalu menipis; dipotong di `BATAS_BAHAN_EMAIL_STOK` */
+  bahan: BahanStokEmail[];
+  terpotong: boolean;
+}
+
+/** `GET /company/email-stok` — setelan + pratinjau isi email pagi ini. */
+export interface EmailStokDto {
+  aktif: boolean;
+  /** jam kirim (zona waktu usaha) */
+  jam: number;
+  /** alamat owner & admin aktif yang akan menerima */
+  penerima: string[];
+  /** cabang yang punya bahan menipis/habis SEKARANG; kosong = email tak dikirim */
+  cabang: CabangStokEmail[];
+  /** ISO — kapan email stok terakhir diproses; null = belum pernah */
+  terakhir_kirim: string | null;
+}
+
+/** Satu nota di `GET /laporan/nota` (unduh CSV per nota). */
+export interface NotaLaporanRow {
+  id: string;
+  tanggal: string;
+  /** ISO */
+  waktu: string;
+  nomor: string;
+  cabang: string;
+  kasir: string | null;
+  pelanggan: string | null;
+  kanal: KanalJual;
+  metode: MetodeBayar;
+  subtotal: number;
+  diskon: number;
+  service: number;
+  pb1: number;
+  total: number;
+  /** uang yang sudah dikembalikan (kumulatif) */
+  refund: number;
+  dibatalkan: boolean;
+}
+
+/** `GET /laporan/nota` */
+export interface LaporanNotaDto {
+  dari: string;
+  sampai: string;
+  rows: NotaLaporanRow[];
+  /** true = dipotong di `BATAS_NOTA_LAPORAN`; persempit periode */
+  terpotong: boolean;
+}
+
+/** Sambungan Terakasir → TeraKuntansi (layar setelan pemilik). */
+export interface SambunganTeraDto {
+  /** pengelola server sudah menyetel alamat TeraKuntansi dan kunci induk */
+  tersedia: boolean;
+  tersambung: boolean;
+  /** awalan kunci (bukan rahasia) untuk mengenali kunci mana yang terpasang */
+  petunjuk: string | null;
+  nama_tera: string | null;
+  disambung_pada: string | null;
+  terakhir_sukses: string | null;
+  galat: string | null;
+  antrean: { menunggu: number; dibukukan: number; ditahan: number; ditolak: number };
+  /** hanya pada balasan sambung: pemetaan akun di TeraKuntansi sudah lengkap */
+  siap?: boolean;
+  belum_dipetakan?: string[];
+}
+/** Balasan memutus sambungan: berapa kejadian belum terkirim yang ikut dibuang. */
+export interface PutusTeraDto {
+  ok: true;
+  kejadian_dibuang: number;
+}
+export interface KejadianTeraDto {
+  id: string;
+  jenis: "jual" | "refund" | "batal" | "hapus" | "pulih";
+  status: "menunggu" | "terkirim" | "ditahan" | "ditolak";
+  nomor: string;
+  total: number;
+  keterangan: string | null;
+  jurnal: string | null;
+  percobaan: number;
+  dibuat: string;
+  terkirim: string | null;
+}
+
+/** Data hukum penjual yang tercetak di tiap faktur ZATCA sebuah cabang. */
+/** Status unit penerbit ZATCA satu cabang (CHECK `zatca_unit_status`). */
+export type StatusUnitZatca = "draf" | "aktif";
+/** Lingkungan Fatoora server ini (CHECK `zatca_unit_lingkungan`). */
+export type LingkunganZatca = "sandbox" | "simulation" | "production";
+/** Status pelaporan dokumen ke ZATCA. */
+export type StatusDokumenZatca = "menunggu" | "dilaporkan" | "ditolak";
+/** Jenis dokumen yang diterbitkan kasir. */
+export type JenisDokumenZatca = "faktur" | "nota_kredit";
+
+export interface PenjualZatcaDto {
+  nama: string;
+  nomorVat: string;
+  crn: string;
+  bidangUsaha: string;
+  jalan: string;
+  noBangunan: string;
+  distrik: string;
+  kota: string;
+  kodePos: string;
+  noTambahan?: string;
+}
+/** Unit penerbit faktur ZATCA satu cabang (layar setelan pemilik). */
+export interface UnitZatcaDto {
+  branch_id: string;
+  cabang: string;
+  /** null = cabang ini belum punya unit */
+  status: StatusUnitZatca | null;
+  penjual: PenjualZatcaDto | null;
+  /** jumlah dokumen yang sudah diterbitkan unit ini */
+  icv: number;
+  sertifikat_sampai: string | null;
+  galat: string | null;
+  dokumen: { menunggu: number; dilaporkan: number; ditolak: number };
+}
+export interface StatusZatcaDto {
+  /** pengelola server sudah menyetel alamat Fatoora dan kunci induk */
+  tersedia: boolean;
+  lingkungan: LingkunganZatca;
+  /** hanya perusahaan Arab Saudi yang bisa menerbitkan faktur ZATCA */
+  berlaku: boolean;
+  unit: UnitZatcaDto[];
+}
+export interface DokumenZatcaDto {
+  id: string;
+  branch_id: string;
+  jenis: JenisDokumenZatca;
+  nomor: string;
+  icv: number;
+  total: number;
+  vat: number;
+  status: StatusDokumenZatca;
+  keterangan: string | null;
+  catatan: { kode: string; pesan: string }[];
+  percobaan: number;
+  terbit: string;
+  dilaporkan: string | null;
+}
+/** Dokumen fiskal sebuah nota, untuk struk: isi QR + nomor. */
+export interface FiskalNotaDto {
+  qr: string;
+  nomor: string;
+  jenis: "faktur" | "nota_kredit";
+  /** nomor VAT penjual — tercetak di kepala faktur */
+  nomor_vat: string;
+}
+
+/**
+ * Satu baris yang diminta dilukis — gaya mengikuti keadaan builder saat itu.
+ * Dipakai pelukis di klien (escpos.ts) dan, untuk perusahaan Arab Saudi,
+ * dikirim di kawat sebagai `BonTagihanResult.arab.lukis`.
+ */
+export interface PermintaanLukis {
+  /** Teks utama. Dibungkus pelukis bila melebihi lebar kertas. */
+  kiri: string;
+  /** Kolom kanan (nominal) — rata kanan pada baris terakhir; "" bila tak ada. */
+  kanan: string;
+  /** Perataan `kiri` saat `kanan` kosong. */
+  rata: "left" | "center" | "right";
+  tebal: boolean;
+  ukuran: "normal" | "tall" | "double";
+  /** Lebar gambar yang HARUS dipulangkan, dalam titik. */
+  lebarTitik: number;
+}
+
+/** Bon dua bahasa yang dipotong di tiap baris berhuruf Arab (perusahaan SA). */
+export interface BonArab {
+  /** byte ESC/POS base64; panjangnya selalu `lukis.length + 1` */
+  potongan: string[];
+  /** baris yang dilukis klien, disisipkan di antara `potongan[i]` dan `potongan[i+1]` */
+  lukis: PermintaanLukis[];
+}
+
+/** Balasan `GET /open-bill/:id/bon`. */
+export interface BonTagihanResult {
+  /** byte ESC/POS base64 — selalu ada; untuk SA berbahasa Inggris saja */
+  data: string;
+  /** pratinjau: byte yang sama, perintah kontrolnya dibuang */
+  teks: string;
+  chars_per_line: number;
+  /** `null` selain Arab Saudi */
+  arab: BonArab | null;
 }

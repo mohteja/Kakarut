@@ -17,7 +17,9 @@ import {
   type ReceiptOptions,
 } from "@kakarut/shared";
 import { BluetoothTransport } from "../lib/print/bluetooth";
+import { negaraPerusahaan } from "../lib/format";
 import { LanTransport } from "../lib/print/lan";
+import { lukisTeksKanvas } from "../lib/print/lukis-teks";
 import { MockTransport } from "../lib/print/mock";
 import { NativeBtTransport } from "../lib/print/native";
 import { RawbtTransport } from "../lib/print/rawbt";
@@ -140,6 +142,11 @@ export function PrinterProvider({ children }: { children: ReactNode }) {
       cut: settings.cutEnabled,
       drawerKick: settings.drawerKickEnabled,
       feedLines: settings.feedLines,
+      // Huruf Arab di kertas (edisi Arab Saudi) dilukis lalu dikirim sebagai
+      // gambar. Perusahaan lain tak diberi pelukis: kertasnya ASCII seperti
+      // semula. Dibaca saat mencetak, bukan saat render — negaranya nilai
+      // modul yang dipasang AuthContext.
+      pelukis: negaraPerusahaan().negara === "SA" ? lukisTeksKanvas : null,
     }),
     [settings],
   );
@@ -176,7 +183,7 @@ export function PrinterProvider({ children }: { children: ReactNode }) {
     [printBytes, opts],
   );
   const printTest = useCallback(
-    () => printBytes(buildTestPrintBytes(opts())),
+    () => printBytes(buildTestPrintBytes(opts(), negaraPerusahaan().negara)),
     [printBytes, opts],
   );
 

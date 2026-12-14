@@ -1,4 +1,5 @@
 import { AturanKasirPanel } from "./AturanKasirPanel";
+import { EmailStokPanel } from "./EmailStokPanel";
 import { JENIS_USAHA, ZONA_WAKTU, angkaDari, teksAngka, type CompanyRow } from "@kakarut/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +16,9 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
+import { labelPajak, negaraPerusahaan } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { ArrowDownIcon, ArrowUpIcon, Building2Icon, FactoryIcon, ReceiptIcon, StoreIcon, TriangleAlertIcon } from "lucide-react";
 
 /**
  * Medan `GET /company` yang halaman ini pakai — bentuknya milik kontrak
@@ -54,8 +58,7 @@ function KartuMode({ company }: { company: Company }) {
   const cabangAktif = cabang.filter((b) => b.is_active).length;
 
   const ubahMode = useMutation({
-    mutationFn: (mode: "lite" | "pro") =>
-      api("/company/mode", { method: "POST", body: { mode } }),
+    mutationFn: (mode: "lite" | "pro") => api("/company/mode", { method: "POST", body: { mode } }),
     onSuccess: () => {
       setKonfirmasiPro(false);
       queryClient.invalidateQueries({ queryKey: ["company"] });
@@ -78,8 +81,8 @@ function KartuMode({ company }: { company: Company }) {
       <p className="text-sm text-stone-600">
         {isPro ? (
           <>
-            Mode <b>Pro</b> untuk usaha multi-lokasi: 🏭 Central Kitchen memproduksi &amp;
-            mengirim ke 🏪 cabang store, plus 🏢 Kantor sebagai lokasi kerja admin/finance.
+            Mode <b>Pro</b> untuk usaha multi-lokasi: <Ikon i={FactoryIcon} /> Central Kitchen memproduksi &amp;
+            mengirim ke <Ikon i={StoreIcon} /> cabang store, plus <Ikon i={Building2Icon} /> Kantor sebagai lokasi kerja admin/finance.
             Karyawan ditempatkan sesuai lokasi kerjanya dan menu bisa dibatasi per lokasi.
           </>
         ) : (
@@ -97,7 +100,7 @@ function KartuMode({ company }: { company: Company }) {
               disabled={cabangAktif > 1 || ubahMode.isPending}
               className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {ubahMode.isPending ? "Memproses…" : "⬇ Turun ke Lite"}
+              {ubahMode.isPending ? "Memproses…" : <><Ikon i={ArrowDownIcon} /> Turun ke Lite</>}
             </button>
             {cabangAktif > 1 && (
               <p className="mt-1 text-xs text-stone-500">
@@ -110,7 +113,7 @@ function KartuMode({ company }: { company: Company }) {
             <p className="text-sm text-amber-800">Upgrade ke Pro tidak tersedia di akun demo.</p>
           ) : (
           <button onClick={() => setKonfirmasiPro(true)} className={btnPrimary}>
-            ⬆ Upgrade ke Pro (multi-lokasi)
+            <Ikon i={ArrowUpIcon} /> Upgrade ke Pro (multi-lokasi)
           </button>
           )
         )
@@ -128,9 +131,9 @@ function KartuMode({ company }: { company: Company }) {
               pertama):
             </p>
             <ul className="mb-4 space-y-1 text-sm text-stone-700">
-              <li>🏭 <b>Central Kitchen</b> — memproses/produksi lalu mengirim ke store</li>
-              <li>🏪 <b>Cabang 2</b> — outlet penjualan kedua (dengan meja bawaan)</li>
-              <li>🏢 <b>Kantor</b> — lokasi kerja admin/finance (bukan tujuan kirim)</li>
+              <li><Ikon i={FactoryIcon} /> <b>Central Kitchen</b> — memproses/produksi lalu mengirim ke store</li>
+              <li><Ikon i={StoreIcon} /> <b>Cabang 2</b> — outlet penjualan kedua (dengan meja bawaan)</li>
+              <li><Ikon i={Building2Icon} /> <b>Kantor</b> — lokasi kerja admin/finance (bukan tujuan kirim)</li>
             </ul>
             <p className="mb-4 text-xs text-stone-500">
               Nama, alamat, dan status tiap lokasi bisa diubah kapan saja di menu Cabang.
@@ -163,7 +166,11 @@ export function PerusahaanPage() {
   const pengguna = useAuth().auth?.user;
   const tamu = pengguna?.is_tamu === true;
   const queryClient = useQueryClient();
-  const { data: company, isLoading, error: errorCompany } = useQuery({
+  const {
+    data: company,
+    isLoading,
+    error: errorCompany,
+  } = useQuery({
     queryKey: ["company"],
     queryFn: () => api<Company>("/company"),
   });
@@ -231,7 +238,7 @@ export function PerusahaanPage() {
    */
   const persenSalahKetik = (
     [
-      ["Tarif PB1", pb1Rate],
+      [`Tarif ${labelPajak()}`, pb1Rate],
       ["Diskon maksimal kasir", diskonMaksPersen],
       ["Ambang food cost sehat", foodCostMaks],
     ] as const
@@ -270,6 +277,9 @@ export function PerusahaanPage() {
       <PageTitle>Pengaturan Perusahaan</PageTitle>
       <KartuMode company={company} />
       {pengguna?.role === "owner" && !tamu && <AturanKasirPanel />}
+      {(pengguna?.role === "owner" || pengguna?.role === "admin") && !tamu && (
+        <EmailStokPanel bolehUbah={pengguna.role === "owner"} />
+      )}
       <Card className="space-y-4 p-5">
         <div className="text-sm text-stone-500">
           Paket langganan: <span className="font-semibold uppercase">{company.plan}</span>
@@ -309,18 +319,19 @@ export function PerusahaanPage() {
           <div className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700">
             {ZONA_WAKTU.find((z) => z.kode === company.timezone)?.label ?? company.timezone}
             <span className="block text-xs text-stone-500">
-              Dipilih saat perusahaan dibuat dan tidak bisa diubah — data yang sudah tercatat bertanggal di zona ini.
+              Dipilih saat perusahaan dibuat dan tidak bisa diubah — data yang sudah tercatat bertanggal di
+              zona ini.
             </span>
           </div>
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium">Logo</label>
-          <ImageUpload value={logoUrl} onChange={setLogoUrl} tujuan="logo" placeholder="🏪" />
+          <ImageUpload value={logoUrl} onChange={setLogoUrl} tujuan="logo" placeholder={StoreIcon} />
         </div>
         {/* Pengaturan STRUK pindah ke halaman Cabang — struk memakai alamat/
             telepon & footer per cabang; di sini hanya identitas global. */}
         <p className="rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-500">
-          🧾 Pengaturan <b>struk</b> (footer &amp; alamat yang tercetak) kini diatur{" "}
+          <Ikon i={ReceiptIcon} /> Pengaturan <b>struk</b> (footer &amp; alamat yang tercetak) kini diatur{" "}
           <b>per cabang</b> di menu <b>Cabang</b> — alamat &amp; telepon di atas hanya
           identitas holding/global.
         </p>
@@ -331,7 +342,9 @@ export function PerusahaanPage() {
               checked={pb1Enabled}
               onChange={(e) => setPb1Enabled(e.target.checked)}
             />
-            Aktifkan PB1 (pajak restoran) pada transaksi
+            {negaraPerusahaan().pajak === "vat"
+              ? "Aktifkan VAT (pajak pertambahan nilai) pada transaksi"
+              : "Aktifkan PB1 (pajak restoran) pada transaksi"}
           </label>
           {pb1Enabled && (
             <div className="mt-2 flex items-center gap-2 text-sm">
@@ -380,9 +393,9 @@ export function PerusahaanPage() {
             <span>Tolak pesanan yang melebihi stok</span>
           </label>
           <p className="mt-1 text-xs text-stone-500">
-            Bawaannya <b>mati</b>: pesanan tetap diterima walau bahannya kurang, dan saldo stok
-            boleh minus. Menyalakannya membuat pesanan ditolak saat bahannya tak cukup, dengan
-            menyebut bahan mana dan berapa kurangnya.
+            Bawaannya <b>mati</b>: pesanan tetap diterima walau bahannya kurang, dan saldo stok boleh minus.
+            Menyalakannya membuat pesanan ditolak saat bahannya tak cukup, dengan menyebut bahan mana dan
+            berapa kurangnya.
           </p>
           {/*
             Diberi tahu SEBELUM dinyalakan, bukan sesudah kasir tertahan di
@@ -390,7 +403,7 @@ export function PerusahaanPage() {
             dan menu yang memakainya akan langsung berhenti bisa dijual.
           */}
           <p className="mt-1 text-xs text-amber-700">
-            ⚠ Bahan yang saldonya <b>sudah minus</b> ikut ditolak. Beresi dulu lewat Stock Opname
+            <Ikon i={TriangleAlertIcon} /> Bahan yang saldonya <b>sudah minus</b> ikut ditolak. Beresi dulu lewat Stock Opname
             atau Penerimaan Barang sebelum menyalakan ini.
           </p>
           <p className="mt-1 text-xs text-stone-400">
@@ -413,16 +426,14 @@ export function PerusahaanPage() {
             %
           </div>
           <p className="mt-1 text-xs text-stone-500">
-            Menu dengan food cost di atas angka ini ditandai <b>merah</b> di daftar Menu dan
-            muncul di halaman <b>Analisis Harga</b>. HPP dihitung dari harga bahan terkini, jadi
-            menu bisa melewati ambang tanpa harga jualnya diubah.
+            Menu dengan food cost di atas angka ini ditandai <b>merah</b> di daftar Menu dan muncul di halaman{" "}
+            <b>Analisis Harga</b>. HPP dihitung dari harga bahan terkini, jadi menu bisa melewati ambang tanpa
+            harga jualnya diubah.
           </p>
         </div>
 
         <div className="rounded-lg border border-stone-200 p-3">
-          <label className="mb-1 block text-sm font-medium">
-            Metode biaya persediaan (kartu bahan)
-          </label>
+          <label className="mb-1 block text-sm font-medium">Metode biaya persediaan (kartu bahan)</label>
           <select
             value={metodeHpp}
             onChange={(e) => setMetodeHpp(e.target.value as "average" | "fifo")}
@@ -432,22 +443,21 @@ export function PerusahaanPage() {
             <option value="fifo">FIFO (masuk pertama, keluar pertama)</option>
           </select>
           <p className="mt-1 text-xs text-stone-500">
-            Cara membebankan biaya tiap pemakaian stok di <b>kartu persediaan</b> per bahan (buka
-            lewat <b>Bahan Baku</b> → klik nama barang). <b>Average</b> memakai harga rata-rata
-            seluruh sisa stok saat barang keluar; <b>FIFO</b> memakai harga lot yang keluar. Barang
-            fisiknya selalu keluar dari lot terlama, apa pun pilihan ini.
+            Cara membebankan biaya tiap pemakaian stok di <b>kartu persediaan</b> per bahan (buka lewat{" "}
+            <b>Bahan Baku</b> → klik nama barang). <b>Average</b> memakai harga rata-rata seluruh sisa stok
+            saat barang keluar; <b>FIFO</b> memakai harga lot yang keluar. Barang fisiknya selalu keluar dari
+            lot terlama, apa pun pilihan ini.
           </p>
           <p className="mt-1 rounded bg-stone-50 px-2 py-1 text-xs text-stone-500">
-            Catatan: <b>HPP di Laporan laba-rugi tidak memakai setelan ini.</b> HPP tiap transaksi
-            dikunci saat pembayaran dari <b>resep × harga acuan bahan</b> saat itu, sehingga laporan
-            lama tidak berubah kalau setelan ini diganti.
+            Catatan: <b>HPP di Laporan laba-rugi tidak memakai setelan ini.</b> HPP tiap transaksi dikunci
+            saat pembayaran dari <b>resep × harga acuan bahan</b> saat itu, sehingga laporan lama tidak
+            berubah kalau setelan ini diganti.
           </p>
         </div>
         {persenSalahKetik.length > 0 && (
           <p className="text-sm text-red-600">
-            Angka tidak terbaca pada <b>{persenSalahKetik.join(", ")}</b> — tulis angkanya saja
-            tanpa tanda persen (mis. <b>10</b> atau <b>10,5</b>). Dibiarkan begitu, nilainya
-            tersimpan sebagai <b>0</b>.
+            Angka tidak terbaca pada <b>{persenSalahKetik.join(", ")}</b> — tulis angkanya saja tanpa tanda
+            persen (mis. <b>10</b> atau <b>10,5</b>). Dibiarkan begitu, nilainya tersimpan sebagai <b>0</b>.
           </p>
         )}
         <ErrorText error={simpan.error} />

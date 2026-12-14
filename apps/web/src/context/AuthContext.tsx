@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, AUTH_STORAGE_KEY, loadAuth, saveAuth, type AuthState } from "../lib/api";
-import { aturZonaPerusahaan } from "../lib/format";
+import { aturNegaraPerusahaan, aturZonaPerusahaan } from "../lib/format";
 import { hapusLokal } from "../lib/simpanan";
 
 /*
@@ -68,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // sesudahnya dalam lintasan yang sama, jadi tak ada satu bingkai pun yang
   // mencetak jam di zona sesi sebelumnya. Idempoten — memasang nilai yang sama.
   aturZonaPerusahaan(auth?.company?.timezone);
+  aturNegaraPerusahaan(auth?.company?.negara);
   const terakhirSegar = useRef(0);
 
   // SINKRON SESI ANTAR-TAB (satu browser): event `storage` menyala di tab LAIN

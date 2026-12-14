@@ -28,6 +28,12 @@ export interface KolomTabel<T> {
   /** Kelas tambahan untuk `<th>` desktop. */
   kelasJudul?: string;
   hp?: PeranHp;
+  /**
+   * Kolom LANJUTAN yang sedang disembunyikan (mis. di balik tombol "Rincian
+   * harga"). Kolomnya tetap ada di definisi — jadi urutan dan lebarnya tak
+   * berubah saat dimunculkan — tapi tidak dirender di tabel maupun kartu HP.
+   */
+  sembunyi?: boolean;
 }
 
 /**
@@ -70,7 +76,7 @@ function kosongDiHp(v: ReactNode): boolean {
  * komponen) supaya input di dalam sel tidak di-remount setiap render.
  */
 export function TabelResponsif<T>({
-  kolom,
+  kolom: kolomSemua,
   data,
   kunci,
   kosong = "Belum ada data.",
@@ -124,6 +130,7 @@ export function TabelResponsif<T>({
    */
   tetap?: boolean;
 }) {
+  const kolom = kolomSemua.filter((k) => !k.sembunyi);
   const propsKlik = (baris: T, i: number) =>
     onKlikBaris
       ? {

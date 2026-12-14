@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   KODE_JENIS_USAHA,
   KODE_ZONA_WAKTU,
+  NEGARA,
   PROFIL_USAHA,
   ZONA_BAWAAN,
   type OnboardingStatus,
@@ -39,6 +40,12 @@ const BuatPerusahaanSchema = z
     alamat: z.string().trim().min(PROFIL_USAHA.alamatMin).max(PROFIL_USAHA.alamatMaks),
     telepon: z.string().trim().regex(PROFIL_USAHA.polaTelepon),
     timezone: z.enum(KODE_ZONA_WAKTU).default(ZONA_BAWAAN),
+    /**
+     * Negara usaha — sama seperti zona, hanya bisa dipilih DI SINI. Nominal
+     * yang tersimpan tak membawa mata uangnya, jadi mengganti negara sesudah
+     * ada transaksi mengubah arti setiap angka lama.
+     */
+    negara: z.enum(NEGARA).default("ID"),
   })
   .strict();
 
@@ -58,6 +65,22 @@ async function punyaPerusahaan(userId: string): Promise<boolean> {
     .limit(1);
   return Boolean(row);
 }
+
+/**
+ * Sudahkah pemilik inbox sendiri membuktikan alamat akun ini? Akun buatan
+ * perusahaan lain (password-nya dipilih pembuatnya) belum — dan tak boleh
+ * melihat atau menerima undangan atas alamat itu. Lihat `users.emailDibuktikanAt`.
+ */
+async function emailTerbukti(userId: string): Promise<boolean> {
+  const [u] = await db
+    .select({ t: users.emailDibuktikanAt })
+    .from(users)
+    .where(eq(users.id, userId));
+  return Boolean(u?.t);
+}
+
+const PESAN_BUKTIKAN_EMAIL =
+  "Buktikan dulu bahwa email ini milik Anda: keluar, lalu pakai \"Lupa password\" untuk alamat ini.";
 
 /** Undangan pending yang ditujukan ke email user. */
 async function undanganUntuk(email: string): Promise<UndanganDto[]> {
@@ -98,10 +121,13 @@ export const onboardingRoutes = new Hono<AppEnv>()
   .use("*", requireAuth)
   .get("/status", async (c) => {
     const auth = c.get("auth");
-    const [has, undangan] = await Promise.all([
+    const [has, terbukti] = await Promise.all([
       punyaPerusahaan(auth.sub),
-      undanganUntuk(auth.email),
+      emailTerbukti(auth.sub),
     ]);
+    // Nama perusahaan & peran undangan tak diperlihatkan ke akun yang belum
+    // membuktikan alamatnya.
+    const undangan = terbukti ? await undanganUntuk(auth.email) : [];
     const status: OnboardingStatus = { has_company: has, email: auth.email, undangan };
     return c.json(status);
   })
@@ -170,6 +196,9 @@ export const onboardingRoutes = new Hono<AppEnv>()
     }
     if (inv.status !== "pending") {
       throw new HTTPException(400, { message: "Undangan sudah tidak berlaku" });
+    }
+    if (!(await emailTerbukti(auth.sub))) {
+      throw new HTTPException(403, { message: PESAN_BUKTIKAN_EMAIL });
     }
     const companyId = await db.transaction((tx) => terimaUndangan(tx, invId, auth.sub));
     /*

@@ -21,6 +21,8 @@ import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatTanggal, formatWaktu, hariIniWIB } from "../../lib/format";
 import { AreaKebersihanModal } from "./AreaKebersihanModal";
+import { Ikon } from "../../components/Ikon";
+import { CameraIcon, MessageCircleIcon, SettingsIcon, SprayCanIcon, UserRoundIcon } from "lucide-react";
 
 /**
  * REKAP KEBERSIHAN (owner/admin, di Kantor) — SATU KOTAK SATU HARI, berisi
@@ -102,11 +104,11 @@ export function RekapKebersihanPage() {
       <PageTitle
         aksi={
           <button onClick={() => setAturArea(true)} className={btnSecondary}>
-            ⚙ Atur Area
+            <Ikon i={SettingsIcon} /> Atur Area
           </button>
         }
       >
-        🧼 Rekap Kebersihan
+        <Ikon i={SprayCanIcon} /> Rekap Kebersihan
       </PageTitle>
 
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-3">
@@ -235,17 +237,17 @@ export function RekapKebersihanPage() {
                       onClick={() => setDetailId(l.id)}
                       className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2 text-left text-sm hover:bg-stone-50"
                     >
-                      <span className="font-medium text-stone-700">👤 {l.nama}</span>
+                      <span className="font-medium text-stone-700"><Ikon i={UserRoundIcon} /> {l.nama}</span>
                       <span className="text-stone-500">{l.cabang ?? "—"}</span>
                       <span className="text-stone-500">{labelSesiKebersihan(l.sesi)}</span>
                       <span className={l.area_kotor > 0 ? "text-red-600" : "text-green-600"}>
                         {l.area_bersih}/{l.total_area} bersih
                       </span>
-                      <span className="text-stone-400">📷 {l.jumlah_foto}</span>
+                      <span className="text-stone-400"><Ikon i={CameraIcon} /> {l.jumlah_foto}</span>
                       <span className="ml-auto text-xs text-stone-400">
                         {formatWaktu(l.created_at)}
                       </span>
-                      {l.ada_catatan_owner && <span title="Sudah dikomentari owner">💬</span>}
+                      {l.ada_catatan_owner && <span title="Sudah dikomentari owner"><Ikon i={MessageCircleIcon} /></span>}
                     </button>
                   ))}
                 </div>

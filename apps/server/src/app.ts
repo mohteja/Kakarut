@@ -1,4 +1,5 @@
 import { pesanMejaPublik, pesanMejaStaf } from "./modules/pesan-meja/routes";
+import { ulasanLaporan, ulasanPublik } from "./modules/ulasan/routes";
 import { appendFile } from "node:fs/promises";
 import { eq, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
@@ -22,6 +23,7 @@ import {
   type AppEnv,
 } from "./middleware/auth";
 import { absensiRoutes } from "./modules/absensi/routes";
+import { jadwalKerjaRoutes } from "./modules/jadwal-kerja/routes";
 import { catatGalat } from "./lib/error-log";
 import { adminErrorLogRoutes } from "./modules/admin-error-log/routes";
 import { adminSystemRoutes } from "./modules/admin-system/routes";
@@ -32,11 +34,15 @@ import { cabangRoutes } from "./modules/branches/routes";
 import { aturanKasirRoutes } from "./modules/aturan-kasir/routes";
 import { companyRoutes } from "./modules/company/routes";
 import { customerRoutes, memberCariRoutes } from "./modules/customer/routes";
+import { piutangRoutes } from "./modules/piutang/routes";
+import { reservasiRoutes } from "./modules/reservasi/routes";
+import { reservasiPublik } from "./modules/reservasi/publik";
 import { kategoriRoutes } from "./modules/kategori/routes";
 import { kategoriBahanRoutes } from "./modules/kategori-bahan/routes";
 import { perlengkapanRoutes } from "./modules/perlengkapan/routes";
 import { satuanRoutes } from "./modules/satuan/routes";
 import { laporanRoutes } from "./modules/laporan/routes";
+import { biayaRoutes } from "./modules/biaya/routes";
 import { mejaRoutes } from "./modules/meja/routes";
 import { menuRoutes } from "./modules/menu/routes";
 import { onboardingRoutes } from "./modules/onboarding/routes";
@@ -56,6 +62,8 @@ import { pengajuanRoutes } from "./modules/pengajuan/routes";
 import { kebersihanRoutes } from "./modules/kebersihan/routes";
 import { rekomendasiRoutes } from "./modules/rekomendasi/routes";
 import { sampahRoutes } from "./modules/sampah/routes";
+import { teraRoutes } from "./modules/tera/routes";
+import { zatcaRoutes } from "./modules/zatca/routes";
 import { shiftRoutes } from "./modules/shift/routes";
 import { supplierRoutes } from "./modules/supplier/routes";
 import { transferRoutes } from "./modules/transfer/routes";
@@ -147,6 +155,8 @@ export function createApp() {
       });
     })
     .route("/pesan-meja", pesanMejaPublik)
+    .route("/ulasan", ulasanPublik)
+    .route("/reservasi-publik", reservasiPublik)
     .route("/auth", authRoutes)
     // Onboarding + lifecycle akun (butuh login, TIDAK butuh perusahaan):
     // status, buat perusahaan sendiri, terima/tolak undangan, hapus akun.
@@ -202,9 +212,16 @@ export function createApp() {
   tenant.use("/laporan/*", requireRole("owner", "admin", "finance"));
   tenant.use("/rekomendasi/*", requireRole("owner", "admin"));
   tenant.use("/sampah/*", requireRole("owner", "admin"));
+  // Kunci sambungan = hak menulis ke buku besar: pemilik saja.
+  tenant.use("/integrasi/*", requireRole("owner"));
+  // Faktur ZATCA: kunci penanda tangan & arsip fiskal — pemilik saja.
+  tenant.use("/zatca/*", requireRole("owner"));
   // HRD ikut mengelola karyawan; batas "tak menyentuh owner" di modulnya.
   tenant.use("/karyawan/*", requireRole("owner", "admin", "hrd"));
   tenant.use("/customer/*", requireRole("owner", "admin"));
+  // Piutang member: kasir ikut (lihat & terima pelunasan); batas hanya owner/admin (per rute).
+  tenant.use("/piutang/*", requireRole("owner", "admin", "cashier"));
+  tenant.use("/reservasi/*", requireRole("owner", "admin", "cashier"));
   // Penggajian: owner & HRD saja — admin tidak.
   tenant.use("/gaji/*", requireRole("owner", "hrd"));
   // Transaksi POS (jual, open bill) HANYA peran kasir.
@@ -228,6 +245,13 @@ export function createApp() {
   // sendiri.
   tenant.use(
     "/absensi/*",
+    requireRole("owner", "admin", "cashier", "tim", "kitchen", "bar", "hrd"),
+  );
+  // Jadwal kerja: semua peran yang absen membaca jadwalnya sendiri
+  // (`GET /jadwal-kerja/saya`); menyusun hanya owner/admin/hrd — digerbang
+  // per-rute di modulnya.
+  tenant.use(
+    "/jadwal-kerja/*",
     requireRole("owner", "admin", "cashier", "tim", "kitchen", "bar", "hrd"),
   );
   // Pengajuan cuti/libur: SEMUA peran boleh mengajukan (gerbang sama dengan
@@ -258,6 +282,8 @@ export function createApp() {
     .route("/company", companyRoutes)
     .route("/aturan-kasir", aturanKasirRoutes)
     .route("/customer", customerRoutes)
+    .route("/piutang", piutangRoutes)
+    .route("/reservasi", reservasiRoutes)
     .route("/cabang", cabangRoutes)
     .route("/bahan", bahanRoutes)
     .route("/kategori", kategoriRoutes)
@@ -282,6 +308,7 @@ export function createApp() {
     .route("/sync", syncRoutes)
     // absensi karyawan (stasiun pindai) — hanya admin/kasir (digerbang di atas)
     .route("/absensi", absensiRoutes)
+    .route("/jadwal-kerja", jadwalKerjaRoutes)
     .route("/pengajuan", pengajuanRoutes)
     // laporan kebersihan harian (buat sendiri) + rekap owner
     .route("/kebersihan", kebersihanRoutes)
@@ -292,10 +319,15 @@ export function createApp() {
     .route("/stok", stokRoutes)
     // perlengkapan non bahan baku (sendok, spons, sabun) — modul mandiri
     .route("/perlengkapan", perlengkapanRoutes)
+    .route("/laporan/ulasan", ulasanLaporan)
     .route("/laporan", laporanRoutes)
+    // biaya operasional & pemilahan kas laci — bahan laba rugi
+    .route("/biaya", biayaRoutes)
     .route("/print", printRoutes)
     .route("/rekomendasi", rekomendasiRoutes)
     .route("/sampah", sampahRoutes)
+    .route("/integrasi/tera", teraRoutes)
+    .route("/zatca", zatcaRoutes)
     .route("/upload", uploadRoutes)
     .route("/karyawan", karyawanRoutes)
     .route("/gaji", gajiRoutes);

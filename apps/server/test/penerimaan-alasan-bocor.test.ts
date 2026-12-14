@@ -50,7 +50,7 @@ describe("premis: terima-sebagian memang menulis alasan ke baris yang ditolak", 
 
 describe("membuka Terima Sebagian mengosongkan alasan", () => {
   const iBtn = HAL.indexOf("setSebagianKey(g.key);");
-  const BLOK = HAL.slice(iBtn, HAL.indexOf("⚖ Terima Sebagian", iBtn));
+  const BLOK = HAL.slice(iBtn, HAL.indexOf("<Ikon i={ScaleIcon} /> Terima Sebagian", iBtn));
 
   it("`setAlasan(\"\")` ikut dipanggil", () => {
     expect(iBtn, "tombol Terima Sebagian tak ditemukan").toBeGreaterThan(0);

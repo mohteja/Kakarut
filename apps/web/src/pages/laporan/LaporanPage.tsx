@@ -1,8 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
+import { Istilah } from "../../components/Istilah";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { csvNota, csvRingkasanPenjualan } from "../../lib/csv-laporan";
+import { unduhCsv } from "../../lib/unduh";
 import { bolehUrusKeuangan } from "@kakarut/shared";
 import { useState } from "react";
-import type { BepResult, JenisMenu, LaporanHarian } from "@kakarut/shared";
-import { Card, ErrorText, PageTitle, Spinner, StatCard, btnPrimary, inputClass, tdClass, thClass } from "../../components/ui";
+import type { BepResult, JenisMenu, LaporanHarian, LaporanNotaDto } from "@kakarut/shared";
+import {
+  Card,
+  ErrorText,
+  PageTitle,
+  Spinner,
+  StatCard,
+  btnPrimary,
+  btnSecondary,
+  inputClass,
+  tdClass,
+  thClass,
+} from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
@@ -10,11 +24,13 @@ import { formatAngka, formatRupiah, formatTanggal } from "../../lib/format";
 import { GrafikTransaksiPerJam } from "./GrafikTransaksiPerJam";
 import { LaporanTabs } from "./LaporanTabs";
 import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
+import { Ikon } from "../../components/Ikon";
+import { CupSodaIcon, DownloadIcon, SoupIcon } from "lucide-react";
 
 const METODE_LABEL: Record<string, string> = {
-  tunai: "💵 Tunai",
-  qris: "📱 QRIS",
-  transfer: "🏦 Transfer",
+  tunai: "Tunai",
+  qris: "QRIS",
+  transfer: "Transfer",
 };
 
 export function LaporanPage() {
@@ -34,10 +50,13 @@ export function LaporanPage() {
   // Owner/admin memilih cabang lewat filter halaman; kasir dikunci server ke cabangnya.
   const branchParam = isManajemen ? `&branch_id=${cabangFilter}` : "";
 
-  const { data: lap, isLoading, error } = useQuery({
+  const {
+    data: lap,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["laporan", dari, sampai, isManajemen ? cabangFilter : "self"],
-    queryFn: () =>
-      api<LaporanHarian>(`/laporan?dari=${dari}&sampai=${sampai}${branchParam}`),
+    queryFn: () => api<LaporanHarian>(`/laporan?dari=${dari}&sampai=${sampai}${branchParam}`),
   });
 
   /** Saringan tabel Item Terjual: semua / makanan / minuman. */
@@ -46,12 +65,18 @@ export function LaporanPage() {
     (it) => saringJenis === "semua" || it.jenis === saringJenis,
   );
 
+  const namaCabang =
+    cabangFilter === "all" ? "Semua cabang" : (cabang.find((b) => b.id === cabangFilter)?.nama ?? "");
+  /** Daftar per nota diambil saat tombol ditekan — bisa ribuan baris, tak perlu dimuat tiap buka laporan. */
+  const unduhNota = useMutation({
+    mutationFn: () => api<LaporanNotaDto>(`/laporan/nota?dari=${dari}&sampai=${sampai}${branchParam}`),
+    onSuccess: (d) => unduhCsv(`penjualan-per-nota-${dari}_${sampai}.csv`, csvNota(d.rows)),
+  });
+
   async function hitungBep() {
     setBepError(null);
     try {
-      setBep(
-        await api<BepResult>(`/laporan/bep?biaya_tetap=${Number(biayaTetap)}${branchParam}`),
-      );
+      setBep(await api<BepResult>(`/laporan/bep?biaya_tetap=${Number(biayaTetap)}${branchParam}`));
     } catch (e) {
       setBep(null);
       setBepError(e);
@@ -63,9 +88,7 @@ export function LaporanPage() {
       <PageTitle>Laporan</PageTitle>
       <LaporanTabs />
       <div className="mb-3 text-sm text-stone-500">
-        {dari === sampai
-          ? formatTanggal(dari)
-          : `${formatTanggal(dari)} – ${formatTanggal(sampai)}`}
+        {dari === sampai ? formatTanggal(dari) : `${formatTanggal(dari)} – ${formatTanggal(sampai)}`}
       </div>
 
       <Card className="mb-5 flex flex-wrap items-end gap-3 p-3">
@@ -116,6 +139,33 @@ export function LaporanPage() {
             </select>
           </div>
         )}
+        {lap && (
+          <button
+            type="button"
+            data-testid="unduh-csv-ringkasan"
+            className={btnSecondary}
+            onClick={() =>
+              unduhCsv(`penjualan-ringkasan-${dari}_${sampai}.csv`, csvRingkasanPenjualan(lap, namaCabang))
+            }
+          >
+            <Ikon i={DownloadIcon} /> CSV ringkasan
+          </button>
+        )}
+        <button
+          type="button"
+          data-testid="unduh-csv-nota"
+          className={btnSecondary}
+          disabled={unduhNota.isPending}
+          onClick={() => unduhNota.mutate()}
+        >
+          {unduhNota.isPending ? "Menyiapkan…" : <><Ikon i={DownloadIcon} /> CSV per nota</>}
+        </button>
+        {unduhNota.data?.terpotong && (
+          <span className="text-xs text-red-600" data-testid="nota-terpotong">
+            Hanya {formatAngka(unduhNota.data.rows.length)} nota pertama — persempit periode.
+          </span>
+        )}
+        <ErrorText error={unduhNota.error} />
       </Card>
 
       {/*
@@ -136,7 +186,7 @@ export function LaporanPage() {
       ) : (
         <>
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <StatCard label="Omzet" value={formatRupiah(lap.omzet)} warna="text-orange-600" />
+            <StatCard label="Omzet" value={formatRupiah(lap.omzet)} />
             <StatCard label="Transaksi" value={String(lap.jumlah_transaksi)} />
             <StatCard
               label="Diskon Diberikan"
@@ -148,20 +198,20 @@ export function LaporanPage() {
               value={formatRupiah(lap.total_refund)}
               warna={lap.total_refund > 0 ? "text-red-600" : "text-stone-800"}
             />
-            <StatCard label="HPP Terpakai" value={formatRupiah(lap.total_hpp)} />
+            <StatCard label={<Istilah k="hpp">HPP Terpakai</Istilah>} value={formatRupiah(lap.total_hpp)} />
             <StatCard
               label="Estimasi Profit"
               value={formatRupiah(lap.estimasi_profit)}
               warna={lap.estimasi_profit >= 0 ? "text-green-600" : "text-red-600"}
             />
-            <StatCard label="PB1 Terkumpul" value={formatRupiah(lap.pb1_terkumpul)} />
+            <StatCard label={<Istilah k="pb1">PB1 Terkumpul</Istilah>} value={formatRupiah(lap.pb1_terkumpul)} />
           </div>
           {/* Dari mana angka HPP ini datang — supaya tak dikira mengikuti setelan
               Metode HPP (yang hanya berlaku untuk kartu persediaan per bahan). */}
           <p className="-mt-4 mb-6 text-xs text-stone-500">
-            <b>HPP Terpakai</b> dijumlahkan dari biaya yang dikunci di tiap transaksi saat
-            pembayaran, dihitung dari <b>resep menu × harga acuan bahan</b> saat itu — bukan dari
-            harga lot stok, dan tidak terpengaruh setelan Metode biaya persediaan.
+            <b>HPP Terpakai</b> dijumlahkan dari biaya yang dikunci di tiap transaksi saat pembayaran,
+            dihitung dari <b>resep menu × harga acuan bahan</b> saat itu — bukan dari harga lot stok, dan
+            tidak terpengaruh setelan Metode biaya persediaan.
           </p>
           {/* Refund dibukukan AKRUAL: ia milik periode transaksi aslinya, bukan
               periode saat uangnya keluar laci. Tanpa keterangan ini omzet periode
@@ -169,10 +219,10 @@ export function LaporanPage() {
               cuma angkanya beda dari yang diingat orang. */}
           {lap.total_refund > 0 && (
             <p className="-mt-4 mb-6 text-xs text-stone-500">
-              <b>Refund</b> {formatRupiah(lap.total_refund)} dari {lap.jumlah_refund} kejadian
-              adalah uang yang dikembalikan atas transaksi <b>periode ini</b>, kapan pun
-              pengembaliannya dilakukan. <b>Omzet</b> di atas sudah bersih darinya — sebelum
-              refund, omzetnya {formatRupiah(lap.omzet_sebelum_refund)}.
+              <b>Refund</b> {formatRupiah(lap.total_refund)} dari {lap.jumlah_refund} kejadian adalah uang
+              yang dikembalikan atas transaksi <b>periode ini</b>, kapan pun pengembaliannya dilakukan.{" "}
+              <b>Omzet</b> di atas sudah bersih darinya — sebelum refund, omzetnya{" "}
+              {formatRupiah(lap.omzet_sebelum_refund)}.
             </p>
           )}
 
@@ -187,7 +237,7 @@ export function LaporanPage() {
                   <Card key={j.jenis} className="p-4">
                     <div className="flex items-center justify-between" data-testid={`jenis-${j.jenis}`}>
                       <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-                        {j.jenis === "minuman" ? "🥤 Minuman" : "🍛 Makanan"}
+                        {j.jenis === "minuman" ? <><Ikon i={CupSodaIcon} /> Minuman</> : <><Ikon i={SoupIcon} /> Makanan</>}
                       </div>
                       <div className="text-xs font-semibold text-stone-500">{persen}%</div>
                     </div>
@@ -214,7 +264,9 @@ export function LaporanPage() {
                       </div>
                       <div>
                         <dt className="text-stone-400">Laba kotor</dt>
-                        <dd className={`font-semibold ${j.laba_kotor >= 0 ? "text-green-700" : "text-red-700"}`}>
+                        <dd
+                          className={`font-semibold ${j.laba_kotor >= 0 ? "text-green-700" : "text-red-700"}`}
+                        >
                           {formatRupiah(j.laba_kotor)}
                         </dd>
                       </div>
@@ -224,22 +276,32 @@ export function LaporanPage() {
               })}
             </div>
             <p className="mt-2 text-xs text-stone-500">
-              Dihitung dari harga menu × porsi yang ditagih (sesudah refund), <b>sebelum</b> diskon
-              per transaksi dan PB1. Jenis mengikuti kategori menunya — atur di{" "}
-              <b>Kelola Kategori Menu</b>.
+              Dihitung dari harga menu × porsi yang ditagih (sesudah refund), <b>sebelum</b> diskon per
+              transaksi dan PB1. Jenis mengikuti kategori menunya — atur di <b>Kelola Kategori Menu</b>.
             </p>
           </div>
 
           <GrafikTransaksiPerJam data={lap.per_jam} />
 
-          {!!lap.per_kanal?.length && <section className="mb-6">
-            <h2 className="mb-2 text-lg font-semibold">Penjualan per kanal</h2>
-            <div className="grid gap-3 sm:grid-cols-2">{lap.per_kanal.map(k=><Card key={k.kanal} className="p-4">
-              <b className="uppercase">{k.kanal}</b> · {k.jumlah} nota
-              <div>Bruto awal {formatRupiah(k.bruto)} · Menu bersih {formatRupiah(k.bersih_menu)}</div>
-              <div>Service {formatRupiah(k.service)} · Komisi {formatRupiah(k.komisi)}</div>
-              <div>Estimasi penerimaan {formatRupiah(k.penerimaan)}</div>
-            </Card>)}</div></section>}
+          {!!lap.per_kanal?.length && (
+            <section className="mb-6">
+              <h2 className="mb-2 text-lg font-semibold">Penjualan per kanal</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {lap.per_kanal.map((k) => (
+                  <Card key={k.kanal} className="p-4">
+                    <b className="uppercase">{k.kanal}</b> · {k.jumlah} nota
+                    <div>
+                      Bruto awal {formatRupiah(k.bruto)} · Menu bersih {formatRupiah(k.bersih_menu)}
+                    </div>
+                    <div>
+                      Service {formatRupiah(k.service)} · Komisi {formatRupiah(k.komisi)}
+                    </div>
+                    <div>Estimasi penerimaan {formatRupiah(k.penerimaan)}</div>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
           {lap.per_metode.length > 0 && (
             <div className="mb-6">
               <h2 className="mb-2 text-lg font-semibold text-stone-700">Metode Pembayaran</h2>
@@ -249,9 +311,7 @@ export function LaporanPage() {
                     <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">
                       {METODE_LABEL[m.metode] ?? m.metode}
                     </div>
-                    <div className="mt-1 text-xl font-bold text-stone-800">
-                      {formatRupiah(m.total)}
-                    </div>
+                    <div className="mt-1 text-xl font-bold text-stone-800">{formatRupiah(m.total)}</div>
                     <div className="text-xs text-stone-400">{m.jumlah} transaksi</div>
                   </Card>
                 ))}
@@ -271,10 +331,12 @@ export function LaporanPage() {
                       data-testid={`saring-item-${j}`}
                       onClick={() => setSaringJenis(j)}
                       className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                        saringJenis === j ? "bg-orange-600 text-white" : "bg-white text-stone-600 ring-1 ring-stone-200"
+                        saringJenis === j
+                          ? "bg-orange-600 text-white"
+                          : "bg-white text-stone-600 ring-1 ring-stone-200"
                       }`}
                     >
-                      {j === "semua" ? "Semua" : j === "makanan" ? "🍛 Makanan" : "🥤 Minuman"}
+                      {j === "semua" ? "Semua" : j === "makanan" ? <><Ikon i={SoupIcon} /> Makanan</> : <><Ikon i={CupSodaIcon} /> Minuman</>}
                     </button>
                   ))}
                 </div>
@@ -292,7 +354,7 @@ export function LaporanPage() {
                     {itemTampil.map((it) => (
                       <tr key={`${it.jenis}:${it.menu_nama}`}>
                         <td className={`${tdClass} font-medium`}>
-                          {it.jenis === "minuman" ? "🥤" : "🍛"} {it.menu_nama}
+                          {it.jenis === "minuman" ? <Ikon i={CupSodaIcon} /> : <Ikon i={SoupIcon} />} {it.menu_nama}
                         </td>
                         <td className={`${tdClass} text-right`}>{formatAngka(it.qty)}</td>
                         <td className={`${tdClass} text-right`}>{formatRupiah(it.omzet)}</td>
@@ -341,15 +403,11 @@ export function LaporanPage() {
           </div>
 
           <div className="mt-6">
-            <h2 className="mb-2 text-lg font-semibold text-stone-700">
-              Kalkulator BEP (Break-Even Point)
-            </h2>
+            <h2 className="mb-2 text-lg font-semibold text-stone-700">Kalkulator BEP (Break-Even Point)</h2>
             <Card className="p-4">
               <div className="flex flex-wrap items-end gap-3">
                 <div>
-                  <label className="mb-1 block text-sm font-medium">
-                    Biaya tetap per bulan (Rp)
-                  </label>
+                  <label className="mb-1 block text-sm font-medium">Biaya tetap per bulan (Rp)</label>
                   <input
                     /* Rupiah, pola rumah: digit murni di state, berkelompok di
                        layar. BEP dipakai owner untuk memutuskan harga — salah
@@ -395,7 +453,8 @@ export function LaporanPage() {
                     <div className="font-bold">{formatAngka(bep.porsi_per_hari_30)} porsi</div>
                   </div>
                   <div className="col-span-full text-xs text-stone-400">
-                    Basis perhitungan: {bep.basis === "penjualan" ? "riwayat penjualan 30 hari" : "rata-rata katalog menu"}
+                    Basis perhitungan:{" "}
+                    {bep.basis === "penjualan" ? "riwayat penjualan 30 hari" : "rata-rata katalog menu"}
                   </div>
                 </div>
               )}

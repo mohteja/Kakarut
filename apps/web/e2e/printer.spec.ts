@@ -177,4 +177,8 @@ test("halaman pengaturan printer render dan Cetak Tes merekam byte", async ({ pa
       .join(""),
   );
   expect(text).toContain("CETAK TES");
+  // Perusahaan Indonesia: tak ada baris bergambar (raster `GS v 0`) — kertasnya
+  // ASCII murni seperti sebelum edisi Arab Saudi ada.
+  const mentah = await page.evaluate(() => window.__kakarutPrintCapture![0]);
+  expect(mentah.some((x, i) => x === 0x1d && mentah[i + 1] === 0x76 && mentah[i + 2] === 0x30)).toBe(false);
 });

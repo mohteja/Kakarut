@@ -9,6 +9,7 @@ import {
   validasiProfilUsaha,
   type BuatPerusahaanBody,
   type JenisUsaha,
+  type Negara,
   type OnboardingStatus,
   type UserRole,
   type ZonaWaktu,
@@ -21,6 +22,8 @@ import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 import { galatTerbaru } from "../lib/galat";
 import { alasanTolak } from "../lib/unggah";
+import { Ikon } from "../components/Ikon";
+import { Building2Icon, SendIcon, StoreIcon, UsersIcon } from "lucide-react";
 
 const LABEL_ROLE: Record<UserRole, string> = {
   owner: "Owner",
@@ -106,7 +109,7 @@ export function OnboardingPage() {
                 className="rounded-2xl border border-orange-200 bg-white p-5 shadow-sm"
                 data-testid="kartu-undangan"
               >
-                <h2 className="mb-1 text-lg font-bold text-stone-800">📨 Undangan untuk Anda</h2>
+                <h2 className="mb-1 text-lg font-bold text-stone-800"><Ikon i={SendIcon} /> Undangan untuk Anda</h2>
                 <p className="mb-3 text-sm text-stone-500">
                   Anda diundang bergabung ke perusahaan berikut. Terima untuk mulai bekerja.
                 </p>
@@ -120,7 +123,7 @@ export function OnboardingPage() {
                         <div className="truncate font-semibold text-stone-800">{u.company_nama}</div>
                         <div className="text-xs text-stone-500">
                           Sebagai <b>{LABEL_ROLE[u.role]}</b>
-                          {u.cabang_nama ? ` · 🏪 ${u.cabang_nama}` : ""}
+                          {u.cabang_nama ? <> · <Ikon i={StoreIcon} /> {u.cabang_nama}</> : ""}
                         </div>
                       </div>
                       <div className="flex shrink-0 gap-1.5">
@@ -185,7 +188,7 @@ function LangkahPilih({ onPilih }: { onPilih: (l: Langkah) => void }) {
     <div className="space-y-3">
       <p className="text-center text-sm font-semibold text-stone-600">Bagaimana Anda memakai Terakasir?</p>
       <button type="button" onClick={() => onPilih("tunggu")} className={kartu}>
-        <span className="text-3xl">👥</span>
+        <span className="text-3xl"><Ikon i={UsersIcon} /></span>
         <span>
           <span className="block text-base font-bold text-stone-800">Saya karyawan</span>
           <span className="block text-sm text-stone-500">
@@ -194,7 +197,7 @@ function LangkahPilih({ onPilih }: { onPilih: (l: Langkah) => void }) {
         </span>
       </button>
       <button type="button" onClick={() => onPilih("buat")} className={kartu}>
-        <span className="text-3xl">🏢</span>
+        <span className="text-3xl"><Ikon i={Building2Icon} /></span>
         <span>
           <span className="block text-base font-bold text-stone-800">Saya pemilik usaha</span>
           <span className="block text-sm text-stone-500">
@@ -216,7 +219,7 @@ function LangkahTunggu({ email, onKembali }: { email: string; onKembali: () => v
 
   return (
     <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm" data-testid="langkah-tunggu">
-      <h2 className="mb-1 text-lg font-bold text-stone-800">👥 Menunggu ditambahkan owner</h2>
+      <h2 className="mb-1 text-lg font-bold text-stone-800"><Ikon i={UsersIcon} /> Menunggu ditambahkan owner</h2>
       <p className="text-sm text-stone-500">
         Minta owner usaha Anda membuka <b>Pengaturan → Karyawan</b> lalu menambahkan email ini:
       </p>
@@ -257,6 +260,7 @@ function FormProfilUsaha({
   const [alamat, setAlamat] = useState("");
   const [telepon, setTelepon] = useState("");
   const [zona, setZona] = useState<ZonaWaktu>(ZONA_BAWAAN);
+  const [negara, setNegara] = useState<Negara>("ID");
   const [logo, setLogo] = useState<File | null>(null);
   const [pratinjau, setPratinjau] = useState<string | null>(null);
   const [galatLogo, setGalatLogo] = useState<string | null>(null);
@@ -280,6 +284,8 @@ function FormProfilUsaha({
         alamat: alamat.trim(),
         telepon: telepon.trim(),
         timezone: zona,
+        // Indonesia tak dikirim: badan permintaannya tetap persis seperti dulu.
+        ...(negara !== "ID" && { negara }),
       };
       const sesi = await api<AuthState>("/onboarding/perusahaan", { method: "POST", body });
       if (!logo || !sesi.company) return sesi;
@@ -324,7 +330,7 @@ function FormProfilUsaha({
 
   return (
     <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm" data-testid="form-profil-usaha">
-      <h2 className="mb-1 text-lg font-bold text-stone-800">🏢 Profil usaha</h2>
+      <h2 className="mb-1 text-lg font-bold text-stone-800"><Ikon i={Building2Icon} /> Profil usaha</h2>
       <p className="mb-4 text-sm text-stone-500">
         Alamat & nomor telepon langsung tercetak di kepala struk. Semua bisa diubah nanti kecuali zona waktu.
       </p>
@@ -394,6 +400,25 @@ function FormProfilUsaha({
         </div>
 
         <div>
+          <label className={label} htmlFor="pu-negara">
+            Negara
+          </label>
+          <select
+            id="pu-negara"
+            value={negara}
+            onChange={(e) => setNegara(e.target.value as Negara)}
+            className={inputClass}
+          >
+            <option value="ID">Indonesia — Rupiah (Rp), PB1</option>
+            <option value="SA">Arab Saudi — Riyal (SAR), VAT 15%</option>
+          </select>
+          <p className="mt-1 text-xs text-stone-500">
+            Menentukan mata uang dan pajak. <b>Tidak bisa diubah</b> setelah perusahaan dibuat.
+          </p>
+        </div>
+
+        {negara === "ID" && (
+        <div>
           <label className={label} htmlFor="pu-zona">
             Zona waktu
           </label>
@@ -413,6 +438,7 @@ function FormProfilUsaha({
             Menentukan kapan "hari ini" berganti di laporan & struk. <b>Tidak bisa diubah</b> setelah perusahaan dibuat.
           </p>
         </div>
+        )}
 
         <div>
           <span className={label}>
@@ -420,7 +446,7 @@ function FormProfilUsaha({
           </span>
           <div className="flex items-center gap-3">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-stone-200 bg-stone-50 text-2xl">
-              {pratinjau ? <img src={pratinjau} alt="Pratinjau logo" className="h-full w-full object-cover" /> : "🏪"}
+              {pratinjau ? <img src={pratinjau} alt="Pratinjau logo" className="h-full w-full object-cover" /> : <Ikon i={StoreIcon} />}
             </div>
             <div className="space-y-1">
               <label className={`${btnSecondary} inline-block cursor-pointer px-3 py-1.5 text-sm`}>

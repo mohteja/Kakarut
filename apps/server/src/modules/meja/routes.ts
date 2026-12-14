@@ -19,6 +19,36 @@ import {
   type AppEnv,
 } from "../../middleware/auth";
 import { hitungOkupansi, sedangTerisi } from "./okupansi";
+import { reservasi } from "../../db/schema";
+import type { ReservasiMejaRingkas } from "@kakarut/shared";
+
+/**
+ * Reservasi terkonfirmasi per meja yang jatuh tempo dalam 60 menit ke depan
+ * (atau terlambat ≤ 30 menit). Satu meja bisa punya beberapa; yang dipakai
+ * yang paling awal — itulah yang perlu diperingatkan ke kasir sekarang.
+ */
+async function reservasiMendatang(companyId: string, branchId: string) {
+  const rows = await db
+    .select({ id: reservasi.id, mejaId: reservasi.mejaId, nama: reservasi.nama, waktu: reservasi.waktu, jumlah: reservasi.jumlahOrang })
+    .from(reservasi)
+    .where(
+      and(
+        eq(reservasi.companyId, companyId),
+        eq(reservasi.branchId, branchId),
+        eq(reservasi.status, "dikonfirmasi"),
+        sql`${reservasi.mejaId} IS NOT NULL`,
+        sql`${reservasi.waktu} BETWEEN now() - interval '30 minutes' AND now() + interval '60 minutes'`,
+      ),
+    )
+    .orderBy(asc(reservasi.waktu), asc(reservasi.id))
+    .limit(500);
+  const peta = new Map<string, ReservasiMejaRingkas>();
+  for (const r of rows) {
+    if (!r.mejaId || peta.has(r.mejaId)) continue;
+    peta.set(r.mejaId, { id: r.id, nama: r.nama, waktu: r.waktu.toISOString(), jumlah_orang: r.jumlah });
+  }
+  return peta;
+}
 
 const MejaBody = z.object({
   branch_id: z.string().uuid().optional(),
@@ -226,6 +256,7 @@ export const mejaRoutes = new Hono<AppEnv>()
       companyId: auth.company_id!,
       branchId,
     });
+    const pesanan = await reservasiMendatang(auth.company_id!, branchId);
     return c.json(
       rows.map(
         (r): MejaStatusDto => ({
@@ -246,6 +277,7 @@ export const mejaRoutes = new Hono<AppEnv>()
           // "tamu yang sama" untuk meja yang sudah dibereskan.
           konsumen_nama: sedangTerisi(r) ? r.konsumen_nama : null,
           konsumen_wa: sedangTerisi(r) ? r.konsumen_wa : null,
+          reservasi_berikut: pesanan.get(r.meja_id) ?? null,
         }),
       ),
     );

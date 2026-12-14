@@ -59,7 +59,7 @@ describe("kasir: nama saja tak pernah jadi member — dan kasir DIBERI TAHU", ()
     const KASIR = baca("../../web/src/pages/kasir/KasirPage.tsx");
     expect(KASIR).toContain('import { petunjukMember } from "../../lib/member-wa";');
     expect(KASIR).toContain("const petunjukKonsumen = petunjukMember(konsumenNama, konsumenWa);");
-    const iMedan = KASIR.indexOf('placeholder="📱 No. WhatsApp"');
+    const iMedan = KASIR.indexOf('placeholder="No. WhatsApp"');
     expect(iMedan, "premis: medan WA masih ada").toBeGreaterThan(-1);
     const iSaran = KASIR.indexOf("{memberOpen && memberSaran.length > 0 && (", iMedan);
     expect(iSaran, "premis: dropdown saran member sesudah medannya").toBeGreaterThan(iMedan);

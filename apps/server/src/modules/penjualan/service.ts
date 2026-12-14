@@ -1,17 +1,19 @@
-import { aturanUntukCabang, ATURAN_AWAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type KanalJual, type PosNota } from "@kakarut/shared";
+import { aturanUntukCabang, ATURAN_AWAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, promoUntukMember, type KanalJual, type PosNota } from "@kakarut/shared";
 import { izinRefundKasir } from "../../lib/pin-refund";
 import { rincianMutasiPoin } from "../aturan-kasir/poin";
-import { bacaAturan, saldoPoin } from "../aturan-kasir/service";
-import { aturanKasir, mutasiPoin, pemakaianVoucher } from "../../db/schema";
+import { bacaAturan, saldoPoin, statusMemberDariId } from "../aturan-kasir/service";
+import { aturanKasir, mutasiDpReservasi, mutasiPiutang, mutasiPoin, pemakaianPromoUltah, pemakaianVoucher, reservasi } from "../../db/schema";
 import { waktuDi } from "../../lib/time";
 import { ambilNomorAntrean } from "../meja/antrean";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import {
+  bulatUang,
   dibatalkanDapur,
   hargaAddon,
   hitungPb1,
   penandaSajian,
+  profilNegara,
   qtyEfektif,
   type SaleItemInput,
   type SebabPenjualanGagal,
@@ -42,7 +44,10 @@ import {
   SKALA_UANG_KOLOM,
 } from "../../lib/batas-angka";
 import { kodeCabang, tanggalDi } from "../../lib/time";
+import { SKEW_MENIT } from "../../lib/waktu-kejadian";
 import { upsertCustomer } from "../customer/service";
+import { bagianPiutang, pastikanPiutangBoleh } from "../piutang/service";
+import { bagianDp, kunciReservasi, pastikanDpBoleh, RESERVASI_AKTIF } from "../reservasi/service";
 import {
   hppBaris,
   komponenEfektif,
@@ -53,6 +58,8 @@ import {
 } from "../menu/service";
 import { kelompokkanAddon, muatAddonBill, pastikanAddon, pastikanAddonSama, snapDariBaris } from "../menu/addon";
 import { bahanKurang } from "../stok/service";
+import { catatKejadianTera, keadaan } from "../tera/antrean";
+import { terbitkanFaktur } from "../zatca/terbit";
 
 /**
  * Penolakan penjualan yang membawa SEBAB terstruktur, bukan cuma teks.
@@ -137,6 +144,8 @@ export interface CreateSaleParams {
    * ditagih memakai harga yang dikunci di bill saat dipesan.
    */
   openBillId?: string | null;
+  /** reservasi yang DP-nya dipakai / tamunya datang (jalur online saja) */
+  reservasiId?: string | null;
   /**
    * Transaksi SUSULAN — sudah terjadi di lapangan, baru sampai ke server
    * sekarang (sinkron offline). Gerbang "tolak melebihi stok" TIDAK berlaku
@@ -331,7 +340,16 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
     if (params.transaksiSusulan && params.versiAturan && versi.versi !== params.versiAturan) {
       const [lama] = await tx.select().from(aturanKasir).where(and(eq(aturanKasir.id,params.versiAturan),
         eq(aturanKasir.companyId,params.companyId)));
-      if (!lama || (params.waktu && lama.waktu > params.waktu)) throw new HTTPException(409,{message:"Versi aturan transaksi tidak sah"});
+      // Versi yang lahir SESUDAH waktu nota mustahil dibawa perangkat — kecuali
+      // jam perangkatnya tertinggal. Kasir HP baru mengoreksi jamnya bila
+      // selisihnya ≥ 30 detik (header `Date` cuma sedetik presisinya), jadi
+      // nota offline yang dibuat sesaat setelah owner menyimpan aturan bisa
+      // bercap beberapa detik SEBELUM versinya. Toleransinya sama dengan
+      // toleransi jam perangkat di pintu `/sync` (`SKEW_MENIT`); di luar itu
+      // tetap ditolak.
+      if (!lama || (params.waktu && lama.waktu.getTime() > params.waktu.getTime() + SKEW_MENIT * 60_000)) {
+        throw new HTTPException(409,{message:"Versi aturan transaksi tidak sah"});
+      }
       versi = {versi:lama.id, aturan:lama.aturan};
     }
     const aturan = aturanUntukCabang(versi.aturan, branch.id);
@@ -406,6 +424,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
           menuId: openBillItems.menuId,
           menuNama: openBillItems.menuNama,
           hargaSatuan: openBillItems.hargaSatuan,
+          qty: openBillItems.qty,
           pesananStatus: openBillItems.pesananStatus,
           pesananStatusAt: openBillItems.pesananStatusAt,
           pesananStatusOleh: openBillItems.pesananStatusOleh,
@@ -495,6 +514,40 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
           pesananMasukAt: baris.pesananMasukAt,
           sajianTakeaway: baris.sajianTakeaway,
         });
+      }
+      /*
+       * SEMUA PORSI BILL DITAGIH (keputusan pemilik 2026-12-12).
+       *
+       * Bill ditutup SELURUHNYA sesudah bayar, tapi yang ditagih hanya baris
+       * yang dikirim kasir, dengan qty kiriman kasir. Tiga porsi yang sudah
+       * dimasak bisa ditagih satu — tanpa PIN, tanpa catatan pembatalan, dan
+       * stok bahan dua porsi lainnya tak pernah terpotong. Porsi yang memang
+       * tak jadi dibeli dikurangi lewat bill dulu (PUT dengan alasan + PIN).
+       *
+       * Dihitung PER MENU, bukan per baris: klien lama (dan antrean offline
+       * yang sudah tersimpan) membayar bill tanpa `open_bill_item_id` — baris
+       * itu tetap terhitung asal menunya sama. Menagih LEBIH dari bill tetap
+       * boleh (pesanan tambahan di kasir).
+       */
+      const porsiBill = new Map<string, { nama: string; qty: number }>();
+      for (const b of barisBill) {
+        if (dibatalkanDapur(b.pesananStatus)) continue;
+        const x = porsiBill.get(b.menuId) ?? { nama: b.menuNama, qty: 0 };
+        x.qty += Number(b.qty);
+        porsiBill.set(b.menuId, x);
+      }
+      const porsiDitagih = new Map<string, number>();
+      for (const i of params.items) {
+        porsiDitagih.set(i.menu_id, (porsiDitagih.get(i.menu_id) ?? 0) + i.qty);
+      }
+      for (const [menuId, x] of porsiBill) {
+        if ((porsiDitagih.get(menuId) ?? 0) < x.qty - 1e-9) {
+          throw new PenjualanGagal(
+            409,
+            `"${x.nama}" di bill ${x.qty} porsi — tagih semua porsi, atau kurangi porsinya di bill dulu (alasan + PIN)`,
+            "porsi_bill_tak_cocok",
+          );
+        }
       }
     } else if (params.items.some((i) => i.open_bill_item_id)) {
       throw new HTTPException(400, {
@@ -697,6 +750,9 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       }
     }
 
+    // Pecahan mata uang perusahaan: 0 untuk rupiah (rumus lama, tak berubah),
+    // 2 untuk riyal. Semua pembulatan uang di bawah memakainya.
+    const pecahan = profilNegara(company.negara).pecahan;
     // Diskon per transaksi: clamp agar diskon ∈ [0, subtotal] (total tak pernah negatif).
     // PB1 dihitung atas nilai net (subtotal − diskon).
     let diskon = 0;
@@ -704,10 +760,10 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
     const nilai = params.diskonNilai ?? 0;
     if (params.diskonTipe === "persen" && nilai > 0) {
       const pct = Math.min(100, Math.max(0, nilai));
-      diskon = batasDiskonRupiah(subtotal, pct);
+      diskon = batasDiskonRupiah(subtotal, pct, pecahan);
       diskonPersen = pct;
     } else if (params.diskonTipe === "nominal" && nilai > 0) {
-      diskon = Math.min(subtotal, Math.max(0, Math.round(nilai)));
+      diskon = Math.min(subtotal, Math.max(0, bulatUang(nilai, pecahan)));
     }
     const potonganManual = diskon;
     const persenManual = diskonPersen;
@@ -718,15 +774,27 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       throw new HTTPException(409,{message:"Penukaran poin dan voucher memerlukan koneksi"});
     }
     const subtotalNet = keSkalaKolom(subtotal - diskon, SKALA_UANG_KOLOM);
-    let pb1Amount = company.pb1Enabled ? hitungPb1(subtotalNet, company.pb1Rate) : 0;
+    let pb1Amount = company.pb1Enabled ? hitungPb1(subtotalNet, company.pb1Rate, pecahan) : 0;
     let total = keSkalaKolom(subtotalNet + pb1Amount, SKALA_UANG_KOLOM);
     let pos: PosNota | null = null;
+    let jatahUltah: { memberId: string; tahun: number } | null = null;
     if (kanal !== "toko" || aturan.service_persen || aturan.promo.some(p => p.aktif) ||
         (member && aturan.rupiah_per_poin) || poin || voucher) {
+      /*
+       * PROMO BERSASARAN MEMBER (level, ulang tahun) butuh status member yang
+       * hanya server tahu saat ini — sama seperti voucher dan poin, ia tak
+       * berlaku untuk nota susulan offline. HP menolak menyimpan offline nota
+       * yang memakainya, jadi kedua sisi menghitung tanpa status itu.
+       */
+      const status = member && !params.transaksiSusulan && aturan.promo.some(p => p.aktif && promoUntukMember(p))
+        ? await statusMemberDariId(tx, params.companyId, member.id, aturan.level_member ?? [], company.timezone, params.waktu)
+        : null;
       const hasil = hitungAturanKasir({aturan, kanal, items: itemRows.map(it=>({
         menu:it.menuId, harga:it.hargaSatuan, qty:it.qty, dineIn:it.isDineIn ?? isDineIn})),
-        branch:branch.id, jam:waktuDi(company.timezone, params.waktu), voucher, diskonManual:diskon,
-        poin, pb1Persen:company.pb1Enabled ? company.pb1Rate : 0, member:!!member});
+        branch:branch.id, jam:waktuDi(company.timezone, params.waktu), tanggal:tanggalDi(company.timezone, params.waktu), voucher, diskonManual:diskon,
+        poin, pb1Persen:company.pb1Enabled ? company.pb1Rate : 0, member:!!member, pecahan,
+        level:status?.level?.id ?? null, ulangTahun:status?.ulangTahun ?? false});
+      if (hasil.promo?.ulang_tahun && member && status) jatahUltah = {memberId: member.id, tahun: status.tahun};
       if (poin > 0 && (!member || !aturan.nilai_poin || poin * aturan.nilai_poin > hasil.tebus ||
           poin > await saldoPoin(tx,params.companyId,member.id))) {
         throw new HTTPException(409,{message:"Poin melebihi saldo atau nilai belanja"});
@@ -744,7 +812,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       }
       const komisi = komisiBill ?? hasil.tarifKomisi;
       pos = {kanal, versi:versi.versi, komisi_persen:komisi, dasar_komisi:hasil.dasar, dasar_service:hasil.dasarService,
-        komisi:Math.round(hasil.dasar * komisi / 100), service_persen:aturan.service_persen,
+        komisi:bulatUang(hasil.dasar * komisi / 100, pecahan), service_persen:aturan.service_persen,
         service_kena_pb1:aturan.service_kena_pb1, service:hasil.service, promo_id:hasil.promo?.id ?? null,
         promo_nama:hasil.promo?.nama ?? null, tebus:hasil.tebus, promo:hasil.promoNominal, poin_diperoleh:hasil.diperoleh,
         poin_ditukar:poin, rupiah_per_poin:aturan.rupiah_per_poin, nilai_poin:aturan.nilai_poin};
@@ -755,7 +823,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
     const manualTerpakai = potonganManual > 0 && !pos?.promo_id;
     let diskonDisetujuiOleh: string | null = null;
     if (manualTerpakai) {
-      if (diskonPerluPin(potonganManual, subtotal, company.diskonMaksPersen, persenManual)) {
+      if (diskonPerluPin(potonganManual, subtotal, company.diskonMaksPersen, persenManual, pecahan)) {
         if (!params.diskonPinOwner) {
           throw new DiskonButuhIzin(`Diskon di atas ${company.diskonMaksPersen}% butuh PIN owner/admin`, "diskon_butuh_pin");
         }
@@ -790,6 +858,31 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         throw new HTTPException(400, {message: "Rincian pembayaran harus memakai metode berbeda dan tepat sebesar total tagihan"});
       }
     } else if (bagian.length) throw new HTTPException(400, {message: "Pilih metode campuran untuk memakai rincian pembayaran"});
+    // PIUTANG: hanya member, dalam batasnya, dan hanya saat online.
+    await pastikanPiutangBoleh(tx, {
+      companyId: params.companyId,
+      member,
+      piutang: bagianPiutang(metodeBayar, total, bagian),
+      transaksiSusulan: params.transaksiSusulan,
+    });
+    // DP RESERVASI: saldo diperiksa di bawah kunci baris reservasinya.
+    const dp = bagianDp(metodeBayar, total, bagian);
+    await pastikanDpBoleh(tx, {
+      companyId: params.companyId,
+      branchId: branch.id,
+      reservasiId: params.reservasiId,
+      dp,
+      transaksiSusulan: params.transaksiSusulan,
+    });
+    let reservasiId: string | null = null;
+    if (params.reservasiId && !params.transaksiSusulan) {
+      const r = await kunciReservasi(tx, params.companyId, params.reservasiId);
+      if (r.branchId !== branch.id) throw new HTTPException(409, { message: "Reservasi ini untuk cabang lain" });
+      if (!RESERVASI_AKTIF.includes(r.status)) {
+        throw new HTTPException(409, { message: `Reservasi ${r.nomor} sudah selesai atau dibatalkan` });
+      }
+      reservasiId = r.id;
+    }
     const tunai = metodeBayar === "tunai" ? total : bagian.find(b => b.metode === "tunai")?.nominal;
     let uangDiterima: number | null = null;
     if (tunai != null && params.uangDiterima != null) {
@@ -849,7 +942,12 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         nomorAntrean,
         ...(params.waktu ? { waktu: params.waktu } : {}),
     } satisfies Omit<typeof sales.$inferInsert, "nomor">;
-    return { nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan };
+    return {
+      nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan, reservasiId, jatahUltah,
+      // Dibawa ke `simpanPenjualan` supaya perusahaan Indonesia tak membayar
+      // satu bacaan pun untuk faktur ZATCA yang bukan urusannya.
+      negara: company.negara,
+    };
 }
 
 export type PersiapanNota = Awaited<ReturnType<typeof siapkanPenjualan>>;
@@ -859,7 +957,7 @@ export async function simpanPenjualan(
   params: Pick<CreateSaleParams, "companyId" | "openBillId" | "pembayaran">,
   siap: PersiapanNota,
 ) {
-    const { nota, itemRows, addonRows, konsumsi, branch, shiftSusulan } = siap;
+    const { nota, itemRows, addonRows, konsumsi, branch, shiftSusulan, jatahUltah } = siap;
     const { saleDate, pos } = nota;
     const bagian = params.pembayaran ?? [];
     /*
@@ -883,12 +981,23 @@ export async function simpanPenjualan(
     const [last] = await tx
       .select({ seq: sql<number>`COALESCE(MAX(RIGHT(${sales.nomor}, 4)::int), 0)::int` })
       .from(sales)
-      .where(and(eq(sales.branchId, branch.id), eq(sales.saleDate, saleDate)))
+      // `company_id` ikut supaya indeks (company, branch, sale_date) terpakai —
+      // tanpanya Postgres menelusuri SELURUH riwayat nota cabang tiap transaksi.
+      .where(and(eq(sales.companyId, params.companyId), eq(sales.branchId, branch.id), eq(sales.saleDate, saleDate)))
       .limit(1);
     const seq = (last?.seq ?? 0) + 1;
     const nomor = `${kodeCabang(branch.nama)}-${saleDate.replaceAll("-", "")}-${String(seq).padStart(4, "0")}`;
     const [sale] = await tx.insert(sales).values({ ...nota, companyId: params.companyId, nomor }).returning();
 
+    // Jatah promo ulang tahun: kunci primer (usaha, member, tahun) yang
+    // memutuskan bila dua kasir memakainya serempak — yang kalah ditolak utuh.
+    if (jatahUltah) {
+      const [pakai] = await tx.insert(pemakaianPromoUltah)
+        .values({ companyId: params.companyId, ...jatahUltah, saleId: sale.id })
+        .onConflictDoNothing()
+        .returning({ saleId: pemakaianPromoUltah.saleId });
+      if (!pakai) throw new HTTPException(409, { message: "Promo ulang tahun member ini sudah dipakai tahun ini" });
+    }
     if (nota.customerId && pos && (pos.poin_diperoleh || pos.poin_ditukar)) {
       const mutasi = rincianMutasiPoin("penjualan", pos.poin_diperoleh, pos.poin_ditukar);
       await tx.insert(mutasiPoin).values(mutasi.map(m => ({
@@ -896,6 +1005,29 @@ export async function simpanPenjualan(
       })));
     }
     if (bagian.length) await tx.insert(salePayments).values(bagian.map(b => ({ saleId: sale.id, ...b })));
+    if (siap.reservasiId) {
+      const dpNota = bagianDp(nota.metodeBayar, nota.total, bagian);
+      const [r] = await tx.select({ nomor: reservasi.nomor, status: reservasi.status }).from(reservasi)
+        .where(and(eq(reservasi.id, siap.reservasiId), eq(reservasi.companyId, params.companyId))).for("update");
+      if (dpNota > 0) {
+        await tx.insert(mutasiDpReservasi).values({
+          companyId: params.companyId, reservasiId: siap.reservasiId, branchId: branch.id, saleId: sale.id,
+          nomor: sale.nomor, perubahan: -dpNota, jenis: "pakai", waktu: sale.waktu,
+        });
+      }
+      if (r && (r.status === "menunggu" || r.status === "dikonfirmasi")) {
+        await tx.update(reservasi).set({ status: "datang", diubahPada: new Date() })
+          .where(and(eq(reservasi.id, siap.reservasiId), eq(reservasi.companyId, params.companyId)));
+      }
+    }
+    const piutang = bagianPiutang(nota.metodeBayar, nota.total, bagian);
+    if (piutang > 0 && nota.customerId) {
+      await tx.insert(mutasiPiutang).values({
+        companyId: params.companyId, memberId: nota.customerId, branchId: branch.id, saleId: sale.id,
+        nomor: sale.nomor, perubahan: piutang, jenis: "penjualan",
+        waktu: sale.waktu,
+      });
+    }
 
     /**
      * TUTUP open bill di sini — di dalam transaksi yang sama dengan
@@ -975,6 +1107,38 @@ export async function simpanPenjualan(
       );
     }
 
+    // Antrean keluar ke TeraKuntansi — di transaksi yang sama dengan notanya.
+    await catatKejadianTera(tx, {
+      jenis: "jual",
+      nota: sale,
+      cabangNama: branch.nama,
+      terjadi: sale.waktu,
+      tanggalBisnis: sale.saleDate,
+      sebelum: null,
+      sesudah: keadaan(sale),
+      pembayaran: bagian.length
+        ? bagian
+        : sale.metodeBayar === "campuran" ? [] : [{ metode: sale.metodeBayar, nominal: sale.total }],
+      baris: insertedItems.map((it) => ({
+        id: it.id,
+        menu_id: it.menuId,
+        nama: it.menuNama,
+        qty: it.qty,
+        harga_satuan: it.hargaSatuan,
+        total: it.lineTotal,
+      })),
+    });
+
+    // Faktur ZATCA (Arab Saudi, cabang berunit aktif) — di transaksi yang
+    // sama: penjualan dan faktur bertandanya lahir bersama atau tidak sama sekali.
+    // `siap` yang disimpan sebelum medan `negara` ada (nota QRIS yang menunggu
+    // dibayar) tak membawanya — maka yang dilewati hanya yang TEGAS Indonesia.
+    const fiskal = siap.negara === "ID" ? null : await terbitkanFaktur(tx, {
+      companyId: params.companyId,
+      nota: sale,
+      baris: insertedItems.map((it) => ({ nama: it.menuNama, qty: it.qty, hargaSatuan: it.hargaSatuan, lineTotal: it.lineTotal })),
+    });
+
     return {
       sale,
       pembayaran: bagian,
@@ -982,5 +1146,6 @@ export async function simpanPenjualan(
       addons: addonTersimpan,
       branch_nama: branch.nama,
       shift_susulan: shiftSusulan,
+      fiskal,
     };
 }
