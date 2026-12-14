@@ -12,7 +12,7 @@ import type {
 import { db } from "../../db/client";
 import { KOLOM_CUSTOMER } from "../../db/kolom-publik";
 import { tanpaBentrok } from "../../lib/pg-galat";
-import { branches, customers, sales } from "../../db/schema";
+import { branches, customers, mutasiPiutang, sales } from "../../db/schema";
 import type { AppEnv } from "../../middleware/auth";
 import { cariCustomerSetara, normalizeWa } from "./service";
 
@@ -240,6 +240,17 @@ export const customerRoutes = new Hono<AppEnv>()
   })
   .delete("/:id", async (c) => {
     const auth = c.get("auth");
+    // Buku piutang adalah catatan uang: member yang pernah berutang tak
+    // dihapus (FK member_id NO ACTION menjaganya juga di level DB).
+    const [adaPiutang] = await db
+      .select({ id: mutasiPiutang.id })
+      .from(mutasiPiutang)
+      .where(and(eq(mutasiPiutang.companyId, auth.company_id!), eq(mutasiPiutang.memberId, c.req.param("id"))))
+      .limit(1);
+    if (adaPiutang)
+      throw new HTTPException(409, {
+        message: "Member ini punya riwayat piutang — tidak bisa dihapus agar buku piutangnya tetap utuh.",
+      });
     const [row] = await db
       .delete(customers)
       .where(and(eq(customers.id, c.req.param("id")), eq(customers.companyId, auth.company_id!)))

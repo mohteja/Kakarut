@@ -925,6 +925,13 @@
       "when": 1796997630827,
       "tag": "0131_ulasan",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797222243345,
+      "tag": "0132_piutang_member",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../../db/client";
 import { KOLOM_SALE } from "../../db/kolom-publik";
-import { branches, companies, saleItems, salePayments, sales, shifts, users } from "../../db/schema";
+import { branches, companies, mutasiPiutang, saleItems, salePayments, sales, shifts, users } from "../../db/schema";
 import {
   bolehLihatBiaya,
   catatanBatalWajib,
@@ -42,9 +42,9 @@ import { bahanKurang } from "../stok/service";
 import { createSale } from "./service";
 
 const alokasiBody = z.array(z.object({
-  metode: z.enum(["tunai", "qris", "transfer"]),
+  metode: z.enum(["tunai", "qris", "transfer", "piutang"]),
   nominal: z.number().positive().max(BATAS_UANG).multipleOf(0.01),
-}).strict()).max(3);
+}).strict()).max(4);
 
 export const SaleBody = z.object({
   branch_id: z.string().uuid().optional(),
@@ -67,7 +67,7 @@ export const SaleBody = z.object({
   total_dilihat: z.number().nonnegative().max(BATAS_UANG).optional(),
   versi_aturan: z.uuid().nullable().optional(),
   /** pembayaran */
-  metode_bayar: z.enum(["tunai", "qris", "transfer", "campuran"]).optional(),
+  metode_bayar: z.enum(["tunai", "qris", "transfer", "campuran", "piutang"]).optional(),
   pembayaran: alokasiBody.min(2).optional(),
   uang_diterima: z.number().nonnegative().max(BATAS_UANG).optional(),
   /** no. referensi QRIS/transfer (opsional; diabaikan untuk tunai) */
@@ -528,6 +528,14 @@ export const penjualanRoutes = new Hono<AppEnv>()
       }
       if (shiftnya?.pos && (shiftnya.pos.poin_diperoleh || shiftnya.pos.poin_ditukar || shiftnya.pos.promo_id)) {
         throw new HTTPException(409, {message:"Gunakan Batalkan transaksi agar promo dan poin nota ini ikut dikoreksi."});
+      }
+      // Nota berpiutang: menghapusnya akan meninggalkan utang member tanpa
+      // nota. Pembatalan (void) mengurangi piutangnya lewat buku yang sama.
+      const [berutang] = await db.select({ id: mutasiPiutang.id }).from(mutasiPiutang)
+        .where(and(eq(mutasiPiutang.saleId, c.req.param("id")), eq(mutasiPiutang.companyId, auth.company_id!)))
+        .limit(1);
+      if (berutang) {
+        throw new HTTPException(409, { message: "Nota ini memuat piutang member — gunakan Batalkan transaksi agar piutangnya ikut dikoreksi." });
       }
       // Cukup konfirmasi (tanpa password): SOFT-DELETE → Tempat Sampah,
       // bisa dipulihkan. Baris & item/konsumsi tetap ada (audit),

@@ -23,7 +23,7 @@
  */
 import { rincianMutasiPoin } from "../aturan-kasir/poin";
 import { sen, sisaPos } from "@kakarut/shared";
-import { customers, mutasiPoin } from "../../db/schema";
+import { customers, mutasiPiutang, mutasiPoin } from "../../db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { SKALA_QTY_BARIS_KOLOM, toleransiBanding } from "../../lib/batas-angka";
@@ -198,6 +198,33 @@ export async function refundSajian(
     .limit(1).for("share");
 
   const alokasi = params.alokasiKembali ?? [];
+  /**
+   * PIUTANG DIKURANGI LEBIH DULU. Sajian yang belum dibayar tak dikembalikan
+   * sebagai uang: refund atas nota berpiutang memotong utang nota itu dulu,
+   * baru sisanya (bila ada) dikembalikan lewat metode yang benar-benar dibayar.
+   * Untuk nota campuran, alokasi klien WAJIB menyebut bagian piutang yang
+   * persis itu — server tak menebak, supaya layar dan buku sama angkanya.
+   */
+  const [utangNota] = await tx
+    .select({ sisa: sql<number>`coalesce(sum(${mutasiPiutang.perubahan}), 0)::float8` })
+    .from(mutasiPiutang)
+    .where(and(eq(mutasiPiutang.saleId, sale.id), eq(mutasiPiutang.companyId, params.companyId),
+      sql`${mutasiPiutang.jenis} <> 'pelunasan'`));
+  const potongPiutang = sen(Math.min(nominal, Math.max(0, utangNota?.sisa ?? 0)));
+  if (sale.metodeBayar === "piutang") {
+    if (params.metodeKembali || alokasi.length) {
+      throw new HTTPException(400, { message: "Nota piutang dikembalikan dengan mengurangi piutangnya, bukan uang" });
+    }
+  } else if (sale.metodeBayar === "campuran") {
+    const diAlokasi = alokasi.find((b) => b.metode === "piutang")?.nominal ?? 0;
+    if (Math.round(diAlokasi * 100) !== Math.round(potongPiutang * 100)) {
+      throw new HTTPException(400, {
+        message: potongPiutang > 0
+          ? `Bagian piutang refund harus Rp${Math.round(potongPiutang).toLocaleString("id-ID")} — utang nota ini dikurangi lebih dulu`
+          : "Nota ini tak punya sisa piutang untuk dikurangi",
+      });
+    }
+  }
   if (sale.metodeBayar === "campuran") {
     if (params.metodeKembali || new Set(alokasi.map(b => b.metode)).size !== alokasi.length ||
         alokasi.reduce((sum,b) => sum + Math.round(b.nominal * 100), 0) !== Math.round(nominal * 100)) {
@@ -233,6 +260,12 @@ export async function refundSajian(
   if (refundId && alokasi.length) {
     const id = refundId;
     await tx.insert(refundPayments).values(alokasi.map(b => ({ refundId: id, ...b })));
+  }
+  if (potongPiutang > 0 && sale.memberId) {
+    await tx.insert(mutasiPiutang).values({
+      companyId: params.companyId, memberId: sale.memberId, branchId: sale.branchId, saleId: sale.id,
+      nomor: sale.nomor, perubahan: -potongPiutang, jenis: "refund", userId: params.userId,
+    });
   }
   await tx
     .update(sales)
