@@ -5,7 +5,7 @@ import { useCabangData } from "../../context/BranchContext";
 import { useAuth } from "../../context/AuthContext";
 import { usePrinter } from "../../context/PrinterContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { CabangDto, CompanyRow, ItemPesanMeja, OrderSlipData } from "@kakarut/shared";
+import type { ItemPesanMeja, OrderSlipData } from "@kakarut/shared";
 import { api } from "../../lib/api";
 import { ErrorText, btnPrimary, btnSecondary } from "../../components/ui";
 import { kodePesananMeja, formatRupiahTagihan as formatRupiah, waktuKertasWIB } from "../../lib/format";
@@ -27,25 +27,24 @@ export function addonDariTambahan(t: string): { nama: string; jumlah: number } {
  * Tiket hanya dicetak bila printer thermal terpilih — mode "Cetak Browser"
  * butuh dialog cetak per kertas, jadi di sana pesanannya cukup diterima.
  */
-export function AntreanQr() {
+export function AntreanQr({ companyNama, branchNama }: { companyNama: string; branchNama: string }) {
   const client = useQueryClient();
   const { auth } = useAuth();
   const { isThermal, printOrderSlip } = usePrinter();
-  const { query: branchQuery, id: branchId } = useCabangData();
+  const { query: branchQuery } = useCabangData();
   const q = useQuery({
     queryKey: ["pesanan-meja-qr", branchQuery],
     queryFn: () => api<Order[]>(`/pesan-meja-staf${branchQuery}`),
     refetchInterval: 5000,
   });
-  // Kunci query SAMA dengan KasirPage → tak ada permintaan tambahan.
-  const { data: company } = useQuery({ queryKey: ["company"], queryFn: () => api<CompanyRow>("/company") });
-  const { data: daftarCabang } = useQuery({ queryKey: ["cabang"], queryFn: () => api<CabangDto[]>("/cabang") });
   const [gagalCetak, setGagalCetak] = useState<{ order: Order; pesan: string } | null>(null);
 
   async function cetakTiket(o: Order) {
     const data: OrderSlipData = {
-      companyNama: company?.nama ?? "",
-      branchNama: daftarCabang?.find((b) => b.id === branchId)?.nama ?? "",
+      // Kepala tiket diambil dari KasirPage, yang sudah memuat perusahaan &
+      // cabang untuk slip pesanannya sendiri.
+      companyNama,
+      branchNama,
       nomor: null,
       waktu: waktuKertasWIB(new Date()),
       isDineIn: true,

@@ -1285,7 +1285,7 @@ export function KasirPage() {
     // `pb-24` di HP: ruang untuk bilah keranjang yang menempel di bawah layar.
     <div className="sentuh-hp flex flex-col gap-4 pb-24 md:h-[calc(100vh-3rem)] md:pb-0">
       <CabangDataBar />
-      <AntreanQrKasir />
+      <AntreanQrKasir companyNama={company?.nama ?? ""} branchNama={cabangIni?.nama ?? ""} />
       <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
       {/* Katalog — layar utama pada mobile, kiri pada desktop */}
       <div className="flex min-w-0 flex-col md:flex-1">

@@ -18,7 +18,7 @@ export const PARAM_ANTREAN_QR = "qr";
  * "Pilih Meja" yang terbuka sendiri saat belum ada meja terpilih (z-50).
  * Bilah kuningnya tetap ada untuk kasir yang menutup kartu pemberitahuan.
  */
-export function AntreanQrKasir() {
+export function AntreanQrKasir({ companyNama, branchNama }: { companyNama: string; branchNama: string }) {
   const [params, setParams] = useSearchParams();
   const buka = params.get(PARAM_ANTREAN_QR) === "1";
   const { query: branchQuery } = useCabangData();
@@ -41,6 +41,19 @@ export function AntreanQrKasir() {
 
   return (
     <>
+      {/* Gagal memuat ≠ tidak ada pesanan: bilah yang lenyap saat polling
+          gagal akan mengklaim "tak ada yang menunggu". */}
+      {q.isError && n === 0 && (
+        <button
+          type="button"
+          onClick={() => setBuka(true)}
+          className="flex w-full items-center justify-between gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-left text-sm text-red-800"
+          data-testid="bilah-antrean-qr-gagal"
+        >
+          <b>Antrean pesanan QR gagal dimuat</b>
+          <span className="font-semibold underline">Buka</span>
+        </button>
+      )}
       {n > 0 && (
         <button
           type="button"
@@ -71,7 +84,7 @@ export function AntreanQrKasir() {
                 ✕
               </button>
             </div>
-            <AntreanQr />
+            <AntreanQr companyNama={companyNama} branchNama={branchNama} />
           </div>
         </div>
       )}
