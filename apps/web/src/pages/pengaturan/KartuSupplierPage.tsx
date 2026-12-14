@@ -5,6 +5,8 @@ import { Card, ErrorText, PageTitle, Spinner, btnSecondary, tdClass, thClass } f
 import { api } from "../../lib/api";
 import { formatAngka, formatRupiah, formatTanggalJam } from "../../lib/format";
 import { STATUS_BELI } from "../produksi/TambahStokPage";
+import { Ikon } from "../../components/Ikon";
+import { MapPinIcon, NotebookPenIcon, PhoneIcon, TruckIcon } from "lucide-react";
 
 /**
  * KARTU SUPPLIER: profil + ringkasan belanja + bahan yang menautkan supplier
@@ -41,7 +43,7 @@ export function KartuSupplierPage() {
           </Link>
         }
       >
-        🚚 Kartu Supplier — {s.nama}
+        <Ikon i={TruckIcon} /> Kartu Supplier — {s.nama}
       </PageTitle>
 
       {/* Profil + ringkasan belanja */}
@@ -49,9 +51,9 @@ export function KartuSupplierPage() {
         <Card className="p-4 sm:col-span-1">
           <div className="text-sm font-bold text-stone-800">{s.nama}</div>
           <div className="mt-1 space-y-0.5 text-xs text-stone-500">
-            <div>📞 {s.telepon ?? "—"}</div>
-            <div>📍 {s.alamat ?? "alamat belum diisi"}</div>
-            {s.catatan && <div>📝 {s.catatan}</div>}
+            <div><Ikon i={PhoneIcon} /> {s.telepon ?? "—"}</div>
+            <div><Ikon i={MapPinIcon} /> {s.alamat ?? "alamat belum diisi"}</div>
+            {s.catatan && <div><Ikon i={NotebookPenIcon} /> {s.catatan}</div>}
             {!s.is_active && (
               <span className="inline-block rounded-full bg-stone-100 px-2 py-0.5 font-semibold text-stone-500">
                 Nonaktif

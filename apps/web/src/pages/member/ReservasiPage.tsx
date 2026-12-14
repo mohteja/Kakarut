@@ -17,6 +17,8 @@ import { useCabangData } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggalJam, hariIniWIB, isoDariJamZona, jamDiZona, tanggalDiZona } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
+import { Ikon } from "../../components/Ikon";
+import { BanknoteIcon, GlobeIcon, LandmarkIcon, LinkIcon, SmartphoneIcon } from "lucide-react";
 
 /**
  * RESERVASI MEJA — daftar per tanggal, permintaan online yang menunggu, dan
@@ -78,7 +80,7 @@ export function ReservasiPage() {
           <div className="flex gap-2">
             {manajemen && (
               <button type="button" className={btnSecondary} onClick={() => setTautan(true)}>
-                🔗 Tautan online
+                <Ikon i={LinkIcon} /> Tautan online
               </button>
             )}
             <button type="button" className={btnPrimary} onClick={() => setForm(true)} data-testid="reservasi-baru">
@@ -160,7 +162,7 @@ export function ReservasiPage() {
                         {tab === "tanggal" ? jamDiZona(r.waktu) : formatTanggalJam(r.waktu)} · {r.nama} · {r.jumlah_orang} org
                       </div>
                       <div className="text-xs text-stone-500">
-                        {r.meja_nama ?? "Meja belum dipilih"} · {r.wa} {r.sumber === "online" && "· 🌐 online"}
+                        {r.meja_nama ?? "Meja belum dipilih"} · {r.wa} {r.sumber === "online" && <>· <Ikon i={GlobeIcon} /> online</>}
                       </div>
                     </div>
                     <div className="text-right">
@@ -463,7 +465,7 @@ function DetailReservasi({
                       dpMetode === m ? "border-emerald-700 bg-emerald-700 text-white" : "border-emerald-300 bg-white text-emerald-900"
                     }`}
                   >
-                    {m === "tunai" ? "💵 Tunai" : m === "qris" ? "📱 QRIS" : "🏦 Transfer"}
+                    {m === "tunai" ? <><Ikon i={BanknoteIcon} /> Tunai</> : m === "qris" ? <><Ikon i={SmartphoneIcon} /> QRIS</> : <><Ikon i={LandmarkIcon} /> Transfer</>}
                   </button>
                 ))}
               </div>

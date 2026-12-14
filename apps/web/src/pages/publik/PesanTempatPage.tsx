@@ -4,6 +4,8 @@ import type { InfoReservasiPublik } from "@kakarut/shared";
 import { ErrorText, btnPrimary, inputClass } from "../../components/ui";
 import { isoDariJamZona } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon } from "lucide-react";
 
 /**
  * PESAN TEMPAT — formulir reservasi publik dari tautan cabang
@@ -79,7 +81,7 @@ function FormReservasi({ token }: { token: string }) {
   if (draft.nomor) {
     return (
       <div className="space-y-3 text-center" data-testid="reservasi-terkirim">
-        <div className="text-4xl">✅</div>
+        <Ikon i={CircleCheckIcon} className="mx-auto !h-10 !w-10 text-emerald-600" />
         <h2 className="text-lg font-bold">Permintaan terkirim</h2>
         <p className="text-sm text-stone-600">
           Nomor permintaan <b>{draft.nomor}</b>. Staf {d.usaha} akan menghubungi WhatsApp Anda untuk konfirmasi dan

@@ -14,6 +14,7 @@ import {
   thClass,
 } from "../../components/ui";
 import { api } from "../../lib/api";
+import { Penjelasan } from "../../components/Penjelasan";
 
 interface FormState {
   id?: string;
@@ -69,10 +70,10 @@ export function SatuanPage() {
       >
         Master Satuan ({satuan?.length ?? 0})
       </PageTitle>
-      <div className="mb-3 rounded-lg bg-blue-50 px-4 py-2 text-sm text-blue-800">
+      <Penjelasan id="satuan">
         Satuan dipakai sebagai pilihan pada form Bahan Baku (pcs, gr, kg, ml, …). Satuan yang
         masih dipakai bahan tidak bisa dihapus.
-      </div>
+      </Penjelasan>
       <ErrorText error={hapus.error} />
 
       <Card className="overflow-x-auto">

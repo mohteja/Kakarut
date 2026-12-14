@@ -23,6 +23,9 @@ import {
   formatWaktu,
   hariIniWIB,
 } from "../../lib/format";
+import { Penjelasan } from "../../components/Penjelasan";
+import { Ikon } from "../../components/Ikon";
+import { ArchiveIcon, CalendarDaysIcon, CheckIcon, PaperclipIcon, XIcon } from "lucide-react";
 
 /**
  * REKAP ABSEN BULANAN (owner/admin, di Kantor). Dua tab:
@@ -129,7 +132,7 @@ export function RekapAbsenPage() {
 
   return (
     <div>
-      <PageTitle>🗓 Rekap Absen</PageTitle>
+      <PageTitle><Ikon i={CalendarDaysIcon} /> Rekap Absen</PageTitle>
 
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-3">
         <div>
@@ -167,7 +170,7 @@ export function RekapAbsenPage() {
             className={inputClass}
           >
             <option value="aktif">Aktif</option>
-            <option value="arsip">🗄 Sudah keluar (arsip)</option>
+            <option value="arsip">Sudah keluar (arsip)</option>
             <option value="semua">Semua</option>
           </select>
         </div>
@@ -276,7 +279,7 @@ export function RekapAbsenPage() {
                         }`}
                       >
                         <span className="block truncate">
-                          {r.arsip_pada && "🗄 "}
+                          {r.arsip_pada && <><Ikon i={ArchiveIcon} /> </>}
                           {r.nama}
                           {r.cabang && (
                             <span className="ml-1 text-xs font-normal text-stone-400">
@@ -350,7 +353,7 @@ export function RekapAbsenPage() {
               </span>
             </div>
 
-            <div className="mt-4 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-800">
+            <Penjelasan id="rekap-absen" judul="Cara hitungnya" className="mt-4">
               <b>Cara hitungnya:</b> tiap tanggal dinilai satu per satu — ada cap absen →{" "}
               <b>Hadir</b>; ada cuti/libur yang <b>sudah disetujui</b> → Cuti/Libur; jadwal kerjanya{" "}
               <b>Libur</b> → Libur; selain itu <b>Tidak hadir</b>. Tanggal yang belum dijadwalkan
@@ -358,7 +361,7 @@ export function RekapAbsenPage() {
               toleransinya; penggajian <b>tidak</b> memakai jadwal ini. Tanggal yang belum lewat, sebelum karyawan bergabung, dan setelah
               ia keluar <b>tidak pernah dihitung</b>. Bulan ini {rekap.hari_terhitung} dari{" "}
               {rekap.hari} hari sudah terlewati.
-            </div>
+            </Penjelasan>
           </>
         )
       ) : (
@@ -439,7 +442,7 @@ export function RekapAbsenPage() {
                         rel="noreferrer"
                         className="ml-2 font-medium text-orange-600 hover:underline"
                       >
-                        📎 lampiran
+                        <Ikon i={PaperclipIcon} /> lampiran
                       </a>
                     )}
                     {p.status === "ditolak" && p.alasan_tolak && (
@@ -463,13 +466,13 @@ export function RekapAbsenPage() {
                         disabled={putuskan.isPending}
                         className="text-sm font-medium text-green-600 hover:underline"
                       >
-                        ✔ Setujui
+                        <Ikon i={CheckIcon} /> Setujui
                       </button>
                       <button
                         onClick={() => setTolak({ id: p.id, nama: p.nama, alasan: "" })}
                         className="ml-3 text-sm font-medium text-stone-400 hover:text-red-600 hover:underline"
                       >
-                        ✖ Tolak
+                        <Ikon i={XIcon} /> Tolak
                       </button>
                     </>
                   ) : (

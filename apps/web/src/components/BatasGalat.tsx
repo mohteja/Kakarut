@@ -1,6 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { LOADED_BUILD } from "../lib/api";
 import { galatChunk } from "../lib/galat";
+import { Ikon } from "./Ikon";
+import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 
 /**
  * BATAS GALAT — supaya satu render yang gagal tidak menyisakan LAYAR PUTIH.
@@ -97,7 +99,7 @@ export class BatasGalat extends Component<Props, State> {
       return (
         <div className="flex min-h-screen items-center justify-center bg-stone-50 p-6 text-center">
           <div>
-            <div className="text-4xl">🔄</div>
+            <div className="text-4xl"><Ikon i={RefreshCwIcon} /></div>
             <p className="mt-3 text-sm font-semibold text-stone-700">
               Aplikasi baru saja diperbarui — memuat versi terbaru…
             </p>
@@ -110,7 +112,7 @@ export class BatasGalat extends Component<Props, State> {
     return (
       <div className="flex min-h-screen items-center justify-center bg-stone-50 p-4">
         <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl">
-          <div className="text-4xl">{chunk ? "🔄" : "⚠️"}</div>
+          <div className="text-4xl">{chunk ? <Ikon i={RefreshCwIcon} /> : <Ikon i={TriangleAlertIcon} className="text-amber-500" />}</div>
           <h2 className="mt-2 text-lg font-bold text-stone-800">
             {chunk ? "Perlu dimuat ulang" : "Ada yang tidak beres di halaman ini"}
           </h2>
@@ -129,7 +131,7 @@ export class BatasGalat extends Component<Props, State> {
               onClick={() => window.location.reload()}
               className="rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-500"
             >
-              🔄 Muat ulang halaman
+              <Ikon i={RefreshCwIcon} /> Muat ulang halaman
             </button>
             <button
               onClick={() => window.location.assign("/")}

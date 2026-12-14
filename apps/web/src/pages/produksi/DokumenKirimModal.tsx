@@ -4,6 +4,8 @@ import { formatAngka, formatRupiah, formatTanggalRingkas, formatWaktu } from "..
 import type { StokMasukRow } from "@kakarut/shared";
 import type { FakturGroup } from "./TambahStokPage";
 import { AreaCetak } from "../../components/AreaCetak";
+import { Ikon } from "../../components/Ikon";
+import { FactoryIcon, FileTextIcon, NotebookPenIcon, PackageIcon, PrinterIcon, ShoppingCartIcon } from "lucide-react";
 
 /** qty kemasan (satuan beli): qty ÷ isi — hanya info, tak dibulatkan. */
 function kemasan(r: StokMasukRow) {
@@ -39,9 +41,9 @@ export function DokumenKirimModal({
   const isi = (cetak: boolean) => (
     <div className={cetak ? "text-black" : ""}>
       <div className={`border-b pb-2 ${cetak ? "border-black" : "border-stone-200"}`}>
-        <div className="text-base font-bold">📄 Dokumen Kirim (Surat Jalan)</div>
+        <div className="text-base font-bold"><Ikon i={FileTextIcon} /> Dokumen Kirim (Surat Jalan)</div>
         <div className={`text-xs ${cetak ? "" : "text-stone-500"}`}>
-          {tipe === "produksi" ? "🏭 Barang produksi" : "🛒 Barang belanja"}
+          {tipe === "produksi" ? <><Ikon i={FactoryIcon} /> Barang produksi</> : <><Ikon i={ShoppingCartIcon} /> Barang belanja</>}
           {grup.noFaktur && (
             <>
               {" "}
@@ -49,14 +51,14 @@ export function DokumenKirimModal({
             </>
           )}{" "}
           · {formatTanggalRingkas(grup.waktu)} · {formatWaktu(grup.waktu)}
-          {grup.catatan && <> · 📝 {grup.catatan}</>}
+          {grup.catatan && <> · <Ikon i={NotebookPenIcon} /> {grup.catatan}</>}
         </div>
         <div
           className={`mt-2 rounded-lg px-3 py-2 text-base font-bold ${
             cetak ? "border-2 border-black" : "bg-purple-100 text-purple-900"
           }`}
         >
-          📦 Dikirim ke: → {tujuan}
+          <Ikon i={PackageIcon} /> Dikirim ke: → {tujuan}
         </div>
       </div>
 
@@ -104,14 +106,14 @@ export function DokumenKirimModal({
 
   return (
     <>
-      <Modal open onClose={onClose} title="📄 Dokumen Kirim" lebar="max-w-xl">
+      <Modal open onClose={onClose} title="Dokumen Kirim" lebar="max-w-xl">
         {isi(false)}
         <div className="mt-4 flex justify-end gap-2">
           <button onClick={onClose} className={btnSecondary}>
             Tutup
           </button>
           <button onClick={() => window.print()} className={btnPrimary}>
-            🖨 Cetak dokumen
+            <Ikon i={PrinterIcon} /> Cetak dokumen
           </button>
         </div>
       </Modal>

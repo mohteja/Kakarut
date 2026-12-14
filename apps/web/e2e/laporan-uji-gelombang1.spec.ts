@@ -158,7 +158,7 @@ test("papan Pesanan Masuk: owner lihat saja, tanpa tombol tanda", async ({ page,
   await page.getByTestId("kotak-pesanan").first().click();
   await expect(page.getByRole("button", { name: "Riwayat" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Pindahkan ke Selesai/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "✅ Selesai", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("sajian-selesai")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Kembalikan/ })).toHaveCount(0);
 });
 
@@ -198,6 +198,10 @@ test("papan Pesanan Masuk: lewat 10 menit → kotak merah berkedip + spanduk ala
     await expect(kotak).toHaveAttribute("data-terlambat", "ya");
     await expect(kotak).toHaveClass(/kedip-alarm/);
     await expect(page.getByTestId("spanduk-terlambat")).toContainText("lewat 10 menit");
+    // Spanduk hanya menyebut beberapa yang paling lama menunggu; pesanan
+    // segar ini ada di balik "tampilkan semua" bila yang terlambat banyak.
+    const semua = page.getByTestId("spanduk-terlambat-semua");
+    if (await tampak(semua, 1500)) await semua.click();
     await expect(page.getByTestId("spanduk-terlambat")).toContainText(nama);
     // Suara SELALU aktif: tak ada tombol mati — hanya pembuka kunci peramban.
     await expect(page.getByText("Suara alarm mati")).toHaveCount(0);
@@ -271,7 +275,8 @@ test("HRD: menu personalia, halaman lain dialihkan, tak bisa memberi peran owner
     await expect(nav.getByRole("link", { name: new RegExp(t) }).first()).toBeVisible();
   }
   for (const t of ["Laporan", "Stok", "Menu & HPP", "Riwayat Transaksi"]) {
-    await expect(nav.getByRole("link", { name: new RegExp(`^\\S+ ${t}$`) })).toHaveCount(0);
+    // Nama tautan = teksnya saja (ikonnya `aria-hidden`); lencana boleh menempel di belakang.
+    await expect(nav.getByRole("link", { name: new RegExp(`^${t}( ?\\d+)?$`) })).toHaveCount(0);
   }
 
   await page.goto("/pengaturan/karyawan");
@@ -322,5 +327,9 @@ test("Finance: tepat delapan menu, halaman lain dialihkan, harga beli terlihat",
   await expect(page).toHaveURL(/\/bahan$/);
   await expect(page.getByRole("button", { name: /Tambah Bahan Baku/ })).toBeVisible();
   // Kategori bahan tetap urusan owner/admin (server menolak tulis finance).
-  await expect(page.getByRole("button", { name: /Kategori/ })).toHaveCount(0);
+  // Sejak tahap 3 Kategori tinggal di menu "Lainnya" — buka dulu, atau
+  // hitungan nol di bawah benar untuk SEMUA peran dan tak menguji apa pun.
+  await page.getByTestId("menu-lainnya-tombol").click();
+  await expect(page.getByRole("menuitem", { name: /Export CSV/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Kategori/ })).toHaveCount(0);
 });

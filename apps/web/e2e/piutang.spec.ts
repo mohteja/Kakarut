@@ -53,7 +53,7 @@ test("kasir: jual piutang ke member lalu terima pelunasan tunai", async ({ page,
   await page.getByPlaceholder("📱 No. WhatsApp").fill(wa);
   await page.getByRole("button", { name: /Lanjut →/ }).click();
   await page.getByRole("button", { name: /Lanjut ke Pembayaran/ }).click();
-  await page.getByRole("button", { name: "📒 Piutang" }).click();
+  await page.getByRole("button", { name: "Piutang", exact: true }).click();
   await expect(page.getByTestId("info-piutang")).toContainText("Dicatat sebagai utang Tamu Piutang");
   await page.getByRole("button", { name: /Simpan & Cetak/ }).click();
 

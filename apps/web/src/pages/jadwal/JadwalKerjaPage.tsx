@@ -13,6 +13,8 @@ import { Card, ErrorText, PageTitle, Spinner, btnPrimary, btnSecondary, inputCla
 import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { hariIniWIB } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CopyIcon } from "lucide-react";
 
 /**
  * JADWAL KERJA (owner/admin/HRD, 2026-12-11). Grid satu minggu: karyawan ×
@@ -137,7 +139,7 @@ export function JadwalKerjaPage() {
 
   return (
     <div>
-      <PageTitle>📅 Jadwal Kerja</PageTitle>
+      <PageTitle>Jadwal Kerja</PageTitle>
 
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-3">
         <div className="flex items-center gap-2">
@@ -179,7 +181,7 @@ export function JadwalKerjaPage() {
           title={jumlahDraf > 0 ? "Simpan dulu perubahan di layar" : undefined}
           data-testid="jadwal-salin"
         >
-          {salin.isPending ? "Menyalin…" : "📋 Salin dari minggu lalu"}
+          {salin.isPending ? "Menyalin…" : <><Ikon i={CopyIcon} /> Salin dari minggu lalu</>}
         </button>
         <button
           className={btnPrimary}

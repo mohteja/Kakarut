@@ -19,6 +19,8 @@ import {
   type PrinterDeviceSettings,
   type TransportKind,
 } from "../../lib/print/settings";
+import { Ikon } from "../../components/Ikon";
+import { Link2Icon, PrinterIcon, ReceiptIcon, RefreshCwIcon, ShoppingBasketIcon } from "lucide-react";
 
 /**
  * CETAK CONTOH — melihat hasil cetak tanpa menjual apa pun.
@@ -63,10 +65,10 @@ function CetakContohSection() {
       </div>
       <div className="flex flex-wrap gap-2">
         <button onClick={() => setBuka("struk")} className={btnSecondary} disabled={!branch}>
-          🧾 Struk contoh
+          <Ikon i={ReceiptIcon} /> Struk contoh
         </button>
         <button onClick={() => setBuka("belanja")} className={btnSecondary}>
-          🧺 Dokumen belanja contoh
+          <Ikon i={ShoppingBasketIcon} /> Dokumen belanja contoh
         </button>
       </div>
       {!branch && (
@@ -136,7 +138,7 @@ function StrukCabangSection() {
       <CabangDataBar />
       <Card className="mb-4 space-y-3 p-5">
         <div className="flex items-center justify-between">
-          <div className="text-sm font-semibold text-stone-700">🧾 Struk — {branch.nama}</div>
+          <div className="text-sm font-semibold text-stone-700"><Ikon i={ReceiptIcon} /> Struk — {branch.nama}</div>
           {simpan.isSuccess && !berubah && (
             <span className="text-xs font-medium text-green-600">✓ Tersimpan</span>
           )}
@@ -182,7 +184,7 @@ function StrukCabangSection() {
 // dalam aplikasi (window.Capacitor ada). Di browser biasa opsi ini disembunyikan.
 const METODE_NATIVE = {
   kind: "native" as TransportKind,
-  label: "📱 Printer Aplikasi (Bluetooth)",
+  label: "Printer Aplikasi (Bluetooth)",
   keterangan:
     "Printer thermal Bluetooth klasik langsung dari aplikasi Android — tanpa RawBT. Pair dulu printernya di Pengaturan Bluetooth HP, lalu pilih di sini.",
 };
@@ -401,7 +403,7 @@ export function PrinterPage() {
           <div className="space-y-3 border-t border-stone-100 pt-4">
             <div className="flex flex-wrap items-center gap-3">
               <button onClick={() => void aksi(muatPerangkat)} className={btnSecondary}>
-                🔄 Muat perangkat ter-pair
+                <Ikon i={RefreshCwIcon} /> Muat perangkat ter-pair
               </button>
               {settings.btAddress && (
                 <span className="text-sm text-stone-600">
@@ -526,7 +528,7 @@ export function PrinterPage() {
                   </button>
                 ) : (
                   <button onClick={() => void aksi(connect)} className={btnPrimary}>
-                    🔗 Hubungkan Printer
+                    <Ikon i={Link2Icon} /> Hubungkan Printer
                   </button>
                 ))}
               <button
@@ -539,7 +541,7 @@ export function PrinterPage() {
                   (settings.transport === "native" && !settings.btAddress)
                 }
               >
-                🖨 Cetak Tes
+                <Ikon i={PrinterIcon} /> Cetak Tes
               </button>
               <StatusBadge />
             </div>

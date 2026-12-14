@@ -82,7 +82,6 @@ export function LaporanPembelianPage() {
             <StatCard
               label="Total Pengeluaran"
               value={formatRupiah(lap.total_pengeluaran)}
-              warna="text-orange-600"
             />
             <StatCard label="Jumlah Faktur" value={String(lap.jumlah_faktur)} />
             <StatCard label="Jumlah Baris Bahan" value={String(lap.jumlah_item)} />

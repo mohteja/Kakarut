@@ -1,3 +1,4 @@
+import { Istilah } from "../../components/Istilah";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { csvNota, csvRingkasanPenjualan } from "../../lib/csv-laporan";
 import { unduhCsv } from "../../lib/unduh";
@@ -23,11 +24,13 @@ import { formatAngka, formatRupiah, formatTanggal } from "../../lib/format";
 import { GrafikTransaksiPerJam } from "./GrafikTransaksiPerJam";
 import { LaporanTabs } from "./LaporanTabs";
 import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
+import { Ikon } from "../../components/Ikon";
+import { CupSodaIcon, DownloadIcon, SoupIcon } from "lucide-react";
 
 const METODE_LABEL: Record<string, string> = {
-  tunai: "💵 Tunai",
-  qris: "📱 QRIS",
-  transfer: "🏦 Transfer",
+  tunai: "Tunai",
+  qris: "QRIS",
+  transfer: "Transfer",
 };
 
 export function LaporanPage() {
@@ -145,7 +148,7 @@ export function LaporanPage() {
               unduhCsv(`penjualan-ringkasan-${dari}_${sampai}.csv`, csvRingkasanPenjualan(lap, namaCabang))
             }
           >
-            ⬇ CSV ringkasan
+            <Ikon i={DownloadIcon} /> CSV ringkasan
           </button>
         )}
         <button
@@ -155,7 +158,7 @@ export function LaporanPage() {
           disabled={unduhNota.isPending}
           onClick={() => unduhNota.mutate()}
         >
-          {unduhNota.isPending ? "Menyiapkan…" : "⬇ CSV per nota"}
+          {unduhNota.isPending ? "Menyiapkan…" : <><Ikon i={DownloadIcon} /> CSV per nota</>}
         </button>
         {unduhNota.data?.terpotong && (
           <span className="text-xs text-red-600" data-testid="nota-terpotong">
@@ -183,7 +186,7 @@ export function LaporanPage() {
       ) : (
         <>
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <StatCard label="Omzet" value={formatRupiah(lap.omzet)} warna="text-orange-600" />
+            <StatCard label="Omzet" value={formatRupiah(lap.omzet)} />
             <StatCard label="Transaksi" value={String(lap.jumlah_transaksi)} />
             <StatCard
               label="Diskon Diberikan"
@@ -195,13 +198,13 @@ export function LaporanPage() {
               value={formatRupiah(lap.total_refund)}
               warna={lap.total_refund > 0 ? "text-red-600" : "text-stone-800"}
             />
-            <StatCard label="HPP Terpakai" value={formatRupiah(lap.total_hpp)} />
+            <StatCard label={<Istilah k="hpp">HPP Terpakai</Istilah>} value={formatRupiah(lap.total_hpp)} />
             <StatCard
               label="Estimasi Profit"
               value={formatRupiah(lap.estimasi_profit)}
               warna={lap.estimasi_profit >= 0 ? "text-green-600" : "text-red-600"}
             />
-            <StatCard label="PB1 Terkumpul" value={formatRupiah(lap.pb1_terkumpul)} />
+            <StatCard label={<Istilah k="pb1">PB1 Terkumpul</Istilah>} value={formatRupiah(lap.pb1_terkumpul)} />
           </div>
           {/* Dari mana angka HPP ini datang — supaya tak dikira mengikuti setelan
               Metode HPP (yang hanya berlaku untuk kartu persediaan per bahan). */}
@@ -234,7 +237,7 @@ export function LaporanPage() {
                   <Card key={j.jenis} className="p-4">
                     <div className="flex items-center justify-between" data-testid={`jenis-${j.jenis}`}>
                       <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-                        {j.jenis === "minuman" ? "🥤 Minuman" : "🍛 Makanan"}
+                        {j.jenis === "minuman" ? <><Ikon i={CupSodaIcon} /> Minuman</> : <><Ikon i={SoupIcon} /> Makanan</>}
                       </div>
                       <div className="text-xs font-semibold text-stone-500">{persen}%</div>
                     </div>
@@ -333,7 +336,7 @@ export function LaporanPage() {
                           : "bg-white text-stone-600 ring-1 ring-stone-200"
                       }`}
                     >
-                      {j === "semua" ? "Semua" : j === "makanan" ? "🍛 Makanan" : "🥤 Minuman"}
+                      {j === "semua" ? "Semua" : j === "makanan" ? <><Ikon i={SoupIcon} /> Makanan</> : <><Ikon i={CupSodaIcon} /> Minuman</>}
                     </button>
                   ))}
                 </div>
@@ -351,7 +354,7 @@ export function LaporanPage() {
                     {itemTampil.map((it) => (
                       <tr key={`${it.jenis}:${it.menu_nama}`}>
                         <td className={`${tdClass} font-medium`}>
-                          {it.jenis === "minuman" ? "🥤" : "🍛"} {it.menu_nama}
+                          {it.jenis === "minuman" ? <Ikon i={CupSodaIcon} /> : <Ikon i={SoupIcon} />} {it.menu_nama}
                         </td>
                         <td className={`${tdClass} text-right`}>{formatAngka(it.qty)}</td>
                         <td className={`${tdClass} text-right`}>{formatRupiah(it.omzet)}</td>

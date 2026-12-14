@@ -8,6 +8,8 @@ import { useAuth } from "../../context/AuthContext";
 import { useBranch, useCabangData } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatAngka, formatTanggal, hariIniWIB } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, PencilIcon } from "lucide-react";
 
 /**
  * Stok Awal (saldo pembuka): catat stok yang SUDAH ADA sebelum memakai
@@ -314,7 +316,7 @@ export function StokAwalPage() {
             data-testid="edit-stok-awal"
             className={`${btnPrimary} w-full py-3 text-base`}
           >
-            ✏️ Edit Stok Awal
+            <Ikon i={PencilIcon} /> Edit Stok Awal
           </button>
         ) : (
           <div className="flex gap-2">
@@ -394,7 +396,7 @@ export function StokAwalPage() {
       {selesai && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center">
-            <div className="text-4xl">✅</div>
+            <div className="text-4xl"><Ikon i={CircleCheckIcon} className="text-green-600" /></div>
             <h2 className="mt-2 text-lg font-bold text-stone-800">
               Stok Awal Tersimpan
             </h2>

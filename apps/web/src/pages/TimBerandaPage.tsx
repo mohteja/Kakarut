@@ -6,6 +6,8 @@ import { useAuth } from "../context/AuthContext";
 import { useBranch } from "../context/BranchContext";
 import { api } from "../lib/api";
 import { formatAngka, formatTanggal, hariIniWIB } from "../lib/format";
+import { PackageCheckIcon, TriangleAlertIcon, FactoryIcon, ShoppingCartIcon, type LucideIcon } from "lucide-react";
+import { Ikon } from "../components/Ikon";
 type PenRow = { status: string };
 
 /**
@@ -21,7 +23,7 @@ function AttnCard({
   aktif,
 }: {
   to: string;
-  ikon: string;
+  ikon: LucideIcon;
   label: string;
   jumlah: number;
   satuan: string;
@@ -34,7 +36,7 @@ function AttnCard({
         aktif ? "border-orange-300 bg-orange-50" : "border-stone-200 bg-white"
       }`}
     >
-      <span className="text-2xl">{ikon}</span>
+      <Ikon i={ikon} className={`text-2xl ${aktif ? "text-orange-600" : "text-stone-400"}`} />
       <div className="min-w-0">
         <div className={`text-2xl font-bold ${aktif ? "text-orange-600" : "text-stone-700"}`}>
           {formatAngka(jumlah)} <span className="text-sm font-normal text-stone-400">{satuan}</span>
@@ -141,7 +143,7 @@ export function TimBerandaPage() {
                 <>
                   <AttnCard
                     to="/pembelian"
-                    ikon="🛒"
+                    ikon={ShoppingCartIcon}
                     label="Beli bahan belum selesai"
                     jumlah={beliBelum}
                     satuan="faktur"
@@ -149,7 +151,7 @@ export function TimBerandaPage() {
                   />
                   <AttnCard
                     to="/produksi"
-                    ikon="🏭"
+                    ikon={FactoryIcon}
                     label="Produksi belum selesai"
                     jumlah={produksiBelum}
                     satuan="faktur"
@@ -160,7 +162,7 @@ export function TimBerandaPage() {
                 <>
                   <AttnCard
                     to="/penerimaan"
-                    ikon="📥"
+                    ikon={PackageCheckIcon}
                     label="Barang datang menunggu diterima"
                     jumlah={jumlahDatang}
                     satuan="kiriman"
@@ -170,7 +172,7 @@ export function TimBerandaPage() {
                   {isKitchen && (
                     <AttnCard
                       to="/produksi"
-                      ikon="🏭"
+                      ikon={FactoryIcon}
                       label="Produksi belum selesai"
                       jumlah={produksiBelum}
                       satuan="faktur"
@@ -181,7 +183,7 @@ export function TimBerandaPage() {
               )}
               <AttnCard
                 to="/stok"
-                ikon="⚠️"
+                ikon={TriangleAlertIcon}
                 label="Bahan menipis / habis"
                 jumlah={jumlahKritis}
                 satuan="bahan"

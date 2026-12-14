@@ -12,6 +12,8 @@ import { Card, ErrorText, Modal, btnPrimary, inputClass } from "./ui";
 import { ImageUpload } from "./ImageUpload";
 import { api } from "../lib/api";
 import { formatTanggal, hariIniWIB } from "../lib/format";
+import { FileTextIcon } from "lucide-react";
+import { Ikon } from "./Ikon";
 
 /**
  * PENGAJUAN CUTI / LIBUR milik sendiri — dipakai di halaman Absen oleh SEMUA
@@ -297,7 +299,7 @@ export function PengajuanCutiSection() {
                   setForm((prev) => (prev ? { ...prev, lampiran_url: url } : prev))
                 }
                 tujuan="bukti"
-                placeholder="📄"
+                placeholder={FileTextIcon}
               />
             </div>
 

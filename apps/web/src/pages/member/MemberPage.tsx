@@ -12,6 +12,8 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggalRingkas, formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CakeIcon, PencilIcon, SmartphoneIcon, Trash2Icon } from "lucide-react";
 
 type IsianMember = { id: string; nama: string; wa: string; catatan: string | null; tanggal_lahir?: string | null; level_kunci?: string | null };
 
@@ -112,7 +114,7 @@ export function MemberPage() {
       <input
         value={cari}
         onChange={(e) => setCari(e.target.value)}
-        placeholder="🔍 Cari nama / nomor WA…"
+        placeholder="Cari nama / nomor WA…"
         className="mb-3 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
       />
 
@@ -156,7 +158,7 @@ export function MemberPage() {
             >
               <div className="min-w-0">
                 <div className="truncate font-semibold text-stone-800">{m.nama}</div>
-                <div className="text-xs text-stone-500">📱 {m.wa}</div>
+                <div className="text-xs text-stone-500"><Ikon i={SmartphoneIcon} /> {m.wa}</div>
               </div>
               <div className="shrink-0 text-right">
                 <div className="font-bold text-orange-600">{formatRupiah(m.total_belanja)}</div>
@@ -326,7 +328,7 @@ function MemberDetailModal({
             <div className="mb-3 flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h2 className="truncate text-lg font-bold text-stone-800">{data.nama}</h2>
-                <div className="text-sm text-stone-500">📱 {data.wa}</div>
+                <div className="text-sm text-stone-500"><Ikon i={SmartphoneIcon} /> {data.wa}</div>
                 {data.catatan && <div className="mt-1 text-xs text-stone-500">{data.catatan}</div>}
               </div>
               <button onClick={onClose} className="text-stone-400 hover:text-stone-700" aria-label="Tutup">
@@ -350,7 +352,7 @@ function MemberDetailModal({
                 Level:{" "}
                 <b>{data.status.level_nama ?? "Belum ada"}</b>
                 {data.status.level_dikunci && " (dikunci)"}
-                {data.status.ulang_tahun && " · 🎂 bulan ulang tahun"}
+                {data.status.ulang_tahun && <> · <Ikon i={CakeIcon} /> bulan ulang tahun</>}
               </div>
               <div className="text-xs text-stone-500">
                 Belanja 12 bulan terakhir {formatRupiah(data.status.belanja_12_bulan)}
@@ -415,7 +417,7 @@ function MemberDetailModal({
                 disabled={hapusPending}
                 className="rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
               >
-                🗑 Hapus
+                <Ikon i={Trash2Icon} /> Hapus
               </button>
               <button
                 onClick={() =>
@@ -430,7 +432,7 @@ function MemberDetailModal({
                 }
                 className={`${btnSecondary} flex-1`}
               >
-                ✏ Ubah
+                <Ikon i={PencilIcon} /> Ubah
               </button>
             </div>
             {/*

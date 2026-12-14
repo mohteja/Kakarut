@@ -19,6 +19,8 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { formatTanggal, formatWaktu, hariIniWIB } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { BrushCleaningIcon, CameraIcon, MessageCircleIcon, SettingsIcon } from "lucide-react";
 
 /**
  * LAPORAN KEBERSIHAN HARIAN — halaman karyawan (semua peran, di cabang mana
@@ -124,7 +126,7 @@ export function LaporanKebersihanPage() {
 
   return (
     <div>
-      <PageTitle>🧹 Laporan Kebersihan</PageTitle>
+      <PageTitle><Ikon i={BrushCleaningIcon} /> Laporan Kebersihan</PageTitle>
 
       {/*
         DITOLAK ≠ BELUM DIATUR. `data: area = []` menyamakan keduanya, jadi
@@ -143,7 +145,7 @@ export function LaporanKebersihanPage() {
       ) : area.length === 0 ? (
         <Card className="p-6 text-center text-sm text-stone-500">
           Owner belum membuat daftar area kebersihan untuk lokasi ini. Minta owner mengaturnya
-          lewat <span className="font-medium">Rekap Kebersihan → ⚙ Atur Area</span>.
+          lewat <span className="font-medium">Rekap Kebersihan → <Ikon i={SettingsIcon} /> Atur Area</span>.
         </Card>
       ) : sesiBuka ? (
         <Card className="p-4">
@@ -210,7 +212,7 @@ export function LaporanKebersihanPage() {
                       value={v.foto}
                       onChange={(url) => set(a.id, { foto: url })}
                       tujuan="bukti"
-                      placeholder="📷"
+                      placeholder={CameraIcon}
                     />
                   </div>
                 </div>
@@ -287,11 +289,11 @@ export function LaporanKebersihanPage() {
                         ✓ Terkirim {formatWaktu(ada.created_at)}
                       </span>
                       <div className="text-xs text-stone-500">
-                        {ada.area_bersih}/{ada.total_area} bersih · 📷 {ada.jumlah_foto}
+                        {ada.area_bersih}/{ada.total_area} bersih · <Ikon i={CameraIcon} /> {ada.jumlah_foto}
                       </div>
                       {ada.catatan_owner && (
                         <div className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                          💬 {ada.catatan_owner}
+                          <Ikon i={MessageCircleIcon} /> {ada.catatan_owner}
                         </div>
                       )}
                     </div>
@@ -325,10 +327,10 @@ export function LaporanKebersihanPage() {
                   <span className={l.area_kotor > 0 ? "text-red-600" : "text-green-600"}>
                     {l.area_bersih}/{l.total_area} bersih
                   </span>
-                  <span className="text-stone-400">📷 {l.jumlah_foto}</span>
+                  <span className="text-stone-400"><Ikon i={CameraIcon} /> {l.jumlah_foto}</span>
                   {l.catatan_owner && (
                     <span className="w-full rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                      💬 {l.catatan_owner}
+                      <Ikon i={MessageCircleIcon} /> {l.catatan_owner}
                       {l.catatan_owner_oleh && ` — ${l.catatan_owner_oleh}`}
                     </span>
                   )}

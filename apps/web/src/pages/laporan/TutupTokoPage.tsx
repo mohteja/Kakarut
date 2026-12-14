@@ -10,6 +10,8 @@ import { LaporanTabs } from "./LaporanTabs";
 import { csvTutupToko } from "../../lib/csv-laporan";
 import { unduhCsv } from "../../lib/unduh";
 import { usePeriodeLaporan } from "./PilihPeriode";
+import { Ikon } from "../../components/Ikon";
+import { DownloadIcon } from "lucide-react";
 
 export function TutupTokoPage() {
   const { cabang } = useBranch();
@@ -132,7 +134,7 @@ export function TutupTokoPage() {
             )
           }
         >
-          ⬇ Unduh CSV
+          <Ikon i={DownloadIcon} /> Unduh CSV
         </button>
       </div>
       <ErrorText error={error} />

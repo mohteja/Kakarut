@@ -17,6 +17,8 @@ import { HapusAkunButton } from "../../components/HapusAkunButton";
 import { useAuth } from "../../context/AuthContext";
 import { api, saveAuth, type AuthState } from "../../lib/api";
 import { formatRupiah, formatTanggal, formatTanggalRingkas, formatWaktu } from "../../lib/format";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, FactoryIcon, KeyRoundIcon, LockIcon, ScrollTextIcon, ShoppingCartIcon, StoreIcon, TriangleAlertIcon, UserRoundIcon, WalletIcon } from "lucide-react";
 
 const LABEL_ROLE: Record<string, string> = {
   owner: "Owner",
@@ -84,7 +86,7 @@ export function ProfilPage() {
 
   return (
     <div className="max-w-xl">
-      <PageTitle>👤 Profil Saya</PageTitle>
+      <PageTitle><Ikon i={UserRoundIcon} /> Profil Saya</PageTitle>
 
       {/* Identitas */}
       <Card className="mb-4 p-4">
@@ -98,7 +100,7 @@ export function ProfilPage() {
           )}
           {profil.cabang && (
             <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-600">
-              🏪 {profil.cabang}
+              <Ikon i={StoreIcon} /> {profil.cabang}
             </span>
           )}
         </div>
@@ -131,12 +133,12 @@ export function ProfilPage() {
       <ErrorText error={aktivitasGagal} />
       {aktivitas && aktivitas.rows.length > 0 && (
         <Card className="mb-4 p-4">
-          <h2 className="mb-2 font-bold text-stone-800">🗒 Aktivitas Saya</h2>
+          <h2 className="mb-2 font-bold text-stone-800"><Ikon i={ScrollTextIcon} /> Aktivitas Saya</h2>
           <ol className="max-h-72 space-y-1.5 overflow-y-auto text-sm">
             {aktivitas.rows.map((a) => (
               <li key={a.id} className="rounded-lg border border-stone-100 px-2.5 py-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span>{a.jalur === "beli" ? "🛒" : "🏭"}</span>
+                  <span>{a.jalur === "beli" ? <Ikon i={ShoppingCartIcon} /> : <Ikon i={FactoryIcon} />}</span>
                   <span className="font-medium text-stone-700">{a.aksi}</span>
                   <span className="ml-auto shrink-0 font-mono text-[11px] text-stone-400">
                     {formatTanggalRingkas(a.waktu)} {formatWaktu(a.waktu)}
@@ -165,14 +167,14 @@ export function ProfilPage() {
       {/* Ganti password */}
       {tamu ? (
         <Card className="p-4">
-          <h2 className="mb-2 font-bold text-stone-800">🔒 Ganti Password</h2>
+          <h2 className="mb-2 font-bold text-stone-800"><Ikon i={LockIcon} /> Ganti Password</h2>
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800" data-testid="catatan-tamu">
           Tidak tersedia di akun demo — daftar akun sendiri untuk memakai fitur ini.
         </p>
         </Card>
       ) : (
       <Card className="p-4">
-        <h2 className="mb-2 font-bold text-stone-800">🔒 Ganti Password</h2>
+        <h2 className="mb-2 font-bold text-stone-800"><Ikon i={LockIcon} /> Ganti Password</h2>
         <form onSubmit={onSubmit} className="space-y-3">
           <div>
             <label className="mb-1 block text-sm font-medium">Password sekarang</label>
@@ -211,7 +213,7 @@ export function ProfilPage() {
           <ErrorText error={ganti.error} />
           {sukses && (
             <div className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-              ✅ Password berhasil diganti — pakai password baru saat login berikutnya.
+              <Ikon i={CircleCheckIcon} /> Password berhasil diganti — pakai password baru saat login berikutnya.
             </div>
           )}
           <button
@@ -227,7 +229,7 @@ export function ProfilPage() {
 
       {/* Zona bahaya: hapus akun sendiri */}
       <Card className="mt-4 border-red-200 p-4">
-        <h2 className="mb-1 font-bold text-red-700">⚠ Hapus Akun</h2>
+        <h2 className="mb-1 font-bold text-red-700"><Ikon i={TriangleAlertIcon} /> Hapus Akun</h2>
         <p className="mb-3 text-sm text-stone-500">
           Menghapus akun berarti Anda tak bisa login lagi. Owner terakhir sebuah perusahaan
           harus menyerahkan kepemilikan atau menghapus perusahaan lebih dulu.
@@ -258,7 +260,7 @@ function SlipGajiSaya() {
   if (error) {
     return (
       <Card className="mb-4 p-4">
-        <h2 className="mb-2 font-bold text-stone-800">💰 Slip Gaji Saya</h2>
+        <h2 className="mb-2 font-bold text-stone-800"><Ikon i={WalletIcon} /> Slip Gaji Saya</h2>
         <ErrorText error={error} />
       </Card>
     );
@@ -266,7 +268,7 @@ function SlipGajiSaya() {
   if (!data || data.length === 0) return null;
   return (
     <Card className="mb-4 p-4">
-      <h2 className="mb-2 font-bold text-stone-800">💰 Slip Gaji Saya</h2>
+      <h2 className="mb-2 font-bold text-stone-800"><Ikon i={WalletIcon} /> Slip Gaji Saya</h2>
       <ul className="divide-y divide-stone-100" data-testid="slip-gaji-saya">
         {data.map((s) => (
           <li key={s.id}>
@@ -307,7 +309,7 @@ function AturPinRefund({ sudahDiatur }: { sudahDiatur: boolean }) {
   });
   return (
     <Card className="mb-4 p-4">
-      <h2 className="mb-1 font-bold text-stone-800">🔑 PIN Refund</h2>
+      <h2 className="mb-1 font-bold text-stone-800"><Ikon i={KeyRoundIcon} /> PIN Refund</h2>
       <p className="mb-3 text-sm text-stone-500">
         Kasir yang mengembalikan uang pembeli wajib mengetikkan PIN owner/admin.{" "}
         {sudahDiatur ? (

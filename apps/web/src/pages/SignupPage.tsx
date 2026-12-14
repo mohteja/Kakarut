@@ -6,6 +6,8 @@ import { useAuth } from "../context/AuthContext";
 import { tulisLokal } from "../lib/simpanan";
 import { SEBAB_DAFTAR } from "@kakarut/shared";
 import { PESAN_DAFTAR, PESAN_SUDAH_AKTIF } from "../lib/pesan-verifikasi";
+import { Ikon } from "../components/Ikon";
+import { CircleCheckIcon, MailIcon } from "lucide-react";
 
 /**
  * Daftar akun sendiri (self sign-up). TIDAK langsung login: server mengirim
@@ -128,7 +130,7 @@ export function SignupPage() {
 
         {sudahAktif ? (
           <div className="rounded-lg bg-green-50 px-3 py-3 text-sm text-green-700">
-            ✅ {PESAN_SUDAH_AKTIF}
+            <Ikon i={CircleCheckIcon} className="text-green-600" /> {PESAN_SUDAH_AKTIF}
           </div>
         ) : sent ? (
           <div className="space-y-4">
@@ -138,7 +140,7 @@ export function SignupPage() {
               sedang menunggu kode.
             */}
             <div className="rounded-lg bg-green-50 px-3 py-3 text-sm text-green-700">
-              📧 <b>{email}</b> — {PESAN_DAFTAR}
+              <Ikon i={MailIcon} /> <b>{email}</b> — {PESAN_DAFTAR}
             </div>
             {devKode && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">

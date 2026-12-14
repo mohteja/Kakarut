@@ -6,6 +6,8 @@ import { useAuth } from "../context/AuthContext";
 import { useCabangData } from "../context/BranchContext";
 import { api } from "../lib/api";
 import { bacaLokal, tulisLokal } from "../lib/simpanan";
+import { Ikon } from "./Ikon";
+import { RocketIcon } from "lucide-react";
 
 const KUNCI_TUTUP = "kakarut.panduan-awal-tutup";
 
@@ -69,7 +71,7 @@ export function PanduanAwal() {
     <div className="mb-4 rounded-2xl border border-orange-200 bg-orange-50 p-4" data-testid="panduan-awal">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div>
-          <div className="font-bold text-stone-800">🚀 Langkah awal</div>
+          <div className="font-bold text-stone-800"><Ikon i={RocketIcon} /> Langkah awal</div>
           <div className="text-xs text-stone-500">{sisa} langkah lagi sampai kasir siap berjualan.</div>
         </div>
         <button

@@ -39,7 +39,8 @@ const HAL = tanpaKomentar(baca("../../web/src/pages/menu/AnalisisHargaPage.tsx")
 describe("premis: kosong di halaman ini berbunyi seperti kabar baik", () => {
   it("pesan kosongnya memang sebuah lolos-semua-aman", () => {
     expect(HAL).toMatch(/Tidak ada menu di atas ambang/);
-    expect(HAL).toContain("👍");
+    // Jempolnya kini ikon garis (`Ikon`), bukan emoji — maknanya sama.
+    expect(HAL).toContain("<Ikon i={ThumbsUpIcon} />");
   });
 
   it("daftar yang tampil lahir dari `rows` bacaan itu", () => {

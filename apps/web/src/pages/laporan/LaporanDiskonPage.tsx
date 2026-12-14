@@ -25,6 +25,8 @@ import {
 import { unduhCsv } from "../../lib/unduh";
 import { LaporanTabs } from "./LaporanTabs";
 import { PilihPeriode, usePeriodeLaporan } from "./PilihPeriode";
+import { Ikon } from "../../components/Ikon";
+import { ArrowDownIcon, CheckIcon, XIcon } from "lucide-react";
 
 /**
  * LAPORAN DISKON (permintaan pemilik 2026-12-03) — tiap transaksi berdiskon:
@@ -124,7 +126,7 @@ export function LaporanDiskonPage() {
             }
             className={btnSecondary}
           >
-            ⬇ Unduh CSV
+            <Ikon i={ArrowDownIcon} /> Unduh CSV
           </button>
         )}
       </Card>
@@ -257,7 +259,7 @@ export function LaporanDiskonPage() {
                         )}
                         {r.dibatalkan && (
                           <div className="text-[11px] font-semibold text-red-600">
-                            ✖ dibatalkan
+                            <Ikon i={XIcon} /> dibatalkan
                           </div>
                         )}
                       </td>
@@ -282,7 +284,7 @@ export function LaporanDiskonPage() {
                       </td>
                       <td className={`${tdClass} text-sm`}>
                         {r.disetujui_oleh ? (
-                          `✔ PIN ${r.disetujui_oleh}`
+                          <><Ikon i={CheckIcon} /> PIN {r.disetujui_oleh}</>
                         ) : (
                           <span className="text-stone-300">—</span>
                         )}

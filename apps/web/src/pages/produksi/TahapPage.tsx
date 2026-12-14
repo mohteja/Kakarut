@@ -26,6 +26,8 @@ import {
   type FakturGroup,
   type TahapTujuan,
 } from "./TambahStokPage";
+import { Ikon } from "../../components/Ikon";
+import { ArchiveIcon, BanknoteIcon, FactoryIcon, FileTextIcon, PackageIcon, PinIcon, StoreIcon, TriangleAlertIcon, TruckIcon } from "lucide-react";
 
 interface PilihanBaris {
   aktif: boolean;
@@ -136,7 +138,7 @@ function TahapForm({
 
   const label =
     tipe === "beli" && isWorkOrder && ke === "menunggu"
-      ? "📦 Tiba di CK (semua barang di CK)"
+      ? "Tiba di CK (semua barang di CK)"
       : (AKSI_TAHAP[tipe].find((a) => a.ke === ke)?.label ?? ke);
   const keStok = ke === "dikonfirmasi";
   const keProses = ke === "dikerjakan";
@@ -325,7 +327,7 @@ function TahapForm({
             {tipe === "beli" ? (
               <>
                 Faktur ditandai <b>sedang diproses</b> — cukup pastikan RAB & catat dana yang cair.
-                Rincian bahan + supplier ada di <b>📄 dokumen belanja</b> yang terbuka setelah ini.
+                Rincian bahan + supplier ada di <b><Ikon i={FileTextIcon} /> dokumen belanja</b> yang terbuka setelah ini.
               </>
             ) : (
               <>
@@ -344,13 +346,13 @@ function TahapForm({
 
         {keStok && (
           <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            ⚠ Baris yang dicentang dianggap <b>benar-benar ada/diterima</b> — stok langsung
+            <Ikon i={TriangleAlertIcon} /> Baris yang dicentang dianggap <b>benar-benar ada/diterima</b> — stok langsung
             terhitung{tipe === "beli" ? " dan tercatat sebagai pengeluaran" : ""}.
           </div>
         )}
         {dikecualikanTujuan > 0 && (
           <div className="rounded-lg bg-purple-50 px-3 py-2 text-sm text-purple-800">
-            📦 {dikecualikanTujuan} baris bertujuan cabang tidak ikut di sini — barang itu
+            <Ikon i={PackageIcon} /> {dikecualikanTujuan} baris bertujuan cabang tidak ikut di sini — barang itu
             diterima lewat <b>Penerimaan</b> di cabang tujuannya setelah dikirim.
           </div>
         )}
@@ -415,8 +417,8 @@ function TahapForm({
                             }`}
                           >
                             {r.tujuan_branch_id != null
-                              ? `📦 → ${r.tujuan_cabang ?? "cabang"}`
-                              : "🏭 di sini"}
+                              ? <><Ikon i={PackageIcon} /> → {r.tujuan_cabang ?? "cabang"}</>
+                              : <><Ikon i={FactoryIcon} /> di sini</>}
                           </span>
                         )}
                         <div className="mt-0.5 sm:hidden">
@@ -495,11 +497,11 @@ function TahapForm({
             <div className="text-sm font-semibold text-stone-700">
               {tipe !== "beli"
                 ? cabangIniCk
-                  ? "📦 Disimpan di Central Kitchen — pilih tempat"
-                  : "📦 Disimpan di cabang ini — pilih tempat"
+                  ? <><Ikon i={PackageIcon} /> Disimpan di Central Kitchen — pilih tempat</>
+                  : <><Ikon i={PackageIcon} /> Disimpan di cabang ini — pilih tempat</>
                 : isWorkOrder
-                  ? "📦 Tiba di CK — semua barang disimpan di CK dulu"
-                  : "🚚 Dikirim / disimpan ke mana?"}
+                  ? <><Ikon i={PackageIcon} /> Tiba di CK — semua barang disimpan di CK dulu</>
+                  : <><Ikon i={TruckIcon} /> Dikirim / disimpan ke mana?</>}
             </div>
             {tipe !== "beli" ? (
               /* PRODUKSI SELESAI: hasil disimpan di cabang faktur (CK maupun toko
@@ -510,7 +512,7 @@ function TahapForm({
                   {cabangIniCk ? (
                     <>
                       Hasil produksi <b>langsung masuk stok CK</b> — tanpa konfirmasi lagi (orang
-                      CK yang produksi). Kirim ke cabang lewat <b>🚚 Kirim ke cabang</b> /
+                      CK yang produksi). Kirim ke cabang lewat <b><Ikon i={TruckIcon} /> Kirim ke cabang</b> /
                       Permintaan Stok setelah ini; di cabang barang <b>wajib diterima</b>.
                     </>
                   ) : (
@@ -549,7 +551,7 @@ function TahapForm({
               <>
                 <div className="rounded bg-purple-50 px-2 py-1.5 text-xs text-purple-800">
                   Barang disimpan dulu di CK. Kirim ke cabang tujuan lewat tombol{" "}
-                  <b>🚚 Kirim ke cabang</b> — dokumen kirim (surat jalan) dibuat otomatis.
+                  <b><Ikon i={TruckIcon} /> Kirim ke cabang</b> — dokumen kirim (surat jalan) dibuat otomatis.
                 </div>
                 <div className="space-y-1.5">
                   <div className="text-xs font-medium text-stone-500">
@@ -564,7 +566,7 @@ function TahapForm({
                         className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5"
                       >
                         <div className="text-sm font-semibold text-stone-700">
-                          {g.nama === "Tanpa tempat" ? "📦 Di CK tanpa tempat" : `🗄 ${g.nama}`}
+                          {g.nama === "Tanpa tempat" ? <><Ikon i={PackageIcon} /> Di CK tanpa tempat</> : <><Ikon i={ArchiveIcon} /> {g.nama}</>}
                           <span className="ml-1 text-xs font-normal text-stone-400">
                             ({g.rows.length} bahan)
                           </span>
@@ -574,7 +576,7 @@ function TahapForm({
                             .map(
                               (r) =>
                                 `${r.bahan} (${formatAngka(angkaDari(pilih[r.id]?.qty) || r.qty)} ${r.satuan})${
-                                  pilih[r.id]?.exp ? ` · ⏳ ${pilih[r.id].exp}` : ""
+                                  pilih[r.id]?.exp ? ` · ${pilih[r.id].exp}` : ""
                                 }`,
                             )
                             .join(" · ")}
@@ -652,7 +654,7 @@ function TahapForm({
               )}
             {tipe === "beli" && !isWorkOrder && tujuanCabang === fakturBranchId && cabangIniCk && (
               <div className="text-xs text-stone-500">
-                🏭 Ini Central Kitchen — bila barang untuk outlet, pilih cabang 🏪 store sebagai
+                <Ikon i={FactoryIcon} /> Ini Central Kitchen — bila barang untuk outlet, pilih cabang <Ikon i={StoreIcon} /> store sebagai
                 tujuan (hanya store yang terhubung ke CK ini yang bisa dipilih).
               </div>
             )}
@@ -662,7 +664,7 @@ function TahapForm({
         {tanyaDana && (
           <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
             <div className="text-sm font-semibold text-stone-700">
-              💸 Dana cair untuk baris dari tahap RAB
+              <Ikon i={BanknoteIcon} /> Dana cair untuk baris dari tahap RAB
             </div>
             <label className="flex flex-wrap items-center gap-2 text-sm">
               <span>Nominal yang cair:</span>
@@ -701,17 +703,17 @@ function TahapForm({
           {sisaTugas > 0 && (
             <span className="text-amber-700">
               {" "}
-              · 📌 {sisaTugas} baris/bagian tetap di tahap sekarang (sisa tugas)
+              · <Ikon i={PinIcon} /> {sisaTugas} baris/bagian tetap di tahap sekarang (sisa tugas)
             </span>
           )}
           {danaCair != null && !danaInvalid && (
-            <span className="text-emerald-700"> · 💸 dana cair {formatRupiah(danaCair)}</span>
+            <span className="text-emerald-700"> · <Ikon i={BanknoteIcon} /> dana cair {formatRupiah(danaCair)}</span>
           )}
         </div>
 
         {bahanKurang ? (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            <b>⚠️ {bahanKurang}</b>
+            <b><Ikon i={TriangleAlertIcon} className="text-amber-500" /> {bahanKurang}</b>
             <div className="mt-1 text-xs text-amber-700">
               Anda tetap bisa memproses — pastikan bahan baku menyusul / dikoreksi.
             </div>

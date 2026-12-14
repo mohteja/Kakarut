@@ -18,7 +18,7 @@ test("Laporan Diskon: total dari server, baris beralasan & ber-PIN, unduh CSV", 
   await masukLewatSesi(page, request, OWNER_EMAIL, OWNER_PASS);
   await page.goto("/laporan/diskon");
   await expect(page.getByTestId("total-diskon")).toHaveText(formatRupiah(lap.total_diskon));
-  await expect(page.getByTestId("baris-diskon").filter({ hasText: "✔ PIN" }).first()).toBeVisible();
+  await expect(page.getByTestId("baris-diskon").filter({ hasText: /PIN \S/ }).first()).toBeVisible();
   const [csv] = await Promise.all([page.waitForEvent("download"), page.getByTestId("unduh-csv-diskon").click()]);
   expect(csv.suggestedFilename()).toMatch(/^diskon-.+\.csv$/);
 });

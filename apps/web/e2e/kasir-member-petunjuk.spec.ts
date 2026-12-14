@@ -23,8 +23,8 @@ test("kasir: nama tanpa WA → petunjuk menyebut namanya; WA sah → petunjuk hi
   await page.goto("/kasir");
   await pastikanShiftTerbuka(page);
 
-  const nama = page.getByPlaceholder("👤 Nama konsumen");
-  const wa = page.getByPlaceholder("📱 No. WhatsApp");
+  const nama = page.getByPlaceholder("Nama konsumen");
+  const wa = page.getByPlaceholder("No. WhatsApp");
   await expect(nama, "premis: medan nama konsumen tampil").toBeVisible();
   const petunjuk = page.getByRole("status").filter({ hasText: /member/i });
 

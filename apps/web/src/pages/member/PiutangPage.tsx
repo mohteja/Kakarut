@@ -12,6 +12,8 @@ import { useAuth } from "../../context/AuthContext";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggalJam } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
+import { Ikon } from "../../components/Ikon";
+import { BanknoteIcon, LandmarkIcon, SmartphoneIcon } from "lucide-react";
 
 /**
  * PIUTANG MEMBER — siapa masih berutang, berapa batasnya, dan terima pelunasan.
@@ -263,7 +265,7 @@ function DetailPiutang({ id, onTutup }: { id: string; onTutup: () => void }) {
                         metode === m ? "border-emerald-600 bg-emerald-600 text-white" : "border-stone-300 bg-white text-stone-600"
                       }`}
                     >
-                      {m === "tunai" ? "💵 Tunai" : m === "qris" ? "📱 QRIS" : "🏦 Transfer"}
+                      {m === "tunai" ? <><Ikon i={BanknoteIcon} /> Tunai</> : m === "qris" ? <><Ikon i={SmartphoneIcon} /> QRIS</> : <><Ikon i={LandmarkIcon} /> Transfer</>}
                     </button>
                   ))}
                 </div>

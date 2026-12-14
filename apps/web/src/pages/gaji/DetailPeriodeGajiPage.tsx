@@ -21,6 +21,8 @@ import { formatRupiah, formatTanggal } from "../../lib/format";
 import { buatCsvGaji, namaBerkasGaji } from "../../lib/gajiCsv";
 import { unduhCsv } from "../../lib/unduh";
 import { NavGaji, TandaStatusGaji } from "./PeriodeGajiPage";
+import { Ikon } from "../../components/Ikon";
+import { ArrowDownIcon, CircleCheckIcon, RefreshCwIcon, Trash2Icon, WalletIcon } from "lucide-react";
 
 /**
  * DETAIL PERIODE GAJI — tabel per karyawan. Draft: bonus/penyesuaian bisa
@@ -89,7 +91,7 @@ export function DetailPeriodeGajiPage() {
           {draft && (
             <>
               <button type="button" className={btnSecondary} disabled={aksi.isPending} onClick={() => aksi.mutate("hitung-ulang")}>
-                🔄 Hitung ulang
+                <Ikon i={RefreshCwIcon} /> Hitung ulang
               </button>
               <button
                 type="button"
@@ -99,7 +101,7 @@ export function DetailPeriodeGajiPage() {
                   konfirmasi("final", "Finalkan periode ini? Angka dikunci, cicilan kasbon tercatat, dan karyawan bisa melihat slipnya.")
                 }
               >
-                ✅ Finalkan
+                <Ikon i={CircleCheckIcon} /> Finalkan
               </button>
               <button
                 type="button"
@@ -107,7 +109,7 @@ export function DetailPeriodeGajiPage() {
                 disabled={hapus.isPending}
                 onClick={() => confirm("Hapus periode draft ini?") && hapus.mutate()}
               >
-                🗑 Hapus
+                <Ikon i={Trash2Icon} /> Hapus
               </button>
             </>
           )}
@@ -119,7 +121,7 @@ export function DetailPeriodeGajiPage() {
                 disabled={aksi.isPending}
                 onClick={() => konfirmasi("dibayar", "Tandai periode ini sudah dibayar?")}
               >
-                💰 Tandai dibayar
+                <Ikon i={WalletIcon} /> Tandai dibayar
               </button>
               {isOwner && (
                 <button
@@ -138,7 +140,7 @@ export function DetailPeriodeGajiPage() {
             className={btnSecondary}
             onClick={() => unduhCsv(namaBerkasGaji(p), buatCsvGaji(data.slip))}
           >
-            ⬇ CSV
+            <Ikon i={ArrowDownIcon} /> CSV
           </button>
         </div>
       </Card>

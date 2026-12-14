@@ -7,6 +7,8 @@ import {
   type PesananRow,
   type RuanganDto,
 } from "@kakarut/shared";
+import { Ikon } from "../../components/Ikon";
+import { CircleCheckIcon, ReceiptIcon, ShoppingBagIcon, SirenIcon, TimerIcon, XIcon } from "lucide-react";
 
 /**
  * PAPAN PESANAN SEBAGAI DENAH (permintaan pemilik 2026-11-11): pesanan
@@ -89,7 +91,7 @@ export function DenahPesanan({
               takeaway ? "min-w-[7rem] max-w-[46%]" : "min-w-[4.5rem] max-w-[30%]"
             } ${daftar.length > 0 ? "cursor-pointer hover:shadow-md" : ""} ${warna}`}
           >
-            <span className="truncate">{takeaway ? `🧾 ${m.nama}` : m.nama}</span>
+            <span className="truncate">{takeaway ? <><Ikon i={ReceiptIcon} /> {m.nama}</> : m.nama}</span>
             {takeaway ? (
               daftar.length > 0 ? (
                 <div className="mt-1 flex flex-wrap justify-center gap-1">
@@ -112,7 +114,7 @@ export function DenahPesanan({
                               : "bg-orange-600 text-white"
                       }`}
                     >
-                      🥡 {labelAntrean(p.nomor_antrean) ?? p.nomor ?? "?"}
+                      <Ikon i={ShoppingBagIcon} /> {labelAntrean(p.nomor_antrean) ?? p.nomor ?? "?"}
                       {p.customer ? ` · ${p.customer}` : ""}
                     </button>
                   ))}
@@ -123,10 +125,10 @@ export function DenahPesanan({
             ) : daftar.length > 0 ? (
               <span className="text-[10px] font-medium">
                 {jalan.length > 0
-                  ? `${lama ? "🚨" : "⏱"} ${menit} mnt${daftar.length > 1 ? ` · ${daftar.length} pesanan` : ""}`
+                  ? <><Ikon i={lama ? SirenIcon : TimerIcon} /> {menit} mnt{daftar.length > 1 ? ` · ${daftar.length} pesanan` : ""}</>
                   : hidup.length > 0
-                    ? "✅ selesai"
-                    : "✖ batal"}
+                    ? <><Ikon i={CircleCheckIcon} /> selesai</>
+                    : <><Ikon i={XIcon} /> batal</>}
               </span>
             ) : null}
           </div>
