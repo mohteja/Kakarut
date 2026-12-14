@@ -102,10 +102,17 @@ test("pesanan QR baru berbunyi, diulang selama menunggu, dan diam saat antrean k
   await page.clock.runFor(10_000);
   await expect(spanduk).toContainText("3 pesanan QR menunggu konfirmasi");
 
-  // Spanduk menunjuk ke halaman Pesanan, dan tak tampil di sana (kartunya sudah ada).
-  await spanduk.getByRole("link", { name: "Lihat di Pesanan" }).click();
-  await expect(page).toHaveURL(/\/pesanan$/);
+  // Kartu membuka jendela antrean di layar Kasir (bukan Pesanan Masuk), dan
+  // menyingkir selama jendela itu terbuka.
+  await spanduk.getByRole("link", { name: "Konfirmasi di Kasir" }).click();
+  await expect(page).toHaveURL(/\/kasir\?qr=1$/);
   await expect(spanduk).toHaveCount(0);
+  const jendela = page.getByRole("dialog", { name: "Pesanan QR meja" });
+  for (const meja of ["Meja 7", "Meja 9", "Meja 12"]) await expect(jendela.getByText(meja)).toBeVisible();
+  await jendela.getByRole("button", { name: "Tutup" }).click();
+  await expect(page).toHaveURL(/\/kasir$/);
+  await expect(page.getByTestId("bilah-antrean-qr")).toContainText("3 pesanan QR menunggu konfirmasi");
+  await expect(spanduk).toBeVisible();
 
   // Semua sudah diterima/ditolak → diam.
   antrean.length = 0;

@@ -190,7 +190,7 @@ test("kasir meninjau bukti dan mengisi referensi merchant", async ({
     lunas = true;
     await r.fulfill({ json: { ok: true } });
   });
-  await page.goto("/pesanan");
+  await page.goto("/kasir?qr=1");
   await page.getByRole("button", { name: "Periksa bukti bayar" }).click();
   const terima = page.getByRole("button", {
     name: "Konfirmasi lunas & kirim ke dapur",

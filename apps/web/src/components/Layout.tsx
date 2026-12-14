@@ -147,7 +147,9 @@ export function Layout() {
   const pesananQr = useBunyiPesananQr(roleGuard === "cashier" && !auth?.user.is_super_admin, dataQuery);
   const [qrDitutup, setQrDitutup] = useState<ReadonlySet<string>>(new Set());
   const qrTampil =
-    pesananQr.menunggu.some((o) => !qrDitutup.has(o.id)) && !location.pathname.startsWith("/pesanan");
+    pesananQr.menunggu.some((o) => !qrDitutup.has(o.id)) &&
+    // Jendela antrean QR di Kasir sedang terbuka → kartunya tak perlu lagi.
+    !(location.pathname === "/kasir" && new URLSearchParams(location.search).get("qr") === "1");
   // Divisi store/CK membatasi halaman: tautan lama/bookmark di luar divisi
   // dialihkan ke beranda divisinya (store → Beranda, CK → Produksi).
   useEffect(() => {
@@ -1105,7 +1107,9 @@ export function Layout() {
         {/* Kartu MELAYANG, bukan spanduk di alur halaman: layar Kasir membuka
             jendela "Pilih Meja" (z-50) yang menutupi apa pun di bawahnya, dan
             justru di layar itulah kasir paling lama berada. Bisa ditutup; muncul
-            lagi begitu ada pesanan yang belum pernah ditutup. */}
+            lagi begitu ada pesanan yang belum pernah ditutup. Konfirmasinya di
+            layar Kasir (`?qr=1` membuka jendela antreannya), bukan di Pesanan
+            Masuk — papan itu hanya memuat pesanan yang sudah diterima kasir. */}
         {qrTampil && (
           <div
             role="alert"
@@ -1139,8 +1143,8 @@ export function Layout() {
                   <Ikon i={VolumeX} /> Aktifkan suara
                 </button>
               )}
-              <NavLink to="/pesanan" className="font-semibold underline">
-                Lihat di Pesanan
+              <NavLink to="/kasir?qr=1" className="font-semibold underline">
+                Konfirmasi di Kasir
               </NavLink>
             </div>
           </div>

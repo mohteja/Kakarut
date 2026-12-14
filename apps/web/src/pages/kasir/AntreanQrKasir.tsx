@@ -1,0 +1,80 @@
+import { useQuery } from "@tanstack/react-query";
+import { BellRingIcon } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Ikon } from "../../components/Ikon";
+import { useCabangData } from "../../context/BranchContext";
+import { api } from "../../lib/api";
+import type { PesananQrMenunggu } from "../../lib/bunyiPesananQr";
+import { AntreanQr } from "../pesanan/AntreanQr";
+
+/** Parameter URL yang membuka jendela antrean QR di layar Kasir. */
+export const PARAM_ANTREAN_QR = "qr";
+
+/**
+ * Konfirmasi pesanan QR meja di layar KASIR (bukan lagi di Pesanan Masuk).
+ *
+ * Jendelanya dibuka lewat `?qr=1` — supaya kartu pemberitahuan di Layout
+ * (halaman mana pun) bisa langsung membukanya — dan berlapis DI ATAS jendela
+ * "Pilih Meja" yang terbuka sendiri saat belum ada meja terpilih (z-50).
+ * Bilah kuningnya tetap ada untuk kasir yang menutup kartu pemberitahuan.
+ */
+export function AntreanQrKasir() {
+  const [params, setParams] = useSearchParams();
+  const buka = params.get(PARAM_ANTREAN_QR) === "1";
+  const { query: branchQuery } = useCabangData();
+  const q = useQuery({
+    queryKey: ["pesanan-meja-qr", branchQuery],
+    queryFn: () => api<PesananQrMenunggu[]>(`/pesan-meja-staf${branchQuery}`),
+    refetchInterval: 10_000,
+  });
+  const n = q.data?.length ?? 0;
+  const setBuka = (v: boolean) =>
+    setParams(
+      (p) => {
+        const baru = new URLSearchParams(p);
+        if (v) baru.set(PARAM_ANTREAN_QR, "1");
+        else baru.delete(PARAM_ANTREAN_QR);
+        return baru;
+      },
+      { replace: true },
+    );
+
+  return (
+    <>
+      {n > 0 && (
+        <button
+          type="button"
+          onClick={() => setBuka(true)}
+          className="flex w-full items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-sm text-amber-900"
+          data-testid="bilah-antrean-qr"
+        >
+          <b>
+            <Ikon i={BellRingIcon} /> {n} pesanan QR menunggu konfirmasi
+          </b>
+          <span className="font-semibold underline">Konfirmasi</span>
+        </button>
+      )}
+      {buka && (
+        <div
+          className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/40 p-4 print:hidden"
+          onClick={() => setBuka(false)}
+        >
+          <div
+            role="dialog"
+            aria-label="Pesanan QR meja"
+            className="mt-10 w-full max-w-lg rounded-xl bg-white p-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-stone-800">Pesanan QR meja</h2>
+              <button onClick={() => setBuka(false)} className="text-stone-400 hover:text-stone-700" aria-label="Tutup">
+                ✕
+              </button>
+            </div>
+            <AntreanQr />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

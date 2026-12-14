@@ -1,4 +1,3 @@
-import { AntreanQr } from "./AntreanQr";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
 import {
@@ -939,7 +938,6 @@ export function PesananPage() {
     <LihatSaja.Provider value={lihatSaja}>
     <div className="max-w-7xl">
       <PageTitle>Papan Pesanan Masuk</PageTitle>
-      {bolehBatalSajian && <AntreanQr />}
       <CabangDataBar />
       {lihatSaja && (
         <div
