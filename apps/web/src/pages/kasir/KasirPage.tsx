@@ -39,7 +39,7 @@ import { usePrinter } from "../../context/PrinterContext";
 import { useCabangData } from "../../context/BranchContext";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { KartuMenuKasir, StokBadge } from "../../components/KartuMenuKasir";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import { formatAngka, formatRupiah, waktuKertasWIB, zonaPerusahaan } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
 import { bacaLokal, tulisLokal } from "../../lib/simpanan";
@@ -313,6 +313,13 @@ export function KasirPage() {
   const [konfirmasiBayar, setKonfirmasiBayar] = useState<{ total: number; perluUlang: boolean } | null>(null);
   // id open bill yang sedang dibuka/diedit (null = pesanan baru)
   const [billUntukBatal, setBillUntukBatal] = useState<OpenBillRow | null>(null);
+  /**
+   * PENGURANGAN PORSI = PEMBATALAN (keputusan pemilik 2026-12-12). Server
+   * menolak `PUT /open-bill/:id` yang menurunkan porsi tersimpan tanpa alasan
+   * + PIN (`alasan_batal_wajib`); layar lalu menanyakannya di modal yang sama
+   * dengan "Batalkan seluruh bill" dan mengirim ulang simpanannya.
+   */
+  const [mintaIzinKurang, setMintaIzinKurang] = useState(false);
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
   /**
    * "Meja ini sudah punya bill berjalan."
@@ -385,11 +392,17 @@ export function KasirPage() {
   );
 
   // Autocomplete member: cari nama/WA yang cocok saat mengetik salah satu field.
+  // Ditenangkan 300 ms: tiap ketukan huruf dulu satu permintaan ke server.
+  // Server menjawab kosong untuk < 2 karakter, jadi tak perlu ditanyakan.
+  const [cariTenang, setCariTenang] = useState(cariMember.trim());
+  useEffect(() => {
+    const t = setTimeout(() => setCariTenang(cariMember.trim()), 300);
+    return () => clearTimeout(t);
+  }, [cariMember]);
   const { data: memberSaran = [] } = useQuery({
-    queryKey: ["member-cari", cariMember.trim()],
-    queryFn: () =>
-      api<MemberCariRow[]>(`/member-cari?q=${encodeURIComponent(cariMember.trim())}`),
-    enabled: memberOpen && cariMember.trim().length >= 1,
+    queryKey: ["member-cari", cariTenang],
+    queryFn: () => api<MemberCariRow[]>(`/member-cari?q=${encodeURIComponent(cariTenang)}`),
+    enabled: memberOpen && cariTenang.length >= 2,
   });
 
   const [memberPoin, setMemberPoin] = useState<MemberCariRow | null>(null);
@@ -736,17 +749,35 @@ export function KasirPage() {
           },
     [cartTagih, dineIn, editingBillId],
   );
+  /*
+   * DITENANGKAN 400 ms. Tiap ketukan "+" mengubah badan, dan tiap badan baru
+   * dulu langsung menjadi satu `POST /penjualan/cek-stok` — yang menghitung
+   * saldo bahan cabang. Kasir yang mengetuk "+" lima kali di tiga menu
+   * mengirim lima belas hitungan untuk satu pesanan. Keranjang yang dikosongkan
+   * tetap langsung (tak ada yang perlu ditanyakan).
+   */
+  const cekTeks = cekBadan === null ? null : JSON.stringify(cekBadan);
+  const [cekTenang, setCekTenang] = useState<string | null>(cekTeks);
+  useEffect(() => {
+    if (cekTeks === null) {
+      setCekTenang(null);
+      return;
+    }
+    const t = setTimeout(() => setCekTenang(cekTeks), 400);
+    return () => clearTimeout(t);
+  }, [cekTeks]);
   const { data: cekStok, error: gagalCek } = useQuery({
     // Kuncinya BADANNYA, bukan penghitung perubahan: dua keranjang yang isinya
     // sama tak perlu ditanyakan dua kali, dan react-query menyimpan jawabannya.
-    queryKey: ["cek-stok", branchQuery, JSON.stringify(cekBadan)],
+    queryKey: ["cek-stok", branchQuery, cekTenang],
     // Jalurnya TANPA `branchQuery`, persis seperti `POST /penjualan` di bawah:
     // keduanya menyerahkan cabang ke `resolveBranchId` sisi server. Pracek yang
     // menanyakan cabang LAIN daripada yang akan ditulis adalah pracek yang
     // meramal transaksi yang bukan ini. `branchQuery` tetap di queryKey supaya
     // pindah cabang membatalkan jawaban lama.
-    queryFn: () => api<CekStokResult>("/penjualan/cek-stok", { method: "POST", body: cekBadan }),
-    enabled: cekBadan !== null,
+    queryFn: () =>
+      api<CekStokResult>("/penjualan/cek-stok", { method: "POST", body: JSON.parse(cekTenang!) }),
+    enabled: cekTenang !== null,
     // Jawaban lama tetap ditampilkan sementara yang baru diambil — tanpa ini
     // peringatannya BERKEDIP hilang setiap kali qty diubah, dan yang paling
     // sering diubah justru qty yang sedang bermasalah.
@@ -1096,8 +1127,9 @@ export function KasirPage() {
   }
 
   const simpanBill = useMutation({
-    mutationFn: () => {
+    mutationFn: (izinKurang?: IzinBatalIsian) => {
       const body = {
+        ...(izinKurang ? { izin_batal: izinKurang } : {}),
         ...(versi && {kanal}),
         ...(!isKasir && branchId ? { branch_id: branchId } : {}),
         meja_id: mejaId ?? undefined,
@@ -1126,7 +1158,11 @@ export function KasirPage() {
         ? api<OpenBillDetail>(`/open-bill/${editingBillId}`, { method: "PUT", body })
         : api<OpenBillDetail>("/open-bill", { method: "POST", body });
     },
+    onError: (e) => {
+      if (e instanceof ApiError && e.data?.sebab === "alasan_batal_wajib") setMintaIzinKurang(true);
+    },
     onSuccess: (bill) => {
+      setMintaIzinKurang(false);
       resetTransaksi();
       const ta = labelAntrean(bill?.nomor_antrean);
       if (ta) setAntreanBaru(`${ta}${bill.customer_nama ? ` · ${bill.customer_nama}` : ""}`);
@@ -1445,6 +1481,22 @@ export function KasirPage() {
             galat={batalBill.error}
             onTutup={() => { if (!batalBill.isPending) setBillUntukBatal(null); }}
             onKirim={(izin) => batalBill.mutate({ id: billUntukBatal.id, izin })}
+          />
+        )}
+
+        {mintaIzinKurang && editingBillId && (
+          <BatalSajianModal
+            judul="Kurangi porsi yang sudah masuk dapur?"
+            keterangan="Porsi yang dikurangi tercatat sebagai pembatalan — alasan dan pemberi izin masuk Laporan Void & Refund."
+            labelPin="PIN owner/admin kurangi porsi"
+            sibuk={simpanBill.isPending}
+            galat={
+              simpanBill.error instanceof ApiError && simpanBill.error.data?.sebab === "alasan_batal_wajib"
+                ? null
+                : simpanBill.error
+            }
+            onTutup={() => { if (!simpanBill.isPending) setMintaIzinKurang(false); }}
+            onKirim={(izin) => simpanBill.mutate(izin)}
           />
         )}
 
@@ -1843,7 +1895,7 @@ export function KasirPage() {
                 // Saat memperbarui bill (editingBillId terisi) tak ada yang
                 // perlu ditanya: itu memang bill yang sama.
                 if (!editingBillId && billDiMeja.length > 0) setBillGandaOpen(true);
-                else simpanBill.mutate();
+                else simpanBill.mutate(undefined);
               }}
               disabled={cart.length === 0 || !mejaId || simpanBill.isPending}
               className={`${btnSecondary} py-3`}
@@ -2601,7 +2653,7 @@ export function KasirPage() {
                 // baru saja ditutup: kasir mengira pesanan meja lama sudah
                 // aman, lalu membawanya ke meja baru.
                 let gagal = false;
-                await simpanBill.mutateAsync().catch(() => {
+                await simpanBill.mutateAsync(undefined).catch(() => {
                   gagal = true;
                 });
                 if (gagal) return;

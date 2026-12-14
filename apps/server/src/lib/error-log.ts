@@ -49,6 +49,39 @@ export function sidikGalat(status: number, metode: string, pola: string, pesan: 
 }
 
 /**
+ * Rem banjir untuk galat TANPA sesi. Siapa pun di internet bisa menembakkan
+ * 401/404 ke API tanpa modal apa pun, dan tiap tembakan dulu menjadi satu
+ * baris `error_logs` — tabel bisa dipenuhi sampah sampai pemangkasan kuota
+ * membuang galat asli pengguna. Per proses (in-memory), per menit:
+ * maksimal 10 baris per (IP + sidik) dan 120 baris per IP. Galat pengguna yang
+ * sudah login tak ikut direm — mereka teridentifikasi dan justru paling perlu
+ * dibaca utuh.
+ */
+const REM_JENDELA_MS = 60_000;
+const REM_PER_SIDIK = 10;
+const REM_PER_IP = 120;
+const rem = new Map<string, { n: number; sampai: number }>();
+let remSapuan = 0;
+export function lolosRemAnonim(ip: string, sidik: string, kini = Date.now()): boolean {
+  if (kini - remSapuan > REM_JENDELA_MS) {
+    for (const [k, v] of rem) if (v.sampai <= kini) rem.delete(k);
+    remSapuan = kini;
+  }
+  const naik = (k: string, maks: number) => {
+    let v = rem.get(k);
+    if (!v || v.sampai <= kini) {
+      v = { n: 0, sampai: kini + REM_JENDELA_MS };
+      rem.set(k, v);
+    }
+    v.n += 1;
+    return v.n <= maks;
+  };
+  const okIp = naik(`ip:${ip}`, REM_PER_IP);
+  const okSidik = naik(`s:${ip}:${sidik}`, REM_PER_SIDIK);
+  return okIp && okSidik;
+}
+
+/**
  * Catat satu galat. Dipanggil dari `app.onError` — WAJIB tidak pernah melempar
  * dan tidak menahan respons: kegagalan menulis log tak boleh menjelma jadi
  * kegagalan request yang kedua. Karena itu pemanggilnya tidak menunggu (`void`)
@@ -88,6 +121,10 @@ export async function catatGalat(c: Context, status: number, err: unknown): Prom
       /* variabel auth belum diset — bukan masalah */
     }
 
+    const sidik = sidikGalat(status, req.method, pola, pesan);
+    const ip = potong(ipKlien(c), 100) || null;
+    if (!userId && status < 500 && !lolosRemAnonim(ip ?? "-", sidik)) return;
+
     await db.insert(errorLogs).values({
       status,
       metode: req.method,
@@ -95,7 +132,7 @@ export async function catatGalat(c: Context, status: number, err: unknown): Prom
       jalurPola: pola,
       pesan,
       stack,
-      sidik: sidikGalat(status, req.method, pola, pesan),
+      sidik,
       userId,
       companyId,
       peran,
@@ -103,7 +140,7 @@ export async function catatGalat(c: Context, status: number, err: unknown): Prom
       // klien: mencatatnya berarti catatan galat ini menuliskan alamat KARANGAN
       // penyerang — dan justru catatan inilah yang dibaca orang saat menyelidiki
       // penyalahgunaan.
-      ip: potong(ipKlien(c), 100) || null,
+      ip,
       userAgent: potong(c.req.header("user-agent") ?? "", 300) || null,
     });
   } catch (e) {

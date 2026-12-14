@@ -226,6 +226,10 @@ export function KaryawanPage() {
   const { auth } = useAuth();
   const tamu = auth?.user.is_tamu === true;
   const bukanOwner = auth?.user.role !== "owner";
+  // Cermin `pastikanBolehAturPeran` di server: HRD hanya memberi peran staf
+  // lantai; admin tak memberi peran HRD.
+  const olehHrd = auth?.user.role === "hrd";
+  const olehAdmin = auth?.user.role === "admin";
   const { cabang } = useBranch();
   const { isPro } = useCompanyMode();
   // Admin selalu berlokasi di Kantor (pusat) — lokasi kerjanya dikunci ke sini.
@@ -657,10 +661,10 @@ export function KaryawanPage() {
                   <option value="tim">Tim / Karyawan</option>
                   <option value="kitchen">Kitchen</option>
                   <option value="bar">Bar</option>
-                  <option value="admin">Admin</option>
-                  <option value="hrd">HRD</option>
+                  {!olehHrd && <option value="admin">Admin</option>}
+                  {!olehHrd && !olehAdmin && <option value="hrd">HRD</option>}
                   {/* Finance (keuangan) — mode Pro (permintaan pemilik 2026-12-02). */}
-                  {isPro && <option value="finance">Finance</option>}
+                  {isPro && !olehHrd && <option value="finance">Finance</option>}
                   {/* Hanya owner yang boleh memberi peran owner (server: 403). */}
                   {!bukanOwner && <option value="owner">Owner</option>}
                 </select>
@@ -801,9 +805,9 @@ export function KaryawanPage() {
                     <option value="tim">Tim / Karyawan</option>
                     <option value="kitchen">Kitchen</option>
                     <option value="bar">Bar</option>
-                    <option value="admin">Admin</option>
-                    <option value="hrd">HRD</option>
-                    {isPro && <option value="finance">Finance</option>}
+                    {!olehHrd && <option value="admin">Admin</option>}
+                    {!olehHrd && !olehAdmin && <option value="hrd">HRD</option>}
+                    {isPro && !olehHrd && <option value="finance">Finance</option>}
                     {!bukanOwner && <option value="owner">Owner</option>}
                   </select>
                 )}

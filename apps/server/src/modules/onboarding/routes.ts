@@ -59,6 +59,22 @@ async function punyaPerusahaan(userId: string): Promise<boolean> {
   return Boolean(row);
 }
 
+/**
+ * Sudahkah pemilik inbox sendiri membuktikan alamat akun ini? Akun buatan
+ * perusahaan lain (password-nya dipilih pembuatnya) belum — dan tak boleh
+ * melihat atau menerima undangan atas alamat itu. Lihat `users.emailDibuktikanAt`.
+ */
+async function emailTerbukti(userId: string): Promise<boolean> {
+  const [u] = await db
+    .select({ t: users.emailDibuktikanAt })
+    .from(users)
+    .where(eq(users.id, userId));
+  return Boolean(u?.t);
+}
+
+const PESAN_BUKTIKAN_EMAIL =
+  "Buktikan dulu bahwa email ini milik Anda: keluar, lalu pakai \"Lupa password\" untuk alamat ini.";
+
 /** Undangan pending yang ditujukan ke email user. */
 async function undanganUntuk(email: string): Promise<UndanganDto[]> {
   const rows = await db
@@ -98,10 +114,13 @@ export const onboardingRoutes = new Hono<AppEnv>()
   .use("*", requireAuth)
   .get("/status", async (c) => {
     const auth = c.get("auth");
-    const [has, undangan] = await Promise.all([
+    const [has, terbukti] = await Promise.all([
       punyaPerusahaan(auth.sub),
-      undanganUntuk(auth.email),
+      emailTerbukti(auth.sub),
     ]);
+    // Nama perusahaan & peran undangan tak diperlihatkan ke akun yang belum
+    // membuktikan alamatnya.
+    const undangan = terbukti ? await undanganUntuk(auth.email) : [];
     const status: OnboardingStatus = { has_company: has, email: auth.email, undangan };
     return c.json(status);
   })
@@ -170,6 +189,9 @@ export const onboardingRoutes = new Hono<AppEnv>()
     }
     if (inv.status !== "pending") {
       throw new HTTPException(400, { message: "Undangan sudah tidak berlaku" });
+    }
+    if (!(await emailTerbukti(auth.sub))) {
+      throw new HTTPException(403, { message: PESAN_BUKTIKAN_EMAIL });
     }
     const companyId = await db.transaction((tx) => terimaUndangan(tx, invId, auth.sub));
     /*

@@ -5,7 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { SampahRow } from "@kakarut/shared";
 import { db } from "../../db/client";
-import { productions, sales } from "../../db/schema";
+import { productions, sales, shifts } from "../../db/schema";
 import { potongLarik } from "../../lib/potong";
 import type { AppEnv } from "../../middleware/auth";
 
@@ -143,6 +143,23 @@ export const sampahRoutes = new Hono<AppEnv>()
       throw new HTTPException(404, { message: "Data tidak ditemukan" });
     }
     if (jenis === "penjualan") {
+      /*
+       * Cermin pagar `DELETE /penjualan/:id`: transaksi yang shift-nya sudah
+       * ditutup tak boleh kembali hidup — kas harapan tutup kasir dihitung
+       * ulang tiap kali dibaca, jadi memulihkannya diam-diam mengubah closing
+       * yang sudah ditandatangani. (Baris lama yang terhapus SEBELUM pagar
+       * hapus ada bisa saja berada di shift tertutup.)
+       */
+      const [shiftnya] = await db
+        .select({ closedAt: shifts.closedAt })
+        .from(sales)
+        .innerJoin(shifts, eq(sales.shiftId, shifts.id))
+        .where(and(eq(sales.id, key), eq(sales.companyId, auth.company_id!)));
+      if (shiftnya?.closedAt) {
+        throw new HTTPException(409, {
+          message: "Shift transaksi ini sudah ditutup — memulihkannya akan mengubah tutup kasir.",
+        });
+      }
       const [row] = await db
         .update(sales)
         .set({ deletedAt: null, deletedBy: null })
@@ -185,6 +202,14 @@ export const sampahRoutes = new Hono<AppEnv>()
    * SELURUH barisnya ada di sampah.
    */
   .post("/kosongkan", async (c) => {
+    /*
+     * HANYA OWNER. Penghapusan permanen menghilangkan jejak transaksi yang
+     * dihapus — admin yang menghapus penjualan lalu mengosongkan sampah
+     * menghapus buktinya sendiri. Admin tetap boleh melihat & memulihkan.
+     */
+    if (c.get("auth").role !== "owner") {
+      throw new HTTPException(403, { message: "Hanya owner yang bisa mengosongkan Tempat Sampah" });
+    }
     const companyId = c.get("auth").company_id!;
     const hasil = await db.transaction(async (tx) => {
       /*

@@ -11,6 +11,7 @@ import {
 } from "../components/ui";
 import { TabelResponsif } from "../components/TabelResponsif";
 import { api, bacaTerpotong } from "../lib/api";
+import { useAuth } from "../context/AuthContext";
 import { formatRupiah, formatTanggalJam } from "../lib/format";
 
 const JENIS: Record<SampahRow["jenis"], { label: string; cls: string }> = {
@@ -22,6 +23,8 @@ const JENIS: Record<SampahRow["jenis"], { label: string; cls: string }> = {
 /** Tempat Sampah: transaksi yang di-soft-delete — bisa DIPULIHKAN kembali. */
 export function TempatSampahPage() {
   const queryClient = useQueryClient();
+  // Mengosongkan (hapus permanen) hanya untuk owner — server menolak admin.
+  const bolehKosongkan = useAuth().auth?.user.role === "owner";
   /*
    * Daftarnya BERLANGIT-LANGIT sejak balasan ini bisa mencapai 2,44 MB pada
    * 10.000 penjualan yang pernah dihapus. Bentuknya tetap larik (build ponsel
@@ -75,7 +78,7 @@ export function TempatSampahPage() {
     <div className="max-w-5xl">
       <PageTitle
         aksi={
-          list.length > 0 ? (
+          list.length > 0 && bolehKosongkan ? (
             <button
               onClick={() => setKonfirmasiKosong(true)}
               className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"

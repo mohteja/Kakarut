@@ -69,6 +69,15 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
     },
   ],
   [
+    "modules/sampah/routes.ts",
+    {
+      situs: 1,
+      alasan:
+        "PULIHKAN: membaca shift dari penjualan yang MEMANG sedang di Tempat Sampah — " +
+        "pagar shift-tertutup harus melihat baris terhapus itu, justru itu yang dipulihkan",
+    },
+  ],
+  [
     "modules/gaji/routes.ts",
     {
       situs: 2,

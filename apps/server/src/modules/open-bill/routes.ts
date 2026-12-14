@@ -9,7 +9,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { OpenBillDetail, OpenBillRow, PilihanAddon } from "@kakarut/shared";
 import { db, type Tx } from "../../db/client";
-import { barisDitagih, hargaAddon, hitungPb1, labelMejaPesanan, tandaAddon, waktuKertas } from "@kakarut/shared";
+import { barisDitagih, dibatalkanDapur, hargaAddon, hitungPb1, labelMejaPesanan, tandaAddon, waktuKertas } from "@kakarut/shared";
 import { ambilNomorAntreanHariIni } from "../meja/antrean";
 import { opsiKertasDariQuery, responsBon, responsSlip } from "../print/kertas";
 import { loadKatalog, type AddonSnapBaris, type KatalogMenu } from "../menu/service";
@@ -54,6 +54,11 @@ const BillBody = z.object({
   customer_nama: z.string().nullish(),
   customer_wa: z.string().nullish(),
   catatan: z.string().nullish(),
+  /**
+   * Izin MENGURANGI porsi tersimpan (alasan + PIN owner/admin). Hanya dibaca
+   * `PUT`; tanpa ini pengurangan porsi ditolak 400 `alasan_batal_wajib`.
+   */
+  izin_batal: IzinBatalBody.optional(),
   items: z
     .array(
       z.object({
@@ -1018,6 +1023,7 @@ export const openBillRoutes = new Hono<AppEnv>()
           menuId: openBillItems.menuId,
           menuNama: openBillItems.menuNama,
           hargaSatuan: openBillItems.hargaSatuan,
+          qty: openBillItems.qty,
           pesananStatus: openBillItems.pesananStatus,
           pesananStatusAt: openBillItems.pesananStatusAt,
           pesananStatusOleh: openBillItems.pesananStatusOleh,
@@ -1087,6 +1093,53 @@ export const openBillRoutes = new Hono<AppEnv>()
         if (cocok) {
           terpakai.add(cocok);
           pasangan.set(i, cocok);
+        }
+      }
+
+      /*
+       * MENGURANGI PORSI = MEMBATALKAN (keputusan pemilik 2026-12-12).
+       *
+       * Baris bill tak bisa dibuang lewat PUT, tapi qty-nya bisa diturunkan
+       * — 3 porsi yang sudah dimasak jadi 1, tanpa alasan, tanpa PIN, tanpa
+       * baris di Laporan Void & Refund, dan stok bahannya tak terpotong.
+       * Porsi tiap baris lama = qty baris pasangannya + semua pecahan
+       * `pisah_dari`-nya; yang hilang dihitung seperti pembatalan sajian.
+       */
+      const porsiDikirim = new Map<string, number>();
+      for (const [i, it] of body.items.entries()) {
+        const asal = pasangan.get(i) ?? it.pisah_dari ?? null;
+        if (asal) porsiDikirim.set(asal, (porsiDikirim.get(asal) ?? 0) + it.qty);
+      }
+      const berkurang = lama
+        .filter((r) => !dibatalkanDapur(r.pesananStatus))
+        .map((r) => ({ ...r, kurang: Number(r.qty) - (porsiDikirim.get(r.id) ?? 0) }))
+        .filter((r) => r.kurang > 1e-9);
+      if (berkurang.length > 0) {
+        const ringkasKurang = ringkasBatal(
+          berkurang.map((r) => ({
+            menuNama: r.menuNama,
+            hargaSatuan: r.hargaSatuan,
+            qty: r.kurang,
+            status: r.pesananStatus,
+          })),
+        );
+        const izinKurang = await periksaIzinBatal(auth, body.izin_batal ?? {}, ringkasKurang.nilai);
+        if (izinKurang) {
+          await catatPembatalan(tx, {
+            companyId: auth.company_id!,
+            branchId: existing.branchId,
+            openBillId: id,
+            labelBill:
+              existing.mejaLabel ??
+              (existing.nomorAntrean != null ? `TA-${existing.nomorAntrean}` : null) ??
+              existing.customerNama,
+            item: ringkasKurang.item,
+            nilai: ringkasKurang.nilai,
+            cakupan: "sajian",
+            kasirId: existing.createdBy,
+            userId: auth.sub,
+            izin: izinKurang,
+          });
         }
       }
 

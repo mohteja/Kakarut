@@ -62,34 +62,6 @@ const daftar: Record<string, Record<string, Alasan>> = {
         "daripada yang dibelinya.",
     },
   },
-  "modules/auth/routes.ts": {
-    "POST /reset-password": {
-      kelas: "sah",
-      teks:
-        "BARU TERLIHAT sesudah pemindai bisa menembus `db.transaction`. Dua " +
-        "pemakaian tautan reset yang sama secara bersamaan: keduanya menyetel " +
-        "password (penulis terakhir menang) dan keduanya mematikan SELURUH " +
-        "tautan reset akun itu. Kedua permintaan datang dari pemegang tautan " +
-        "yang sama, jadi tak ada yang bisa didapat seseorang yang belum bisa " +
-        "ia lakukan sendirian — dan di setiap urutan, tautannya berakhir mati.",
-    },
-    "POST /verify-email": {
-      kelas: "sah",
-      teks:
-        "DUA penulisan di sini, dan keduanya sengaja tak diperiksa hasilnya. " +
-        "(1) `emailVerifiedAt` ditulis `user.emailVerifiedAt ?? new Date()` — " +
-        "idempoten, verifikasi pertama yang bertahan — dan seluruh kode " +
-        "verifikasi akun itu dimatikan sekaligus; dua permintaan bersamaan " +
-        "berakhir di keadaan yang persis sama dengan satu permintaan. " +
-        "(2) penghitung tebakan salah: `percobaan + 1`, dengan `usedAt` diisi " +
-        "lewat CASE di pernyataan yang SAMA. Ia sengaja tak dibaca — yang " +
-        "dipedulikan bukan berapa baris kena melainkan bahwa jatahnya tak " +
-        "bisa dinaikkan dua kali oleh dua penebak yang berpapasan, dan itu " +
-        "dijamin oleh satu pernyataan, bukan oleh pemeriksaan sesudahnya. " +
-        "Membaca hasilnya lalu memutuskan justru mengembalikan balapan yang " +
-        "baru saja ditutup.",
-    },
-  },
   "modules/produksi/routes.ts": {
     catatRealisasiDana: {
       kelas: "sah",
