@@ -100,7 +100,7 @@ describe("arsip fiskal tak punya jalan hapus maupun jalan ubah", () => {
   });
 
   it("basis data: menghapus unit atau cabang tidak ikut melenyapkan arsip; ICV unik per unit", () => {
-    const sql = mentah("drizzle/0135_zatca.sql");
+    const sql = mentah("drizzle/0142_zatca.sql");
     expect(sql).toMatch(/"zatca_dokumen_unit_id_zatca_unit_id_fk"[^;]*ON DELETE no action/);
     expect(sql).toMatch(/"zatca_unit_branch_id_branches_id_fk"[^;]*ON DELETE no action/);
     expect(sql).toMatch(/CREATE UNIQUE INDEX "zatca_dokumen_urutan" ON "zatca_dokumen" USING btree \("unit_id","icv"\)/);

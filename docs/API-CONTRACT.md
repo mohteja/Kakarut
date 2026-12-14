@@ -7272,6 +7272,8 @@ export interface LaporanUlasanDto {
 /** `GET /laporan/ulasan/ringkas` — lencana menu Laporan. */
 export interface UlasanRingkasDto {
   buruk_terbuka: number;
+}
+
 // ── Reservasi meja (poin 8) ─────────────────────────────────────────────────
 
 export type StatusReservasi = "menunggu" | "dikonfirmasi" | "datang" | "batal" | "tidak_datang";

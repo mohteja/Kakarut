@@ -79,8 +79,8 @@ describe("CompanyRow == bentuk yang dibangun companyRow", () => {
 
   it("PREMIS: sebesar yang diukur lewat HTTP (25 kunci) — 24 kolom + mode", () => {
     // 2026-12-12: `negara` masuk — mata uang & pajak diturunkan darinya.
-    expect(dibangun.length).toBe(26);
-    expect(kontrak.length).toBe(26);
+    expect(dibangun.length).toBe(27);
+    expect(kontrak.length).toBe(27);
     expect(kontrak).toContain("negara");
     expect(kontrak).toContain("bayarDuluQrMeja");
     // Keempat kunci yang MASUK tanpa terlihat §273 — kalau salah satu lenyap
