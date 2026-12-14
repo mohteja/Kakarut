@@ -28,8 +28,8 @@ test("kasir: struk → Kirim WA membawa nota ini ke nomor member", async ({ page
 
   await page.getByRole("button", { name: "Paket Premium" }).click();
   await page.getByRole("button", { name: /Premium Basooopa A/ }).click();
-  await page.getByPlaceholder("👤 Nama konsumen").fill("Tamu Struk WA");
-  await page.getByPlaceholder("📱 No. WhatsApp").fill("0812 3456 7001");
+  await page.getByPlaceholder("Nama konsumen").fill("Tamu Struk WA");
+  await page.getByPlaceholder("No. WhatsApp").fill("0812 3456 7001");
 
   await page.getByRole("button", { name: /Lanjut →/ }).click();
   await page.getByRole("button", { name: /Lanjut ke Pembayaran/ }).click();

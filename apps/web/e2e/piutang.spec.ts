@@ -49,8 +49,8 @@ test("kasir: jual piutang ke member lalu terima pelunasan tunai", async ({ page,
 
   await page.getByRole("button", { name: "Paket Premium" }).click();
   await page.getByRole("button", { name: /Premium Basooopa A/ }).click();
-  await page.getByPlaceholder("👤 Nama konsumen").fill("Tamu Piutang");
-  await page.getByPlaceholder("📱 No. WhatsApp").fill(wa);
+  await page.getByPlaceholder("Nama konsumen").fill("Tamu Piutang");
+  await page.getByPlaceholder("No. WhatsApp").fill(wa);
   await page.getByRole("button", { name: /Lanjut →/ }).click();
   await page.getByRole("button", { name: /Lanjut ke Pembayaran/ }).click();
   await page.getByRole("button", { name: "Piutang", exact: true }).click();
