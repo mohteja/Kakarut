@@ -988,6 +988,20 @@
       "when": 1797222729363,
       "tag": "0140_integrasi_tera",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1797222901163,
+      "tag": "0141_negara_perusahaan",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1797222901164,
+      "tag": "0142_zatca",
+      "breakpoints": true
     }
   ]
 }

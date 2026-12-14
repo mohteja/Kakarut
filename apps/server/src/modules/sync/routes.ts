@@ -488,6 +488,7 @@ const execPenjualan: Eksekutor = async ({ auth }, payload, waktu) => {
     auth.nama,
     bolehLihatBiaya(auth.role),
     result.pembayaran,
+    result.fiskal,
   );
   return {
     kode: 201,

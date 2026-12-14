@@ -19,6 +19,7 @@ export * from "./permintaan-stok";
 export * from "./perlengkapan-rak";
 export * from "./pesanan";
 export * from "./prorata";
+export * from "./label-kertas";
 export * from "./receipt";
 export * from "./struk-wa";
 export * from "./ulasan";
@@ -38,5 +39,6 @@ export * from "./ruangan";
 export * from "./menu-laris";
 export * from "./selisih-pemakaian";
 export * from "./aturan-kasir";
+export * from "./negara";
 
 export * from "./pesan-meja";

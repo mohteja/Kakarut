@@ -22,6 +22,7 @@
  * KUMULATIF (total yang sudah dikembalikan untuk baris itu), jadi refund kedua
  * pada baris yang sama dihitung dari nol lagi, bukan ditumpuk.
  */
+import { bulatUang } from "./negara";
 
 /** Satu baris penjualan, dengan qty yang sudah dikembalikan (kumulatif). */
 export interface BarisRefund {
@@ -62,8 +63,13 @@ export function qtyDitagih(b: { qty: number; qtyRefund: number }): number {
 export function hitungUangSetelahRefund(
   baris: BarisRefund[],
   asal: { subtotal: number; diskon: number; pb1: number },
+  /** angka di belakang koma mata uang perusahaan; bawaan 0 = rupiah, rumus lama */
+  pecahan = 0,
 ): UangPenjualan {
-  const subtotal = baris.reduce((a, b) => a + b.hargaSatuan * qtyDitagih(b), 0);
+  const kasar = baris.reduce((a, b) => a + b.hargaSatuan * qtyDitagih(b), 0);
+  // Harga berpecahan (riyal) menumpuk derau floating point saat dijumlah;
+  // rupiah bilangan bulat tidak, jadi jalurnya dibiarkan apa adanya.
+  const subtotal = pecahan > 0 ? bulatUang(kasar, pecahan) : kasar;
 
   // Penjualan kosong / seluruh sajian dikembalikan → tak ada apa pun tersisa.
   // Dijaga eksplisit supaya pembagian di bawah tak pernah menyentuh nol.
@@ -74,7 +80,7 @@ export function hitungUangSetelahRefund(
   // Diskon menyusut sebanding, lalu dijaga tak melebihi subtotal barunya —
   // total tak boleh negatif walau pembulatan meleset.
   const rasio = subtotal / asal.subtotal;
-  const diskon = Math.min(subtotal, Math.round(asal.diskon * rasio));
+  const diskon = Math.min(subtotal, bulatUang(asal.diskon * rasio, pecahan));
 
   const net = subtotal - diskon;
   const netAsal = asal.subtotal - asal.diskon;
@@ -82,9 +88,9 @@ export function hitungUangSetelahRefund(
   // subtotal. Diturunkan dari PB1 asal (bukan dari tarif perusahaan hari ini):
   // tarif bisa sudah berubah sejak transaksi terjadi, dan yang dikembalikan
   // harus mengikuti yang DULU dibayar.
-  const pb1 = asal.pb1 > 0 && netAsal > 0 ? Math.round((asal.pb1 * net) / netAsal) : 0;
+  const pb1 = asal.pb1 > 0 && netAsal > 0 ? bulatUang((asal.pb1 * net) / netAsal, pecahan) : 0;
 
-  return { subtotal, diskon, pb1, total: net + pb1 };
+  return { subtotal, diskon, pb1, total: pecahan > 0 ? bulatUang(net + pb1, pecahan) : net + pb1 };
 }
 
 /**

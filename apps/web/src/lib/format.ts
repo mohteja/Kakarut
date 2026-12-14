@@ -1,9 +1,71 @@
-import { waktuKertas } from "@kakarut/shared";
+import { aturKaidahAngka, bulatUang, profilNegara, waktuKertas, type ProfilNegara } from "@kakarut/shared";
 const rupiah = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
   maximumFractionDigits: 0,
 });
+
+/**
+ * NEGARA PERUSAHAAN yang sedang aktif — nilai modul seperti zona waktu di
+ * bawah, dipasang `AuthContext` tiap sesi berganti.
+ *
+ * Menentukan tiga hal untuk SELURUH pemformat di berkas ini: mata uang yang
+ * dicetak, berapa angka di belakang koma, dan kaidah pemisah (Indonesia
+ * `1.234,5`; Saudi `1,234.50`). Bawaannya Indonesia, dan untuk Indonesia tak
+ * satu pun keluaran berubah: jalur rupiah memakai pemformat yang sama dengan
+ * sebelum negara kedua ada.
+ */
+let profilAktif: ProfilNegara = profilNegara("ID");
+let uangAktif: Intl.NumberFormat = rupiah;
+
+export function aturNegaraPerusahaan(negara: string | null | undefined): void {
+  profilAktif = profilNegara(negara);
+  aturKaidahAngka(profilAktif.lokalAngka);
+  uangAktif =
+    profilAktif.pecahan === 0
+      ? rupiah
+      : new Intl.NumberFormat(profilAktif.lokalAngka, {
+          style: "currency",
+          currency: profilAktif.mataUang,
+          currencyDisplay: "code",
+          minimumFractionDigits: profilAktif.pecahan,
+          maximumFractionDigits: profilAktif.pecahan,
+        });
+}
+
+/** Profil negara perusahaan aktif (mata uang, pecahan, jenis pajak). */
+export function negaraPerusahaan(): ProfilNegara {
+  return profilAktif;
+}
+
+/** Imbuhan mata uang untuk kotak isian & keterangan: "Rp" / "SAR". */
+export function simbolUang(): string {
+  return profilAktif.simbol;
+}
+
+/** Angka di belakang koma mata uang aktif: 0 (rupiah) atau 2 (riyal). */
+export function pecahanUang(): number {
+  return profilAktif.pecahan;
+}
+
+/**
+ * Nominal RAPAT untuk angka besar di layar kasir: "Rp34.000" / "SAR 34.50".
+ * Rupiah dicetak persis seperti sebelumnya (imbuhan menempel, tanpa pecahan
+ * paksa); mata uang berpecahan memakai pemformat mata uangnya.
+ */
+export function formatUangRapat(n: number): string {
+  return profilAktif.pecahan === 0 ? `Rp${formatAngka(n)}` : formatRupiah(n);
+}
+
+/** Nama metode non-tunai kedua: QRIS di Indonesia, kartu di Saudi. */
+export function labelMetodeQris(): string {
+  return profilAktif.negara === "SA" ? "Kartu" : "QRIS";
+}
+
+/** Nama pajak penjualan untuk layar & struk: "PB1" / "VAT". */
+export function labelPajak(): string {
+  return profilAktif.labelPajak;
+}
 
 /**
  * Angka yang bukan angka dicetak "—", bukan "NaN".
@@ -29,7 +91,7 @@ const TAK_DIKETAHUI = "—";
  */
 export function formatRupiah(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return TAK_DIKETAHUI;
-  return rupiah.format(Math.round(n));
+  return uangAktif.format(bulatUang(n, profilAktif.pecahan));
 }
 
 const rupiahTagihan = new Intl.NumberFormat("id-ID", {
@@ -38,7 +100,7 @@ const rupiahTagihan = new Intl.NumberFormat("id-ID", {
 
 /** Nominal yang ditunjukkan kepada tamu dan kasir saat membayar pesanan meja. */
 export function formatRupiahTagihan(n: number): string {
-  return rupiahTagihan.format(n);
+  return profilAktif.pecahan === 0 ? rupiahTagihan.format(n) : uangAktif.format(n);
 }
 
 /** Kode untuk mencocokkan pesanan QR di meja yang sama dengan layar pelanggan. */
@@ -48,7 +110,7 @@ export function kodePesananMeja(id: string): string {
 
 export function formatAngka(n: number | null | undefined, maxDecimals = 2): string {
   if (n == null || !Number.isFinite(n)) return TAK_DIKETAHUI;
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: maxDecimals }).format(n);
+  return new Intl.NumberFormat(profilAktif.lokalAngka, { maximumFractionDigits: maxDecimals }).format(n);
 }
 
 /**

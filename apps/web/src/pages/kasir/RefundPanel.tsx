@@ -5,7 +5,7 @@ import { sisaPos, hitungUangSetelahRefund, nominalRefund, qtyDitagih } from "@ka
 import { ErrorText, btnSecondary } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { api } from "../../lib/api";
-import { formatRupiah } from "../../lib/format";
+import { formatRupiah, pecahanUang } from "../../lib/format";
 import { uuidV4 } from "../../lib/idempoten";
 import type { SaleResult } from "./ReceiptModal";
 
@@ -115,7 +115,7 @@ export function RefundPanel({
   const baris = data.items.map((it) => ({
     hargaSatuan: it.hargaSatuan, qty: it.qty, qtyRefund: it.qtyRefund + (pilih[it.id] ?? 0), pos: it.pos!,
   }));
-  const sesudah = data.sale.pos ? sisaPos(baris) : hitungUangSetelahRefund(baris, asal);
+  const sesudah = data.sale.pos ? sisaPos(baris) : hitungUangSetelahRefund(baris, asal, pecahanUang());
   const nominal = nominalRefund({ ...asal, total: data.sale.total }, sesudah);
   const potongPiutang = Math.min(nominal, sisaUtangNota(data.sale));
   const nilaiAlokasi: IsianAlokasi = { ...alokasi, piutang: potongPiutang > 0 ? String(potongPiutang) : undefined };

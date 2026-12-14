@@ -30,8 +30,17 @@
  * membiarkan tamu menemukan selisihnya di struk.
  */
 import { EscPosBuilder } from "./escpos";
-import { labelCabangKertas } from "./order-slip";
-import { formatRupiahAscii, teksAddonKertas, type AddonKertas, type ReceiptOptions } from "./receipt";
+import { penerjemahKertas } from "./label-kertas";
+import { labelCabangNegara } from "./order-slip";
+import {
+  AWALAN_ADDON_KERTAS,
+  AWALAN_CATATAN_KERTAS,
+  formatRupiahAscii,
+  isiAddonKertas,
+  labelPajakKertas,
+  type AddonKertas,
+  type ReceiptOptions,
+} from "./receipt";
 
 export interface BonItem {
   nama: string;
@@ -47,6 +56,8 @@ export interface BonItem {
 }
 
 export interface BonData {
+  /** negara perusahaan — mata uang & nama pajak di kertas; kosong = Indonesia */
+  negara?: string | null;
   companyNama: string;
   /*
    * SENGAJA tanpa alamat & telepon, tak seperti struk.
@@ -101,7 +112,10 @@ export function totalPorsiBon(items: BonItem[]): number {
 }
 
 export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
-  const b = new EscPosBuilder(opts.charsPerLine);
+  const rp = (n: number) => formatRupiahAscii(n, data.negara);
+  const b = new EscPosBuilder(opts.charsPerLine, opts.pelukis ?? null);
+  // Bon dipegang tamu: labelnya ikut negara, sama seperti struk.
+  const t = penerjemahKertas(data.negara, b.bisaArab);
   b.init();
   // SENGAJA tanpa `drawerKick`, dan bukan sekadar karena "belum ada uang":
   // membuka laci saat bon diminta membuat tamu mengira pembayarannya sudah
@@ -116,17 +130,17 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
    * PERTAMA adalah "ini belum dibayar", sebab sesudah mata sampai ke angka
    * TOTAL, ia sudah membacanya sebagai nota.
    */
-  b.align("center").bold(true).size("tall").text("BON TAGIHAN").size("normal");
-  b.text("BELUM DIBAYAR").bold(false);
+  b.align("center").bold(true).size("tall").text(t.l("bonTagihan")).size("normal");
+  b.text(t.l("belumDibayar")).bold(false);
   b.text(data.companyNama);
-  b.text(labelCabangKertas(data.branchNama));
+  b.text(labelCabangNegara(data.branchNama, t));
   b.align("left").divider();
 
   // TIDAK ada nomor nota dan TIDAK ada nomor antrian: keduanya lahir saat
   // penjualan tercatat, dan bon ini justru ada sebelum itu. Menampilkan nomor
   // apa pun di sini akan dibaca sebagai nomor nota.
   b.text(data.waktu);
-  b.text(data.isDineIn ? "Dine-in" : "Bawa pulang");
+  b.text(t.l(data.isDineIn ? "dineIn" : "bawaPulang"));
 
   // Identitas: meja lebih dulu — bon diantar ke meja, bukan dipanggil namanya.
   if (data.mejaLabel) {
@@ -143,29 +157,31 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
     b.text(it.nama);
     const qtyStr = Number.isInteger(it.qty) ? String(it.qty) : it.qty.toFixed(2);
     const tag = it.tag ? ` (${it.tag})` : "";
-    b.line(`  ${qtyStr} x ${formatRupiahAscii(it.hargaSatuan)}${tag}`, formatRupiahAscii(it.lineTotal));
-    for (const a of it.addons ?? []) b.text(teksAddonKertas(a));
-    if (it.catatan?.trim()) b.text(`  * ${it.catatan.trim()}`);
+    b.line(`  ${qtyStr} x ${rp(it.hargaSatuan)}${tag}`, rp(it.lineTotal));
+    // `menjorok`, bukan `text`: `text` membuang spasi depan, jadi add-on &
+    // catatan dulu tercetak sejajar nama menu. Sama dengan struk.
+    for (const a of it.addons ?? []) b.menjorok(AWALAN_ADDON_KERTAS, isiAddonKertas(a, data.negara));
+    if (it.catatan?.trim()) b.menjorok(AWALAN_CATATAN_KERTAS, it.catatan.trim());
   }
   b.divider();
 
-  b.line("Subtotal", formatRupiahAscii(data.subtotal));
+  b.line(t.l("subtotal"), rp(data.subtotal));
   if (data.diskon && data.diskon > 0) {
     b.line(
-      `Diskon${data.diskonPersen ? ` ${data.diskonPersen}%` : ""}`,
-      formatRupiahAscii(-data.diskon),
+      data.diskonPersen ? t.nilai("diskon", `${data.diskonPersen}%`) : t.l("diskon"),
+      rp(-data.diskon),
     );
     if (data.diskonKeterangan?.trim()) b.text(`  ${data.diskonKeterangan.trim()}`);
   }
-  if (data.service) b.line("Service dine-in", formatRupiahAscii(data.service));
+  if (data.service) b.line(t.l("serviceDineIn"), rp(data.service));
   if (data.pb1Amount > 0) {
-    b.line(`PB1${data.pb1Rate ? ` ${data.pb1Rate}%` : ""}`, formatRupiahAscii(data.pb1Amount));
+    b.line(labelPajakKertas(data.negara, data.pb1Rate, t), rp(data.pb1Amount));
   }
-  b.bold(true).size("tall").line("TOTAL", formatRupiahAscii(data.total)).size("normal").bold(false);
-  b.line("Total porsi", String(totalPorsiBon(data.items)));
+  b.bold(true).size("tall").line(t.l("total"), rp(data.total)).size("normal").bold(false);
+  b.line(t.l("totalPorsi"), String(totalPorsiBon(data.items)));
 
-  if (data.catatan?.trim()) b.divider().text(`Catatan: ${data.catatan.trim()}`);
-  if (data.kasir) b.text(`Kasir: ${data.kasir}`);
+  if (data.catatan?.trim()) b.divider().text(t.titik("catatan", data.catatan.trim()));
+  if (data.kasir) b.text(t.titik("kasir", data.kasir));
 
   /*
    * Kaki kertas: dikatakan LAGI, sesudah angkanya.
@@ -176,8 +192,8 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
    * transaksinya selesai — jadi penutupnya justru harus mengatakan sebaliknya.
    */
   b.divider();
-  b.align("center").bold(true).text("*** BELUM DIBAYAR ***").bold(false);
-  b.text("Bukan bukti pembayaran");
+  b.align("center").bold(true).text(t.l("belumDibayarKaki")).bold(false);
+  b.text(t.l("bukanBuktiBayar"));
   /*
    * Peringatan diskon HANYA saat belum ada diskonnya.
    *
@@ -187,8 +203,8 @@ export function buildBonBytes(data: BonData, opts: ReceiptOptions): Uint8Array {
    * yang tak akan datang, di kertas yang sedang dipakai tamu menghitung uang.
    */
   if (!data.diskon || data.diskon <= 0) {
-    b.text("Diskon (bila ada) dihitung");
-    b.text("saat pembayaran");
+    // Indonesia: dua baris tetap ("…dihitung" / "saat pembayaran").
+    b.text(t.l("diskonNanti"));
   }
 
   b.feed(opts.feedLines);

@@ -95,7 +95,9 @@ describe("persentase tak terbaca ditahan sebelum tersimpan", () => {
     // memaksa orang menebak, dan yang paling gampang terlewat justru PB1.
     expect(HAL).toMatch(/\{persenSalahKetik\.length > 0 && \(/);
     expect(HAL).toMatch(/persenSalahKetik\.join\(", "\)/);
-    expect(HAL).toContain("Tarif PB1");
+    // Labelnya ikut negara perusahaan (PB1 / VAT), jadi yang dijaga: namanya
+    // tetap disebut, lewat `labelPajak()`.
+    expect(HAL).toContain("`Tarif ${labelPajak()}`");
   });
 });
 

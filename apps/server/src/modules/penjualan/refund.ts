@@ -27,12 +27,13 @@ import { customers, mutasiDpReservasi, mutasiPiutang, mutasiPoin } from "../../d
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { SKALA_QTY_BARIS_KOLOM, toleransiBanding } from "../../lib/batas-angka";
-import { hitungUangSetelahRefund, nominalRefund, qtyDitagih } from "@kakarut/shared";
+import { bulatUang, hitungUangSetelahRefund, nominalRefund, profilNegara, qtyDitagih } from "@kakarut/shared";
 import type { Tx } from "../../db/client";
 import type { BagianBayar, MetodeBayar } from "@kakarut/shared";
-import { refundPayments, saleItems, saleRefunds, sales, shifts } from "../../db/schema";
+import { companies, refundPayments, saleItems, saleRefunds, sales, shifts } from "../../db/schema";
 import { hitungUlangBiayaPenjualan, TANPA_UBAH_BASIS } from "./rekalkulasi";
 import { catatKejadianTera, keadaan } from "../tera/antrean";
+import { terbitkanNotaKredit } from "../zatca/terbit";
 
 export interface PermintaanRefund {
   saleItemId: string;
@@ -91,6 +92,12 @@ export async function refundSajian(
   // Penjualan di Tempat Sampah sudah diabaikan seluruh laporan; merefundnya
   // tak punya arti dan hanya menghasilkan angka yang tak dibaca siapa pun.
   if (!sale) throw new HTTPException(404, { message: "Transaksi tidak ditemukan" });
+  // Pecahan mata uang perusahaan — refund dibulatkan sama dengan penjualannya.
+  const [perusahaan] = await tx
+    .select({ negara: companies.negara, timezone: companies.timezone })
+    .from(companies)
+    .where(eq(companies.id, params.companyId));
+  const pecahan = profilNegara(perusahaan?.negara).pecahan;
 
   const baris = await tx
     .select({
@@ -154,7 +161,7 @@ export async function refundSajian(
     qtyRefund: b.qtyRefund + (tambahan.get(b.id) ?? 0),
   }));
   const sisa = sale.pos ? sisaPos(barisBaru) : null;
-  const sesudah = sisa ?? hitungUangSetelahRefund(barisBaru, asal);
+  const sesudah = sisa ?? hitungUangSetelahRefund(barisBaru, asal, pecahan);
   let pos = sale.pos;
   if (pos && sisa) {
     const dasar = sisa.dasar;
@@ -170,7 +177,7 @@ export async function refundSajian(
       })));
     }
     pos = {...pos, poin_diperoleh:diperoleh, poin_ditukar:ditukar, service:sisa.service, promo:sisa.promo, tebus:sisa.tebus,
-      dasar_komisi:dasar, dasar_service:sisa.dasarService, komisi:Math.round(dasar * pos.komisi_persen / 100)};
+      dasar_komisi:dasar, dasar_service:sisa.dasarService, komisi:bulatUang(dasar * pos.komisi_persen / 100, pecahan)};
   }
   const nominal = sen(nominalRefund({ ...asal, total: sale.total }, sesudah));
 
@@ -345,6 +352,25 @@ export async function refundSajian(
       ? alokasi.map((b) => ({ metode: b.metode, nominal: -b.nominal }))
       : metodeKembali === "campuran" || nominal === 0 ? [] : [{ metode: metodeKembali, nominal: -nominal }],
   });
+
+  // Nota kredit ZATCA untuk kejadian INI (hanya bila notanya dulu difakturkan).
+  if (perusahaan?.negara === "SA") {
+    await terbitkanNotaKredit(tx, {
+      companyId: params.companyId,
+      branchId: sale.branchId,
+      saleId: sale.id,
+      zona: perusahaan.timezone,
+      baris: [...tambahan].map(([id, qty]) => ({ nama: byId.get(id)!.menuNama, qty, hargaSatuan: byId.get(id)!.hargaSatuan })),
+      selisih: {
+        diskon: bulatUang(sale.diskon - sesudah.diskon, pecahan),
+        service: bulatUang((sale.pos?.service ?? 0) - (pos?.service ?? 0), pecahan),
+        pajak: bulatUang(sale.pb1Amount - sesudah.pb1, pecahan),
+        total: nominal,
+      },
+      alasan: params.alasan ?? (params.jenis === "void" ? "Transaction cancelled" : "Refund"),
+      metode: metodeKembali,
+    });
+  }
 
   return { nominal, metodeKembali, totalLama: sale.total, totalBaru: sesudah.total };
 }

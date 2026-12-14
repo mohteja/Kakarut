@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { negaraPerusahaan } from "../lib/format";
 
 /**
  * KAMUS ISTILAH — satu rumah untuk arti singkatan yang dipakai aplikasi.
@@ -63,7 +64,11 @@ export type KunciIstilah = keyof typeof ISTILAH;
  * tetap menjelaskan "HPP".
  */
 export function Istilah({ k, children }: { k: KunciIstilah; children?: ReactNode }) {
-  const { nama, arti } = ISTILAH[k];
+  // Pajak penjualan berganti nama & arti mengikuti negara perusahaan.
+  const { nama, arti } =
+    k === "pb1" && negaraPerusahaan().pajak === "vat"
+      ? { nama: "VAT", arti: "Pajak pertambahan nilai yang dipungut dari pembeli dan dilaporkan ke otoritas pajak (ZATCA)." }
+      : ISTILAH[k];
   const akar = useRef<HTMLSpanElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   /*

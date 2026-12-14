@@ -89,7 +89,7 @@ describe("tarif PB1 jadi rupiah hanya di satu baris di seluruh repo", () => {
   });
 
   it("layar kasir MEMANGGIL rumusnya, bukan menyalinnya", () => {
-    expect(KASIR).toContain("hitungPb1(subtotalNet, pb1Conf.pb1_rate)");
+    expect(KASIR).toContain("hitungPb1(subtotalNet, pb1Conf.pb1_rate, pecahan)");
     // Yang dijaga: `hitungPb1` datang dari @kakarut/shared. Dulu barisnya
     // dipaku APA ADANYA, jadi menambah satu nama lain ke daftar impor yang sama
     // memerahkan gerbang ini tanpa satu pun rumus berpindah. Yang dipaku kini
@@ -102,7 +102,7 @@ describe("tarif PB1 jadi rupiah hanya di satu baris di seluruh repo", () => {
 
   it("server tetap memakai fungsi yang sama — bukan cuma webnya yang dirapikan", () => {
     // Kalau hanya satu sisi memanggil, "satu rumus" jadi klaim kosong.
-    expect(LAYANAN).toContain("hitungPb1(subtotalNet, company.pb1Rate)");
+    expect(LAYANAN).toContain("hitungPb1(subtotalNet, company.pb1Rate, pecahan)");
   });
 });
 
@@ -128,7 +128,9 @@ describe("angkanya memang tak berubah oleh perapian ini", () => {
 
 describe("refund SENGAJA tidak ikut — ia mengembalikan yang dulu dibayar", () => {
   it("PB1 refund diturunkan dari PB1 asal, bukan dari tarif hari ini", () => {
-    expect(REFUND).toContain("Math.round((asal.pb1 * net) / netAsal)");
+    // `bulatUang(…, 0)` adalah `Math.round` — pecahan hanya menentukan ke
+    // satuan apa ia dibulatkan (rupiah atau halalah), bukan dari mana asalnya.
+    expect(REFUND).toContain("bulatUang((asal.pb1 * net) / netAsal, pecahan)");
   });
 
   it("dan `hitungPb1` memang TIDAK dipanggil di sana", () => {

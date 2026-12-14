@@ -1,5 +1,6 @@
 import { qtyDitagih } from "./refund";
 import { hitungPb1 } from "./hpp";
+import { persenUang } from "./negara";
 import type { AturanKasir, KanalJual, LevelMember, PosBaris, PromoKasir } from "./types";
 
 export const KANAL_JUAL = ["toko", "gofood", "grabfood", "shopeefood"] as const;
@@ -17,12 +18,28 @@ export function aturanUntukCabang(aturan: AturanKasir, branchId: string): Aturan
 }
 
 export const sen = (n: number) => Math.round(n * 100) / 100;
-export function batasDiskonRupiah(subtotal: number, persen: number) {
-  return Math.min(subtotal, Math.round((subtotal * persen) / 100));
+/**
+ * `persen`% dari `nilai`, dibulatkan ke pecahan mata uang. Pecahan 0 memakai
+ * rumus rupiah yang lama tanpa perubahan satu karakter pun.
+ */
+const persenBulat = (nilai: number, persen: number, pecahan: number) =>
+  pecahan > 0 ? persenUang(nilai, persen, pecahan) : Math.round((nilai * persen) / 100);
+
+export function batasDiskonRupiah(subtotal: number, persen: number, pecahan = 0) {
+  return Math.min(subtotal, persenBulat(subtotal, persen, pecahan));
 }
 
-export function diskonPerluPin(manual: number, subtotal: number, maksPersen: number, persen: number | null) {
-  return manual > 0 && (manual > batasDiskonRupiah(subtotal, maksPersen) || (persen !== null && persen > maksPersen));
+export function diskonPerluPin(
+  manual: number,
+  subtotal: number,
+  maksPersen: number,
+  persen: number | null,
+  pecahan = 0,
+) {
+  return (
+    manual > 0 &&
+    (manual > batasDiskonRupiah(subtotal, maksPersen, pecahan) || (persen !== null && persen > maksPersen))
+  );
 }
 
 export function hargaKanal(aturan: AturanKasir, kanal: KanalJual, menu: string, harga: number) {
@@ -122,6 +139,7 @@ function nilaiPromo(
   kanal: KanalJual,
   levels: LevelMember[],
   siapa: PelakuPromo,
+  pecahan: number,
 ) {
   const kosong = items.map(() => 0);
   if (!p.aktif || (p.branch_id && p.branch_id !== branch)) return kosong;
@@ -135,7 +153,7 @@ function nilaiPromo(
   }
   const bobot = items.map((it) => (!p.menu_id || it.menu === p.menu_id ? sen(it.harga * it.qty) : 0));
   if (p.jenis !== "beli_gratis") {
-    return bagi(Math.round((bobot.reduce((a, b) => a + b, 0) * p.persen) / 100), bobot).map((n, i) =>
+    return bagi(persenBulat(bobot.reduce((a, b) => a + b, 0), p.persen, pecahan), bobot).map((n, i) =>
       Math.min(n, bobot[i]),
     );
   }
@@ -174,8 +192,11 @@ export function hitungAturanKasir(opts: {
   level?: string | null;
   /** Member sedang di bulan lahirnya dan belum memakai promo ulang tahun tahun ini. */
   ulangTahun?: boolean;
+  /** angka di belakang koma mata uang perusahaan (`profilNegara`); bawaan 0 = rupiah */
+  pecahan?: number;
 }) {
   const { aturan, items } = opts;
+  const pecahan = opts.pecahan ?? 0;
   const kotor = items.map((it) => sen(it.harga * it.qty));
   const jumlah = (xs: number[]) => sen(xs.reduce((a, b) => a + b, 0));
   let terbaik: PromoKasir | undefined;
@@ -185,7 +206,7 @@ export function hitungAturanKasir(opts: {
       member: opts.member,
       level: opts.level ?? null,
       ulangTahun: opts.ulangTahun ?? false,
-    });
+    }, pecahan);
     if (jumlah(nominal) > jumlah(potongan)) {
       terbaik = aturanPromo;
       potongan = nominal;
@@ -200,9 +221,9 @@ export function hitungAturanKasir(opts: {
   const tebus = bagi(Math.min(jumlah(net), opts.poin * aturan.nilai_poin), net);
   const bersih = net.map((n, i) => sen(n - tebus[i]));
   const dasarService = bersih.map((n, i) => (items[i].dineIn ? n : 0));
-  const service = bagi(Math.round((jumlah(dasarService) * aturan.service_persen) / 100), dasarService);
+  const service = bagi(persenBulat(jumlah(dasarService), aturan.service_persen, pecahan), dasarService);
   const dasarPb1 = bersih.map((n, i) => n + (aturan.service_kena_pb1 ? service[i] : 0));
-  const pb1 = bagi(hitungPb1(jumlah(dasarPb1), opts.pb1Persen), dasarPb1);
+  const pb1 = bagi(hitungPb1(jumlah(dasarPb1), opts.pb1Persen, pecahan), dasarPb1);
   const tarifKomisi = opts.kanal === "toko" ? 0 : (aturan.komisi[opts.kanal] ?? 0);
   const baris: PosBaris[] = kotor.map((_, i) => ({
     dasar_service: dasarService[i],
@@ -222,7 +243,7 @@ export function hitungAturanKasir(opts: {
     service: jumlah(service),
     pb1: jumlah(pb1),
     total: sen(dasar + jumlah(service) + jumlah(pb1)),
-    komisi: Math.round((dasar * tarifKomisi) / 100),
+    komisi: persenBulat(dasar, tarifKomisi, pecahan),
     tarifKomisi,
     tebus: jumlah(tebus),
     promoNominal: terbaik ? jumlah(potongan) : 0,

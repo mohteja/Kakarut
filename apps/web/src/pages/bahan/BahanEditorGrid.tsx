@@ -3,7 +3,7 @@ import type { KategoriDto } from "@kakarut/shared";
 import { angkaDari } from "@kakarut/shared";
 import { hargaPerUnit } from "@kakarut/shared";
 import { SatuanSelect } from "../../components/SatuanSelect";
-import { formatAngka } from "../../lib/format";
+import { formatAngka, simbolUang } from "../../lib/format";
 import { Ikon } from "../../components/Ikon";
 import { FlaskConicalIcon, ShoppingBagIcon, ShoppingCartIcon } from "lucide-react";
 
@@ -387,7 +387,7 @@ export function BahanEditorGrid({
                     <FieldHp label="Konversi">{fKonversi(b, i, "w-20")}</FieldHp>
                     <div className="text-sm text-stone-600">
                       <span className={labelHp}>Harga / satuan resep</span>
-                      {hpsr != null ? `Rp ${formatAngka(hpsr, 2)}/${b.satuan}` : "—"}
+                      {hpsr != null ? `${simbolUang()} ${formatAngka(hpsr, 2)}/${b.satuan}` : "—"}
                     </div>
                   </div>
                 </fieldset>
@@ -480,7 +480,7 @@ export function BahanEditorGrid({
                   <td className={`px-2 py-1.5 ${sepKiri}`}>{fSatuanResep(b, i, "w-24")}</td>
                   <td className="px-2 py-1.5">{fKonversi(b, i, "w-24")}</td>
                   <td className="px-2 py-1.5 text-right text-sm text-stone-600 whitespace-nowrap">
-                    {hpsr != null ? `Rp ${formatAngka(hpsr, 2)}/${b.satuan}` : "—"}
+                    {hpsr != null ? `${simbolUang()} ${formatAngka(hpsr, 2)}/${b.satuan}` : "—"}
                   </td>
                   <td className={`px-2 py-1.5 ${sepKiri}`}>{fKategori(b, i, "w-28")}</td>
                   <td className="px-2 py-1.5 text-center">{fEcer(b, i)}</td>

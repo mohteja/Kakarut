@@ -181,6 +181,12 @@ describe("HTML dirakit tangan: tiap sisipan dilolos atau terdaftar", () => {
     for (const akar of Object.keys(AKAR)) {
       for (const p of daftarBerkas(akar)) {
         if (akar === "shared" && p === "html.ts") continue;
+        // Satu-satunya rumah lain, dan bahasanya BUKAN HTML: pelolos Canonical
+        // XML untuk faktur ZATCA. Aturannya berbeda (kutip di teks tak boleh
+        // dilolos — hash fakturnya berubah), jadi ia tak bisa memakai
+        // `lolosHtml`. Tetap satu berkas: penyusun, penanda, pemeriksa
+        // semuanya mengimpor dari sini.
+        if (akar === "server" && p === "modules/zatca/xml.ts") continue;
         if (readFileSync(join(AKAR[akar], p), "utf8").includes('"&lt;"')) {
           salinan.push(`${akar}/${p}`);
         }

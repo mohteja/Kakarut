@@ -71,6 +71,11 @@ export interface CompanyRow {
   logoUrl: string | null;
   timezone: string;
   /**
+   * Negara perusahaan (`NEGARA`): menurunkan mata uang, pecahan uang, dan
+   * jenis pajak lewat `profilNegara`. Dipilih sekali saat perusahaan dibuat.
+   */
+  negara: import("./negara").Negara;
+  /**
    * Kode `JENIS_USAHA` (`profil-usaha.ts`); `null` untuk perusahaan yang lahir
    * sebelum kolomnya ada, atau dibuat super admin / seed.
    */
@@ -140,6 +145,8 @@ export interface CompanyDto {
    */
   blokir_jual_minus: boolean;
   timezone: string;
+  /** Negara perusahaan — kasir menurunkan mata uang & pecahannya (`profilNegara`). */
+  negara: import("./negara").Negara;
 }
 
 /** Cabang tempat sesi ini terikat — identitasnya saja. */
@@ -2751,6 +2758,8 @@ export interface SaleResult {
   branch_nama: string;
   /** nama kasir yang melayani (untuk dicetak di nota) */
   kasir: string | null;
+  /** faktur ZATCA nota ini (Arab Saudi, cabang berunit aktif); selain itu null */
+  fiskal: FiskalNotaDto | null;
 }
 
 /** Baris riwayat transaksi kasir (untuk cek pesanan / cetak ulang struk). */
@@ -5638,4 +5647,108 @@ export interface KejadianTeraDto {
   percobaan: number;
   dibuat: string;
   terkirim: string | null;
+}
+
+/** Data hukum penjual yang tercetak di tiap faktur ZATCA sebuah cabang. */
+/** Status unit penerbit ZATCA satu cabang (CHECK `zatca_unit_status`). */
+export type StatusUnitZatca = "draf" | "aktif";
+/** Lingkungan Fatoora server ini (CHECK `zatca_unit_lingkungan`). */
+export type LingkunganZatca = "sandbox" | "simulation" | "production";
+/** Status pelaporan dokumen ke ZATCA. */
+export type StatusDokumenZatca = "menunggu" | "dilaporkan" | "ditolak";
+/** Jenis dokumen yang diterbitkan kasir. */
+export type JenisDokumenZatca = "faktur" | "nota_kredit";
+
+export interface PenjualZatcaDto {
+  nama: string;
+  nomorVat: string;
+  crn: string;
+  bidangUsaha: string;
+  jalan: string;
+  noBangunan: string;
+  distrik: string;
+  kota: string;
+  kodePos: string;
+  noTambahan?: string;
+}
+/** Unit penerbit faktur ZATCA satu cabang (layar setelan pemilik). */
+export interface UnitZatcaDto {
+  branch_id: string;
+  cabang: string;
+  /** null = cabang ini belum punya unit */
+  status: StatusUnitZatca | null;
+  penjual: PenjualZatcaDto | null;
+  /** jumlah dokumen yang sudah diterbitkan unit ini */
+  icv: number;
+  sertifikat_sampai: string | null;
+  galat: string | null;
+  dokumen: { menunggu: number; dilaporkan: number; ditolak: number };
+}
+export interface StatusZatcaDto {
+  /** pengelola server sudah menyetel alamat Fatoora dan kunci induk */
+  tersedia: boolean;
+  lingkungan: LingkunganZatca;
+  /** hanya perusahaan Arab Saudi yang bisa menerbitkan faktur ZATCA */
+  berlaku: boolean;
+  unit: UnitZatcaDto[];
+}
+export interface DokumenZatcaDto {
+  id: string;
+  branch_id: string;
+  jenis: JenisDokumenZatca;
+  nomor: string;
+  icv: number;
+  total: number;
+  vat: number;
+  status: StatusDokumenZatca;
+  keterangan: string | null;
+  catatan: { kode: string; pesan: string }[];
+  percobaan: number;
+  terbit: string;
+  dilaporkan: string | null;
+}
+/** Dokumen fiskal sebuah nota, untuk struk: isi QR + nomor. */
+export interface FiskalNotaDto {
+  qr: string;
+  nomor: string;
+  jenis: "faktur" | "nota_kredit";
+  /** nomor VAT penjual — tercetak di kepala faktur */
+  nomor_vat: string;
+}
+
+/**
+ * Satu baris yang diminta dilukis — gaya mengikuti keadaan builder saat itu.
+ * Dipakai pelukis di klien (escpos.ts) dan, untuk perusahaan Arab Saudi,
+ * dikirim di kawat sebagai `BonTagihanResult.arab.lukis`.
+ */
+export interface PermintaanLukis {
+  /** Teks utama. Dibungkus pelukis bila melebihi lebar kertas. */
+  kiri: string;
+  /** Kolom kanan (nominal) — rata kanan pada baris terakhir; "" bila tak ada. */
+  kanan: string;
+  /** Perataan `kiri` saat `kanan` kosong. */
+  rata: "left" | "center" | "right";
+  tebal: boolean;
+  ukuran: "normal" | "tall" | "double";
+  /** Lebar gambar yang HARUS dipulangkan, dalam titik. */
+  lebarTitik: number;
+}
+
+/** Bon dua bahasa yang dipotong di tiap baris berhuruf Arab (perusahaan SA). */
+export interface BonArab {
+  /** byte ESC/POS base64; panjangnya selalu `lukis.length + 1` */
+  potongan: string[];
+  /** baris yang dilukis klien, disisipkan di antara `potongan[i]` dan `potongan[i+1]` */
+  lukis: PermintaanLukis[];
+}
+
+/** Balasan `GET /open-bill/:id/bon`. */
+export interface BonTagihanResult {
+  /** byte ESC/POS base64 — selalu ada; untuk SA berbahasa Inggris saja */
+  data: string;
+  /** pratinjau: byte yang sama, perintah kontrolnya dibuang */
+  teks: string;
+  chars_per_line: number;
+  /** `null` selain Arab Saudi */
+  arab: BonArab | null;
 }

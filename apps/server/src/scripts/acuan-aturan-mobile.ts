@@ -211,11 +211,86 @@ for (let n = 0; n < 400; n++) {
   });
 }
 
+/*
+ * ── MATA UANG BERPECAHAN (riyal, pecahan 2) ─────────────────────────────────
+ *
+ * DITAMBAHKAN SESUDAH seluruh kasus rupiah, dari benih yang sama yang terus
+ * berjalan: baris-baris rupiah di berkas keluaran tak bergeser satu pun.
+ * Harga berpecahan dua desimal, tarif VAT 15%, dan `pecahan: 2` ikut tertulis
+ * di `masuk` supaya uji Dart mengopernya ke `hitungPosHP`.
+ */
+const sar = (a: AturanKasir, over: Partial<Masuk> = {}): Masuk =>
+  dasar(a, { items: [{ menu: "a", qty: 1, harga: 12.5, dineIn: true }], pb1Persen: 15, pecahan: 2, ...over });
+// titik tengah: 12,50 × 15% = 1,875 → 1,88
+kasus.push(sar(aturan([])));
+// titik tengah yang TERGELINCIR di floating point: 1,50 × 15% = 0,225 → 0,23
+// (`1.5 * 0.15` = 0,22499999999999998 → 0,22 bila dihitung dengan rumus rupiah)
+kasus.push(sar(aturan([]), { items: [{ menu: "a", qty: 1, harga: 1.5, dineIn: true }] }));
+// promo persen di atas harga berpecahan, lalu VAT atas sisanya
+kasus.push(sar(aturan([promo({ jenis: "happy_hour", nama: "SAR 12,5%", persen: 12.5 })])));
+// service 7,5% kena VAT & tidak
+kasus.push(sar(aturan([], { service_persen: 7.5, service_kena_pb1: true })));
+kasus.push(sar(aturan([], { service_persen: 7.5, service_kena_pb1: false })));
+// diskon manual berhalalah mengalahkan promo
+kasus.push(sar(aturan([promo({ jenis: "happy_hour", nama: "SAR 10%", persen: 10 })]), { diskonManual: 1.26 }));
+kasus.push(sar(aturan([promo({ jenis: "happy_hour", nama: "SAR 10%", persen: 10 })]), { diskonManual: 1.24 }));
+// poin bernilai pecahan riyal
+kasus.push(sar(aturan([], { nilai_poin: 0.25, rupiah_per_poin: 10 }), { poin: 3, member: true }));
+
+for (let n = 0; n < 300; n++) {
+  const daftar: PromoKasir[] = [];
+  const banyak = pilih([0, 1, 1, 2, 3]);
+  for (let i = 0; i < banyak; i++) {
+    const jenis = pilih(["happy_hour", "beli_gratis", "voucher"] as const);
+    daftar.push(
+      promo({
+        jenis,
+        aktif: acak() > 0.1,
+        menu_id: pilih([null, null, "a", "b"]),
+        branch_id: pilih([null, null, "pusat", "lain"]),
+        persen: pilih([5, 10, 12.5, 15, 33, 50, 100]),
+        mulai: pilih(JAM),
+        selesai: pilih(JAM),
+        beli: pilih([1, 2, 3]),
+        gratis: pilih([1, 1, 2]),
+        kode: jenis === "voucher" ? pilih(["HEMAT", "Reg20"]) : "",
+      }),
+    );
+  }
+  const items = Array.from({ length: pilih([1, 2, 3, 4]) }, () => ({
+    menu: pilih(MENU),
+    qty: pilih([1, 1, 2, 3, 4, 6, 1.5]),
+    harga: pilih([0.5, 1.5, 3.75, 9.99, 12.35, 12.5, 17.25, 33.33, 125]),
+    dineIn: acak() > 0.4,
+  }));
+  kasus.push({
+    aturan: aturan(daftar, {
+      service_persen: pilih([0, 0, 5, 10, 7.5]),
+      service_kena_pb1: acak() > 0.5,
+      rupiah_per_poin: pilih([0, 10, 3.33]),
+      nilai_poin: pilih([0, 1, 0.25]),
+    }),
+    kanal: pilih(["toko", "toko", "gofood"] as const),
+    items,
+    branch: "pusat",
+    jam: pilih(JAM),
+    voucher: pilih(["", "", "hemat", "REG20", "x"]),
+    diskonManual: pilih([0, 0, 0, 0.5, 1.25, 12.34, 500]),
+    poin: pilih([0, 0, 1, 3, 100]),
+    pb1Persen: pilih([0, 5, 15, 12.34]),
+    member: acak() > 0.5,
+    pecahan: 2,
+    tanggal: "2026-12-01",
+  });
+}
+
 const keluar = kasus.map((m) => {
   // Diskon manual selalu dipotong ke [0, subtotal] sebelum sampai ke sini
   // (`createSale`, layar bayar web & HP) — kasus di luarnya tak pernah terjadi.
+  // Rupiah dibulatkan ke bilangan bulat seperti semula; riyal ke dua desimal.
   const subtotal = m.items.reduce((a, it) => a + Math.round(it.harga * it.qty * 100) / 100, 0);
-  const masuk = { ...m, diskonManual: Math.min(m.diskonManual, Math.round(subtotal)) };
+  const batas = m.pecahan ? Math.round(subtotal * 100) / 100 : Math.round(subtotal);
+  const masuk = { ...m, diskonManual: Math.min(m.diskonManual, batas) };
   const h = hitungAturanKasir(masuk);
   return JSON.stringify({
     masuk,

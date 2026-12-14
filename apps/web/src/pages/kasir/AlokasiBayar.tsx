@@ -1,5 +1,5 @@
 import type { BagianBayar, MetodeTunggal, SaleRow } from "@kakarut/shared";
-import { formatAngka } from "../../lib/format";
+import { formatUangRapat, labelMetodeQris, simbolUang } from "../../lib/format";
 import { inputClass } from "../../components/ui";
 
 const metode = ["tunai", "qris", "transfer", "piutang", "dp"] as const;
@@ -72,12 +72,12 @@ export function AlokasiBayar({ total, nilai, ubah, piutang, dp, dpTetap }: {
         const tetap = (m === "piutang" && typeof piutang === "number") || (m === "dp" && dpTetap !== undefined);
         return (
           <label key={m} className="flex items-center justify-between gap-2">
-            {LABEL[m]}
+            {m === "qris" ? labelMetodeQris() : LABEL[m]}
             <input
               className={inputClass}
               type="text"
               inputMode="decimal"
-              placeholder="Rp 0"
+              placeholder={`${simbolUang()} 0`}
               readOnly={tetap}
               value={tetap ? String(m === "dp" ? dpTetap : piutang) : (nilai[m] ?? "")}
               onChange={(e) => {
@@ -96,7 +96,7 @@ export function AlokasiBayar({ total, nilai, ubah, piutang, dp, dpTetap }: {
         <div className="text-[11px] text-stone-600">Bagian DP kembali ke saldo DP reservasinya (paling banyak sebesar DP yang dipakai nota ini).</div>
       )}
       <div aria-live="polite">
-        {sisa < 0 ? "Kelebihan" : "Sisa"} Rp{formatAngka(Math.abs(sisa))}
+        {sisa < 0 ? "Kelebihan" : "Sisa"} {formatUangRapat(Math.abs(sisa))}
       </div>
     </fieldset>
   );

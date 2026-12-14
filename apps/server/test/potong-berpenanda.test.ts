@@ -56,6 +56,7 @@ const MAKS_UTANG = 0;
 /** kunci: `berkas` → teks argumen `.limit(…)` → alasan. */
 const daftar: Record<string, Record<string, Alasan>> = {
   "modules/reservasi/routes.ts": {"BATAS_RIWAYAT":{kelas:"sah",jumlah:1,teks:"Riwayat DP di detail reservasi: 100 mutasi terakhir untuk dibaca orang. Saldo DP TIDAK dijumlah dari daftar ini — dihitung server dari seluruh buku mutasi_dp_reservasi — jadi potongannya tak mengubah angka apa pun."}},
+  "modules/zatca/lapor.ts": {"SEKALI_AMBIL": { kelas:"sah", jumlah:1, teks:"Pelapor faktur ZATCA mengklaim paling banyak SEKALI_AMBIL dokumen per putaran. Sisanya tetap `menunggu` untuk putaran berikutnya (5 detik lagi), berurutan menurut waktu terbit lalu nomor urut (ICV) — bukan klaim kelengkapan kepada siapa pun; daftar yang dibaca pemilik ada di `GET /zatca/dokumen` dan memakai `potongLarik`." }},
   "modules/tera/kirim.ts": {"SEKALI_AMBIL": { kelas:"sah", jumlah:1, teks:"Pengirim mengklaim paling banyak SEKALI_AMBIL kejadian per putaran. Sisanya tetap di antrean untuk putaran berikutnya (5 detik lagi), berurutan menurut waktu dibuat lalu id — bukan klaim kelengkapan kepada siapa pun." }},
   "modules/qris-statis/pengaturan.ts": {"10":{kelas:"sah",jumlah:1,teks:"Pengaturan menampilkan 10 perubahan terakhir, sesuai label di web dan mobile."}},
   "modules/qris/service.ts": {"12": { kelas:"sah", jumlah:1, teks:"Worker mengklaim maksimal 12 tagihan per putaran. Sisanya tetap di database untuk putaran berikutnya, berurutan menurut jadwal lalu id." }},

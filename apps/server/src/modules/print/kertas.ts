@@ -3,7 +3,10 @@ import {
   buildBonBytes,
   buildOrderSlipBytes,
   kolomDefault,
+  profilNegara,
+  rekamLukisan,
   type BonData,
+  type BonTagihanResult,
   type OrderSlipData,
   type ReceiptOptions,
 } from "@kakarut/shared";
@@ -83,7 +86,26 @@ export function responsSlip(data: OrderSlipData, opts: ReceiptOptions) {
   return responsKertas(buildOrderSlipBytes(data, opts), opts);
 }
 
-/** Bon tagihan — berharga, diserahkan ke tamu SEBELUM membayar. */
-export function responsBon(data: BonData, opts: ReceiptOptions) {
-  return responsKertas(buildBonBytes(data, opts), opts);
+/**
+ * Bon tagihan — berharga, diserahkan ke tamu SEBELUM membayar.
+ *
+ * Perusahaan Arab Saudi: `arab` membawa bon yang SAMA dalam dua bahasa
+ * (Inggris + Arab), dipotong di tiap baris berhuruf Arab — server tak bisa
+ * menggambar huruf Arab, ponsel bisa. Ponsel melukis `lukis[i]`, menyisipkannya
+ * di antara `potongan[i]` dan `potongan[i+1]`, lalu mencetak hasilnya; gagal
+ * melukis satu baris saja → `data` (Inggris saja), yang tetap selalu ada.
+ * Selain Saudi `arab` selalu `null`, dan `data` tak berubah sama sekali.
+ */
+export function responsBon(data: BonData, opts: ReceiptOptions): BonTagihanResult {
+  const dwibahasa =
+    profilNegara(data.negara).negara === "SA"
+      ? rekamLukisan((pelukis) => buildBonBytes(data, { ...opts, pelukis }))
+      : null;
+  return {
+    ...responsKertas(buildBonBytes(data, opts), opts),
+    arab: dwibahasa && {
+      potongan: dwibahasa.potongan.map((b) => Buffer.from(b).toString("base64")),
+      lukis: dwibahasa.lukis,
+    },
+  };
 }

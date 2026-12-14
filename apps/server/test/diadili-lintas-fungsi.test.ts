@@ -94,8 +94,13 @@ export function fungsiPengadil(berkas: Berkas[]): Map<string, string[]> {
  * `keSkalaKolom`/`toleransiBanding` sengaja tak dihitung sebagai pengadil:
  * keduanya OBATnya, bukan penyakitnya — menuduh mereka membuat gerbang ini
  * berteriak pada tiap perbaikan yang sudah benar.
+ *
+ * `bulatUang` (2026-12-12) masuk kelas yang sama: ia PEMBULAT ke pecahan mata
+ * uang, saudara `keSkalaKolom`. Satu-satunya yang ia bandingkan adalah
+ * `pecahan` (0 atau 2, setelan negara) untuk memilih cara membulatkan — bukan
+ * nilai uangnya. Ekspresi yang dioper kepadanya justru sedang diobati.
  */
-const OBAT = new Set(["keSkalaKolom", "toleransiBanding"]);
+const OBAT = new Set(["keSkalaKolom", "toleransiBanding", "bulatUang"]);
 
 /** Situs yang mengoper EKSPRESI aritmetika ke fungsi pengadil. */
 export function situsEkspresi(
@@ -153,6 +158,8 @@ const DIKECUALIKAN = new Map<string, string>([
   // pembangkit FIKSTUR, dan seluruh sub/dis-nya bilangan bulat (1.000 ·
   // 12.345 · 99.999 · 333.333 × 0 · 1 · 500 · 1.234) → selisihnya eksak.
   ["scripts/acuan-uang-mobile.ts:hitungPb1", "fikstur berbilangan bulat"],
+  // bukan uang: `dalam + 1` adalah kedalaman rekursi pengurai DER (bilangan bulat kecil).
+  ["modules/zatca/der.ts:bacaDi", "kedalaman rekursi pengurai DER: bilangan bulat, bukan uang"],
 ]);
 // (Kembalian struk dulu terdaftar di sini sebagai `receipt.ts:formatRupiahAscii`.
 // Sejak struk WhatsApp, selisihnya dihitung SATU kali di `kembalianStruk` dan
@@ -288,6 +295,16 @@ export function situsSatuHop(
  */
 const DIKECUALIKAN_HOP = new Map<string, string>([
   ["modules/ulasan/routes.ts:dtoPublik", "ulasan publik: `n` hanya baris nota dari token (id, nomor, waktu) untuk dirakit DTO-nya; tak ada angka yang diadili"],
+  // Lebar kolom kertas (bilangan bulat karakter) dikurangi panjang awalan —
+  // bukan uang/stok. `menjorok` menolak lebar < 8 sebelum memanggil, dan
+  // `wrapText` sendiri menjepit lebarnya ke ≥ 1; dipaku slip-menjorok.test.ts.
+  ["escpos.ts:wrapText", "lebar kolom integer (width - awalan.length), bukan aritmetika uang"],
+  // Mesin fiskal ZATCA berhitung dalam HALALAH BULAT: tiap angka masuk lewat
+  // `halalah()` (Math.round(x*100)), jadi `jumlahBaris - potongan + biaya`
+  // adalah penjumlahan integer yang eksak — dipaku zatca-mesin.test.ts.
+  ["modules/zatca/dokumen.ts:persen", "operan integer halalah: penjumlahannya eksak"],
+  // bukan angka sama sekali: `nilai` adalah potongan TEKS atribut XML.
+  ["modules/zatca/periksa.ts:bukaEntitas", "teks atribut XML (s.slice), bukan aritmetika"],
   ["aturan-kasir.ts:bagi","bobot kotor per baris sudah dibulatkan ke sen sebelum dialokasikan"],
   ["aturan-kasir.ts:hitungPb1","jumlah dasar pajak dibulatkan ke sen sebelum fungsi PB1 bersama"],
   // Saran takaran resep (Laporan Selisih Pemakaian, 2026-12-01): `faktor` =

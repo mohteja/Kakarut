@@ -36,6 +36,7 @@ import {
 import { refundSajian } from "./refund";
 import { izinRefundKasir, POLA_PIN_REFUND } from "../../lib/pin-refund";
 import { strukPenjualan } from "./struk";
+import { fiskalNota, notaSudahDifakturkan } from "../zatca/terbit";
 import { cadanganOpenBill, gerbangBerlaku, kebutuhanKeranjang, pesanStokKurang } from "./stok-keranjang";
 import { loadKatalog } from "../menu/service";
 import { kelompokkanAddon, muatAddonPenjualan, PilihanAddonBody } from "../menu/addon";
@@ -260,6 +261,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           auth.nama,
           bolehLihatBiaya(auth.role),
           result.pembayaran,
+          result.fiskal,
         );
       },
     );
@@ -416,6 +418,8 @@ export const penjualanRoutes = new Hono<AppEnv>()
      * di ponsel membaca `total_hpp` dari balasan POST
      * `/pesanan/:jenis/:id/item/:itemId/sajian`, bukan dari sini.
      */
+    // Faktur ZATCA nota ini (bila ada) — supaya struk yang dibuka ulang tetap ber-QR.
+    const fiskal = await fiskalNota(db, auth.company_id!, sale.id);
     return c.json(
       strukPenjualan(
         sale,
@@ -427,6 +431,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
         sale.metodeBayar === "campuran" ? (await db
             .select().from(salePayments).where(eq(salePayments.saleId, sale.id)))
             .flatMap(b => b.metode === "campuran" ? [] : [{ metode: b.metode, nominal: b.nominal }]) : [],
+        fiskal,
       ),
     );
   })
@@ -555,6 +560,12 @@ export const penjualanRoutes = new Hono<AppEnv>()
       // Satu transaksi: nota masuk Sampah dan pembaliknya masuk antrean
       // TeraKuntansi bersama-sama, atau tidak sama sekali.
       const row = await db.transaction(async (tx) => {
+        // ZATCA melarang faktur yang sudah terbit dihapus: koreksinya nota kredit.
+        if (await notaSudahDifakturkan(tx, auth.company_id!, c.req.param("id"))) {
+          throw new HTTPException(409, {
+            message: "Nota ini sudah difakturkan ke ZATCA dan tidak boleh dihapus. Gunakan Batalkan transaksi agar terbit nota kredit.",
+          });
+        }
         const [baris] = await tx
           .update(sales)
           .set({ deletedAt: new Date(), deletedBy: auth.sub })

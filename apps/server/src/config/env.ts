@@ -158,6 +158,37 @@ const EnvSchema = z.object({
   /** Kunci induk penyegel kunci sambungan TeraKuntansi: 32 byte, base64. */
   TERA_ENCRYPTION_KEY: z.string().optional(),
 
+  /**
+   * Alamat API Fatoora (ZATCA) TERMASUK jalur lingkungannya, mis.
+   * `https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal` (sandbox),
+   * `…/simulation`, atau `…/core` (produksi). KOSONG = faktur ZATCA mati.
+   *
+   * Setelan SERVER, bukan isian pemilik usaha — alasan yang sama dengan
+   * `TERA_AKUNTANSI_URL`: tujuan pengiriman faktur dan rahasia unit tak boleh
+   * bisa diarahkan dari layar.
+   */
+  ZATCA_URL: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().replace(/\/+$/, "") || undefined)
+    .refine(
+      (v) => {
+        if (!v) return true;
+        try {
+          const u = new URL(v);
+          if (u.username || u.password || u.search || u.hash) return false;
+          return u.protocol === "https:" || (u.protocol === "http:" && ["localhost", "127.0.0.1"].includes(u.hostname));
+        } catch {
+          return false;
+        }
+      },
+      { message: "ZATCA_URL harus https://… tanpa kredensial/kueri (http hanya untuk localhost)" },
+    ),
+  /** Menentukan templat sertifikat di CSR; harus cocok dengan `ZATCA_URL`. */
+  ZATCA_LINGKUNGAN: z.enum(["sandbox", "simulation", "production"]).default("sandbox"),
+  /** Kunci induk penyegel kunci penanda & rahasia unit ZATCA: 32 byte, base64. */
+  ZATCA_ENCRYPTION_KEY: z.string().optional(),
+
   SEED_SUPERADMIN_EMAIL: z.string().default("superadmin@kakarut.id"),
   SEED_SUPERADMIN_PASSWORD: z.string().default("SuperAdmin123!"),
   SEED_OWNER_EMAIL: z.string().default("terahokiindonesia@gmail.com"),

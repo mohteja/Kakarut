@@ -111,6 +111,13 @@ jobs:
           # penyegelnya dibuat acak tiap jalan; tak ada rahasia di berkas ini.
           TERA_ENCRYPTION_KEY="$(openssl rand -base64 32)"
           export TERA_ENCRYPTION_KEY TERA_AKUNTANSI_URL=http://127.0.0.1:3917
+          # ZATCA_*: faktur Arab Saudi diarahkan ke API Fatoora TIRUAN yang
+          # dinyalakan §347 verify-api (127.0.0.1:3918). Sama seperti TERA_*:
+          # tanpa ini §347 GAGAL, bukan dilewati. Server tiruan itu bukan ZATCA —
+          # yang diuji alur penerbitnya, bukan kepatuhannya.
+          ZATCA_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+          export ZATCA_ENCRYPTION_KEY ZATCA_LINGKUNGAN=sandbox
+          export ZATCA_URL=http://127.0.0.1:3918/e-invoicing/developer-portal
           JEJAK_RUTE=/tmp/jejak-rute.tsv ADU_TIPE=/tmp/adu-tipe.jsonl \
             npm run start -w @kakarut/server > /tmp/server.log 2>&1 &
           echo "$!" > /tmp/server.pid

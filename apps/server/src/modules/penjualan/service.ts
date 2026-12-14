@@ -8,10 +8,12 @@ import { ambilNomorAntrean } from "../meja/antrean";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import {
+  bulatUang,
   dibatalkanDapur,
   hargaAddon,
   hitungPb1,
   penandaSajian,
+  profilNegara,
   qtyEfektif,
   type SaleItemInput,
   type SebabPenjualanGagal,
@@ -57,6 +59,7 @@ import {
 import { kelompokkanAddon, muatAddonBill, pastikanAddon, pastikanAddonSama, snapDariBaris } from "../menu/addon";
 import { bahanKurang } from "../stok/service";
 import { catatKejadianTera, keadaan } from "../tera/antrean";
+import { terbitkanFaktur } from "../zatca/terbit";
 
 /**
  * Penolakan penjualan yang membawa SEBAB terstruktur, bukan cuma teks.
@@ -747,6 +750,9 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       }
     }
 
+    // Pecahan mata uang perusahaan: 0 untuk rupiah (rumus lama, tak berubah),
+    // 2 untuk riyal. Semua pembulatan uang di bawah memakainya.
+    const pecahan = profilNegara(company.negara).pecahan;
     // Diskon per transaksi: clamp agar diskon ∈ [0, subtotal] (total tak pernah negatif).
     // PB1 dihitung atas nilai net (subtotal − diskon).
     let diskon = 0;
@@ -754,10 +760,10 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
     const nilai = params.diskonNilai ?? 0;
     if (params.diskonTipe === "persen" && nilai > 0) {
       const pct = Math.min(100, Math.max(0, nilai));
-      diskon = batasDiskonRupiah(subtotal, pct);
+      diskon = batasDiskonRupiah(subtotal, pct, pecahan);
       diskonPersen = pct;
     } else if (params.diskonTipe === "nominal" && nilai > 0) {
-      diskon = Math.min(subtotal, Math.max(0, Math.round(nilai)));
+      diskon = Math.min(subtotal, Math.max(0, bulatUang(nilai, pecahan)));
     }
     const potonganManual = diskon;
     const persenManual = diskonPersen;
@@ -768,7 +774,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       throw new HTTPException(409,{message:"Penukaran poin dan voucher memerlukan koneksi"});
     }
     const subtotalNet = keSkalaKolom(subtotal - diskon, SKALA_UANG_KOLOM);
-    let pb1Amount = company.pb1Enabled ? hitungPb1(subtotalNet, company.pb1Rate) : 0;
+    let pb1Amount = company.pb1Enabled ? hitungPb1(subtotalNet, company.pb1Rate, pecahan) : 0;
     let total = keSkalaKolom(subtotalNet + pb1Amount, SKALA_UANG_KOLOM);
     let pos: PosNota | null = null;
     let jatahUltah: { memberId: string; tahun: number } | null = null;
@@ -786,7 +792,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       const hasil = hitungAturanKasir({aturan, kanal, items: itemRows.map(it=>({
         menu:it.menuId, harga:it.hargaSatuan, qty:it.qty, dineIn:it.isDineIn ?? isDineIn})),
         branch:branch.id, jam:waktuDi(company.timezone, params.waktu), tanggal:tanggalDi(company.timezone, params.waktu), voucher, diskonManual:diskon,
-        poin, pb1Persen:company.pb1Enabled ? company.pb1Rate : 0, member:!!member,
+        poin, pb1Persen:company.pb1Enabled ? company.pb1Rate : 0, member:!!member, pecahan,
         level:status?.level?.id ?? null, ulangTahun:status?.ulangTahun ?? false});
       if (hasil.promo?.ulang_tahun && member && status) jatahUltah = {memberId: member.id, tahun: status.tahun};
       if (poin > 0 && (!member || !aturan.nilai_poin || poin * aturan.nilai_poin > hasil.tebus ||
@@ -806,7 +812,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       }
       const komisi = komisiBill ?? hasil.tarifKomisi;
       pos = {kanal, versi:versi.versi, komisi_persen:komisi, dasar_komisi:hasil.dasar, dasar_service:hasil.dasarService,
-        komisi:Math.round(hasil.dasar * komisi / 100), service_persen:aturan.service_persen,
+        komisi:bulatUang(hasil.dasar * komisi / 100, pecahan), service_persen:aturan.service_persen,
         service_kena_pb1:aturan.service_kena_pb1, service:hasil.service, promo_id:hasil.promo?.id ?? null,
         promo_nama:hasil.promo?.nama ?? null, tebus:hasil.tebus, promo:hasil.promoNominal, poin_diperoleh:hasil.diperoleh,
         poin_ditukar:poin, rupiah_per_poin:aturan.rupiah_per_poin, nilai_poin:aturan.nilai_poin};
@@ -817,7 +823,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
     const manualTerpakai = potonganManual > 0 && !pos?.promo_id;
     let diskonDisetujuiOleh: string | null = null;
     if (manualTerpakai) {
-      if (diskonPerluPin(potonganManual, subtotal, company.diskonMaksPersen, persenManual)) {
+      if (diskonPerluPin(potonganManual, subtotal, company.diskonMaksPersen, persenManual, pecahan)) {
         if (!params.diskonPinOwner) {
           throw new DiskonButuhIzin(`Diskon di atas ${company.diskonMaksPersen}% butuh PIN owner/admin`, "diskon_butuh_pin");
         }
@@ -936,7 +942,12 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         nomorAntrean,
         ...(params.waktu ? { waktu: params.waktu } : {}),
     } satisfies Omit<typeof sales.$inferInsert, "nomor">;
-    return { nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan, reservasiId, jatahUltah };
+    return {
+      nota, itemRows, addonRows, konsumsi: [...konsumsi], branch: { id: branch.id, nama: branch.nama }, shiftSusulan, reservasiId, jatahUltah,
+      // Dibawa ke `simpanPenjualan` supaya perusahaan Indonesia tak membayar
+      // satu bacaan pun untuk faktur ZATCA yang bukan urusannya.
+      negara: company.negara,
+    };
 }
 
 export type PersiapanNota = Awaited<ReturnType<typeof siapkanPenjualan>>;
@@ -1118,6 +1129,16 @@ export async function simpanPenjualan(
       })),
     });
 
+    // Faktur ZATCA (Arab Saudi, cabang berunit aktif) — di transaksi yang
+    // sama: penjualan dan faktur bertandanya lahir bersama atau tidak sama sekali.
+    // `siap` yang disimpan sebelum medan `negara` ada (nota QRIS yang menunggu
+    // dibayar) tak membawanya — maka yang dilewati hanya yang TEGAS Indonesia.
+    const fiskal = siap.negara === "ID" ? null : await terbitkanFaktur(tx, {
+      companyId: params.companyId,
+      nota: sale,
+      baris: insertedItems.map((it) => ({ nama: it.menuNama, qty: it.qty, hargaSatuan: it.hargaSatuan, lineTotal: it.lineTotal })),
+    });
+
     return {
       sale,
       pembayaran: bagian,
@@ -1125,5 +1146,6 @@ export async function simpanPenjualan(
       addons: addonTersimpan,
       branch_nama: branch.nama,
       shift_susulan: shiftSusulan,
+      fiskal,
     };
 }

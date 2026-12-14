@@ -78,8 +78,10 @@ describe("CompanyRow == bentuk yang dibangun companyRow", () => {
   const kontrak = medanInterface(tipe, "CompanyRow");
 
   it("PREMIS: sebesar yang diukur lewat HTTP (25 kunci) — 24 kolom + mode", () => {
-    expect(dibangun.length).toBe(25);
-    expect(kontrak.length).toBe(25);
+    // 2026-12-12: `negara` masuk — mata uang & pajak diturunkan darinya.
+    expect(dibangun.length).toBe(26);
+    expect(kontrak.length).toBe(26);
+    expect(kontrak).toContain("negara");
     expect(kontrak).toContain("bayarDuluQrMeja");
     // Keempat kunci yang MASUK tanpa terlihat §273 — kalau salah satu lenyap
     // dari kontrak lagi, uji ini menyebut namanya.

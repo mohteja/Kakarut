@@ -86,6 +86,7 @@ const DIKECUALIKAN: Record<string, string> = {
   "/stok/opname": "daftar BARIS opname mentah; ponsel membaca sesi lewat /stok/opname/riwayat + detailnya",
   "/supplier/:id/kartu": "layar kartu supplier belum ada di ponsel (kunci-belum-dibaca.txt)",
   "/integrasi/tera/kejadian": "setelan sambungan TeraKuntansi hanya ada di web pemilik (kunci-belum-dibaca.txt)",
+  "/zatca/dokumen": "arsip faktur ZATCA hanya ada di web pemilik (Pengaturan → Faktur ZATCA); aplikasi ponsel belum punya edisi Saudi (kunci-belum-dibaca.txt)",
 };
 
 function bacaPonsel(relatif: string): string | null {

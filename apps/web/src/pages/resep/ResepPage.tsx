@@ -29,7 +29,7 @@ import { TabelResponsif, type KolomTabel } from "../../components/TabelResponsif
 import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
-import { formatAngka, formatRupiah } from "../../lib/format";
+import { formatAngka, formatRupiah, simbolUang } from "../../lib/format";
 import { RiwayatResepPanel } from "./RiwayatResepPanel";
 import { Penjelasan } from "../../components/Penjelasan";
 import { Ikon } from "../../components/Ikon";
@@ -1106,7 +1106,7 @@ export function ResepPage() {
                           {bolehUbah && (
                             <>
                               <span className="w-28 shrink-0 text-right text-xs whitespace-nowrap text-stone-400 tabular-nums">
-                                {terpilih ? `× Rp ${formatAngka(terpilih.harga_per_unit, 2)}` : ""}
+                                {terpilih ? `× ${simbolUang()} ${formatAngka(terpilih.harga_per_unit, 2)}` : ""}
                               </span>
                               <span className="w-28 shrink-0 text-right text-sm whitespace-nowrap font-medium text-stone-700 tabular-nums">
                                 {terpilih && terpilih.harga_per_unit != null && angkaDari(r.qty) > 0
@@ -1381,7 +1381,7 @@ export function ResepPage() {
                         {isiBatch > 0 && (
                           <>
                             {" "}
-                            · ≈ <b>Rp {formatAngka(hargaBatch / isiBatch, 2)}</b>/{atur.satuan}
+                            · ≈ <b>{simbolUang()} {formatAngka(hargaBatch / isiBatch, 2)}</b>/{atur.satuan}
                           </>
                         )}
                         <span className="block text-xs text-orange-700">
