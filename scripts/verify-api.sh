@@ -19891,6 +19891,31 @@ cek "laporan diskon: penukaran poin dijumlah terpisah" "V == 1" \
 cek "laporan diskon: alasan penukaran poin bukan Promo" "V == 1" \
   "$(jq --arg n "$(jq -r .sale.nomor <<<"$POIN344")" '[.rows[]|select(.nomor==$n and .alasan=="Poin member — Penukaran 3 poin")]|length' <<<"$LAP344")"
 
+# §347 JAM HP TERTINGGAL BEBERAPA DETIK (2026-12-11). Kasir HP baru mengoreksi
+# jamnya bila selisih dengan server ≥ 30 detik, jadi nota offline yang dibuat
+# sesaat sesudah owner menyimpan aturan bisa bercap SEBELUM versi yang dibawanya.
+# Dulu nota itu ditolak 409 "Versi aturan transaksi tidak sah" saat sinkron dan
+# tertahan di antrean selamanya, padahal uangnya sudah diterima. Sekarang
+# ditoleransi selebar `SKEW_MENIT` — dan versi yang jauh lebih muda dari notanya
+# tetap ditolak.
+echo "── §347 Nota offline dengan jam HP tertinggal ──"
+pasang344 "[$(promo344 "Jam HP 347" happy_hour 50 00:00 00:00 "$MX344")]"
+VER347=$(jq -r .versi <<<"$ATUR344"); T347=$(date -u +%s)
+sync347() { # sync347 <epoch> → .hasil[0] ringkas
+  local p
+  p=$(jq -nc --argjson it "$I1_344" --arg v "$VER347" \
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:5000,versi_aturan:$v}')
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$(date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$p" \
+    '{device_id:"uji347",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')" \
+    | jq -c '.hasil[0] | {status, kode, diskon: .data.sale.diskon}'
+}
+J347=$(sync347 $((T347 - 20)))
+cek "§347 nota bercap 20 detik SEBELUM versi aturannya tetap masuk saat sinkron" "V == 1" \
+  "$(jq 'if .status=="ok" and .kode==201 then 1 else 0 end' <<<"$J347")"
+cek "§347 …dan ditagih dengan aturan yang dibawa perangkat (promo 50%)" "V == 5000" "$(jq '.diskon // 0' <<<"$J347")"
+cek "§347 versi 10 menit lebih muda dari notanya tetap ditolak (409)" "V == 409" \
+  "$(sync347 $((T347 - 600)) | jq '.kode // 0')"
+
 cek "§344 aturan kasir dikembalikan" "V == 200" \
   "$(status_code_body "$OWNER" PUT /aturan-kasir "$(jq -c --arg v "$(jq -r .versi <<<"$ATUR344")" '.versi=$v | {versi, aturan}' <<<"$ATUR344_ASLI")")"
 cek "§344 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_344")"
