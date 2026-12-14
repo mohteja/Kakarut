@@ -59,7 +59,7 @@ import {
   Wallet,
   Warehouse,
   Wrench,
-  X, FlaskConicalIcon,
+  X, FlaskConicalIcon, BellRing, VolumeX,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -71,6 +71,7 @@ import { labelCabang, useBranch, useCabangData } from "../context/BranchContext"
 import { api } from "../lib/api";
 import { hariIniWIB } from "../lib/format";
 import { useCompanyMode } from "../lib/useCompanyMode";
+import { useBunyiPesananQr } from "../lib/bunyiPesananQr";
 
 /** Urutan pemilih lokasi: Kantor (pusat) dulu, lalu Central Kitchen, lalu store. */
 const URUTAN_TIPE = { kantor: 0, central_kitchen: 1, store: 2 } as const;
@@ -141,6 +142,12 @@ export function Layout() {
   // stok (baca), pembelian, perlengkapan beli, bahan — lencana di luar itu
   // (pesanan, meja, produksi, pengajuan, kebersihan) tak ditembakkan.
   const financeGuard = roleGuard === "finance";
+  // Bunyi + spanduk pesanan QR meja (2026-12-14) — hanya kasir: server
+  // menolak `GET /pesan-meja-staf` untuk peran lain.
+  const pesananQr = useBunyiPesananQr(roleGuard === "cashier" && !auth?.user.is_super_admin, dataQuery);
+  const [qrDitutup, setQrDitutup] = useState<ReadonlySet<string>>(new Set());
+  const qrTampil =
+    pesananQr.menunggu.some((o) => !qrDitutup.has(o.id)) && !location.pathname.startsWith("/pesanan");
   // Divisi store/CK membatasi halaman: tautan lama/bookmark di luar divisi
   // dialihkan ke beranda divisinya (store → Beranda, CK → Produksi).
   useEffect(() => {
@@ -1093,6 +1100,49 @@ export function Layout() {
             <Ikon i={FlaskConicalIcon} /> <b>Akun demo bersama</b> — silakan coba bebas. Data dikembalikan seperti semula setiap malam;
             undang karyawan, ganti password, dan pengaturan perusahaan tidak tersedia. PIN refund owner
             demo: <b>123456</b>.
+          </div>
+        )}
+        {/* Kartu MELAYANG, bukan spanduk di alur halaman: layar Kasir membuka
+            jendela "Pilih Meja" (z-50) yang menutupi apa pun di bawahnya, dan
+            justru di layar itulah kasir paling lama berada. Bisa ditutup; muncul
+            lagi begitu ada pesanan yang belum pernah ditutup. */}
+        {qrTampil && (
+          <div
+            role="alert"
+            className="fixed inset-x-3 top-14 z-[70] flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 shadow-lg md:left-auto md:right-4 md:w-96 print:hidden"
+            data-testid="spanduk-pesanan-qr"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <b>
+                <Ikon i={BellRing} />{" "}
+                {pesananQr.menunggu.length === 1
+                  ? `Pesanan QR baru · ${pesananQr.menunggu[0].meja}`
+                  : `${pesananQr.menunggu.length} pesanan QR menunggu konfirmasi`}
+              </b>
+              <button
+                type="button"
+                aria-label="Tutup pemberitahuan pesanan QR"
+                onClick={() => setQrDitutup(new Set(pesananQr.menunggu.map((o) => o.id)))}
+                className="-m-1 p-1"
+              >
+                <Ikon i={X} />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {pesananQr.terkunci && (
+                <button
+                  type="button"
+                  onClick={pesananQr.bukaKunci}
+                  className="font-semibold underline"
+                  data-testid="aktifkan-suara-qr"
+                >
+                  <Ikon i={VolumeX} /> Aktifkan suara
+                </button>
+              )}
+              <NavLink to="/pesanan" className="font-semibold underline">
+                Lihat di Pesanan
+              </NavLink>
+            </div>
           </div>
         )}
         <Outlet />
