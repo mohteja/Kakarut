@@ -69,6 +69,7 @@ const dasar = (a: AturanKasir, over: Partial<Masuk> = {}): Masuk => ({
   items: [{ menu: "a", qty: 1, harga: 10000, dineIn: true }],
   branch: "pusat",
   jam: "12:00",
+  tanggal: "2026-12-11", // Jumat
   voucher: "",
   diskonManual: 0,
   poin: 0,
@@ -111,6 +112,18 @@ for (const voucher of ["", "reg20", " REG20 ", "REG2"]) kasus.push(dasar(aturan(
 kasus.push(dasar(aturan([promo({ jenis: "happy_hour", branch_id: "lain", persen: 40 })])));
 kasus.push(dasar(aturan([promo({ jenis: "happy_hour", aktif: false, persen: 40 })])));
 
+// jadwal hari & tanggal; Jumat 2026-12-11, Sabtu 2026-12-12
+const jumatMalam = promo({ jenis: "happy_hour", nama: "Jumat malam", persen: 20, mulai: "22:00", selesai: "02:00", hari: [5] });
+for (const [tanggal, jam] of [["2026-12-11", "22:00"], ["2026-12-12", "01:59"], ["2026-12-12", "22:00"], ["2026-12-11", "01:00"]])
+  kasus.push(dasar(aturan([jumatMalam]), { tanggal, jam }));
+const hariKerja = promo({ jenis: "happy_hour", nama: "Hari kerja", persen: 10, hari: [1, 2, 3, 4, 5] });
+for (const tanggal of ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]) kasus.push(dasar(aturan([hariKerja]), { tanggal }));
+const desember = promo({ jenis: "beli_gratis", nama: "Desember", tanggal_mulai: "2026-12-01", tanggal_selesai: "2026-12-31" });
+for (const tanggal of ["2026-11-30", "2026-12-01", "2026-12-31", "2027-01-01"])
+  kasus.push(dasar(aturan([desember]), { tanggal, items: [{ menu: "a", qty: 3, harga: 10000, dineIn: true }] }));
+const tokoSaja = promo({ jenis: "happy_hour", nama: "Toko saja", persen: 15, kanal: ["toko"] });
+for (const kanal of ["toko", "gofood", "grabfood"] as const) kasus.push(dasar(aturan([tokoSaja]), { kanal }));
+
 // ── Kombinasi acak ber-benih tetap ──────────────────────────────────────────
 for (let n = 0; n < 400; n++) {
   const daftar: PromoKasir[] = [];
@@ -129,6 +142,10 @@ for (let n = 0; n < 400; n++) {
         beli: pilih([1, 2, 3]),
         gratis: pilih([1, 1, 2]),
         kode: jenis === "voucher" ? pilih(["HEMAT", "Reg20"]) : "",
+        hari: pilih<number[] | null>([null, null, null, [], [5], [6, 7], [1, 2, 3, 4, 5]]),
+        tanggal_mulai: pilih<string | null>([null, null, null, "2026-12-10", "2026-12-12"]),
+        tanggal_selesai: pilih<string | null>([null, null, null, "2026-12-11", "2026-12-31"]),
+        kanal: pilih<PromoKasir["kanal"]>([null, null, null, [], ["toko"], ["gofood", "grabfood"]]),
       }),
     );
   }
@@ -149,6 +166,7 @@ for (let n = 0; n < 400; n++) {
     items,
     branch: "pusat",
     jam: pilih(JAM),
+    tanggal: pilih(["2026-12-11", "2026-12-12", "2026-12-13", "2027-01-01"]),
     voucher: pilih(["", "", "hemat", "REG20", "x"]),
     diskonManual: pilih([0, 0, 0, 1000, 5000, 12345, 50000]),
     poin: pilih([0, 0, 1, 3, 100]),

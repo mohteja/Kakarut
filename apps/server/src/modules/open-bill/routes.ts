@@ -1,4 +1,4 @@
-import { waktuDi } from "../../lib/time";
+import { tanggalDi, waktuDi } from "../../lib/time";
 import { aturanUntukCabang, hitungAturanKasir, hargaKanal, keteranganDiskonBon } from "@kakarut/shared";
 import { bacaAturan } from "../aturan-kasir/service";
 import { zValidator } from "../../lib/validator";
@@ -569,7 +569,7 @@ export const openBillRoutes = new Hono<AppEnv>()
     const kutipan = versi ? hitungAturanKasir({aturan, kanal:detail.kanal ?? "toko", branch:branchId,
       items:ditagih.map(it=>({menu:it.menu_id ?? "",qty:it.qty,harga:it.harga_satuan,dineIn:it.dine_in_override ?? dineIn})),
       voucher:"",poin:0,diskonManual:0,member:false,pb1Persen:comp?.pb1Enabled ? comp.pb1Rate : 0,
-      jam:waktuDi(comp?.timezone ?? "Asia/Jakarta")}) : null;
+      jam:waktuDi(comp?.timezone ?? "Asia/Jakarta"), tanggal:tanggalDi(comp?.timezone ?? "Asia/Jakarta")}) : null;
     return c.json(
       responsBon(
         {

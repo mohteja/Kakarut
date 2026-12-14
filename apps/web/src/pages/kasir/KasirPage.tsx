@@ -730,8 +730,12 @@ export function KasirPage() {
     const jam = new Intl.DateTimeFormat("en-GB", {
       timeZone: zonaPerusahaan(), hour: "2-digit", minute: "2-digit",
     }).format(waktu);
+    // en-CA = "YYYY-MM-DD" — tanggal di zona perusahaan untuk jadwal hari/tanggal promo.
+    const tanggal = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zonaPerusahaan(), year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(waktu);
     const pos = hitungAturanKasir({
-      aturan, kanal, jam, voucher,
+      aturan, kanal, jam, tanggal, voucher,
       items: cartTagih.map(l => ({
         menu: l.menu.id, qty: l.qty, harga: hargaBaris(l), dineIn: l.dineInOverride ?? dineIn,
       })),
