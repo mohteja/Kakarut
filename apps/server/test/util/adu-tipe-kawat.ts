@@ -227,7 +227,7 @@ export const RUTE: { peran: "owner" | "sa" | "kasir"; jalur: string }[] = [
     "/bahan/resep-ringkas", "/cabang", "/company", "/member-cari", "/customer",
     "/kategori", "/kategori-bahan", "/kebersihan/area", "/kebersihan/rekap",
     "/kebersihan/ringkas", "/kebersihan", "/laporan", "/laporan/pembelian",
-    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/tutup-toko", "/laporan/bep?biaya_tetap=10000000",
+    "/laporan/menu-laris", "/laporan/durasi-pesanan", "/laporan/selisih-pemakaian", "/laporan/void-refund", "/laporan/diskon", "/laporan/ulasan", "/laporan/ulasan/ringkas", "/laporan/tutup-toko", "/laporan/bep?biaya_tetap=10000000",
     "/meja", "/meja/status", "/meja/ruangan", "/menu/panduan-markup", "/menu", "/menu/ketersediaan",
     "/menu/analisis-harga", "/onboarding/status", "/penerimaan", "/penerimaan/riwayat",
     "/penerimaan/anomali", "/pengajuan", "/penjualan", "/penyimpanan", "/perlengkapan",
@@ -276,6 +276,7 @@ export interface RuteDetail {
 export const KECUALI: Record<string, string> = {
   "/pesan-meja": "Memerlukan token QR meja aktif di header. Diuji melalui browser tamu dan verify-api.",
   "/pesan-meja/status/:ref": "Memerlukan QR meja dan referensi pesanan privat. Diperiksa dengan pesanan nyata di verify-api.",
+  "/ulasan": "Memerlukan token ulasan nota di header X-Ulasan. Bentuk UlasanPublikDto diadu verify-api §350.",
   "/gaji/slip/:id":
     "id slip tak ada di rute DAFTAR mana pun (hanya di dalam detail periode) — bentuk GajiSlipDetailDto diadu verify-api §326",
   "/profil/slip-gaji/:id":

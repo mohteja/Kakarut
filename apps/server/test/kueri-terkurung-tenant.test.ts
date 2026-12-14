@@ -64,6 +64,7 @@ import { grafPanggilan } from "./util/panggilan";
  * baru di berkas yang sama menaikkan jumlahnya → merah, dan menagih keputusan.
  */
 const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
+  ["modules/ulasan/routes.ts", { situs: 2, alasan: "Halaman ulasan publik: `sale_items` dan `ulasan` dibaca lewat `n.id`, nota yang baru diverifikasi `notaPublik` dari token unik `sales.ulasan_kode` (usaha aktif + ulasan_aktif). Tak ada token sesi — tenant-nya tenant nota itu." }],
   ["modules/qris-statis/berakhir.ts",{situs:3,alasan:"Worker internal lintas perusahaan hanya membatalkan usulan dan tagihan yang kedaluwarsa. ID pesanan berasal dari tagihan yang baru dibatalkan dalam transaksi yang sama."}],
   ["modules/qris/service.ts", { situs: 2, alasan: "Worker mengklaim antrean lintas tenant dengan SKIP LOCKED. Transaksi gateway dipilih melalui id dan akun satu perusahaan; pembukuan mengunci cabang milik perusahaan tagihan." }],
   ["modules/pesan-meja/routes.ts", { situs: 5, alasan: "Tiga pembacaan shift memakai cabang dari QR aktif. Status tamu dibatasi meja dari QR dan referensi. Perubahan waktu bill memakai bill yang telah diperiksa di meja cabang dan perusahaan kasir." }],

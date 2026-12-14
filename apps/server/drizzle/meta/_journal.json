@@ -918,6 +918,13 @@
       "when": 1796431115810,
       "tag": "0130_bayar_dulu_qr_meja",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1796997630827,
+      "tag": "0131_ulasan",
+      "breakpoints": true
     }
   ]
 }

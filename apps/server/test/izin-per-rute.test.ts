@@ -41,6 +41,7 @@ import { aliasBerkas, aliasPeran, penjagaPrefiks, peranEfektif, PERAN } from "./
  */
 const TERBUKA_SENGAJA = new Map<string, string>([
   ["/pesan-meja", "Tamu dengan token QR meja dapat meminta konfirmasi kasir. Tanpa token ditolak, termasuk staf."],
+  ["/ulasan", "Pembeli menulis ulasan notanya lewat token unik `sales.ulasan_kode` di header X-Ulasan. Tanpa token (staf sekalipun) → 404; fitur mati → 404."],
   ["/auth", "pra-otentikasi: login, daftar, reset & verifikasi email"],
   ["/onboarding", "menerima/menolak undangan & membuat perusahaan sendiri"],
   ["/absensi", "absen milik sendiri — penjaga prefiksnya memang keenam peran"],
@@ -76,6 +77,7 @@ const TERBUKA_SENGAJA = new Map<string, string>([
 const TERBUKA_SENGAJA_BACA = new Map<string, string>([
   ["/pesan-meja", "Katalog publik terbatas ke cabang pemilik QR. Token staf saja ditolak."],
   ["/pesan-meja/status/:ref", "Status publik membutuhkan token meja dan referensi acak milik pemesan."],
+  ["/ulasan", "Halaman ulasan publik: nota dialamati token unik `sales.ulasan_kode` (header X-Ulasan). Token staf saja → 404; hanya nama menu & qty, tanpa harga."],
   // — identitas & milik sendiri —
   ["/auth/me", "identitas pemegang token itu sendiri"],
   ["/profil", "profil milik sendiri"],

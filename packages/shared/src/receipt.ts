@@ -94,6 +94,8 @@ export interface ReceiptData {
   footer?: string | null;
   /** cetakan KEDUA dst. dari nota yang sama — kepala & kaki bertanda SALINAN */
   salinan?: boolean;
+  /** tautan ulasan (`tautanUlasan`) — dicetak sebagai QR di bawah footer; null = tanpa */
+  ulasanUrl?: string | null;
 }
 
 export interface ReceiptOptions {
@@ -111,6 +113,20 @@ export function formatRupiahAscii(n: number): string {
   const v = Math.round(Math.abs(n));
   const sign = n < 0 ? "-" : "";
   return `${sign}Rp${v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+}
+
+/**
+ * Kembalian yang tertulis di struk (cetak maupun WhatsApp) — SATU rumah:
+ * uang diterima dikurangi bagian TUNAI (pembayaran campuran) atau total,
+ * tak pernah minus.
+ */
+export function kembalianStruk(
+  total: number,
+  uangDiterima: number,
+  pembayaran?: readonly { metode: MetodeBayar; nominal: number }[] | null,
+): number {
+  const tunai = pembayaran?.find((b) => b.metode === "tunai")?.nominal ?? total;
+  return Math.max(0, uangDiterima - tunai);
 }
 
 export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint8Array {
@@ -182,10 +198,9 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
   if (data.metodeBayar) {
     b.text(`Metode: ${METODE_LABEL[data.metodeBayar]}`);
     for (const bagian of data.pembayaran ?? []) b.line(METODE_LABEL[bagian.metode], formatRupiahAscii(bagian.nominal));
-    const tunai = data.pembayaran?.find(b => b.metode === "tunai")?.nominal ?? data.total;
     if ((data.metodeBayar === "tunai" || data.metodeBayar === "campuran") && data.uangDiterima != null) {
       b.line("Uang diterima", formatRupiahAscii(data.uangDiterima));
-      b.line("Kembali", formatRupiahAscii(Math.max(0, data.uangDiterima - tunai)));
+      b.line("Kembali", formatRupiahAscii(kembalianStruk(data.total, data.uangDiterima, data.pembayaran)));
     }
   }
 
@@ -198,6 +213,7 @@ export function buildReceiptBytes(data: ReceiptData, opts: ReceiptOptions): Uint
 
   // Footer
   b.align("center").text(data.footer?.trim() ? data.footer : "Terima kasih!");
+  if (data.ulasanUrl?.trim()) b.feed(1).text("Pindai untuk beri ulasan").qr(data.ulasanUrl.trim());
   if (data.salinan) cetakTandaSalinan(b.divider(), KETERANGAN_SALINAN_STRUK);
 
   b.feed(opts.feedLines);

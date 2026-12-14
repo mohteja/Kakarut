@@ -153,11 +153,10 @@ const DIKECUALIKAN = new Map<string, string>([
   // pembangkit FIKSTUR, dan seluruh sub/dis-nya bilangan bulat (1.000 ·
   // 12.345 · 99.999 · 333.333 × 0 · 1 · 500 · 1.234) → selisihnya eksak.
   ["scripts/acuan-uang-mobile.ts:hitungPb1", "fikstur berbilangan bulat"],
-  // kembalian di struk: `uangDiterima` sudah Math.round (rupiah bulat) dan
-  // `total` sudah berskala kolom sejak vena "uang yang diadili", lalu
-  // hasilnya diformat — deraunya tak pernah sampai ke kertas.
-  ["receipt.ts:formatRupiahAscii", "operan sudah berskala; hasilnya diformat"],
 ]);
+// (Kembalian struk dulu terdaftar di sini sebagai `receipt.ts:formatRupiahAscii`.
+// Sejak struk WhatsApp, selisihnya dihitung SATU kali di `kembalianStruk` dan
+// yang dioper ke `formatRupiahAscii` adalah hasil panggilannya, bukan ekspresi.)
 
 describe("nilai yang diadili di dalam fungsi lain", () => {
   const berkas = semuaBerkas();
@@ -288,6 +287,7 @@ export function situsSatuHop(
  * pengukuran, bukan oleh argumen.
  */
 const DIKECUALIKAN_HOP = new Map<string, string>([
+  ["modules/ulasan/routes.ts:dtoPublik", "ulasan publik: `n` hanya baris nota dari token (id, nomor, waktu) untuk dirakit DTO-nya; tak ada angka yang diadili"],
   ["aturan-kasir.ts:bagi","bobot kotor per baris sudah dibulatkan ke sen sebelum dialokasikan"],
   ["aturan-kasir.ts:hitungPb1","jumlah dasar pajak dibulatkan ke sen sebelum fungsi PB1 bersama"],
   // Saran takaran resep (Laporan Selisih Pemakaian, 2026-12-01): `faktor` =

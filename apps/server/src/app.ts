@@ -1,4 +1,5 @@
 import { pesanMejaPublik, pesanMejaStaf } from "./modules/pesan-meja/routes";
+import { ulasanLaporan, ulasanPublik } from "./modules/ulasan/routes";
 import { appendFile } from "node:fs/promises";
 import { eq, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
@@ -147,6 +148,7 @@ export function createApp() {
       });
     })
     .route("/pesan-meja", pesanMejaPublik)
+    .route("/ulasan", ulasanPublik)
     .route("/auth", authRoutes)
     // Onboarding + lifecycle akun (butuh login, TIDAK butuh perusahaan):
     // status, buat perusahaan sendiri, terima/tolak undangan, hapus akun.
@@ -292,6 +294,7 @@ export function createApp() {
     .route("/stok", stokRoutes)
     // perlengkapan non bahan baku (sendok, spons, sabun) — modul mandiri
     .route("/perlengkapan", perlengkapanRoutes)
+    .route("/laporan/ulasan", ulasanLaporan)
     .route("/laporan", laporanRoutes)
     .route("/print", printRoutes)
     .route("/rekomendasi", rekomendasiRoutes)

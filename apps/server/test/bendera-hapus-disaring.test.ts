@@ -40,6 +40,15 @@ import { SRC, berkasTs } from "./util/sql-mentah";
  */
 const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
   [
+    "modules/ulasan/routes.ts",
+    {
+      situs: 1,
+      alasan:
+        "ULASAN PUBLIK: `sale_items` dibaca lewat `n.id`, nota yang BARU SAJA disaring " +
+        "`notaPublik` (deleted_at & dibatalkan_at IS NULL) di handler yang sama",
+    },
+  ],
+  [
     "modules/gaji/routes.ts",
     {
       situs: 2,

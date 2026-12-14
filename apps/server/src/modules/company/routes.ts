@@ -57,6 +57,7 @@ export function companyRow(row: BarisCompany): CompanyRow {
     receiptShowAlamat: row.receiptShowAlamat,
     diskonMaksPersen: row.diskonMaksPersen,
     bayarDuluQrMeja: row.bayarDuluQrMeja,
+    ulasanAktif: row.ulasanAktif,
     blokirJualMinus: row.blokirJualMinus,
     targetPenjualan: row.targetPenjualan,
     foodCostMaks: row.foodCostMaks,
@@ -91,6 +92,8 @@ const PatchBody = z.object({
   /** tolak pesanan yang melebihi stok (bawaan mati) */
   blokir_jual_minus: z.boolean().optional(),
   bayar_dulu_qr_meja: z.boolean().optional(),
+  /** ulasan pelanggan lewat struk (bawaan mati) — hanya pemilik */
+  ulasan_aktif: z.boolean().optional(),
   /** metode HPP untuk laba-rugi */
   metode_hpp: z.enum(["average", "fifo"]).optional(),
   /** ambang food cost sehat (%) — menu di atasnya ditandai di daftar menu */
@@ -210,6 +213,8 @@ export const companyRoutes = new Hono<AppEnv>()
     const body = c.req.valid("json");
     if (body.bayar_dulu_qr_meja !== undefined && auth.role !== "owner")
       throw new HTTPException(403, { message: "Hanya pemilik yang dapat mengatur pembayaran QR meja." });
+    if (body.ulasan_aktif !== undefined && auth.role !== "owner")
+      throw new HTTPException(403, { message: "Hanya pemilik yang dapat mengatur ulasan pelanggan." });
     const [row] = await db
       .update(companies)
       .set({
@@ -229,6 +234,7 @@ export const companyRoutes = new Hono<AppEnv>()
           targetPenjualan: body.target_penjualan,
         }),
         ...(body.bayar_dulu_qr_meja !== undefined && { bayarDuluQrMeja: body.bayar_dulu_qr_meja }),
+        ...(body.ulasan_aktif !== undefined && { ulasanAktif: body.ulasan_aktif }),
         ...(body.blokir_jual_minus !== undefined && {
           blokirJualMinus: body.blokir_jual_minus,
         }),
