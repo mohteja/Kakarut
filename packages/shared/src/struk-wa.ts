@@ -25,6 +25,8 @@ const METODE: Record<MetodeBayar, string> = {
   tunai: "Tunai",
   qris: "QRIS",
   transfer: "Transfer",
+  piutang: "Piutang",
+  dp: "DP reservasi",
 };
 
 /** Masukan teks struk WA — JSON polos supaya bisa dicerminkan apa adanya. */

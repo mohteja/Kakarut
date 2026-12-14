@@ -48,6 +48,11 @@ const TANGGAL_TUNGGAL: { berkas: string; value: string; catatan: string }[] = [
   { berkas: "pages/kasir/RiwayatPage.tsx", value: "tanggal", catatan: "riwayat SATU hari" },
   { berkas: "pages/member/ReservasiPage.tsx", value: "tanggal", catatan: "daftar reservasi SATU hari, dan tanggal SATU reservasi baru" },
   { berkas: "pages/publik/PesanTempatPage.tsx", value: "tanggal", catatan: "tanggal SATU reservasi (bukan rentang)" },
+  {
+    berkas: "pages/member/MemberPage.tsx",
+    value: "tanggalLahir",
+    catatan: "tanggal lahir member (promo ulang tahun) — satu tanggal; server menolak masa depan",
+  },
   { berkas: "pages/pesanan/PesananPage.tsx", value: "tanggal", catatan: "papan SATU hari" },
   {
     berkas: "pages/perlengkapan/PerlengkapanPage.tsx",

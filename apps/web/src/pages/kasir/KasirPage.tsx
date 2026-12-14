@@ -1,5 +1,5 @@
 import { BatalSajianModal, type IzinBatalIsian } from "../pesanan/BatalSajianModal";
-import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, type SaldoPoinMember, type PiutangMemberDetail, type DaftarReservasiDto, type ReservasiRow, type KanalJual, type VersiAturanKasir } from "@kakarut/shared";
+import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, promoUntukMember, type SaldoPoinMember, type PiutangMemberDetail, type DaftarReservasiDto, type ReservasiRow, type KanalJual, type StatusMemberDto, type VersiAturanKasir } from "@kakarut/shared";
 import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -410,6 +410,32 @@ export function KasirPage() {
     setMetodeBayar((m) => (m === "piutang" ? "tunai" : m));
     setAlokasi((a) => (a.piutang ? { ...a, piutang: undefined } : a));
   }, [bolehPiutang]);
+  /*
+   * Status member (level, ulang tahun) hanya dibaca bila ada promo aktif yang
+   * memerlukannya — server menghitung ulang dengan status yang sama, jadi
+   * angka di layar dan tagihan tetap satu.
+   */
+  const adaPromoMember = aturan.promo.some((p) => p.aktif && promoUntukMember(p));
+  const waDigit = konsumenWa.replace(/\D/g, "");
+  // Jeda ketik: tiap digit (≥ 9) membuat server menjumlah belanja 12 bulan.
+  const [waTenang, setWaTenang] = useState(waDigit);
+  useEffect(() => {
+    const t = setTimeout(() => setWaTenang(waDigit), 400);
+    return () => clearTimeout(t);
+  }, [waDigit]);
+  const statusMember = useQuery({
+    queryKey: ["status-member", waTenang, aturanQuery],
+    queryFn: () =>
+      api<StatusMemberDto>(
+        `/aturan-kasir/status-member${aturanQuery || "?"}${aturanQuery ? "&" : ""}wa=${encodeURIComponent(waTenang)}`,
+      ),
+    enabled: adaPromoMember && waTenang.length >= 9,
+    staleTime: 30_000,
+  });
+  // Status milik nomor yang masih diketik ulang tak dipakai — level orang lain.
+  // Bayar ditahan selama jeda ketik juga, bukan hanya selama fetch.
+  const statusMenunggu = adaPromoMember && waDigit.length >= 9 && waTenang !== waDigit;
+  const levelMember = waTenang === waDigit && statusMember.data?.terdaftar ? statusMember.data : null;
   // Pilih member dari dropdown → isi nama & WA sekaligus, tutup dropdown.
   function pilihMember(m: MemberCariRow) {
     setMemberPoin(m); setPoin("");
@@ -764,6 +790,7 @@ export function KasirPage() {
       branch: branchId ?? auth?.user.branch_id ?? "",
       diskonManual: diskon, poin: Number(poin),
       pb1Persen: pb1Conf?.pb1_enabled ? pb1Conf.pb1_rate : 0, member: !!konsumenWa.trim(),
+      level: levelMember?.level_id ?? null, ulangTahun: levelMember?.ulang_tahun ?? false,
     });
     return { pos, total: versi?.versi || kanal !== "toko" ? pos.total : subtotalNet + pb1Biasa };
   }
@@ -2033,6 +2060,14 @@ export function KasirPage() {
               {langkahBayar === "resume" && versi && <div className="grid gap-2">
                 {aturan.promo.some(p=>p.aktif && p.jenis==="voucher") && <label>Kode voucher<input className={inputClass} value={voucher} onChange={e=>setVoucher(e.target.value)}/></label>}
                 {memberPoin?.wa === konsumenWa && saldo.data && <div>Saldo member · {saldo.data.saldo} poin</div>}
+                {levelMember && (levelMember.level_nama || levelMember.ulang_tahun) && (
+                  <div data-testid="status-member-kasir">
+                    {levelMember.level_nama && <>⭐ Member {levelMember.level_nama}</>}
+                    {levelMember.level_nama && levelMember.ulang_tahun && " · "}
+                    {levelMember.ulang_tahun && "🎂 Bulan ulang tahun"}
+                  </div>
+                )}
+                {statusMember.isError && <div className="text-sm text-red-600">Status member gagal dimuat — promo member belum dihitung.</div>}
                 {aturan.nilai_poin>0 && konsumenWa && <label>Tukar poin member<input className={inputClass} inputMode="numeric" value={poin} onChange={e=>setPoin(e.target.value.replace(/\D/g,""))}/></label>}
                 {hitung.promo && <div>{hitung.promo.nama} · −{formatRupiah(hitung.promoNominal)}</div>}
                 {Number(poin)>0 && <div>Penukaran {poin} poin · −{formatRupiah(hitung.tebus)}</div>}
@@ -2212,7 +2247,7 @@ export function KasirPage() {
                         }
                         bayar.mutate();
                       }}
-                      disabled={alokasiKurang || uangKurang || bayar.isPending}
+                      disabled={alokasiKurang || uangKurang || bayar.isPending || statusMember.isFetching || statusMenunggu}
                       className={`${btnPrimary} py-3`}
                     >
                       {bayar.isPending ? "Menyimpan…" : "💾 Simpan & Cetak"}

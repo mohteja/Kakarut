@@ -1260,6 +1260,13 @@ export const customers = pgTable(
      * memutuskannya.
      */
     batasPiutang: numeric("batas_piutang", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+    /** Untuk promo ulang tahun (bulan lahir). null = belum diisi. */
+    tanggalLahir: date("tanggal_lahir", { mode: "string" }),
+    /**
+     * Level member yang DIKUNCI owner (id di `aturan_kasir.level_member`).
+     * null = otomatis dari belanja 12 bulan terakhir.
+     */
+    levelKunci: uuid("level_kunci"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1818,6 +1825,12 @@ export const sales = pgTable(
     index("sales_company_branch_date_idx").on(t.companyId, t.branchId, t.saleDate),
     // rekap shift menyaring per shift_id — indeks parsial cukup, mayoritas NULL
     index("sales_shift_idx").on(t.shiftId),
+    // Belanja member 12 bulan (level member & promo bersasaran member) dihitung
+    // tiap nota bermember dan tiap ketik WA di kasir — tanpa indeks ini
+    // memindai seluruh nota perusahaan.
+    index("sales_member_waktu_idx")
+      .on(t.companyId, t.customerId, t.waktu)
+      .where(sql`${t.customerId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
     // papan meja: "transaksi apa saja di meja X sejak jam sekian"
     index("sales_meja_idx").on(t.branchId, t.mejaId, t.waktu),
   ],
@@ -3490,6 +3503,17 @@ export const mutasiDpReservasi = pgTable("mutasi_dp_reservasi", {
   uniqueIndex("mutasi_dp_client_ref_uq").on(t.companyId, t.clientRef),
   check("mutasi_dp_tanda", sql`(${t.jenis} in ('terima','refund') AND ${t.perubahan} > 0) OR (${t.jenis} in ('pakai','kembali','hangus') AND ${t.perubahan} < 0)`),
 ]);
+
+/**
+ * Satu promo ulang tahun per member per tahun. Kunci uniknya yang menjaga
+ * dua kasir serempak; nota yang dihapus melepas jatahnya (cascade).
+ */
+export const pemakaianPromoUltah = pgTable("pemakaian_promo_ultah", {
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  memberId: uuid("member_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+  tahun: integer("tahun").notNull(),
+  saleId: uuid("sale_id").notNull().references(() => sales.id, { onDelete: "cascade" }),
+}, t => [primaryKey({ columns: [t.companyId, t.memberId, t.tahun] })]);
 
 export const pemakaianVoucher = pgTable("pemakaian_voucher", {
   companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
