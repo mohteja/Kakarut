@@ -95,7 +95,8 @@ export function AntreanQr({ companyNama, branchNama }: { companyNama: string; br
         <p className="mt-2 text-sm text-stone-600">Tidak ada pesanan QR yang menunggu.</p>
       )}
       {q.data?.map((o) => (
-        <div key={o.id} className="mt-3 border-t border-amber-200 pt-3">
+        // Berkedip sampai diterima / dibayar (bayar dulu) / ditolak.
+        <div key={o.id} className="kedip-qr mt-3 rounded-lg border-2 p-3" data-testid="pesanan-qr-menunggu">
           <b>{o.meja}</b>
           {o.bayar_dulu && <p>Kode pesanan <strong>{kodePesananMeja(o.id)}</strong></p>}
           {o.pembayaran === "lunas" && <p className="font-semibold text-emerald-700">Lunas QRIS sandbox · {formatRupiah(o.nominal ?? 0)}</p>}

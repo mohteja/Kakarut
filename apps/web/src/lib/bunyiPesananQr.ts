@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ItemPesanMeja } from "@kakarut/shared";
 import { api } from "./api";
@@ -13,14 +13,51 @@ import { ambilKonteks, useAlarmPesanan } from "./alarmPesanan";
  * Dipasang di Layout (peran kasir — sama dengan gerbang `GET /pesan-meja-staf`
  * di server), jadi berbunyi di halaman mana pun:
  *   - begitu ada pesanan yang belum pernah terlihat;
- *   - diulang tiap {@link JEDA_ULANG_MS} selama masih ada yang menunggu;
+ *   - BERDERING terus (tiap {@link JEDA_DERING_MS}) sampai kasir MENGEKLIK
+ *     pemberitahuannya — kartu, bilah, atau jendela antrean (permintaan
+ *     pemilik: "bunyi orderan masuk tidak berhenti sebelum di klik kasir");
+ *   - sesudah diklik diam, tapi kartunya tetap BERKEDIP sampai pesanannya
+ *     diterima / dibayar / ditolak;
  *   - diam begitu antreannya kosong (diterima/ditolak dari perangkat mana pun).
  *
  * Kunci autoplay peramban sama dengan alarm tenggat (`useAlarmPesanan`):
  * konteks audionya satu, jadi ketukan pertama di halaman membuka keduanya.
  */
 export const JEDA_CEK_MS = 10_000;
-export const JEDA_ULANG_MS = 30_000;
+/** Jeda dering selama ada pesanan yang belum diklik kasir (nadanya ±0,8 dtk). */
+export const JEDA_DERING_MS = 3_000;
+
+/*
+ * Pesanan yang SUDAH diklik kasir — dibagi antara Layout (pemilik dering) dan
+ * jendela antrean di layar Kasir, jadi disimpan di tingkat modul.
+ */
+const diakui = new Set<string>();
+const pendengarAkui = new Set<() => void>();
+let versiAkui = 0;
+
+/** Kasir mengeklik pemberitahuan → dering pesanan-pesanan ini berhenti. */
+export function akuiPesananQr(ids: Iterable<string>): void {
+  let berubah = false;
+  for (const id of ids) {
+    if (!diakui.has(id)) {
+      diakui.add(id);
+      berubah = true;
+    }
+  }
+  if (!berubah) return;
+  versiAkui++;
+  for (const f of pendengarAkui) f();
+}
+
+function useVersiAkui() {
+  return useSyncExternalStore(
+    (f) => {
+      pendengarAkui.add(f);
+      return () => pendengarAkui.delete(f);
+    },
+    () => versiAkui,
+  );
+}
 
 export type PesananQrMenunggu = {
   id: string;
@@ -85,10 +122,11 @@ export function useBunyiPesananQr(aktif: boolean, branchQuery: string) {
     else tertahan.current = true;
   }, [ids]);
 
-  // Masih ada yang menunggu → ulang tiap 30 dtk.
-  const adaMenunggu = ids !== "";
+  // Ada yang belum diklik kasir → berdering terus tiap JEDA_DERING_MS.
+  useVersiAkui();
+  const adaBelumDiklik = menunggu.some((o) => !diakui.has(o.id));
   useEffect(() => {
-    if (!adaMenunggu) {
+    if (!adaBelumDiklik) {
       tertahan.current = false;
       return;
     }
@@ -97,9 +135,9 @@ export function useBunyiPesananQr(aktif: boolean, branchQuery: string) {
       tertahan.current = false;
       bunyikanPesananQr();
     }
-    const t = setInterval(bunyikanPesananQr, JEDA_ULANG_MS);
+    const t = setInterval(bunyikanPesananQr, JEDA_DERING_MS);
     return () => clearInterval(t);
-  }, [adaMenunggu, terkunci]);
+  }, [adaBelumDiklik, terkunci]);
 
   // Tombol "Aktifkan suara" (juga lewat keyboard). Bunyinya TIDAK dimainkan di
   // sini: pendengar `pointerdown` di `useAlarmPesanan` biasanya sudah membuka
@@ -111,5 +149,6 @@ export function useBunyiPesananQr(aktif: boolean, branchQuery: string) {
     void ambilKonteks()?.resume();
   };
 
-  return { menunggu, terkunci, bukaKunci: bukaKunciQr };
+  const akui = () => akuiPesananQr(menunggu.map((o) => o.id));
+  return { menunggu, terkunci, bukaKunci: bukaKunciQr, akui, adaBelumDiklik };
 }

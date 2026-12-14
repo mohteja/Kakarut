@@ -97,7 +97,7 @@ test("tamu memesan dari QR, kasir mengonfirmasi dan menagih satu bill", async ({
     await expect(page).toHaveURL(/\/kasir\?qr=1$/);
     const card = page
       .getByRole("dialog", { name: "Pesanan QR meja" })
-      .locator("div.border-t")
+      .getByTestId("pesanan-qr-menunggu")
       .filter({ hasText: nama });
     await expect(card.getByText(/Kuah terpisah/)).toBeVisible();
     await card.getByRole("button", { name: "Terima & cetak tiket" }).click();

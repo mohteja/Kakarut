@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { Ikon } from "../../components/Ikon";
 import { useCabangData } from "../../context/BranchContext";
 import { api } from "../../lib/api";
-import type { PesananQrMenunggu } from "../../lib/bunyiPesananQr";
+import { akuiPesananQr, type PesananQrMenunggu } from "../../lib/bunyiPesananQr";
 import { AntreanQr } from "../pesanan/AntreanQr";
 
 /** Parameter URL yang membuka jendela antrean QR di layar Kasir. */
@@ -35,6 +35,9 @@ export function AntreanQrKasir({ companyNama, branchNama }: { companyNama: strin
     refetchInterval: 10_000,
   });
   const n = q.data?.length ?? 0;
+  // Klik kasir di bilah / jendela = sudah tahu → dering berhenti (kedipnya
+  // tetap sampai pesanannya ditangani).
+  const akui = () => akuiPesananQr((q.data ?? []).map((o) => o.id));
   const setBuka = (v: boolean) =>
     setParams(
       (p) => {
@@ -80,8 +83,11 @@ export function AntreanQrKasir({ companyNama, branchNama }: { companyNama: strin
       {n > 0 && (
         <button
           type="button"
-          onClick={() => setBuka(true)}
-          className="flex w-full items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-sm text-amber-900"
+          onClick={() => {
+            akui();
+            setBuka(true);
+          }}
+          className="kedip-qr flex w-full items-center justify-between gap-2 rounded-lg border-2 px-3 py-2 text-left text-sm text-amber-900"
           data-testid="bilah-antrean-qr"
         >
           <b>
@@ -93,13 +99,19 @@ export function AntreanQrKasir({ companyNama, branchNama }: { companyNama: strin
       {buka && (
         <div
           className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/40 p-4 print:hidden"
-          onClick={() => setBuka(false)}
+          onClick={() => {
+            akui();
+            setBuka(false);
+          }}
         >
           <div
             role="dialog"
             aria-label="Pesanan QR meja"
             className="mt-10 w-full max-w-lg rounded-xl bg-white p-4 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              akui();
+            }}
           >
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-bold text-stone-800">Pesanan QR meja</h2>
