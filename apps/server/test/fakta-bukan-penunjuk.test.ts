@@ -171,7 +171,7 @@ describe("bukti peristiwa tak boleh disimpan sebagai FK yang bisa dinihilkan", (
       "jumlah FK ON DELETE SET NULL berubah. Untuk yang baru: adakah kode yang " +
         "membacanya sebagai BUKTI sebuah peristiwa? Kalau ya, faktanya harus " +
         "disimpan terpisah — lihat `pernah_jadi_penjualan`",
-    ).toBe(38); // ulasan.ditindaklanjuti_oleh hanya nama penindak; waktunya disimpan sendiri (ditindaklanjuti_at). reservasi + mutasi_dp_reservasi: 6 FK keterangan (KE-32..37). mutasi_piutang: 4 FK keterangan (lihat KE-28..31). pesanan_meja_qr menyimpan keputusan diterima walau nota dihapus. pembayaran_meja mempertahankan status lunas, transaksi gateway dan nominal saat nota dihapus. mutasi_poin menyimpan nomor nota walau FK sale_id dilepas.
+    ).toBe(39); // biaya.rutin_id hanya penanda "rutin ini sudah dicatat bulan itu" — bila rutinnya hilang, catatan biayanya (nominal, kategori, bulan) tetap utuh. ulasan.ditindaklanjuti_oleh hanya nama penindak; waktunya disimpan sendiri (ditindaklanjuti_at). reservasi + mutasi_dp_reservasi: 6 FK keterangan (KE-32..37). mutasi_piutang: 4 FK keterangan (lihat KE-28..31). pesanan_meja_qr menyimpan keputusan diterima walau nota dihapus. pembayaran_meja mempertahankan status lunas, transaksi gateway dan nominal saat nota dihapus. mutasi_poin menyimpan nomor nota walau FK sale_id dilepas.
   });
 
   it("PASANGAN: pemindainya membaca berkas yang benar & tak hijau karena kosong", () => {

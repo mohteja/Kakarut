@@ -1,4 +1,5 @@
 import { NavLink, useLocation } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { searchPeriode } from "../../lib/periode";
 import { useUlasanBuruk } from "../../lib/ulasan-ringkas";
 
@@ -20,6 +21,7 @@ const tab = ({ isActive }: { isActive: boolean }) =>
 export function LaporanTabs() {
   const search = searchPeriode(useLocation().search);
   const { jumlah: buruk } = useUlasanBuruk();
+  const { auth } = useAuth();
   return (
     <div className="mb-4 flex gap-1 overflow-x-auto border-b border-stone-200">
       <NavLink end to={{ pathname: "/laporan", search }} className={tab}>
@@ -54,6 +56,15 @@ export function LaporanTabs() {
             {buruk}
           </span>
         )}
+      </NavLink>
+      {/* Memuat gaji — admin tak boleh melihat gaji (server menolaknya juga). */}
+      {auth?.user.role !== "admin" && (
+        <NavLink to={{ pathname: "/laporan/laba-rugi" }} className={tab}>
+          💰 Laba Rugi
+        </NavLink>
+      )}
+      <NavLink to={{ pathname: "/laporan/biaya" }} className={tab}>
+        🧾 Biaya
       </NavLink>
     </div>
   );

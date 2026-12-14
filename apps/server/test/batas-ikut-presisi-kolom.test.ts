@@ -64,6 +64,9 @@ function berkasTs(dir: string): string[] {
  */
 const KOLOM: Record<string, string[]> = {
   BATAS_UANG: [
+    // biaya operasional (2026-12-11) — numeric(14,2) dari medan permintaan
+    "biaya.nominal",
+    "biaya_rutin.nominal_perkiraan",
     // penggajian (HRD, 2026-11-08) — semua numeric(14,2) dari medan permintaan
     "gaji_setelan.nominal",
     "gaji_setelan.potongan_alpa_per_hari",

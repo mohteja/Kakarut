@@ -41,6 +41,7 @@ import { kategoriBahanRoutes } from "./modules/kategori-bahan/routes";
 import { perlengkapanRoutes } from "./modules/perlengkapan/routes";
 import { satuanRoutes } from "./modules/satuan/routes";
 import { laporanRoutes } from "./modules/laporan/routes";
+import { biayaRoutes } from "./modules/biaya/routes";
 import { mejaRoutes } from "./modules/meja/routes";
 import { menuRoutes } from "./modules/menu/routes";
 import { onboardingRoutes } from "./modules/onboarding/routes";
@@ -305,6 +306,8 @@ export function createApp() {
     .route("/perlengkapan", perlengkapanRoutes)
     .route("/laporan/ulasan", ulasanLaporan)
     .route("/laporan", laporanRoutes)
+    // biaya operasional & pemilahan kas laci — bahan laba rugi
+    .route("/biaya", biayaRoutes)
     .route("/print", printRoutes)
     .route("/rekomendasi", rekomendasiRoutes)
     .route("/sampah", sampahRoutes)

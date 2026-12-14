@@ -59,6 +59,16 @@ const DIPILAH_TANGAN = new Map<string, { situs: number; alasan: string }>([
     },
   ],
   [
+    "modules/biaya/laba-rugi.ts",
+    {
+      situs: 1,
+      alasan:
+        "LABA RUGI: cabang yang sudah dinonaktifkan tetap punya penjualan & biaya di bulan-bulan " +
+        "lampau — barisnya wajib ikut, dan `isActive` dibaca untuk memilih penanggung biaya bersama " +
+        "serta cabang yang ditampilkan",
+    },
+  ],
+  [
     "modules/gaji/routes.ts",
     {
       situs: 2,
