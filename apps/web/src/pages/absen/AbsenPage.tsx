@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import jsQR from "jsqr";
-import { jarakMeter, type AbsenResult, type AbsensiRow } from "@kakarut/shared";
+import { jarakMeter, type AbsenResult, type AbsensiRow, type JadwalSayaDto } from "@kakarut/shared";
 import { Card, ErrorText, PageTitle, btnPrimary, btnSecondary, inputClass } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useBranch, type Cabang } from "../../context/BranchContext";
 import { PengajuanCutiSection } from "../../components/PengajuanCutiSection";
 import { api } from "../../lib/api";
-import { formatWaktu } from "../../lib/format";
+import { formatWaktu, hariIniWIB } from "../../lib/format";
 
 /**
  * Koordinat perangkat (GPS) — untuk validasi radius absen di server. null bila
@@ -556,7 +556,59 @@ export function AbsenPage() {
 
       {/* Pengajuan cuti & libur — semua peran boleh mengajukan; owner/admin
           yang menyetujui dari halaman Rekap Absen. */}
+      <JadwalSaya />
+
       <PengajuanCutiSection />
     </div>
+  );
+}
+
+const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+/**
+ * JADWAL SAYA (2026-12-11) — dua minggu mulai Senin ini, dari
+ * `GET /jadwal-kerja/saya`. Disembunyikan bila belum pernah dijadwalkan:
+ * outlet yang tak memakai jadwal kerja tak perlu melihat kartu kosong.
+ */
+function JadwalSaya() {
+  const { data, error } = useQuery({
+    queryKey: ["jadwal-saya"],
+    queryFn: () => api<JadwalSayaDto>("/jadwal-kerja/saya"),
+  });
+  const hariIni = hariIniWIB();
+  if (error) {
+    return (
+      <Card className="mb-4 p-4">
+        <ErrorText error={error} />
+      </Card>
+    );
+  }
+  if (!data || !data.hari.some((h) => h.jadwal)) return null;
+  const tampil = data.hari.filter((h) => h.tanggal >= hariIni).slice(0, 7);
+  return (
+    <Card className="mb-4 p-4" data-testid="jadwal-saya">
+      <div className="mb-2 font-semibold text-stone-800">📅 Jadwal saya</div>
+      <ul className="divide-y divide-stone-100 text-sm">
+        {tampil.map((h) => (
+          <li
+            key={h.tanggal}
+            className={`flex justify-between py-1.5 ${h.tanggal === hariIni ? "font-semibold" : ""}`}
+          >
+            <span className="text-stone-600">
+              {HARI[new Date(`${h.tanggal}T12:00:00Z`).getUTCDay()]} {Number(h.tanggal.slice(8))}/
+              {Number(h.tanggal.slice(5, 7))}
+              {h.tanggal === hariIni && " (hari ini)"}
+            </span>
+            <span className={h.jadwal?.libur ? "text-stone-500" : h.jadwal ? "text-green-700" : "text-stone-400"}>
+              {!h.jadwal
+                ? "—"
+                : h.jadwal.libur
+                  ? "Libur"
+                  : `${h.jadwal.nama_shift} ${h.jadwal.jam_mulai}–${h.jadwal.jam_selesai}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

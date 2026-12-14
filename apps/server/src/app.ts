@@ -23,6 +23,7 @@ import {
   type AppEnv,
 } from "./middleware/auth";
 import { absensiRoutes } from "./modules/absensi/routes";
+import { jadwalKerjaRoutes } from "./modules/jadwal-kerja/routes";
 import { catatGalat } from "./lib/error-log";
 import { adminErrorLogRoutes } from "./modules/admin-error-log/routes";
 import { adminSystemRoutes } from "./modules/admin-system/routes";
@@ -240,6 +241,13 @@ export function createApp() {
     "/absensi/*",
     requireRole("owner", "admin", "cashier", "tim", "kitchen", "bar", "hrd"),
   );
+  // Jadwal kerja: semua peran yang absen membaca jadwalnya sendiri
+  // (`GET /jadwal-kerja/saya`); menyusun hanya owner/admin/hrd — digerbang
+  // per-rute di modulnya.
+  tenant.use(
+    "/jadwal-kerja/*",
+    requireRole("owner", "admin", "cashier", "tim", "kitchen", "bar", "hrd"),
+  );
   // Pengajuan cuti/libur: SEMUA peran boleh mengajukan (gerbang sama dengan
   // absensi). Yang boleh MEMUTUSKAN (ACC/tolak) hanya owner/admin/hrd — digerbang
   // inline pada PATCH di modulnya, bukan di sini.
@@ -294,6 +302,7 @@ export function createApp() {
     .route("/sync", syncRoutes)
     // absensi karyawan (stasiun pindai) — hanya admin/kasir (digerbang di atas)
     .route("/absensi", absensiRoutes)
+    .route("/jadwal-kerja", jadwalKerjaRoutes)
     .route("/pengajuan", pengajuanRoutes)
     // laporan kebersihan harian (buat sendiri) + rekap owner
     .route("/kebersihan", kebersihanRoutes)

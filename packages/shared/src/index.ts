@@ -10,6 +10,7 @@ export * from "./isi-menu";
 export * from "./ketersediaan";
 export * from "./biaya";
 export * from "./biaya-operasional";
+export * from "./jadwal-kerja";
 export * from "./nilai-stok";
 export * from "./beli-perlengkapan";
 export * from "./opname";

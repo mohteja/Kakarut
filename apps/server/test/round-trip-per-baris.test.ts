@@ -54,8 +54,12 @@ const KUERI_TX = /await\s+tx\s*\.\s*\w+/;
  *
  * Turun boleh (dan bagus). Naik berarti ada yang menambahkan loop per-baris
  * baru di dalam transaksi — pikirkan `unnest` lebih dulu.
+ *
+ * 32 (2026-12): `POST /jadwal-kerja/salin` mengulang per POTONGAN 1.000 baris,
+ * bukan per baris — biasanya satu putaran; dipecah supaya satu INSERT tak
+ * melewati batas 65.535 parameter Postgres.
  */
-const DASAR = 31;
+const DASAR = 32;
 
 function berkasTs(dir: string): string[] {
   const keluar: string[] = [];

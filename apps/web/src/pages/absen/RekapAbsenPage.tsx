@@ -26,8 +26,10 @@ import {
 
 /**
  * REKAP ABSEN BULANAN (owner/admin, di Kantor). Dua tab:
- *  - Rekap: satu baris per karyawan, jumlah hadir/tidak hadir/cuti/libur, plus
- *    SATU KOLOM PER TANGGAL berisi apa yang terjadi hari itu.
+ *  - Rekap: satu baris per karyawan, jumlah hadir/tidak hadir/cuti/libur/
+ *    terlambat/di luar jadwal, plus SATU KOLOM PER TANGGAL berisi apa yang
+ *    terjadi hari itu. Bila tanggalnya sudah dijadwalkan (menu Jadwal Kerja),
+ *    selnya diberi cincin: oranye = terlambat, ungu = masuk di luar jadwal.
  *  - Pengajuan: ACC / tolak cuti & libur yang diajukan karyawan dari menu Absen.
  *
  * Grid tanggal sengaja tabel bergulir horizontal dengan kolom nama terkunci —
@@ -44,6 +46,17 @@ const WARNA: Record<RekapAbsenHari["status"], { sel: string; huruf: string; labe
 
 /** Bulan berjalan dalam format input[type=month]. */
 const bulanIni = () => hariIniWIB().slice(0, 7);
+
+/** Cincin penanda sel: terlambat / di luar jadwal. */
+const cincin = (h: RekapAbsenHari) =>
+  h.di_luar_jadwal ? "ring-2 ring-purple-500" : h.terlambat_menit != null ? "ring-2 ring-orange-500" : "";
+
+function teksJadwal(h: RekapAbsenHari): string {
+  const j = h.jadwal;
+  if (!j) return "Belum dijadwalkan — dianggap hari kerja";
+  if (j.libur) return "Libur";
+  return `${j.nama_shift} ${j.jam_mulai}–${j.jam_selesai}`;
+}
 
 function KartuAngka({ label, value, nada }: { label: string; value: string | number; nada?: string }) {
   return (
@@ -226,6 +239,15 @@ export function RekapAbsenPage() {
                     <th className="px-2 py-2 text-center text-xs font-semibold text-red-700">A</th>
                     <th className="px-2 py-2 text-center text-xs font-semibold text-blue-700">C</th>
                     <th className="px-2 py-2 text-center text-xs font-semibold text-stone-500">L</th>
+                    <th className="px-2 py-2 text-center text-xs font-semibold text-orange-600" title="Terlambat">
+                      T
+                    </th>
+                    <th
+                      className="px-2 py-2 text-center text-xs font-semibold text-purple-600"
+                      title="Masuk di luar jadwal"
+                    >
+                      LJ
+                    </th>
                     {tanggalKolom.map((h) => (
                       <th
                         key={h.tanggal}
@@ -239,7 +261,7 @@ export function RekapAbsenPage() {
                 <tbody className="divide-y divide-stone-100">
                   {rekap.rows.length === 0 && (
                     <tr>
-                      <td colSpan={5 + tanggalKolom.length} className="py-8 text-center text-sm text-stone-400">
+                      <td colSpan={7 + tanggalKolom.length} className="py-8 text-center text-sm text-stone-400">
                         {status === "arsip"
                           ? "Tidak ada karyawan yang keluar pada bulan ini."
                           : "Belum ada karyawan pada cabang & bulan ini."}
@@ -276,12 +298,26 @@ export function RekapAbsenPage() {
                       </td>
                       <td className="px-2 py-2 text-center font-semibold text-blue-700">{r.cuti}</td>
                       <td className="px-2 py-2 text-center font-semibold text-stone-500">{r.libur}</td>
+                      <td
+                        className="px-2 py-2 text-center font-semibold text-orange-600"
+                        data-testid={`rekap-terlambat-${r.user_id}`}
+                      >
+                        {r.terlambat}
+                      </td>
+                      <td
+                        className="px-2 py-2 text-center font-semibold text-purple-600"
+                        data-testid={`rekap-luar-jadwal-${r.user_id}`}
+                      >
+                        {r.di_luar_jadwal}
+                      </td>
                       {r.harian.map((h) => (
                         <td key={h.tanggal} className="p-0.5 text-center">
                           <button
                             onClick={() => setDetail({ nama: r.nama, hari: h })}
-                            title={`${formatTanggal(h.tanggal)} — ${WARNA[h.status].label}`}
-                            className={`h-6 w-6 rounded text-[11px] font-bold ${WARNA[h.status].sel}`}
+                            title={`${formatTanggal(h.tanggal)} — ${WARNA[h.status].label}${
+                              h.terlambat_menit != null ? ` (terlambat ${h.terlambat_menit} menit)` : ""
+                            }${h.di_luar_jadwal ? " (di luar jadwal)" : ""}`}
+                            className={`h-6 w-6 rounded text-[11px] font-bold ${WARNA[h.status].sel} ${cincin(h)}`}
                           >
                             {WARNA[h.status].huruf}
                           </button>
@@ -304,12 +340,22 @@ export function RekapAbsenPage() {
                   {WARNA[s].label}
                 </span>
               ))}
+              <span className="flex items-center gap-1.5">
+                <span className="inline-flex h-5 w-5 rounded bg-green-100 ring-2 ring-orange-500" />
+                Terlambat
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-flex h-5 w-5 rounded bg-green-100 ring-2 ring-purple-500" />
+                Masuk di luar jadwal
+              </span>
             </div>
 
             <div className="mt-4 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-800">
               <b>Cara hitungnya:</b> tiap tanggal dinilai satu per satu — ada cap absen →{" "}
-              <b>Hadir</b>; ada cuti/libur yang <b>sudah disetujui</b> → Cuti/Libur; selain itu{" "}
-              <b>Tidak hadir</b>. Tanggal yang belum lewat, sebelum karyawan bergabung, dan setelah
+              <b>Hadir</b>; ada cuti/libur yang <b>sudah disetujui</b> → Cuti/Libur; jadwal kerjanya{" "}
+              <b>Libur</b> → Libur; selain itu <b>Tidak hadir</b>. Tanggal yang belum dijadwalkan
+              dianggap hari kerja. Terlambat dihitung dari jam mulai shift bila melewati
+              toleransinya; penggajian <b>tidak</b> memakai jadwal ini. Tanggal yang belum lewat, sebelum karyawan bergabung, dan setelah
               ia keluar <b>tidak pernah dihitung</b>. Bulan ini {rekap.hari_terhitung} dari{" "}
               {rekap.hari} hari sudah terlewati.
             </div>
@@ -455,6 +501,17 @@ export function RekapAbsenPage() {
                 Masuk: <b>{detail.hari.masuk ? formatWaktu(detail.hari.masuk) : "—"}</b> · Pulang:{" "}
                 <b>{detail.hari.keluar ? formatWaktu(detail.hari.keluar) : "belum cap pulang"}</b>
               </div>
+            )}
+            <div className="text-stone-600" data-testid="rekap-detail-jadwal">
+              Jadwal: <b>{teksJadwal(detail.hari)}</b>
+            </div>
+            {detail.hari.terlambat_menit != null && (
+              <div className="font-medium text-orange-700">
+                Terlambat {detail.hari.terlambat_menit} menit dari jam mulai shift.
+              </div>
+            )}
+            {detail.hari.di_luar_jadwal && (
+              <div className="font-medium text-purple-700">Masuk pada hari yang dijadwalkan libur.</div>
             )}
             {detail.hari.kategori && (
               <div className="text-stone-600">

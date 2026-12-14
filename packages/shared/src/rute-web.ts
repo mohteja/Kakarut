@@ -46,6 +46,7 @@ export const SEGMEN_RUTE_WEB: readonly string[] = [
   "produksi",
   "profil",
   "rekap-absen",
+  "jadwal-kerja",
   "rekap-kebersihan",
   "resep",
   "reservasi",
