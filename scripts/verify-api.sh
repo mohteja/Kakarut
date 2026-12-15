@@ -21621,7 +21621,11 @@ echo "== 374. Tautan login UAT (super admin, tanpa password/OTP) =="
 # menukarnya hanya jalan saat `uatLoginAktif()` (NODE_ENV!=production ATAU
 # UAT_LOGIN=1). Di suite ini NODE_ENV uji, jadi gerbangnya TERBUKA — maka empat
 # rutenya (GET/POST/DELETE /admin/uat-login + POST /auth/uat-login) terketuk.
-UAT_COMP=$(echo "$OWNER" | cut -d. -f2 | base64 -d 2>/dev/null | jq -r .company_id)
+# Payload JWT itu base64url TANPA padding: `base64 -d` gagal (exit 1) bila
+# panjangnya bukan kelipatan 4, dan karena ini penugasan telanjang di bawah
+# `set -e -o pipefail`, seluruh suite mati di sini — tergantung panjang token
+# yang kebetulan. `@base64d` milik jq menerima tanpa padding.
+UAT_COMP=$(echo "$OWNER" | jq -rR 'split(".")[1] | @base64d | fromjson | .company_id')
 UAT_CAB=$(api "$OWNER" GET /cabang | jq -r '.[0].id')
 cek "§374 premis: company_id & cabang owner terbaca" "V == 1" \
   "$([ -n "$UAT_COMP" ] && [ "$UAT_COMP" != null ] && [ -n "$UAT_CAB" ] && [ "$UAT_CAB" != null ] && echo 1 || echo 0)"
