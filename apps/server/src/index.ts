@@ -1,7 +1,7 @@
 import { jadwalkanQris } from "./modules/qris/service";
 import { jadwalkanKirimTera } from "./modules/tera/kirim";
 import { jadwalkanLaporZatca } from "./modules/zatca/lapor";
-import { ruteWebDikenal } from "@kakarut/shared";
+import { lolosAtribut, ruteWebDikenal } from "@kakarut/shared";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { Context, Next } from "hono";
@@ -202,9 +202,18 @@ if (existsSync(webDist)) {
   const buildId = computeBuildId(indexHtmlRaw);
   setBuildId(buildId);
   console.log(`Build frontend: ${buildId}`);
+  // Lingkungan uji (LABEL_LINGKUNGAN terisi, mis. STAGING): web membaca
+  // <meta kakarut-lingkungan> untuk pita peringatan, dan halaman ditandai
+  // noindex. Production (kosong) tak berubah sedikit pun.
+  // Label sudah dibatasi [A-Za-z0-9 -] oleh env.ts; tetap dilolos di sini
+  // supaya keamanan sisipan tak bergantung pada validasi di berkas lain.
+  const label = env.LABEL_LINGKUNGAN;
+  const metaLingkungan = label
+    ? `    <meta name="kakarut-lingkungan" content="${lolosAtribut(label)}" />\n    <meta name="robots" content="noindex, nofollow" />\n`
+    : "";
   const indexHtml = indexHtmlRaw.replace(
     "</head>",
-    `    <meta name="kakarut-build" content="${buildId}" />\n  </head>`,
+    `    <meta name="kakarut-build" content="${buildId}" />\n${metaLingkungan}  </head>`,
   );
   // HTML shell TIDAK di-cache agar setelah re-deploy browser selalu ambil versi
   // terbaru (referensi aset ber-hash baru).

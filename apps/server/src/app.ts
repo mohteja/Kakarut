@@ -1,3 +1,4 @@
+import { env } from "./config/env";
 import { pesanMejaPublik, pesanMejaStaf } from "./modules/pesan-meja/routes";
 import { ulasanLaporan, ulasanPublik } from "./modules/ulasan/routes";
 import { appendFile } from "node:fs/promises";
@@ -375,6 +376,15 @@ export function createApp() {
   // gambar/berkas yang sudah terkompresi dilewati otomatis.
   app.use("*", compress());
   app.use("*", logger());
+  // SALINAN UJI TAK BOLEH TERINDEKS: server ber-`LABEL_LINGKUNGAN` (mis.
+  // staging) menandai SELURUH balasan — shell, aset, API — `noindex`.
+  // Production (label kosong) tak tersentuh.
+  if (env.LABEL_LINGKUNGAN) {
+    app.use("*", async (c, next) => {
+      await next();
+      c.header("X-Robots-Tag", "noindex, nofollow");
+    });
+  }
 
   /*
    * JEJAK RUTE — MATI secara bawaan, menyala hanya lewat env `JEJAK_RUTE`.

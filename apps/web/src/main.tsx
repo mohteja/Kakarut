@@ -6,6 +6,7 @@ import App from "./App";
 import { BatasGalat } from "./components/BatasGalat";
 import { ServerStatusOverlay } from "./components/ServerStatusOverlay";
 import { UpdatePrompt } from "./components/UpdatePrompt";
+import { PitaLingkungan } from "./components/PitaLingkungan";
 import { AuthProvider } from "./context/AuthContext";
 import "./index.css";
 
@@ -45,6 +46,7 @@ createRoot(document.getElementById("root")!).render(
         </BatasGalat>
         <ServerStatusOverlay />
         <UpdatePrompt />
+        <PitaLingkungan />
       </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,

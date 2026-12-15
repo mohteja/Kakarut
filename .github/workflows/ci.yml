@@ -26,9 +26,17 @@ name: CI
 #
 # `workflow_dispatch` disediakan supaya suite ini masih bisa dijalankan atas
 # permintaan pada cabang mana pun tanpa harus mendorongnya ke `production`.
+#
+# TUJUAN DEPLOY (2026-12-15) — SATU KODE, TIGA CABANG RILIS:
+#   production        → image :latest  → terakasir.com (Indonesia)
+#   production-saudi  → image :saudi   → server Saudi
+#   staging           → image :staging → server uji (UAT)
+# Ketiganya digerbangi `quality` + `verify-api` yang sama. Kodenya tak
+# bercabang: `production-saudi` hanya mengikuti `production` lewat merge.
+# Lihat docs/DEPLOY-TUJUAN.md.
 on:
   push:
-    branches: [production]
+    branches: [production, production-saudi, staging]
   workflow_dispatch:
 
 concurrency:
@@ -242,9 +250,13 @@ jobs:
   # Jalur darurat tetap ada: `deploy.yml` sekarang HANYA `workflow_dispatch` —
   # deploy manual, sengaja tanpa gerbang, dan tertulis begitu di sana.
   deploy:
-    name: Build image & deploy produksi
+    name: Build image & deploy (${{ github.ref_name }})
     needs: [quality, verify-api]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+    if: >-
+      github.event_name == 'push' && (
+        github.ref == 'refs/heads/production' ||
+        github.ref == 'refs/heads/production-saudi' ||
+        github.ref == 'refs/heads/staging')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -263,6 +275,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Tag image per tujuan. `latest` HANYA milik `production` — Dokploy
+      # production (dan registry watch-nya) membaca tag itu, jadi cabang lain
+      # tak boleh menimpanya.
+      - name: Tujuan deploy
+        id: tujuan
+        run: |
+          case "$GITHUB_REF_NAME" in
+            production)       echo "tag=latest"  >> "$GITHUB_OUTPUT" ;;
+            production-saudi) echo "tag=saudi"   >> "$GITHUB_OUTPUT" ;;
+            staging)          echo "tag=staging" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::cabang $GITHUB_REF_NAME bukan tujuan deploy"; exit 1 ;;
+          esac
+
       - name: Metadata (nama & tag image)
         id: meta
         uses: docker/metadata-action@v5
@@ -270,7 +295,7 @@ jobs:
           # github.repository -> mohteja/Kakarut; di-lowercase otomatis oleh action.
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest
+            type=raw,value=${{ steps.tujuan.outputs.tag }}
             type=sha,format=long
 
       - name: Build & push
@@ -284,12 +309,21 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Picu redeploy Dokploy (opsional)
+        # Satu webhook Dokploy per tujuan. Secret kosong = lewati (tujuan itu
+        # belum dipasang, atau Dokploy-nya memakai registry watch).
         env:
-          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+          HOOK_PRODUCTION: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+          HOOK_SAUDI: ${{ secrets.DOKPLOY_SAUDI_WEBHOOK_URL }}
+          HOOK_STAGING: ${{ secrets.DOKPLOY_STAGING_WEBHOOK_URL }}
         run: |
-          if [ -n "$DOKPLOY_WEBHOOK_URL" ]; then
-            echo "Memicu redeploy Dokploy..."
-            curl -fsSL -X POST "$DOKPLOY_WEBHOOK_URL"
+          case "$GITHUB_REF_NAME" in
+            production)       HOOK="$HOOK_PRODUCTION"; NAMA=DOKPLOY_WEBHOOK_URL ;;
+            production-saudi) HOOK="$HOOK_SAUDI";      NAMA=DOKPLOY_SAUDI_WEBHOOK_URL ;;
+            staging)          HOOK="$HOOK_STAGING";    NAMA=DOKPLOY_STAGING_WEBHOOK_URL ;;
+          esac
+          if [ -n "$HOOK" ]; then
+            echo "Memicu redeploy Dokploy ($GITHUB_REF_NAME)..."
+            curl -fsSL -X POST "$HOOK"
           else
-            echo "Secret DOKPLOY_WEBHOOK_URL kosong; lewati. (Dokploy juga bisa auto-deploy via webhook/registry watch.)"
+            echo "Secret $NAMA kosong; lewati. (Dokploy juga bisa auto-deploy via webhook/registry watch.)"
           fi

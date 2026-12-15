@@ -3,9 +3,13 @@
 # Upload gambar ke Cloudflare R2 — isi R2_* di env Dokploy (tanpa volume disk).
 #
 # Variabel diisi lewat panel Environment Dokploy (di-interpolasi dari .env stack).
+#
+# SATU KODE, BANYAK TUJUAN DEPLOY: compose ini dipakai production (Indonesia),
+# production-saudi, dan staging. Yang membedakan HANYA env stack di Dokploy —
+# termasuk IMAGE_TAG (latest | saudi | staging). Lihat docs/DEPLOY-TUJUAN.md.
 services:
   app:
-    image: ghcr.io/mohteja/kakarut:latest
+    image: ghcr.io/mohteja/kakarut:${IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -89,6 +93,9 @@ services:
       # Pintu login UAT (tanpa password/OTP). Produksi normal MENOLAKnya; setel
       # UAT_LOGIN=1 hanya di box UAT agar super admin bisa membuat tautan uji.
       UAT_LOGIN: ${UAT_LOGIN:-}
+      # Penanda server UJI (mis. STAGING): pita peringatan di web + noindex.
+      # KOSONGKAN di production & production-saudi. Lihat docs/DEPLOY-TUJUAN.md.
+      LABEL_LINGKUNGAN: ${LABEL_LINGKUNGAN:-}
     expose:
       - "3000"
     # ports:
