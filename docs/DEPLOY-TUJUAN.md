@@ -78,9 +78,11 @@ Aturan yang tak boleh dilanggar:
 
 ## Belum tercakup dokumen ini
 
-- **Aplikasi ponsel** masih terkunci ke `https://terakasir.com`
-  (`kakarut-mobile/lib/core/config.dart`). Varian build staging / Saudi
-  dikerjakan terpisah.
+- **Aplikasi ponsel**: build store tetap menuju `https://terakasir.com`.
+  Staging punya APK sendiri (`com.terakasir.pos.staging`, menuju
+  `staging.terakasir.com`) yang dibangun CI tiap push ke cabang `staging`
+  repo kakarut-mobile — lihat `kakarut-mobile/docs/RILIS.md` §3b. Varian
+  Saudi untuk ponsel belum dibuat (satu aplikasi melayani dua negara).
 - **Pemindahan perusahaan `SA` yang sudah ada** dari database production ke
   database Saudi — dikerjakan terpisah, setelah server Saudi hidup.
 - `deploy.yml` (deploy darurat manual tanpa gerbang) masih hanya untuk
