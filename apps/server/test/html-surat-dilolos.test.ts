@@ -34,9 +34,11 @@ const DIIZINKAN = new Map<string, { ekspresi: string[]; alasan: string }>([
   [
     "server/index.ts",
     {
-      ekspresi: ["buildId"],
+      ekspresi: ["buildId", "metaLingkungan"],
       alasan:
-        "heksa dari computeBuildId(index.html) — dirakit server, tak pernah menyentuh masukan peminta",
+        "heksa dari computeBuildId(index.html) — dirakit server, tak pernah menyentuh masukan peminta. " +
+        "metaLingkungan: dua tag <meta> yang dirakit tepat di atasnya dari LABEL_LINGKUNGAN (env operator, " +
+        "dibatasi [A-Za-z0-9 -] di env.ts) yang sudah lewat lolosAtribut",
     },
   ],
   [

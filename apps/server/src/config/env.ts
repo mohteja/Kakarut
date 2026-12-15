@@ -210,6 +210,22 @@ const EnvSchema = z.object({
     .string()
     .default("false")
     .transform((v) => v === "1" || v === "true"),
+  /**
+   * PENANDA LINGKUNGAN DEPLOY — satu kode, banyak tujuan (`production`,
+   * `production-saudi`, `staging`). Kosong = lingkungan sungguhan (production
+   * Indonesia maupun Saudi): tak ada banner, mesin pencari boleh mengindeks.
+   * Diisi (mis. `STAGING`) = server uji: web menampilkan pita peringatan di
+   * setiap layar, dan semua balasan membawa `noindex` supaya salinan uji tak
+   * muncul di Google. Huruf/angka/spasi/tanda hubung saja, maks 24 — nilainya
+   * disuntik ke `<meta>` HTML.
+   */
+  LABEL_LINGKUNGAN: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined)
+    .refine((v) => v === undefined || /^[A-Za-z0-9 -]{1,24}$/.test(v), {
+      message: "LABEL_LINGKUNGAN hanya huruf/angka/spasi/tanda hubung, maks 24 karakter",
+    }),
 });
 
 const parsed = EnvSchema.parse(process.env);
