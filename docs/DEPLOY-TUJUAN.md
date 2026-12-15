@@ -81,8 +81,10 @@ Aturan yang tak boleh dilanggar:
 - **Aplikasi ponsel**: build store tetap menuju `https://terakasir.com`.
   Staging punya APK sendiri (`com.terakasir.pos.staging`, menuju
   `staging.terakasir.com`) yang dibangun CI tiap push ke cabang `staging`
-  repo kakarut-mobile — lihat `kakarut-mobile/docs/RILIS.md` §3b. Varian
-  Saudi untuk ponsel belum dibuat (satu aplikasi melayani dua negara).
+  repo kakarut-mobile — lihat `kakarut-mobile/docs/RILIS.md` §3b. Saudi
+  punya **aplikasi ponsel terpisah** (`com.terakasir.pos.sa`, cabang
+  `production-saudi` repo kakarut-mobile) yang menuju server Saudi — lihat
+  §3c di dokumen yang sama. Domain Saudi dan id aplikasinya belum final.
 - **Pemindahan perusahaan `SA` yang sudah ada** dari database production ke
   database Saudi — dikerjakan terpisah, setelah server Saudi hidup.
 - `deploy.yml` (deploy darurat manual tanpa gerbang) masih hanya untuk
