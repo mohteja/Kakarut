@@ -18,8 +18,12 @@ commit merah tak pernah ter-deploy ke mana pun. Tiap image juga diberi tag
 ## Alur rilis
 
 ```
-cabang fitur ──merge──▶ staging ──(UAT oke)──merge──▶ production ──merge──▶ production-saudi
+claude ──merge──▶ staging ──(UAT oke)──merge──▶ production ──merge──▶ production-saudi
 ```
+
+- Semua pekerjaan baru dikerjakan di **satu** cabang kerja `claude`. Push ke
+  sana hanya menjalankan uji CI, tidak men-deploy apa pun. Pemilik yang
+  me-merge `claude` → `staging`, lalu `staging` → `production`.
 
 - `production-saudi` **tidak pernah** menerima commit langsung — hanya merge
   dari `production`. Dengan begitu kodenya tak pernah bercabang; yang beda
