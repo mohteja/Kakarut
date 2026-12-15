@@ -34,9 +34,14 @@ name: CI
 # Ketiganya digerbangi `quality` + `verify-api` yang sama. Kodenya tak
 # bercabang: `production-saudi` hanya mengikuti `production` lewat merge.
 # Lihat docs/DEPLOY-TUJUAN.md.
+#
+# CABANG KERJA `claude` (2026-12-15): semua pekerjaan baru masuk ke satu
+# cabang ini, lalu pemilik me-merge ke `staging`, lalu ke `production`.
+# Push ke `claude` menjalankan uji (quality + verify-api) saja — job deploy
+# tetap hanya untuk tiga cabang rilis di atas.
 on:
   push:
-    branches: [production, production-saudi, staging]
+    branches: [production, production-saudi, staging, claude]
   workflow_dispatch:
 
 concurrency:
