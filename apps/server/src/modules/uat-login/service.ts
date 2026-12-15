@@ -8,6 +8,7 @@ import { branches, companies, memberships, uatLoginLinks, users } from "../../db
 import { kunciAntrean } from "../../lib/kunci";
 import { uatLoginAktif } from "../../lib/uat-login";
 import { buatSesi } from "../auth/session";
+import { resolveKodeKaryawan } from "../users/service";
 
 /** Peran lantai wajib punya cabang — cermin `memberships_cashier_branch_ck`. */
 const PERAN_LANTAI: readonly UserRole[] = ["cashier", "tim", "kitchen", "bar"];
@@ -74,14 +75,19 @@ export async function tukarTokenUat(token: string): Promise<SesiLogin> {
     // Keanggotaan (satu per user+perusahaan) — selaraskan peran & cabang tautan.
     const branchId = PERAN_LANTAI.includes(link.role) ? link.branchId : null;
     const [m] = await tx
-      .select({ id: memberships.id })
+      .select({ id: memberships.id, kode: memberships.employeeCode })
       .from(memberships)
       .where(and(eq(memberships.userId, u.id), eq(memberships.companyId, link.companyId)))
       .limit(1);
+    // Kode karyawan wajib untuk absen (dan absen wajib sebelum buka kasir).
+    // Tanpa ini akun uji kasir/tim mentok di "Kode karyawan Anda belum
+    // diatur" sampai server di-restart (backfill boot). Akun uji lama yang
+    // terlanjur tanpa kode ikut dilengkapi saat tautannya dibuka lagi.
+    const employeeCode = m?.kode ?? (await resolveKodeKaryawan(tx, link.companyId));
     if (m) {
       await tx
         .update(memberships)
-        .set({ role: link.role, branchId, archivedAt: null })
+        .set({ role: link.role, branchId, archivedAt: null, employeeCode })
         .where(eq(memberships.id, m.id));
     } else {
       await tx.insert(memberships).values({
@@ -89,6 +95,7 @@ export async function tukarTokenUat(token: string): Promise<SesiLogin> {
         companyId: link.companyId,
         role: link.role,
         branchId,
+        employeeCode,
       });
     }
     return u;

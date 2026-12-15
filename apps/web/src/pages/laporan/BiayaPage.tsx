@@ -20,6 +20,7 @@ import {
   tdClass,
   thClass,
 } from "../../components/ui";
+import { useAuth } from "../../context/AuthContext";
 import { useBranch } from "../../context/BranchContext";
 import { api } from "../../lib/api";
 import { formatRupiah, formatTanggalJam } from "../../lib/format";
@@ -261,6 +262,7 @@ function KelolaRutin() {
 }
 
 export function BiayaPage() {
+  const { auth } = useAuth();
   const { cabang } = useBranch();
   const segarkan = useSegarkan();
   const [bulan, setBulan] = useState("");
@@ -294,7 +296,10 @@ export function BiayaPage() {
             </select>
           </div>
         )}
-        <Link to="/laporan/laba-rugi" className="text-sm text-orange-700 underline">Lihat laba rugi →</Link>
+        {/* Laba rugi memuat gaji — admin ditolak server (cermin LaporanTabs). */}
+        {auth?.user.role !== "admin" && (
+          <Link to="/laporan/laba-rugi" className="text-sm text-orange-700 underline">Lihat laba rugi →</Link>
+        )}
       </Card>
 
       {isLoading ? (
