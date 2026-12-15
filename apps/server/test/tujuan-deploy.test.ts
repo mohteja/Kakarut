@@ -75,8 +75,13 @@ describe("tujuan deploy di CI & compose", () => {
   const ci = baca(".github/workflows/ci.yml");
   const compose = baca("docker-compose.yml");
 
-  it("ketiga cabang rilis memicu CI", () => {
-    expect(ci).toMatch(/branches:\s*\[production, production-saudi, staging\]/);
+  it("ketiga cabang rilis + cabang kerja `claude` memicu CI", () => {
+    expect(ci).toMatch(/branches:\s*\[production, production-saudi, staging, claude\]/);
+  });
+
+  it("cabang kerja `claude` hanya diuji, tak pernah di-deploy", () => {
+    const syaratDeploy = ci.slice(ci.indexOf("github.ref == 'refs/heads/production'") - 200);
+    expect(syaratDeploy.slice(0, 600)).not.toContain("refs/heads/claude");
   });
 
   it("tag `latest` HANYA untuk production; saudi & staging punya tag sendiri", () => {

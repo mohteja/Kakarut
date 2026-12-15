@@ -18,8 +18,12 @@ commit merah tak pernah ter-deploy ke mana pun. Tiap image juga diberi tag
 ## Alur rilis
 
 ```
-cabang fitur ──merge──▶ staging ──(UAT oke)──merge──▶ production ──merge──▶ production-saudi
+claude ──merge──▶ staging ──(UAT oke)──merge──▶ production ──merge──▶ production-saudi
 ```
+
+- Semua pekerjaan baru dikerjakan di **satu** cabang kerja `claude`. Push ke
+  sana hanya menjalankan uji CI, tidak men-deploy apa pun. Pemilik yang
+  me-merge `claude` → `staging`, lalu `staging` → `production`.
 
 - `production-saudi` **tidak pernah** menerima commit langsung — hanya merge
   dari `production`. Dengan begitu kodenya tak pernah bercabang; yang beda
@@ -74,9 +78,11 @@ Aturan yang tak boleh dilanggar:
 
 ## Belum tercakup dokumen ini
 
-- **Aplikasi ponsel** masih terkunci ke `https://terakasir.com`
-  (`kakarut-mobile/lib/core/config.dart`). Varian build staging / Saudi
-  dikerjakan terpisah.
+- **Aplikasi ponsel**: build store tetap menuju `https://terakasir.com`.
+  Staging punya APK sendiri (`com.terakasir.pos.staging`, menuju
+  `staging.terakasir.com`) yang dibangun CI tiap push ke cabang `staging`
+  repo kakarut-mobile — lihat `kakarut-mobile/docs/RILIS.md` §3b. Varian
+  Saudi untuk ponsel belum dibuat (satu aplikasi melayani dua negara).
 - **Pemindahan perusahaan `SA` yang sudah ada** dari database production ke
   database Saudi — dikerjakan terpisah, setelah server Saudi hidup.
 - `deploy.yml` (deploy darurat manual tanpa gerbang) masih hanya untuk
