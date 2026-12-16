@@ -21663,6 +21663,13 @@ cek "§374 tukar token → sesi terbit (ada token)" "V == 1" \
 # Sesi UAT = peran admin di perusahaan yang benar.
 cek "§374 sesi UAT: peran admin di company yang dipilih" "V == 1" \
   "$([ -n "$UAT_STOK" ] && [ "$(echo "$UAT_STOK" | cut -d. -f2 | base64 -d 2>/dev/null | jq -r .company_id)" = "$UAT_COMP" ] && echo 1 || echo 0)"
+# Akun uji peran lantai harus bisa absen (absen wajib sebelum buka kasir) —
+# jadi keanggotaannya wajib langsung punya kode karyawan, tak menunggu
+# backfill saat server di-restart (temuan UAT test.terakasir.com 2026-12-15).
+UAT_KTOK=$(echo "$UAT_KSR" | jq -r '.url' | sed -E 's/.*token=//')
+UAT_KSESI=$(curl -s -X POST "$BASE/api/auth/uat-login" -H 'Content-Type: application/json' -d "$(jq -nc --arg t "$UAT_KTOK" '{token:$t}')" | jq -r '.token // empty')
+cek "§374 akun uji kasir langsung punya kode karyawan" "V == 1" \
+  "$([ -n "$UAT_KSESI" ] && api "$UAT_KSESI" GET /profil | jq '(.employee_code|type)=="string"|if . then 1 else 0 end' || echo 0)"
 # Token asing → 404 (bukan 500, bukan 401 generik).
 cek "§374 token asing → 404" "V == 404" \
   "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/uat-login" -H 'Content-Type: application/json' -d '{"token":"tidakada"}')"
