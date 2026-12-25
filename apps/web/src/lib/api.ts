@@ -1,4 +1,5 @@
 import type { SesiLogin } from "@kakarut/shared";
+import { titipkanKeranjang } from "./keranjang-titipan";
 import { bacaLokal, hapusLokal, tulisLokal } from "./simpanan";
 import { NILAI_SESI_BERAKHIR, PARAM_SESI } from "./pesan-sesi";
 import { tokenSudahMati } from "./umurToken";
@@ -101,6 +102,7 @@ function umumkanSesiMati(): void {
   saveAuth(null);
   if (sesiMatiSudahDiumumkan) return;
   sesiMatiSudahDiumumkan = true;
+  titipkanKeranjang(); // perpindahan di bawah memuat ulang dokumennya
   window.location.href = `/login?${PARAM_SESI}=${NILAI_SESI_BERAKHIR}`;
 }
 

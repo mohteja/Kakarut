@@ -1,0 +1,1 @@
+ALTER TABLE "open_bill_items" ADD COLUMN "sisa_dari_id" uuid;

@@ -7,7 +7,16 @@ import { kasRekap, rekapWindow } from "../shift/routes";
 
 const BATAS_SUMBER = 300;
 
-/** Penjualan ikut tanggal nota, pengembalian dan mutasi ikut tanggal uang berpindah. */
+/**
+ * Penjualan ikut tanggal nota, pengembalian dan mutasi ikut tanggal uang berpindah.
+ *
+ * DP reservasi dan pelunasan piutang TUNAI punya baris `kas_shift`, jadi tampil
+ * sebagai kas masuk/keluar. Yang lewat QRIS/transfer tak punya, dan dulu tak
+ * tampil di mana pun: QRIS di laporan lebih kecil daripada yang masuk rekening
+ * (UAT 2026-12-24: Rp38.700). `luar_laci` membacanya langsung dari bukunya;
+ * `kas_shift_id IS NULL` menjaga uang yang sudah ada di laci tak tampil dua
+ * kali, sekaligus menangkap pelunasan tunai yang diterima saat kasir tutup.
+ */
 export async function tutupToko(companyId: string, branchId: string | null, hari?: string): Promise<LaporanTutupToko> {
   return db.transaction(async (tx) => {
     const [company] = await tx.select({ zona: companies.timezone }).from(companies)
@@ -36,6 +45,18 @@ export async function tutupToko(companyId: string, branchId: string | null, hari
         UNION ALL SELECT COALESCE(k.metode_kembali, k.metode_bayar), 0, k.nominal FROM kembali k
         WHERE COALESCE(k.metode_kembali, k.metode_bayar) <> 'campuran'
         UNION ALL SELECT p.metode, 0, p.nominal FROM kembali k JOIN refund_payments p ON p.refund_id = k.id
+      ), luar_laci AS (
+        SELECT m.id, m.waktu, b.nama AS cabang, m.metode, m.perubahan AS dp, 0::numeric AS pelunasan, m.user_id,
+               CASE m.jenis WHEN 'terima' THEN 'dp_masuk' ELSE 'dp_keluar' END AS jenis,
+               r.nama || ' (' || m.nomor || ')' AS pihak
+        FROM mutasi_dp_reservasi m JOIN cabang b ON b.id = m.branch_id JOIN reservasi r ON r.id = m.reservasi_id
+        WHERE m.company_id = ${companyId} AND m.jenis IN ('terima','kembali') AND m.kas_shift_id IS NULL
+          AND m.waktu >= ${awal} AND m.waktu < ${akhir}
+        UNION ALL
+        SELECT m.id, m.waktu, b.nama, m.metode, 0, -m.perubahan, m.user_id, 'pelunasan', c.nama || ' (' || m.nomor || ')'
+        FROM mutasi_piutang m JOIN cabang b ON b.id = m.branch_id JOIN customers c ON c.id = m.member_id
+        WHERE m.company_id = ${companyId} AND m.jenis = 'pelunasan' AND m.kas_shift_id IS NULL
+          AND m.waktu >= ${awal} AND m.waktu < ${akhir}
       ), kejadian AS (
         SELECT n.id, n.waktu, n.cabang, 'penjualan' AS jenis, n.nomor AS keterangan,
                n.total + n.refund_total AS nominal FROM nota n
@@ -51,6 +72,9 @@ export async function tutupToko(companyId: string, branchId: string | null, hari
         SELECT k.id, k.waktu, b.nama, 'kas_' || k.jenis, k.alasan || ' · ' || u.nama, k.nominal
         FROM kas_shift k JOIN shifts h ON h.id = k.shift_id JOIN cabang b ON b.id = h.branch_id
         JOIN users u ON u.id = k.user_id WHERE h.company_id = ${companyId} AND k.waktu >= ${awal} AND k.waktu < ${akhir}
+        UNION ALL
+        SELECT l.id, l.waktu, l.cabang, l.jenis, concat_ws(' · ', upper(l.metode::text), l.pihak, u.nama), abs(l.dp + l.pelunasan)
+        FROM luar_laci l LEFT JOIN users u ON u.id = l.user_id
       )
       SELECT count(*) FILTER (WHERE jenis = 'penjualan')::int AS jumlah_nota,
         COALESCE(sum(nominal) FILTER (WHERE jenis = 'penjualan'), 0)::float8 AS penjualan,
@@ -62,7 +86,10 @@ export async function tutupToko(companyId: string, branchId: string | null, hari
         count(*) > ${BATAS_SUMBER} AS sumber_terpotong,
         COALESCE(sum(CASE WHEN jenis = 'penjualan' THEN nominal WHEN jenis IN ('refund','void') THEN -nominal ELSE 0 END),0)::float8 AS penerimaan_bersih,
         COALESCE((SELECT json_agg(m) FROM (
-          SELECT metode, sum(masuk) AS diterima, sum(keluar) AS dikembalikan, sum(masuk - keluar) AS bersih FROM tender GROUP BY metode ORDER BY metode
+          SELECT metode, sum(masuk) AS diterima, sum(keluar) AS dikembalikan, sum(masuk - keluar) AS bersih,
+            sum(dp) AS dp_reservasi, sum(pelunasan) AS pelunasan_piutang, sum(masuk - keluar + dp + pelunasan) AS total
+          FROM (SELECT metode, masuk, keluar, 0 AS dp, 0 AS pelunasan FROM tender
+                UNION ALL SELECT metode, 0, 0, dp, pelunasan FROM luar_laci) t GROUP BY metode ORDER BY metode
         ) m), '[]') AS per_metode,
         COALESCE((SELECT json_agg(k) FROM (
           SELECT * FROM kejadian ORDER BY waktu DESC, id, jenis LIMIT ${BATAS_SUMBER}

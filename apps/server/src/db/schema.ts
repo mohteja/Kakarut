@@ -2048,6 +2048,8 @@ export const saleItems = pgTable(
     qtyRefund: numeric("qty_refund", { precision: 10, scale: 2, mode: "number" })
       .notNull()
       .default(0),
+    /** Tempat baris ini di antara baris yang masuk bersamaan, lihat `open_bill_items.urutan`. */
+    urutan: integer("urutan").notNull().default(0),
   },
   (t) => [
     index("sale_items_sale_idx").on(t.saleId),
@@ -2474,6 +2476,25 @@ export const openBillItems = pgTable(
      * instruksi kerja sampai pesanannya dilunasi.
      */
     sajianTakeaway: boolean("sajian_takeaway").notNull().default(false),
+    /**
+     * Baris ini SISA dari baris yang disebut di sini: porsinya belum tampil di
+     * papan saat dapur menekan Selesai di sana, jadi dipisah sebagai pekerjaan
+     * baru. Layar kasir yang dibuka sebelumnya masih menyebut satu baris untuk
+     * semuanya; tautan inilah yang membuatnya tetap dikenali
+     * (`sertakanSisaPorsi`). TANPA foreign key, sama seperti `asalOpenBillId`:
+     * baris bill hanya terhapus bersama bill-nya.
+     */
+    sisaDariId: uuid("sisa_dari_id"),
+    /**
+     * Tempat baris ini di antara baris yang masuk BERSAMA-SAMA, menurut urutan
+     * kasir. Urutan sajian = (`pesanan_masuk_at`, `urutan`, `id`): satu pesanan
+     * masuk pada satu jam yang persis sama, dan id-nya acak.
+     *
+     * Tanpa ORDER BY, baris yang baru ditandai pindah ke bawah kartunya, dan
+     * ketukan kedua pada Selesai menutup sajian yang naik ke tempatnya: ditagih,
+     * tak pernah dimasak (UAT 2026-12-24, lanjutan temuan 6).
+     */
+    urutan: integer("urutan").notNull().default(0),
   },
   (t) => [
     index("open_bill_items_bill_idx").on(t.billId),

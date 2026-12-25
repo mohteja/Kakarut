@@ -7959,6 +7959,54 @@ for _bid in $(api "$REISS105" GET /open-bill | jq -r '.[].id'); do
   api "$REISS105" DELETE "/open-bill/$_bid" "{$IZIN_BATAL}" > /dev/null
 done
 
+# (g2) SATU PESANAN = SATU BILL, walau jawabannya hilang di jalan: server sudah
+#      menyimpan, kasir tak pernah tahu, lalu menekan Open Bill lagi. Sampai
+#      2026-12-25 itu melahirkan bill KEMBAR di Ruang Tunggu (TA-7 dan TA-8 untuk
+#      satu pesanan), dan di meja dine-in ditolak oleh bill-nya sendiri.
+isi155() { # isi155 <client_ref> <meja_id> [qty] → badan POST /open-bill
+  printf '{"client_ref":"%s","meja_id":"%s","items":[{"menu_id":"%s","qty":%s}]}' "$1" "$2" "$M155" "${3:-1}"; }
+buka155() { api "$REISS105" GET /open-bill | jq --arg m "$1" '[.[]|select(.meja_id==$m)]|length'; }
+REF155=$(uuid99)
+A155=$(api "$REISS105" POST /open-bill "$(isi155 "$REF155" "$TA155")" | jq -r .id)
+cek "§155 Open Bill dikirim ulang → 200 (dipulangkan), bukan 201 (dibuat)" "V == 200" \
+  "$(status_code_body "$REISS105" POST /open-bill "$(isi155 "$REF155" "$TA155")")"
+cek "§155 …Ruang Tunggu tetap berisi satu bill" "V == 1" "$(buka155 "$TA155")"
+api "$REISS105" PUT "/open-bill/$A155" "{\"meja_id\":\"$TA155\",\"items\":[{\"menu_id\":\"$M155\",\"qty\":3}]}" > /dev/null
+cek "§155 …yang dipulangkan bill itu juga, dengan isinya yang SEKARANG" "V == 1" \
+  "$(api "$REISS105" POST /open-bill "$(isi155 "$REF155" "$TA155")" | jq --arg a "$A155" '((.id==$a) and (.items[0].qty==3))|if . then 1 else 0 end')"
+# Berpapasan: 201 + 409 `sedang_diproses`, atau 201 + 200. Yang haram dua bill.
+REF155=$(uuid99); D155=$(mktemp -d)
+for i in 1 2; do
+  curl -s -o "$D155/b$i" -X POST "$BASE/api/open-bill" -H "Authorization: Bearer $REISS105" \
+    -H 'Content-Type: application/json' -d "$(isi155 "$REF155" "$TA155")" &
+done
+wait
+cek "§155 dua kiriman serentak → satu bill baru, bukan dua" "V == 2" "$(buka155 "$TA155")"
+cek "§155 …dan yang menjawab menyebut bill yang sama" "V == 1" "$(jq -s '[.[]|.id // empty]|unique|length' "$D155"/b*)"
+rm -rf "$D155"
+# Meja dine-in: bill yang "sudah berjalan" di sana justru pesanan ini sendiri.
+REF155=$(uuid99); LAIN155=$(uuid99)
+A155=$(api "$REISS105" POST /open-bill "$(isi155 "$REF155" "$MEJA155")" | jq -r .id)
+cek "§155 meja dine-in: kiriman ulang memulangkan bill-nya, bukan 409" "V == 200" \
+  "$(status_code_body "$REISS105" POST /open-bill "$(isi155 "$REF155" "$MEJA155")")"
+cek "§155 …pesanan LAIN di meja itu tetap ditolak" "V == 409" \
+  "$(status_code_body "$REISS105" POST /open-bill "$(isi155 "$LAIN155" "$MEJA155")")"
+api "$REISS105" DELETE "/open-bill/$A155" "{$IZIN_BATAL}" > /dev/null
+cek "§155 …penolakannya tak membeku: mejanya bebas, kunci yang sama diterima" "V == 201" \
+  "$(status_code_body "$REISS105" POST /open-bill "$(isi155 "$LAIN155" "$MEJA155")")"
+# Bill-nya keburu ditutup orang lain: dikatakan apa adanya, bukan bill kedua.
+tutup155() { api "$REISS105" POST /open-bill "$(isi155 "$1" "$MEJA155")" | jq --argjson d "$2" \
+  '((.kode=="bill_sudah_ditutup") and (.sudah_dibayar==$d))|if . then 1 else 0 end'; }
+cek "§155 kiriman ulang sesudah bill-nya dibatalkan → berkode, belum dibayar" "V == 1" "$(tutup155 "$REF155" false)"
+A155=$(api "$REISS105" POST /open-bill "$(isi155 "$LAIN155" "$MEJA155")" | jq -r .id)
+api "$REISS105" POST /penjualan "{\"meja_id\":\"$MEJA155\",\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$A155\",\"items\":[{\"menu_id\":\"$M155\",\"qty\":1}]}" > /dev/null
+cek "§155 …sesudah dibayar → berkode, sudah dibayar" "V == 1" "$(tutup155 "$LAIN155" true)"
+cek "§155 …dan tak ada bill baru yang lahir di meja itu" "V == 0" "$(buka155 "$MEJA155")"
+api "$REISS105" POST "/meja/$MEJA155/kosongkan" '{}' > /dev/null
+for _bid in $(api "$REISS105" GET /open-bill | jq -r '.[].id'); do
+  api "$REISS105" DELETE "/open-bill/$_bid" "{$IZIN_BATAL}" > /dev/null
+done
+
 # (h) "menu meja harus ada di semua role cabang" — BACA terbuka, TULIS tidak.
 #     Sebelum ini modul meja tak punya gerbang peran sama sekali: dapur bisa
 #     menghapus meja lewat API walau tombolnya tak ada di layarnya.
@@ -10476,6 +10524,8 @@ api "$OWNER" PATCH /company '{"blokir_jual_minus":false}' > /dev/null
 BILL198=$(api "$K198" POST /open-bill "{\"branch_id\":\"$CB198\",\"items\":[{\"menu_id\":\"$M198\",\"qty\":3}]}" | jq -r '.id')
 cek "dasar §198: bill dibuat saat setelan masih mati" "V == 1" \
   "$(printf '%s' "$BILL198" | grep -Eqc '^[0-9a-f-]{36}$' && echo 1 || echo 0)"
+L198=$(api "$K198" GET /menu | jq -r --arg m "$M198" '[.[]|select(.is_active and .id!=$m and ((.addon_groups//[])|length)==0)][0].id')
+BT198=$(api "$K198" POST /open-bill "{\"branch_id\":\"$CB198\",\"items\":[{\"menu_id\":\"$M198\",\"qty\":1},{\"menu_id\":\"$L198\",\"qty\":1}]}")
 api "$OWNER" PATCH /company '{"blokir_jual_minus":true}' > /dev/null
 IT198=$(api "$K198" GET "/open-bill/$BILL198" | jq -c '[.items[]|{menu_id,qty,open_bill_item_id:.id}]')
 cek "membayar bill yang sudah dipesan TETAP boleh" "V == 201" \
@@ -10484,6 +10534,29 @@ cek "membayar bill yang sudah dipesan TETAP boleh" "V == 201" \
 # masih bisa ditindaklanjuti, sebelum masakannya dikerjakan.
 cek "MEMESAN bill baru saat stok kurang → 400" "V == 400" \
   "$(status_code_body "$K198" POST /open-bill "{\"branch_id\":\"$CB198\",\"items\":[{\"menu_id\":\"$M198\",\"qty\":5}]}")"
+# Porsi yang ditambahkan ke baris yang sudah DIBATALKAN dapur juga pesanan baru
+# (§372), jadi kena gerbang yang sama. Baris batalnya sendiri bukan pesanan.
+BIDT198=$(jq -r '.id // ""' <<<"$BT198")
+ITT198=$(jq -r --arg m "$M198" '[.items[]|select(.menu_id==$m)][0].id // ""' <<<"$BT198")
+ITL198=$(jq -r --arg m "$M198" '[.items[]|select(.menu_id!=$m)][0].id // ""' <<<"$BT198")
+api "$K198" POST "/pesanan/open_bill/$BIDT198/item/$ITT198/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
+put198() { echo "{\"items\":[{\"id\":\"$ITT198\",\"menu_id\":\"$M198\",\"qty\":$1},{\"id\":\"$ITL198\",\"menu_id\":\"$L198\",\"qty\":1}]}"; }
+cek "MEMESAN LAGI yang dibatalkan dapur saat stok kurang → 400" "V == 400" \
+  "$(status_code_body "$K198" PUT "/open-bill/$BIDT198" "$(put198 2)")"
+cek "…dan tak ada yang tertulis: tetap dua baris, yang batal tetap satu porsi" "V == 1" \
+  "$(api "$K198" GET "/open-bill/$BIDT198" | jq --arg i "$ITT198" '((.items|length)==2 and ([.items[]|select(.id==$i)][0]|.qty==1 and .pesanan_status=="batal"))|if . then 1 else 0 end')"
+cek "…sedangkan menyimpan ulang tanpa menambah apa pun tetap boleh → 200" "V == 200" \
+  "$(status_code_body "$K198" PUT "/open-bill/$BIDT198" "$(put198 1)")"
+# Yang sudah SELESAI dimasak sama: porsi berikutnya pesanan baru.
+api "$OWNER" PATCH /company '{"blokir_jual_minus":false}' > /dev/null
+BS198=$(api "$K198" POST /open-bill "{\"branch_id\":\"$CB198\",\"items\":[{\"menu_id\":\"$M198\",\"qty\":1}]}")
+BIDS198=$(jq -r '.id // ""' <<<"$BS198"); ITS198=$(jq -r '.items[0].id // ""' <<<"$BS198")
+api "$K198" POST "/pesanan/open_bill/$BIDS198/item/$ITS198/status" '{"status":"selesai"}' > /dev/null
+api "$OWNER" PATCH /company '{"blokir_jual_minus":true}' > /dev/null
+cek "MENAMBAH porsi yang sudah selesai dimasak saat stok kurang → 400" "V == 400" \
+  "$(status_code_body "$K198" PUT "/open-bill/$BIDS198" "{\"items\":[{\"id\":\"$ITS198\",\"menu_id\":\"$M198\",\"qty\":2}]}")"
+api "$K198" DELETE "/open-bill/$BIDS198" "{$IZIN_BATAL}" > /dev/null
+api "$K198" DELETE "/open-bill/$BIDT198" "{$IZIN_BATAL}" > /dev/null
 api "$OWNER" PATCH /company '{"blokir_jual_minus":false}' > /dev/null
 cek "dikembalikan MATI supaya seksi sesudahnya tak terpengaruh" "V == 1" \
   "$(api "$OWNER" GET /company | jq '(.blokirJualMinus == false)|if . then 1 else 0 end')"
@@ -18392,6 +18465,14 @@ cek "§307 premis: kontrak CabangDto terbaca (14 medan)" "V == 14" \
   "$(echo "$K307B" | grep -c .)"
 cek "§307 premis: penyewa ini punya cabang (kalau nol, lengan berikutnya hampa)" "V == 1" \
   "$(echo "$D307" | jq '((.cabang|length) >= 1)|if . then 1 else 0 end')"
+# Kuncinya selalu ada, ISINYA yang dulu bohong: sampai 2026-12-24 daftar ini
+# menulis 0 cabang dan 0 pengguna untuk SETIAP penyewa (`kolom-luar-subkueri`).
+# Dua penyewa: yang terbaru, dan usaha utama yang cabang serta orangnya banyak.
+hitung307() { api "$SA" GET "/admin/tenants/$1" | jq --argjson r "$(jq --arg i "$1" '.[]|select(.id==$i)' <<<"$R307")" \
+  'if $r.jumlah_cabang==(.cabang|length) and $r.jumlah_user==(.anggota|length) and $r.jumlah_user>='"$2"' then 1 else 0 end'; }
+cek "§307 daftar: cabang & pengguna penyewa terbaru = isi detailnya" "V == 1" "$(hitung307 "$TID307" 1)"
+cek "§307 daftar: cabang & pengguna usaha utama (>1 orang) = isi detailnya" "V == 1" \
+  "$(hitung307 "$(api "$OWNER" GET /auth/me | jq -r '.company.id')" 2)"
 cek "§307 detail.cabang == CabangDto, dua arah (bukan baris tabel)" "V == 0" \
   "$(selisih296 "$(echo "$D307" | jq -r '[.cabang[]|keys[]]|unique|.[]')" "$K307B")"
 cek "§307 detail.cabang berkunci SAMA PERSIS dengan GET /cabang" "V == 1" \
@@ -18810,6 +18891,29 @@ cek "§317 bayar bill dengan add-on BERBEDA dari snapshot → addon_tidak_valid"
 BY315=$(api "$REISS105" POST /penjualan "$(jq -nc --arg o "$B315_ID" --argjson it "$ITEMS315" '{open_bill_id:$o, metode_bayar:"qris", items:$it}')")
 cek "§317 bayar bill: baris penjualan membawa snapshot add-on bill & harga terkuncinya" "V == 1" \
   "$(jq '([.items[]|select((.addons|length)==2)]|length == 2) and ([.items[]|select((.addons|length)==2)|.hargaSatuan]|all(. == 18000))|if . then 1 else 0 end' <<<"$BY315")"
+# Dibatalkan dapur, lalu ditambah satu porsi (§372): add-on & harganya ikut
+# walau kirimannya tak menyebut add-on, dan grup wajibnya tak ditagih ulang.
+BT315=$(api "$REISS105" POST /open-bill "$(jq -nc --arg m "$M312" --arg pd "$A_PEDAS" --arg mi "$A_MIE" --arg se "$A_SEDANG" \
+  '{customer_nama:"Uji 317 batal", items:[{menu_id:$m,qty:1,addons:[{id:$pd,jumlah:1},{id:$mi,jumlah:1}]},{menu_id:$m,qty:1,addons:[{id:$se,jumlah:1}]}]}')")
+BIDT315=$(jq -r '.id // ""' <<<"$BT315")
+TA315=$(jq -r '.items[]|select(.addons|length==2)|.id' <<<"$BT315")
+TB315=$(jq -r '.items[]|select(.addons|length==1)|.id' <<<"$BT315")
+api "$REISS105" POST "/pesanan/open_bill/$BIDT315/item/$TA315/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
+LAGI315=$(jq -nc --arg m "$M312" --arg a "$TA315" --arg b "$TB315" '{items:[{id:$a,menu_id:$m,qty:2},{id:$b,menu_id:$m,qty:1}]}')
+api "$OWNER" PATCH /company '{"blokir_jual_minus":true}' > /dev/null
+cek "§317 pesan lagi yang dibatalkan dapur: gerbang stok menimbang add-on-nya juga (mie 80 + 100)" "V == 1" \
+  "$(api "$REISS105" PUT "/open-bill/$BIDT315" "$LAGI315" | jq '((.error // "")|test("Mie Uji 312[^)]*butuh 180"))|if . then 1 else 0 end')"
+api "$OWNER" PATCH /company '{"blokir_jual_minus":false}' > /dev/null
+PT315=$(api "$REISS105" PUT "/open-bill/$BIDT315" "$LAGI315")
+cek "§317 pesan lagi yang dibatalkan dapur: baris barunya membawa add-on & harga baris asal" "V == 1" \
+  "$(jq --arg a "$TA315" --arg b "$TB315" '([.items[]|select(.id!=$a and .id!=$b)]|length==1 and (.[0]|.qty==1 and .pesanan_status=="dikerjakan" and .harga_satuan==18000 and ([.addons[].nama]|sort)==["Extra mie","Pedas"]))|if . then 1 else 0 end' <<<"$PT315")"
+# Yang lain selesai dimasak, ditambah satu, dan langsung dibayar.
+api "$REISS105" POST "/pesanan/open_bill/$BIDT315/item/$TB315/status" '{"status":"selesai"}' > /dev/null
+SB315=$(api "$REISS105" POST /penjualan "$(jq -nc --arg o "$BIDT315" --arg b "$TB315" --argjson p "$PT315" \
+  '{open_bill_id:$o, metode_bayar:"qris", items:[$p.items[]|select(.pesanan_status!="batal")|{menu_id, qty:(if .id==$b then .qty+1 else .qty end), open_bill_item_id:.id}]}')")
+cek "§317 …ditambah lagi sesudah selesai dimasak lalu langsung dibayar: porsi barunya juga membawa add-on & harganya" "V == 1" \
+  "$(jq '([.items[]|select((.addons|length)==1)|[.pesananStatus,.qty,.hargaSatuan,.addons[0].nama]]|sort) as $b | ($b|length==2) and ($b[0][0]=="dikerjakan") and ($b[1][0]=="selesai") and ($b[0][1:]==$b[1][1:]) and ($b[0][3]=="Sedang")|if . then 1 else 0 end' <<<"$SB315")"
+api "$REISS105" DELETE "/open-bill/$BIDT315" "{$IZIN_BATAL}" > /dev/null
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §318 — SINKRON OFFLINE LENIEN, online ketat; hapus lunak menjaga snapshot
@@ -18963,6 +19067,41 @@ cek "§321 PATCH /company jenis_usaha → tersimpan" "V == 1" \
   "$(api "$TO321" PATCH /company '{"jenis_usaha":"minuman"}' | jq '(.jenisUsaha=="minuman")|if . then 1 else 0 end')"
 cek "§321 …zona tetap WITA sesudah PATCH" "V == 1" \
   "$(api "$TO321" GET /company | jq '(.timezone=="Asia/Makassar")|if . then 1 else 0 end')"
+# KIRIMAN ULANG (2026-12-24). Balasan pertama hilang di jalan: usahanya sudah
+# jadi, tapi sesinya masih yang lama, tanpa perusahaan. Dulu tekanan kedua
+# membuat usaha KEDUA, dan login berikutnya membuka yang pertama yang kosong.
+CID321=$(jq -r '.company.id // ""' <<<"$S321")
+UL321=$(api "$TA321" POST /onboarding/perusahaan "{$PROF321,\"timezone\":\"Asia/Makassar\"}")
+cek "§321 kirim ulang dgn sesi lama → usaha yang SAMA, tetap owner" "V == 1" \
+  "$(jq --arg i "$CID321" '((.company.id==$i) and (.user.role=="owner"))|if . then 1 else 0 end' <<<"$UL321")"
+KT321='{"nama":"Kopi Timur","jenis_usaha":"kafe_kopi","alamat":"Jl Somba Opu 21 Makassar","telepon":"0411321321"}'
+UL321=$(api "$TA321" POST /onboarding/perusahaan "$KT321")
+cek "§321 …juga saat formulirnya diketik ulang sedikit berbeda" "V == 1" \
+  "$(jq --arg i "$CID321" '((.company.id==$i) and (.company.nama=="Kopi Timur 321"))|if . then 1 else 0 end' <<<"$UL321")"
+cek "§321 …statusnya 200 (dibuka), bukan 201 (dibuat)" "V == 200" \
+  "$(status_code_body "$TA321" POST /onboarding/perusahaan "$KT321")"
+# Ketukan ganda: tiga kiriman SERENTAK dari satu akun baru.
+EC321="ketuk321-$SUF321@example.com"
+TC321=$(dv321 "$EC321" "Ketuk 321")
+KG321="{\"nama\":\"Ketuk Ganda $SUF321\",\"jenis_usaha\":\"kafe_kopi\",\"alamat\":\"Jl. Uji No. 1\",\"telepon\":\"081234567890\"}"
+D321=$(mktemp -d)
+for i in 1 2 3; do
+  curl -s -o "$D321/b$i" -w '%{http_code}\n' -X POST "$BASE/api/onboarding/perusahaan" \
+    -H "Authorization: Bearer $TC321" -H 'Content-Type: application/json' -d "$KG321" > "$D321/c$i" &
+done
+wait
+cek "§321 tiga ketukan serentak → satu 201 dan dua 200" "V == 1" \
+  "$([ "$(cat "$D321"/c* | sort | tr -d '\n')" = "200200201" ] && echo 1 || echo 0)"
+cek "§321 …ketiganya membuka usaha yang sama" "V == 1" \
+  "$(cat "$D321"/b* | jq -r '.company.id // "kosong"' | sort -u | wc -l)"
+cek "§321 …dan hanya SATU usaha yang lahir" "V == 1" \
+  "$(api "$SA" GET /admin/tenants | jq --arg n "Ketuk Ganda $SUF321" '[.[]|select(.nama==$n)]|length')"
+# Usaha yang ditangguhkan tak bisa dibuka lagi, jadi pemiliknya boleh membuat baru.
+CK321=$(jq -r '.company.id // ""' "$D321/b1")
+cek "§321 premis: usaha itu ditangguhkan super admin" "V == 200" \
+  "$(status_code_body "$SA" PATCH "/admin/tenants/$CK321" '{"is_active":false}')"
+cek "§321 …kiriman berikutnya membuat usaha BARU" "V == 1" \
+  "$(api "$TC321" POST /onboarding/perusahaan "$KG321" | jq --arg i "$CK321" '((.user.role=="owner") and (.company.id!=$i))|if . then 1 else 0 end')"
 # Karyawan memilih "tunggu diundang"; owner memakai Tambah karyawan biasa.
 cek "§321 premis: akun karyawan belum punya undangan" "V == 0" \
   "$(api "$TB321" GET /onboarding/status | jq '.undangan|length')"
@@ -18986,6 +19125,8 @@ cek "§321 …password sendiri tetap berlaku" "V == 200" \
   "$(status_code_body "" POST /auth/login "{\"email\":\"$EB321\",\"password\":\"Rahasia321!\"}")"
 cek "§321 Tambah karyawan dgn email yang sudah anggota aktif → 409" "V == 409" \
   "$(status_code_body "$TO321" POST /karyawan "{\"nama\":\"X\",\"email\":\"$EB321\",\"password\":\"PasswordOwner1\",\"role\":\"cashier\",\"branch_id\":\"$CAB321\"}")"
+cek "§321 karyawan dgn sesi lama tetap bisa membuat usahanya SENDIRI" "V == 1" \
+  "$(api "$TB321" POST /onboarding/perusahaan "$KT321" | jq --arg i "$CID321" '((.user.role=="owner") and (.company.id!=$i))|if . then 1 else 0 end')"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §322 — LAPORAN UJI 31 OKT 2026, GELOMBANG 1: akun tamu, logout per perangkat,
@@ -19739,6 +19880,22 @@ cek "mutasi keluar yang diulang menyimpan id yang sama" "V == 1" \
 cek "riwayat mencatat kasir dan alasan sekali" "V == 1" \
   "$(api "$OWNER" GET "/shift/$SHIFT342/mutasi-kas" | jq --arg i "$ID342" '[.[]|select(.id==$i and .alasan=="Setor kas" and .nominal==15000 and (.kasir|length)>0)]|length')"
 cek "riwayat shift tenant lain ditolak" "V == 404" "$(status_code "$UJI260" GET "/shift/$SHIFT342/mutasi-kas")"
+# Operasional Cabang memecah nota campuran per metode, dan refund/void HARUS
+# mengurangi metode yang menerimanya. Diperiksa sebagai selisih dari angka awal:
+# [tunai, non-tunai] cabang kasir ini hari ini. Sampai 2026-12-24 pengembaliannya
+# tak pernah dikurangkan dari tunai (`kolom-luar-subkueri`).
+CB342=$(api "$REISS105" GET /auth/me | jq -r '.user.branch_id')
+pantau342() { api "$OWNER" GET /shift/pantau | jq -c --arg id "$CB342" '[.[]|select(.branch_id==$id)][0]|[.penjualan_tunai,.penjualan_nontunai]'; }
+geser342() { jq -n --argjson a "$PANTAU342" --argjson b "$(pantau342)" --argjson t "$1" --argjson n "$2" \
+  'if (($b[0]-$a[0]-$t)|fabs) < 0.01 and (($b[1]-$a[1]-$n)|fabs) < 0.01 then 1 else 0 end'; }
+PANTAU342=$(pantau342)
+# [tunai, qris, transfer] cabang ini hari ini dari Laporan atau Tutup Toko.
+uang342() { api "$OWNER" GET "/laporan$1?branch_id=$CB342" | jq -c --arg k "$2" \
+  '(.per_metode|map({(.metode):.[$k]})|add // {}) as $m | [$m.tunai,$m.qris,$m.transfer]|map(. // 0)'; }
+naik342() { # naik342 <awal> <akhir> <selisih yang diharapkan>
+  jq -n --argjson a "$1" --argjson b "$2" --argjson n "$3" \
+    'if ([range(3)|(($b[.]-$a[.]-$n[.])|fabs) < 0.01]|all) then 1 else 0 end'; }
+LAP342=$(uang342 "" total); JML342=$(uang342 "" jumlah); TT342=$(uang342 /tutup-toko bersih)
 CAMP342=$(jq -nc --arg m "$M336" '{items:[{menu_id:$m,qty:2}],is_dine_in:true,metode_bayar:"campuran",uang_diterima:10000,pembayaran:[{metode:"tunai",nominal:8000},{metode:"qris",nominal:12000}]}')
 CMD342=$(sync316 "$CAMP342")
 NOTA342=$(api "$REISS105" POST /sync "$CMD342" | jq '.hasil[0].data')
@@ -19749,10 +19906,40 @@ cek "cetak ulang memperlihatkan kedua nominal asli" "V == 1" \
   "$(api "$REISS105" GET "/penjualan/$SID342" | jq 'if (.sale.pembayaran|map(.nominal)|sort)==[8000,12000] then 1 else 0 end')"
 cek "nota campuran tenant lain ditolak" "V == 404" "$(status_code "$UJI260" GET "/penjualan/$SID342")"
 REF342=$(jq -nc --arg i "$(jq -r '.items[0].id' <<<"$NOTA342")" --arg r "$(uuid99)" '{items:[{sale_item_id:$i,qty:1}],client_ref:$r,alokasi_kembali:[{metode:"tunai",nominal:3000},{metode:"transfer",nominal:7000}]}')
+cek "§342 Operasional Cabang: nota campuran masuk ke tunai 8.000 dan non-tunai 12.000" "V == 1" "$(geser342 8000 12000)"
 cek "refund sebagian ke dua metode" "V == 200" "$(status_code_body "$OWNER" POST "/penjualan/$SID342/refund" "$REF342")"
+cek "§342 Operasional Cabang: refund tunai 3.000 & transfer 7.000 mengurangi metodenya" "V == 1" "$(geser342 5000 5000)"
 cek "refund diulang tidak menambah pengembalian" "V == 200" "$(status_code_body "$OWNER" POST "/penjualan/$SID342/refund" "$REF342")"
 cek "void sisa tagihan ke transfer" "V == 200" \
   "$(status_code_body "$OWNER" POST "/penjualan/$SID342/batal" '{"kategori":"pelanggan_batal","alokasi_kembali":[{"metode":"transfer","nominal":10000}]}')"
+cek "§342 Operasional Cabang: void lewat transfer tak menyentuh tunainya" "V == 1" "$(geser342 5000 -5000)"
+# Nota SATU metode yang uangnya kembali lewat metode LAIN: yang berkurang metode
+# yang mengembalikan, di ketiga layar. Sampai 2026-12-24 Operasional dan Laporan
+# mengurangi metode notanya, jadi "tunai" mereka berselisih dengan Tutup Toko.
+jual342() { # jual342 <metode> <porsi @10.000> → "<sale id> <sale_item id>"
+  api "$REISS105" POST /penjualan "$(jq -nc --arg m "$M336" --arg b "$1" --argjson q "$2" \
+    '{is_dine_in:true,metode_bayar:$b,items:[{menu_id:$m,qty:$q}]}')" | jq -r '"\(.sale.id) \(.items[0].id)"'; }
+kembali342() { # kembali342 <sale id> <sale_item id> <porsi> <metode kembali>
+  status_code_body "$OWNER" POST "/penjualan/$1/refund" "{\"metode_kembali\":\"$4\",\"items\":[{\"sale_item_id\":\"$2\",\"qty\":$3}]}"; }
+PANTAU342=$(pantau342)
+read -r N342 I342 <<<"$(jual342 qris 3)"
+cek "§342 nota QRIS 30.000: satu porsi dikembalikan tunai" "V == 200" "$(kembali342 "$N342" "$I342" 1 tunai)"
+cek "§342 Operasional Cabang: yang berkurang tunainya, bukan QRIS-nya" "V == 1" "$(geser342 -10000 30000)"
+read -r N342 I342 <<<"$(jual342 tunai 5)"
+cek "§342 nota tunai 50.000: dua porsi dikembalikan lewat transfer" "V == 200" "$(kembali342 "$N342" "$I342" 2 transfer)"
+cek "§342 Operasional Cabang: kebalikannya mengurangi non-tunai, tunainya utuh" "V == 1" "$(geser342 40000 10000)"
+read -r N342 I342 <<<"$(jual342 qris 2)"
+cek "§342 nota QRIS 20.000: dibatalkan, uangnya kembali tunai" "V == 200" \
+  "$(status_code_body "$OWNER" POST "/penjualan/$N342/batal" '{"kategori":"pelanggan_batal","metode_kembali":"tunai"}')"
+cek "§342 Operasional Cabang: void mengikuti aturan yang sama" "V == 1" "$(geser342 20000 30000)"
+# Laporan & Tutup Toko dihitung sejak SEBELUM nota campuran di atas:
+# tunai 5.000 + 20.000 · QRIS 12.000 + 50.000 · transfer −17.000 − 20.000.
+cek "§342 Laporan per metode: tunai +25.000, QRIS +62.000, transfer −37.000" "V == 1" \
+  "$(naik342 "$LAP342" "$(uang342 "" total)" '[25000,62000,-37000]')"
+cek "§342 Tutup Toko bergeser sama persis" "V == 1" \
+  "$(naik342 "$TT342" "$(uang342 /tutup-toko bersih)" '[25000,62000,-37000]')"
+cek "§342 Laporan: jumlah nota = yang DIBAYAR; transfer hanya dipakai refund, jadi +0" "V == 1" \
+  "$(naik342 "$JML342" "$(uang342 "" jumlah)" '[2,3,0]')"
 
 echo "── Laporan tutup toko ──"
 TUTUP_TOKO=$(api "$OWNER" GET "/laporan/tutup-toko?branch_id=all")
@@ -20430,6 +20617,56 @@ cek "§346 DP ke reservasi tenant lain ditolak (404)" "V == 404" \
   "$(status_code_body "$UJI260" POST "/reservasi/$AID346/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"qris",nominal:1000}')")"
 cek "§346 pulihkan PB1" "V == 200" "$(status_code_body "$OWNER" PATCH /company "$PB1_346")"
 
+# ═══════════════════════════════════════════════════════════════════════════
+# §375 TUTUP TOKO: DP & PELUNASAN YANG TAK LEWAT LACI — yang tunai masuk kas
+# shift, jadi tampil sebagai kas masuk/keluar. Yang lewat QRIS/transfer tak
+# punya baris laci dan sampai 2026-12-24 tak tampil di mana pun: QRIS di
+# laporan lebih kecil daripada yang masuk rekening.
+echo "── §375 Tutup toko: DP & pelunasan di luar laci ──"
+# tt375 [branch_id] → [QRIS dp, pelunasan · transfer dp, pelunasan · tunai dp, pelunasan · kas masuk, keluar]
+tt375() { api "$OWNER" GET "/laporan/tutup-toko?branch_id=${1:-$CAB346}" | jq -c '(.per_metode|map({(.metode):.})|add // {}) as $m
+  | ([($m.qris,$m.transfer,$m.tunai)|(.dp_reservasi,.pelunasan_piutang)]|map(. // 0)) + [.kas_masuk,.kas_keluar]'; }
+beda375() { # beda375 <awal> <akhir> <selisih yang diharapkan>
+  jq -n --argjson a "$1" --argjson b "$2" --argjson n "$3" 'if ([range(8)|(($b[.]-$a[.]-$n[.])|fabs) < 0.01]|all) then 1 else 0 end'; }
+lunas375() { # lunas375 <metode> <nominal> <branch_id>
+  api "$OWNER" POST /piutang/pelunasan "$(jq -nc --arg r "$(uuid99)" --arg m "$MEM345" --arg me "$1" --argjson n "$2" --arg b "$3" \
+    '{client_ref:$r,member_id:$m,metode:$me,nominal:$n,branch_id:$b}')" > /dev/null; }
+RSV375=$(api "$REISS105" POST /reservasi "$(rsv346 "Tutup 375" "$(nanti346 '+4 hours')")")
+RID375=$(jq -r '.id // ""' <<<"$RSV375"); NO375=$(jq -r '.nomor // "?"' <<<"$RSV375")
+DPQ375=$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"qris",nominal:30000}')
+A375=$(tt375)
+cek "§375 kasir menerima DP QRIS Rp30.000" "V == 200" "$(status_code_body "$REISS105" POST "/reservasi/$RID375/dp" "$DPQ375")"
+api "$REISS105" POST "/reservasi/$RID375/dp" "$DPQ375" > /dev/null
+cek "§375 DP QRIS tampil di bawah QRIS, sekali walau kirimannya diulang" "V == 1" "$(beda375 "$A375" "$(tt375)" '[30000,0,0,0,0,0,0,0]')"
+A375=$(tt375)
+api "$REISS105" POST "/reservasi/$RID375/dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,metode:"tunai",nominal:20000}')" > /dev/null
+cek "§375 DP tunai tetap di kas masuk, tak diulang di metodenya" "V == 1" "$(beda375 "$A375" "$(tt375)" '[0,0,0,0,0,0,20000,0]')"
+api "$REISS105" POST "/reservasi/$RID375/batal" '{"status":"batal"}' > /dev/null
+A375=$(tt375)
+api "$OWNER" POST "/reservasi/$RID375/tutup-dp" "$(jq -nc --arg r "$(uuid99)" '{client_ref:$r,keputusan:"kembalikan",metode:"transfer"}')" > /dev/null
+cek "§375 sisa DP Rp50.000 dikembalikan lewat transfer → transfer yang berkurang" "V == 1" "$(beda375 "$A375" "$(tt375)" '[0,0,-50000,0,0,0,0,0]')"
+api "$OWNER" PUT "/piutang/member/$MEM345/batas" '{"batas_piutang":50000}' > /dev/null
+api "$REISS105" POST /penjualan "$(jual345 piutang 1)" > /dev/null
+cek "§375 premis: member berutang lagi" "V >= 10000" "$(saldo345)"
+A375=$(tt375); lunas375 qris 4000 "$CAB346"
+cek "§375 pelunasan QRIS Rp4.000 tampil di bawah QRIS" "V == 1" "$(beda375 "$A375" "$(tt375)" '[0,4000,0,0,0,0,0,0]')"
+# Kasir cabang itu sedang tutup: owner menerima uangnya tanpa laci mana pun.
+TUTUP375=$(api "$OWNER" GET /shift/pantau | jq -r '[.[]|select(.shift_id==null)][0].branch_id // ""')
+cek "§375 premis: ada cabang yang kasirnya tutup" "V == 1" "$([ -n "$TUTUP375" ] && echo 1 || echo 0)"
+A375=$(tt375 "$TUTUP375"); lunas375 tunai 2000 "$TUTUP375"
+cek "§375 pelunasan tunai saat kasir tutup tampil di bawah tunai (di luar laci)" "V == 1" "$(beda375 "$A375" "$(tt375 "$TUTUP375")" '[0,0,0,0,0,2000,0,0]')"
+SISA375=$(saldo345); A375=$(tt375); lunas375 tunai "$SISA375" "$CAB346"
+cek "§375 pelunasan tunai saat kasir buka hanya masuk kas masuk" "V == 1" "$(beda375 "$A375" "$(tt375)" "[0,0,0,0,0,0,$SISA375,0]")"
+api "$OWNER" PUT "/piutang/member/$MEM345/batas" '{"batas_piutang":0}' > /dev/null
+TT375=$(api "$OWNER" GET "/laporan/tutup-toko?branch_id=$CAB346")
+cek "§375 total tiap metode = bersih + DP + pelunasan; jumlah bersih tetap penerimaan bersih" "V == 1" \
+  "$(jq 'if (.per_metode|all(((.total - .bersih - .dp_reservasi - .pelunasan_piutang)|fabs) < 0.01)) and (((([.per_metode[].bersih]|add // 0) - .penerimaan_bersih)|fabs) < 0.01) then 1 else 0 end' <<<"$TT375")"
+rinci375() { jq --arg n "$NO375" '[.sumber[]|select(.keterangan|contains($n))|"\(.jenis) \(.nominal) \(.keterangan|split(" ")[0])"]|sort'; }
+cek "§375 rincian memuat DP masuk QRIS dan DP keluar transfer, masing-masing sekali" "V == 1" \
+  "$(rinci375 <<<"$TT375" | jq 'if ([.[]|select(startswith("dp_"))]==["dp_keluar 50000 TRANSFER","dp_masuk 30000 QRIS"]) then 1 else 0 end')"
+cek "§375 laporan kemarin dan laporan usaha lain tak memuatnya" "V == 0" \
+  "$( (api "$OWNER" GET "/laporan/tutup-toko?branch_id=$CAB346&tanggal=$KEMARIN346"; api "$UJI260" GET "/laporan/tutup-toko?branch_id=all") | rinci375 | jq -s 'add|length')"
+
 # §345 LEVEL MEMBER & PROMO KHUSUS MEMBER (poin 7) — level otomatis dari
 # belanja 12 bulan, promo bersasaran level/member, kunci level oleh owner,
 # promo ulang tahun sekali setahun (termasuk dua kasir serempak), dan nota
@@ -20873,6 +21110,611 @@ cek "§372 laporan: pengurangan tercatat (3 porsi, Rp30.000)" "V == 1" \
   "$(api "$OWNER" GET "/laporan/void-refund?branch_id=all" | jq --arg i "$BID372" '[.rows[]|select(.sale_id==$i and .jenis=="batal_pesanan")]|((length==1) and (.[0].nominal==30000))|if . then 1 else 0 end')"
 cek "§372 bayar seluruh porsi bill → 201" "V == 201" \
   "$(status_code_body "$REISS105" POST /penjualan "{\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$BID372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1,\"open_bill_item_id\":\"$IT372\"}]}")"
+
+# PORSI TAMBAHAN PADA SAJIAN YANG SUDAH DITUTUP DAPUR (UAT 2026-12-24, temuan 6).
+# Dapur bisa membatalkan atau menyelesaikan satu sajian selagi bill-nya terbuka
+# di layar kasir. Layar itu belum tahu, jadi "satu lagi" datang sebagai porsi
+# tambahan di baris yang sama. Sampai 2026-12-25 porsinya ikut batal (tak pernah
+# dimasak, tak pernah ditagih) atau ikut selesai (ditagih, dapurnya tak pernah
+# tahu), dengan jawaban 200.
+SISA372=""
+bill372() { # <porsi> [batal|selesai] → bill dua menu; M336-nya sudah ditutup dapur
+  local b izin=""; b=$(api "$REISS105" POST /open-bill "{\"customer_nama\":\"Tamu 372 lagi\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":$1},{\"menu_id\":\"$MENU228\",\"qty\":1}]}")
+  BIDL372=$(jq -r '.id // ""' <<<"$b"); SISA372="$SISA372 $BIDL372"
+  ITB372=$(jq -r --arg m "$M336" '[.items[]|select(.menu_id==$m)][0].id // ""' <<<"$b")
+  ITL372=$(jq -r --arg m "$M336" '[.items[]|select(.menu_id!=$m)][0].id // ""' <<<"$b")
+  if [ "${2:-}" = batal ]; then izin=",$IZIN_BATAL"; fi
+  if [ -n "${2:-}" ]; then api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$ITB372/status" "{\"status\":\"$2\"$izin}" > /dev/null; fi
+}
+simpan372() { # <baris selain menu kedua> [client_ref]
+  api "$REISS105" PUT "/open-bill/$BIDL372" "{\"items\":[$1,{\"id\":\"$ITL372\",\"menu_id\":\"$MENU228\",\"qty\":1}]${2:+,\"client_ref\":\"$2\"}}"
+}
+# Baris M336 di bill itu: [status, porsi, penyajian, catatan, harga terkunci].
+isi372() { jq --arg m "$M336" --argjson mau "$1" '([.items[]|select(.menu_id==$m)|[.pesanan_status,.qty,.dine_in_override,.catatan,.harga_satuan]]|sort) == ($mau|sort)|if . then 1 else 0 end'; }
+bon372() { api "$REISS105" GET "/open-bill/$BIDL372/bon" | jq -r '.teks' | grep -o 'TOTAL *Rp[0-9.]*' | grep -o '[0-9.]*$' | tr -d '.'; }
+
+for ST372 in batal selesai; do
+  bill372 1 $ST372; BON372=$(bon372)
+  # Harga katalognya naik di sela itu: yang ditagih harga yang terbaca di kasir.
+  api "$OWNER" PUT "/menu/$M336" '{"harga_jual":12000}' > /dev/null
+  TAMBAH372="{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":3,\"catatan\":\"pedas\",\"dine_in_override\":false}"
+  P372=$(simpan372 "$TAMBAH372")
+  api "$OWNER" PUT "/menu/$M336" '{"harga_jual":10000}' > /dev/null
+  JADI372="[[\"$ST372\",1,false,\"pedas\",10000],[\"dikerjakan\",2,false,\"pedas\",10000]]"
+  cek "§372 porsi tambahan pada baris $ST372 → baris baru untuk dapur di harga yang terbaca kasir; yang $ST372 tetap 1 porsi" "V == 1" \
+    "$(isi372 "$JADI372" <<<"$P372")"
+  cek "§372 …sampai ke papan dapur sebagai pekerjaan baru ($ST372)" "V == 1" \
+    "$(api "$REISS105" GET /pesanan | jq --arg b "$BIDL372" '([.[]|select(.id==$b)][0].items|[.[]|select(.catatan=="pedas" and .status=="dikerjakan")|.qty]) == [2]|if . then 1 else 0 end')"
+  cek "§372 …dan ikut ditagih: bon naik setidaknya 2 × Rp10.000 ($ST372)" "V >= 20000" "$(( $(bon372) - BON372 ))"
+  api "$REISS105" PUT "/open-bill/$BIDL372" "$(jq -c '{items:[.items[]|{id,menu_id,qty,catatan,dine_in_override}]}' <<<"$P372")" > /dev/null
+  cek "§372 …menyimpan ulang tanpa tambahan tak melahirkan baris lagi ($ST372)" "V == 3" \
+    "$(api "$REISS105" GET "/open-bill/$BIDL372" | jq '.items|length')"
+  # Jawabannya hilang, kirimannya diulang persis tanpa kunci: baris barunya belum
+  # dikenal layar itu, jadi ditolak dan porsinya tak masuk dua kali.
+  U372=$(simpan372 "$TAMBAH372" | jq -r '.kode // ""')
+  cek "§372 …kiriman yang sama diulang → baris_bill_tak_bisa_dihapus, isinya tetap ($ST372)" "V == 1" \
+    "$([ "$U372" = baris_bill_tak_bisa_dihapus ] && api "$REISS105" GET "/open-bill/$BIDL372" | isi372 "$JADI372" || echo 0)"
+  # Klien lama tak menyebut id barisnya; pasangannya dicari per menu.
+  bill372 1 $ST372
+  cek "§372 klien lama tanpa id baris → sama ($ST372)" "V == 1" \
+    "$(simpan372 "{\"menu_id\":\"$M336\",\"qty\":2}" | isi372 "[[\"$ST372\",1,null,null,10000],[\"dikerjakan\",1,null,null,10000]]")"
+  bill372 1 $ST372
+  cek "§372 yang ditambahkan itu dibungkus → hanya ia yang dimasak, tanpa baris 0 porsi ($ST372)" "V == 1" \
+    "$(simpan372 "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":1},{\"pisah_dari\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":1,\"dine_in_override\":false}" \
+       | isi372 "[[\"$ST372\",1,null,null,10000],[\"dikerjakan\",1,false,null,10000]]")"
+  # Yang ditutup dua porsi, dibagi ke baris asal dan pecahannya; yang ketiga baru.
+  bill372 2 $ST372
+  cek "§372 dipecah (sebagian dibungkus) sekaligus ditambah → hanya lebihnya yang dimasak ($ST372)" "V == 1" \
+    "$(simpan372 "{\"pisah_dari\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":2,\"dine_in_override\":false},{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":1}" \
+       | isi372 "[[\"$ST372\",1,null,null,10000],[\"$ST372\",1,false,null,10000],[\"dikerjakan\",1,false,null,10000]]")"
+done
+bill372 1
+cek "§372 PASANGAN: baris yang masih dikerjakan membesar di tempat" "V == 1" \
+  "$(simpan372 "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":3}" | isi372 '[["dikerjakan",3,null,null,10000]]')"
+
+# PUT BERKUNCI: jawabannya hilang, lalu diulang. Barisnya sudah dipisah server
+# dan layarnya belum tahu, jadi kiriman kedua tak boleh menulis apa pun.
+uuid372() { cat /proc/sys/kernel/random/uuid; }
+bill372 1 selesai; KU372=$(uuid372)
+JADI372='[["selesai",1,null,null,10000],["dikerjakan",1,null,null,10000]]'
+TAMBAH372="{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":2}"
+simpan372 "$TAMBAH372" "$KU372" > /dev/null
+cek "§372 PUT berkunci diulang → 200 berisi bill yang sekarang, porsinya tak dobel" "V == 1" \
+  "$(simpan372 "$TAMBAH372" "$KU372" | isi372 "$JADI372")"
+cek "§372 …kunci yang sama dengan isi lain → tetap tak menulis apa pun" "V == 1" \
+  "$(simpan372 "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":9}" "$KU372" | isi372 "$JADI372")"
+bill372 1
+L372=$(simpan372 "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":2}" "$KU372" | jq -r '.error // ""')
+cek "§372 …kuncinya sudah dipakai untuk bill lain → ditolak, bukan 200 yang tak menyimpan apa-apa" "V == 1" \
+  "$(grep -q "kunci baru" <<<"$L372" && api "$REISS105" GET "/open-bill/$BIDL372" | isi372 '[["dikerjakan",1,null,null,10000]]' || echo 0)"
+# Kunci pembuatan bill juga bukan kunci perubahannya.
+KP372=$(uuid372)
+BP372=$(api "$REISS105" POST /open-bill "{\"customer_nama\":\"Tamu 372 lagi\",\"client_ref\":\"$KP372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")
+SISA372="$SISA372 $(jq -r '.id // ""' <<<"$BP372")"
+cek "§372 …kunci POST dipakai lagi untuk PUT → 400" "V == 400" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$(jq -r '.id' <<<"$BP372")" "{\"client_ref\":\"$KP372\",\"items\":[{\"id\":\"$(jq -r '.items[0].id' <<<"$BP372")\",\"menu_id\":\"$M336\",\"qty\":2}]}")"
+cek "§372 …dan sebaliknya: kunci PUT dipakai untuk membuat bill → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /open-bill "{\"customer_nama\":\"Tamu 372 lagi\",\"client_ref\":\"$KU372\",\"items\":[{\"menu_id\":\"$M336\",\"qty\":1}]}")"
+# Yang ditolak bukan yang tersimpan: kuncinya lepas lagi.
+bill372 1 selesai; KT372=$(uuid372)
+D372=$(api "$REISS105" PUT "/open-bill/$BIDL372" "{\"client_ref\":\"$KT372\",\"items\":[{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":2}]}" | jq -r '.kode // ""')
+cek "§372 …kiriman berkunci yang DITOLAK boleh diperbaiki dengan kunci yang sama" "V == 1" \
+  "$([ "$D372" = baris_bill_tak_bisa_dihapus ] && simpan372 "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":2}" "$KT372" | isi372 "$JADI372" || echo 0)"
+api "$REISS105" DELETE "/open-bill/$BIDL372" "{$IZIN_BATAL}" > /dev/null
+cek "§372 …diulang sesudah bill-nya dibatalkan → bill_sudah_ditutup" "V == 1" \
+  "$(simpan372 "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":2}" "$KT372" | jq '(.kode=="bill_sudah_ditutup" and .sudah_dibayar==false)|if . then 1 else 0 end')"
+# Layar yang sudah tahu mengirim porsi tambahannya tanpa id. Perangkat lain baru
+# saja menambah menu yang sama: punyanya tak boleh tertimpa tanpa suara.
+bill372 1 selesai
+simpan372 "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":1},{\"menu_id\":\"$M336\",\"qty\":1,\"catatan\":\"perangkat A\"}" "$(uuid372)" > /dev/null
+TB372=$(simpan372 "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":1},{\"menu_id\":\"$M336\",\"qty\":1,\"catatan\":\"perangkat B\"}" "$(uuid372)" | jq -r '.kode // ""')
+cek "§372 …baris baru berkunci tak menimpa yang baru ditambahkan perangkat lain" "V == 1" \
+  "$([ "$TB372" = baris_bill_tak_bisa_dihapus ] && api "$REISS105" GET "/open-bill/$BIDL372" | isi372 '[["selesai",1,null,null,10000],["dikerjakan",1,null,"perangkat A",10000]]' || echo 0)"
+
+# LANGSUNG DIBAYAR dari layar yang belum tahu masakannya selesai.
+bayar372() { # <baris M336> → penjualan bill itu; tunai pas
+  api "$REISS105" POST /penjualan "{\"metode_bayar\":\"tunai\",\"open_bill_id\":\"$BIDL372\",\"items\":[$1,{\"menu_id\":\"$MENU228\",\"qty\":1,\"open_bill_item_id\":\"$ITL372\"}]}"
+}
+# Baris M336 di penjualannya: [status, porsi, harga, dine-in].
+jual372() { jq --arg m "$M336" --argjson mau "$1" '([(.items // [])[]|select(.menuId==$m)|[.pesananStatus,.qty,.hargaSatuan,.isDineIn]]|sort) == ($mau|sort)|if . then 1 else 0 end'; }
+bill372 1 selesai
+api "$OWNER" PUT "/menu/$M336" '{"harga_jual":12000}' > /dev/null
+J372=$(bayar372 "{\"menu_id\":\"$M336\",\"qty\":3,\"is_dine_in\":true,\"open_bill_item_id\":\"$ITB372\"}")
+api "$OWNER" PUT "/menu/$M336" '{"harga_jual":10000}' > /dev/null
+cek "§372 dibayar dengan porsi tambahan pada baris selesai → porsinya baris sendiri untuk dapur, harga terkuncinya sama" "V == 1" \
+  "$(jual372 '[["selesai",1,10000,true],["dikerjakan",2,10000,true]]' <<<"$J372")"
+cek "§372 …dan papan dapur menayangkannya sebagai pekerjaan baru" "V == 1" \
+  "$(api "$REISS105" GET /pesanan | jq --arg s "$(jq -r '.sale.id // ""' <<<"$J372")" --arg n "$(jq -r --arg m "$M336" '[(.items // [])[]|select(.menuId==$m)][0].menuNama // ""' <<<"$J372")" \
+     '([.[]|select(.id==$s)][0].items // []|[.[]|select(.nama==$n and .status=="dikerjakan")|.qty]) == [2]|if . then 1 else 0 end')"
+# Aplikasi HP memecah porsi saat membayar: dua item, satu baris bill.
+bill372 3 selesai
+cek "§372 dibayar terpecah (satu dibungkus) tanpa tambahan → semuanya tetap selesai" "V == 1" \
+  "$(bayar372 "{\"menu_id\":\"$M336\",\"qty\":1,\"is_dine_in\":false,\"open_bill_item_id\":\"$ITB372\"},{\"menu_id\":\"$M336\",\"qty\":2,\"is_dine_in\":true,\"open_bill_item_id\":\"$ITB372\"}" \
+     | jual372 '[["selesai",1,10000,false],["selesai",2,10000,true]]')"
+bill372 1
+cek "§372 PASANGAN: dibayar dengan tambahan pada baris yang masih dikerjakan → satu baris" "V == 1" \
+  "$(bayar372 "{\"menu_id\":\"$M336\",\"qty\":3,\"is_dine_in\":true,\"open_bill_item_id\":\"$ITB372\"}" | jual372 '[["dikerjakan",3,10000,true]]')"
+
+# Tes peramban berjalan di database ini juga, dan tiap bill yang tertinggal
+# terbuka memakan tempat di keranjang kasir yang tingginya ia ukur.
+for bid372 in $SISA372; do api "$REISS105" DELETE "/open-bill/$bid372" "{$IZIN_BATAL}" > /dev/null; done
+cek "§372 …bill ujinya dibereskan: tak ada yang tertinggal terbuka" "V == 0" \
+  "$(api "$REISS105" GET /open-bill | jq '[.[]|select((.customer_nama // "")|test("^(Tamu 372 lagi|Uji 317 batal)$"))]|length')"
+
+echo "── §376 Selesai di papan dapur hanya mengenai porsi yang terlihat di sana ──"
+# Papan menyegarkan diri tiap 15 detik. Di sela itu kasir bisa menambah porsi
+# menu yang masih dimasak, dan barisnya membesar di tempat. Sampai 2026-12-25
+# satu ketukan Selesai menutup semuanya: tambahannya ditagih, tak pernah dimasak
+# (UAT 2026-12-24, lanjutan temuan 6). Papan kini menyebut porsi yang ia lihat;
+# selebihnya tetap pekerjaan, di baris sendiri.
+SISA372=""
+baris376() { api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$1/status" "{\"status\":\"selesai\"${2:+,\"porsi_terlihat\":$2}}"; }
+kartu376() { api "$REISS105" POST "/pesanan/open_bill/$BIDL372/status" "{\"status\":\"selesai\"${1:+,\"baris_terlihat\":$1}}"; }
+bill376() { api "$REISS105" GET "/open-bill/$BIDL372"; }
+papan376() { api "$REISS105" GET /pesanan | jq --arg b "$BIDL372" '[.[]|select(.id==$b)][0] // {}'; }
+isian376() { echo "{\"id\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":$1${2:-}}"; }
+
+bill372 1
+api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$ITB372/sajian" '{"takeaway":true}' > /dev/null
+simpan372 "$(isian376 3 ',"catatan":"pedas"')" > /dev/null
+api "$OWNER" PUT "/menu/$M336" '{"harga_jual":12000}' > /dev/null
+BON376=$(bon372); R376=$(baris376 "$ITB372" 1); Y376=$(jq -r '.porsi_baru[0].id // ""' <<<"$R376")
+api "$OWNER" PUT "/menu/$M336" '{"harga_jual":10000}' > /dev/null
+JADI376='[["selesai",1,null,"pedas",10000],["dikerjakan",2,null,"pedas",10000]]'
+cek "§376 dapur melihat 1 dari 3 porsi → yang 1 selesai, yang 2 tetap pekerjaan; harga & catatannya ikut" "V == 1" \
+  "$(bill376 | isi372 "$JADI376")"
+cek "§376 …jawabannya menyebut porsi yang belum dimasak, dan kartunya belum selesai" "V == 1" \
+  "$(jq '(.status=="selesai" and .kartu_status=="dikerjakan" and ([(.porsi_baru // [])[]|[.qty,(.nama|length)>0]]==[[2,true]]))|if . then 1 else 0 end' <<<"$R376")"
+cek "§376 …di papan: baru masuk, belum disentuh siapa pun, tetap bertanda bawa pulang" "V == 1" \
+  "$(papan376 | jq --arg x "$ITB372" --arg y "$Y376" '(.items // []) as $i|(([$i[]|select(.id==$y)|[.status,.qty,.sajian_takeaway,.status_oleh,.status_pada]]==[["dikerjakan",2,true,null,null]]) and ([$i[]|select(.id==$y).masuk_pada][0] > [$i[]|select(.id==$x).masuk_pada][0]))|if . then 1 else 0 end')"
+cek "§376 …tagihannya tetap 3 porsi" "V == 0" "$(( $(bon372) - BON376 ))"
+cek "§376 …riwayatnya menyebut berapa yang selesai" "V == 1" \
+  "$(api "$REISS105" GET "/pesanan/open_bill/$BIDL372/log" | jq '[.[]|select(.aksi=="Ditandai selesai (1 dari 3 porsi)" and .item_nama!=null)]|length')"
+cek "§376 …papan lain yang sama terlambatnya menekan lagi → yang belum dimasak tak ikut tertutup" "V == 1" \
+  "$(baris376 "$ITB372" 1 | jq -e '.porsi_baru==[]' > /dev/null && bill376 | isi372 "$JADI376" || echo 0)"
+baris376 "$ITL372" 1 > /dev/null
+cek "§376 …sesudah yang 2 itu juga selesai, barulah kartunya selesai" "V == 1" \
+  "$(baris376 "${Y376:-$ITL372}" 2 | jq '(.kartu_status=="selesai" and .porsi_baru==[])|if . then 1 else 0 end')"
+
+for LIHAT376 in 2 5; do
+  bill372 2
+  cek "§376 PASANGAN: tersimpan 2, terlihat $LIHAT376 → barisnya selesai utuh" "V == 1" \
+    "$(baris376 "$ITB372" "$LIHAT376" > /dev/null; bill376 | isi372 '[["selesai",2,null,null,10000]]')"
+done
+bill372 1; simpan372 "$(isian376 3)" > /dev/null
+cek "§376 aplikasi lama tak menyebut porsinya → seperti dulu, seluruh barisnya" "V == 1" \
+  "$(baris376 "$ITB372" > /dev/null; bill376 | isi372 '[["selesai",3,null,null,10000]]')"
+bill372 1; simpan372 "$(isian376 3)" > /dev/null
+api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$ITB372/status" "{\"status\":\"batal\",$IZIN_BATAL}" > /dev/null
+cek "§376 kasir membatalkan barisnya sebelum papannya berubah → porsi yang batal tak jadi pekerjaan baru" "V == 0" \
+  "$(baris376 "$ITB372" 1 > /dev/null; bill376 | jq --arg l "$ITL372" '[.items[]|select(.id!=$l and .pesanan_status=="dikerjakan")]|length')"
+
+BA376=$(api "$REISS105" POST /open-bill "$(jq -nc --arg m "$M312" --arg pd "$A_PEDAS" --arg mi "$A_MIE" \
+  '{customer_nama:"Tamu 372 lagi", items:[{menu_id:$m,qty:1,addons:[{id:$pd,jumlah:1},{id:$mi,jumlah:2}]}]}')")
+BIDL372=$(jq -r '.id // ""' <<<"$BA376"); SISA372="$SISA372 $BIDL372"; ITA376=$(jq -r '.items[0].id // ""' <<<"$BA376")
+api "$REISS105" PUT "/open-bill/$BIDL372" "{\"items\":[{\"id\":\"$ITA376\",\"menu_id\":\"$M312\",\"qty\":2}]}" > /dev/null
+baris376 "$ITA376" 1 > /dev/null
+cek "§376 add-on-nya ikut ke porsi yang belum dimasak" "V == 1" \
+  "$(bill376 | jq '[["Extra mie",2],["Pedas",1]] as $a|([.items[]|[.pesanan_status,.qty,.harga_satuan,([.addons[]|[.nama,.jumlah]]|sort)]]|sort)==[["dikerjakan",1,21000,$a],["selesai",1,21000,$a]]|if . then 1 else 0 end')"
+
+# TOMBOL KARTU: papannya menampilkan dua baris, kasir menambah satu porsi dan
+# satu pesanan yang belum pernah tampil di sana.
+bill372 1
+simpan372 "$(isian376 2),{\"menu_id\":\"$M336\",\"qty\":4,\"catatan\":\"menyusul\"}" > /dev/null
+K376=$(kartu376 "[{\"id\":\"$ITB372\",\"qty\":1},{\"id\":\"$ITL372\",\"qty\":1}]")
+cek "§376 tombol kartu: hanya yang terlihat; porsi dan pesanan yang menyusul tetap pekerjaan" "V == 1" \
+  "$(bill376 | isi372 '[["selesai",1,null,null,10000],["dikerjakan",1,null,null,10000],["dikerjakan",4,null,"menyusul",10000]]')"
+cek "§376 …jawabannya menyebut keduanya, dan kartunya belum selesai" "V == 1" \
+  "$(jq '(.status=="dikerjakan" and ([(.porsi_baru // [])[].qty]|sort)==[1,4])|if . then 1 else 0 end' <<<"$K376")"
+cek "§376 …baris lain yang terlihat ikut selesai" "V == 1" \
+  "$(bill376 | jq --arg i "$ITL372" '[.items[]|select(.id==$i and .pesanan_status=="selesai")]|length')"
+cek "§376 aplikasi lama tanpa daftar → seperti dulu, seluruh kartunya selesai" "V == 1" \
+  "$(kartu376 | jq '(.status=="selesai" and .porsi_baru==[])|if . then 1 else 0 end')"
+bill372 1 batal
+kartu376 "[{\"id\":\"$ITB372\",\"qty\":1},{\"id\":\"$ITL372\",\"qty\":1}]" > /dev/null
+cek "§376 tombol kartu dari papan terlambat tak menghidupkan yang sudah dibatalkan" "V == 1" \
+  "$(bill376 | isi372 '[["batal",1,null,null,10000]]')"
+
+bill372 1; T376=0
+tolak376() { # <ujung jalur> <badan>
+  if [ "$(status_code_body "$REISS105" POST "/pesanan/open_bill/$BIDL372$1" "$2")" = 400 ]; then T376=$((T376+1)); else echo "    diterima: $1 $2"; fi
+}
+tolak376 "/item/$ITB372/status" '{"status":"dikerjakan","porsi_terlihat":1}'
+tolak376 "/item/$ITB372/status" '{"status":"selesai","porsi_terlihat":0}'
+tolak376 "/item/$ITB372/status" '{"status":"selesai","porsi_terlihat":0.001}'
+tolak376 "/item/$ITB372/status" '{"status":"selesai","porsi_terlihat":"1"}'
+tolak376 "/item/$ITB372/status" '{"status":"selesai","baris_terlihat":[]}'
+tolak376 "/status" '{"status":"selesai","porsi_terlihat":1}'
+tolak376 "/status" "{\"status\":\"batal\",\"baris_terlihat\":[],$IZIN_BATAL}"
+tolak376 "/status" "{\"status\":\"selesai\",\"baris_terlihat\":[{\"id\":\"$ITB372\"}]}"
+cek "§376 isian yang salah tempat atau salah bentuk → 400, tak ada yang tertulis" "V == 8" \
+  "$(bill376 | isi372 '[["dikerjakan",1,null,null,10000]]' | grep -q 1 && echo "$T376" || echo 0)"
+
+# LAYAR KASIR YANG DIBUKA SEBELUM DAPURNYA MENEKAN SELESAI. Di sana barisnya
+# masih satu, dua porsi; sisa yang dipisah dapur belum ia kenal.
+pisah376() { # [status sisanya] → X 1 porsi selesai, Y 1 porsi dikerjakan (atau statusnya)
+  local izin=""; bill372 1; simpan372 "$(isian376 2)" > /dev/null
+  Y376=$(baris376 "$ITB372" 1 | jq -r '.porsi_baru[0].id // ""')
+  if [ "${1:-}" = batal ]; then izin=",$IZIN_BATAL"; fi
+  if [ -n "${1:-}" ]; then api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/${Y376:-$ITL372}/status" "{\"status\":\"$1\"$izin}" > /dev/null; fi
+}
+SATU376='["selesai",1,null,null,10000],["dikerjakan",1,null,null,10000]'
+pisah376
+cek "§376 kasir menyimpan ulang dua porsi yang sama → 200, tak ada yang berubah" "V == 1" \
+  "$(simpan372 "$(isian376 2)" | isi372 "[$SATU376]")"
+cek "§376 …menambah satu lagi → satu pekerjaan baru, bukan dua" "V == 1" \
+  "$(simpan372 "$(isian376 3)" | isi372 "[$SATU376,[\"dikerjakan\",1,null,null,10000]]")"
+pisah376
+cek "§376 …mengubah catatannya → sampai ke porsi yang belum dimasak juga" "V == 1" \
+  "$(simpan372 "$(isian376 2 ',"catatan":"tanpa bawang"')" | isi372 '[["selesai",1,null,"tanpa bawang",10000],["dikerjakan",1,null,"tanpa bawang",10000]]')"
+pisah376
+cek "§376 …membungkus satu → yang dibungkus yang belum dimasak" "V == 1" \
+  "$(simpan372 "{\"pisah_dari\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":1,\"dine_in_override\":false},$(isian376 1)" | isi372 '[["selesai",1,null,null,10000],["dikerjakan",1,false,null,10000]]')"
+bill372 1; simpan372 "$(isian376 3)" > /dev/null; baris376 "$ITB372" 1 > /dev/null
+cek "§376 …membungkus satu dari tiga → sisanya terbagi: satu dibungkus, satu di piring, porsinya tetap tiga" "V == 1" \
+  "$(simpan372 "{\"pisah_dari\":\"$ITB372\",\"menu_id\":\"$M336\",\"qty\":1,\"dine_in_override\":false},$(isian376 2)" | isi372 "[$SATU376,[\"dikerjakan\",1,false,null,10000]]")"
+pisah376
+cek "§376 …mengurangi jadi satu → tetap ditolak: yang belum dimasak dibatalkan lewat papan" "V == 1" \
+  "$(simpan372 "$(isian376 1)" | jq -e '.kode=="baris_bill_tak_bisa_dihapus"' > /dev/null && bill376 | isi372 "[$SATU376]" || echo 0)"
+pisah376 batal
+cek "§376 …sisanya sudah dibatalkan dapur → 200, tetap batal dan tak dimasak lagi" "V == 1" \
+  "$(simpan372 "$(isian376 2)" | isi372 '[["selesai",1,null,null,10000],["batal",1,null,null,10000]]')"
+
+bayar376() { bayar372 "{\"menu_id\":\"$M336\",\"qty\":$1,\"is_dine_in\":true,\"open_bill_item_id\":\"$ITB372\"}"; }
+pisah376 selesai
+cek "§376 dibayar dari layar itu, keduanya sudah selesai → dapur tak disuruh memasak lagi" "V == 1" \
+  "$(bayar376 2 | jual372 '[["selesai",1,10000,true],["selesai",1,10000,true]]')"
+pisah376
+cek "§376 …sisanya masih dimasak dan kasir menambah satu → dua pekerjaan, satu yang selesai" "V == 1" \
+  "$(bayar376 3 | jual372 '[["selesai",1,10000,true],["dikerjakan",1,10000,true],["dikerjakan",1,10000,true]]')"
+pisah376 batal
+cek "§376 …sisanya dibatalkan dapur → tak ditagihkan: 409 baris_dibatalkan" "V == 1" \
+  "$(bayar376 2 | jq '(.sebab=="baris_dibatalkan")|if . then 1 else 0 end')"
+
+# BERSAMAAN. Siapa pun yang lebih dulu, hasilnya sama; dan urutan kuncinya satu
+# (cabang → bill → baris). Dulu keduanya bisa saling menunggu, dan salah satunya
+# dijawab "Terjadi kesalahan pada server".
+J376=$(mktemp -d); BAIK376=0; for i in $(seq 1 12); do
+  bill372 1
+  simpan372 "$(isian376 2)" > "$J376/kasir" &
+  if [ $((i % 2)) = 0 ]; then kartu376 "[{\"id\":\"$ITB372\",\"qty\":1}]"; else baris376 "$ITB372" 1; fi > "$J376/dapur" & wait
+  if [ "$(isi372 "[$SATU376]" <<<"$(bill376)")" = 1 ] && jq -e '.ok' "$J376/dapur" > /dev/null && jq -e '.items' "$J376/kasir" > /dev/null
+  then BAIK376=$((BAIK376+1)); else echo "    putaran $i: $(head -c 160 "$J376/kasir") | $(head -c 160 "$J376/dapur")"; fi
+done
+cek "§376 kasir menambah TEPAT saat dapur menekan Selesai (sajian & kartu bergantian), 12 kali → selalu satu selesai, satu pekerjaan" "V == 12" "$BAIK376"
+BAIK376=0; for i in $(seq 1 8); do
+  bill372 1; simpan372 "$(isian376 2)" > /dev/null
+  baris376 "$ITB372" 1 > "$J376/a" & baris376 "$ITB372" 1 > "$J376/b" & wait
+  if [ "$(isi372 "[$SATU376]" <<<"$(bill376)")" = 1 ]; then BAIK376=$((BAIK376+1)); else echo "    putaran $i: $(cat "$J376/a" "$J376/b")"; fi
+done
+cek "§376 dua papan menekan bersamaan, 8 kali → sisanya hanya satu" "V == 8" "$BAIK376"
+BAIK376=0; for i in $(seq 1 8); do
+  bill372 1
+  bayar376 1 > "$J376/bayar" & status_code_body "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$ITB372/status" '{"status":"selesai","porsi_terlihat":1}' > "$J376/dapur" & wait
+  # 200 = tercatat, jadi harus ikut ke penjualannya; kalau tidak, dapurnya harus tahu (409).
+  case "$(cat "$J376/dapur")" in
+    200) MAU376='[["selesai",1,10000,true]]' ;; 409) MAU376='[["dikerjakan",1,10000,true]]' ;; *) MAU376='[]' ;;
+  esac
+  if [ "$(jual372 "$MAU376" < "$J376/bayar")" = 1 ]; then BAIK376=$((BAIK376+1)); else echo "    putaran $i: dapur $(cat "$J376/dapur"), $(head -c 200 "$J376/bayar")"; fi
+done
+cek "§376 dibayar TEPAT saat dapur menekan Selesai, 8 kali → tandanya ikut ke penjualan, atau dapurnya diberi tahu" "V == 8" "$BAIK376"
+BAIK376=0; for i in $(seq 1 8); do
+  bill372 1
+  status_code_body "$REISS105" DELETE "/open-bill/$BIDL372" "{$IZIN_BATAL}" > "$J376/hapus" & status_code_body "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$ITB372/status" '{"status":"selesai","porsi_terlihat":1}' > "$J376/dapur" & wait
+  if grep -q "^200$" "$J376/hapus" && grep -Eq "^(200|409)$" "$J376/dapur"; then BAIK376=$((BAIK376+1)); else echo "    putaran $i: hapus $(cat "$J376/hapus"), dapur $(cat "$J376/dapur")"; fi
+done
+cek "§376 bill dibatalkan TEPAT saat dapur menekan Selesai, 8 kali → tak pernah galat server" "V == 8" "$BAIK376"
+rm -rf "$J376"
+
+for bid372 in $SISA372; do api "$REISS105" DELETE "/open-bill/$bid372" "{$IZIN_BATAL}" > /dev/null; done
+cek "§376 …bill ujinya dibereskan: tak ada yang tertinggal terbuka" "V == 0" \
+  "$(api "$REISS105" GET /open-bill | jq '[.[]|select(.customer_nama=="Tamu 372 lagi")]|length')"
+
+echo "── §377 Urutan sajian di kartu dapur tetap, apa pun yang ditandai ──"
+# Kedua kueri papan dulu tak menyebut urutan, jadi baris yang baru ditandai pindah
+# ke bawah dan sajian berikutnya naik ke tempatnya. Ketukan kedua pada Selesai
+# lalu menutup sajian yang belum dimasak: 12 dari 12 di web (terukur 2026-12-25;
+# UAT 2026-12-24, lanjutan temuan 6). Urutannya kini urutan kasir memesannya.
+#
+# Enam baris menu yang sama, dibedakan catatannya dan sengaja tak berabjad. Jam
+# masuknya persis sama dan id-nya acak, jadi mengurutkan menurut salah satunya
+# saja hanya lolos sekali dari 720.
+SISA372=""
+MAU377=cafbed; SUSUL377=kgjhi # susulannya sama: hanya lolos sekali dari 120
+baris377() { # <huruf-huruf> → isi pesanannya, sebaris per huruf
+  jq -nc --arg m "$M336" --arg h "$1" '[$h|explode[]|[.]|implode|{menu_id:$m,qty:1,catatan:.}]'
+}
+urut377() { jq -r '[(.items // [])[]|.catatan // "?"]|join("")'; }
+huruf377() { grep -oE ' \* [a-k] *$' | tr -dc 'a-k'; } # catatan di slip dapur, dari atas ke bawah
+papan377() { api "$REISS105" GET /pesanan | jq --arg b "$1" '[.[]|select(.id==$b)][0] // {}'; }
+B377=$(api "$REISS105" POST /open-bill "{\"customer_nama\":\"Tamu 377\",\"items\":$(baris377 $MAU377)}")
+BIDL372=$(jq -r '.id // ""' <<<"$B377"); SISA372="$BIDL372"
+id377() { jq -r --arg c "$1" '[.items[]|select(.catatan==$c)][0].id // ""' <<<"$B377"; }
+# Satu tombol papan, lalu urutannya dibaca lagi di papan DAN di bill kasir.
+TETAP377=0; tekan377() { # <huruf> <status|sajian> <badan>
+  api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$(id377 "$1")/$2" "$3" > /dev/null
+  local p k; p=$(papan377 "$BIDL372" | urut377); k=$(bill376 | urut377)
+  if [ "$p" = "$MAU377" ] && [ "$k" = "$MAU377" ]; then TETAP377=$((TETAP377+1)); else echo "    $1 $2 → papan $p, kasir $k"; fi
+}
+cek "§377 kartunya memakai urutan kasir" "V == 1" "$([ "$(papan377 "$BIDL372" | urut377)" = "$MAU377" ] && echo 1 || echo 0)"
+tekan377 f status '{"status":"selesai","porsi_terlihat":1}'
+tekan377 c status '{"status":"selesai"}'
+tekan377 f status '{"status":"dikerjakan"}'
+tekan377 e sajian '{"takeaway":true}'
+tekan377 a status "{\"status\":\"batal\",$IZIN_BATAL}"
+tekan377 a status '{"status":"dikerjakan"}'
+cek "§377 enam tombol papan, dan tak satu pun menggeser sajiannya: di papan maupun di bill kasir" "V == 6" "$TETAP377"
+
+# Yang menyusul selalu di bawah: pesanan baru dari kasir, lalu sisa porsi yang
+# dipisah tombol Selesai (§376).
+api "$REISS105" PUT "/open-bill/$BIDL372" "$(jq -c --argjson b "$(baris377 $SUSUL377)" '{items:(([.items[]|{id,menu_id,qty:(if .catatan=="b" then 3 else .qty end),catatan}]|reverse)+$b)}' <<<"$B377")" > /dev/null
+cek "§377 pesanan yang menyusul ada di bawah, walau layar kasirnya mengirim barisnya terbalik" "V == 1" \
+  "$([ "$(papan377 "$BIDL372" | urut377)" = "${MAU377}${SUSUL377}" ] && echo 1 || echo 0)"
+baris376 "$(id377 b)" 1 > /dev/null
+cek "§377 …dan porsi yang belum terlihat dapur ada di bawahnya lagi" "V == 1" \
+  "$([ "$(papan377 "$BIDL372" | urut377)" = "${MAU377}${SUSUL377}b" ] && echo 1 || echo 0)"
+
+# Dibayar: kartunya berganti dari bill ke penjualan, urutannya tidak.
+bayar377() { api "$REISS105" POST /penjualan "$1" | jq -r '.sale.id // ""'; }
+J377=$(bayar377 "$(bill376 | jq -c --arg b "$BIDL372" '{metode_bayar:"tunai",open_bill_id:$b,items:[.items[]|{menu_id,qty,catatan,open_bill_item_id:.id}]}')")
+cek "§377 sesudah dibayar: urutan yang sama" "V == 1" \
+  "$([ "$(papan377 "$J377" | urut377)" = "${MAU377}${SUSUL377}b" ] && echo 1 || echo 0)"
+L377=$(bayar377 "{\"metode_bayar\":\"tunai\",\"items\":$(baris377 $MAU377)}")
+for S377 in "$J377:${MAU377}${SUSUL377}b" "$L377:$MAU377"; do
+  KARTU377=$(papan377 "${S377%%:*}"); TETAP377=0
+  for i in 4 1 0; do
+    api "$REISS105" POST "/pesanan/penjualan/${S377%%:*}/item/$(jq -r ".items[$i].id // \"\"" <<<"$KARTU377")/status" "{\"status\":\"$([ $i = 0 ] && echo dikerjakan || echo selesai)\"}" > /dev/null
+    # Struk yang dibuka ulang menyebut sajiannya dalam urutan kartunya.
+    if [ "$(papan377 "${S377%%:*}" | urut377) $(api "$REISS105" GET "/penjualan/${S377%%:*}" | urut377)" = "${S377##*:} ${S377##*:}" ]; then TETAP377=$((TETAP377+1)); fi
+  done
+  cek "§377 kartu yang sudah dibayar (${S377##*:}): tiga tombol, urutannya tetap, di papan maupun di struknya" "V == 3" "$TETAP377"
+  cek "§377 …slip dapur yang dicetak ulang juga" "V == 1" \
+    "$([ "$(api "$REISS105" GET "/penjualan/${S377%%:*}/slip" | jq -r '.teks // ""' | huruf377)" = "${S377##*:}" ] && echo 1 || echo 0)"
+done
+
+for bid372 in $SISA372; do api "$REISS105" DELETE "/open-bill/$bid372" "{$IZIN_BATAL}" > /dev/null; done
+cek "§377 …bill ujinya dibereskan: tak ada yang tertinggal terbuka" "V == 0" \
+  "$(api "$REISS105" GET /open-bill | jq '[.[]|select(.customer_nama=="Tamu 377")]|length')"
+
+echo "── §378 Dua perangkat, satu bill: layar yang basi ditolak sebelum menimpa ──"
+# Terukur 2026-12-26: perangkat lain menambah 1 porsi "pedas" ke sebuah bill, lalu
+# HP yang layarnya belum memuat ulang menambah 1 porsi juga. Dijawab 200, dan
+# bill-nya berisi SATU porsi tanpa catatan: tambahan dari HP dipasangkan ke baris
+# perangkat lain itu. Catatan sajian dan nama tamu yang diganti di sana pun
+# kembali ke isi lamanya (UAT 2026-12-24, lanjutan temuan 6).
+#
+# `GET` kini membawa `sidik`. `PUT` yang mengirimnya balik ditolak 409
+# `bill_berubah` bila bill-nya sudah lain, sebelum satu baris pun ditulis.
+SISA372=""
+bill378() { # [porsi M336] → bill baru: 1 MENU228 + M336. B378 = bill seperti dimuat kedua layar
+  B378=$(api "$REISS105" POST /open-bill "{\"customer_nama\":\"Tamu 378\",\"items\":[{\"menu_id\":\"$MENU228\",\"qty\":1},{\"menu_id\":\"$M336\",\"qty\":${1:-1}}]}")
+  BIDL372=$(jq -r '.id // ""' <<<"$B378"); SISA372="$SISA372 $BIDL372"
+}
+# Yang dikirim sebuah layar: semua baris bill SAAT DIMUAT dengan id-nya, <ubah>
+# diterapkan ke tiap baris, lalu <tambahan> tanpa id.
+baris378() { jq -c --arg m "$M336" --argjson t "$3" "([.items[]|{id,menu_id,qty,catatan,dine_in_override}|$2])+\$t" <<<"$1"; }
+# HP baru: sidik bill saat dimuat + kunci kiriman. Web dan HP lama: barisnya saja.
+hp378() { jq -c --argjson i "$(baris378 "$1" "$2" "$3")" --arg k "$(uuid372)" "{sidik,client_ref:\$k,items:\$i}${4:+ + $4}" <<<"$1"; } # <bill> <ubah> <tambahan> [kunci lain]
+lama378() { jq -c -n --argjson i "$(baris378 "$1" "$2" "$3")" "{items:\$i}${4:+ + $4}"; }
+t378() { jq -c -n --arg m "$1" --arg c "${2:-}" '[{menu_id:$m,qty:1}+(if $c=="" then {} else {catatan:$c} end)]'; } # <menu> [catatan]
+ubah378() { api "$REISS105" PUT "/open-bill/$BIDL372" "$1"; }
+muat378() { api "$REISS105" GET "/open-bill/$BIDL372"; }
+# Isi bill yang terbaca: nama tamu, lalu tiap baris [M336 atau lainnya, porsi, catatan, status].
+rupa378() { jq -c --arg m "$M336" '[.customer_nama,([(.items // [])[]|[(if .menu_id==$m then "M" else "L" end),.qty,(.catatan // ""),.pesanan_status]]|sort)]'; }
+cocok378() { [ "$(rupa378)" = "$1" ] && echo 1 || echo 0; }
+isi378() { muat378 | cocok378 "$1"; }
+kode378() { jq -r --arg k "$1" 'if .kode==$k then 1 else 0 end'; }
+UBAH_PORSI378='if .menu_id==$m then .qty=QTY else . end'
+
+# Kasus yang dilaporkan: dua layar menambah menu yang sama.
+bill378
+ubah378 "$(lama378 "$B378" . "$(t378 "$M336" pedas)")" > /dev/null
+T378=$(ubah378 "$(hp378 "$B378" . "$(t378 "$M336")")")
+cek "§378 HP berlayar basi menambah menu yang sama → ditolak dengan kode bill_berubah" "V == 1" "$(kode378 bill_berubah <<<"$T378")"
+cek "§378 …dan porsi 'pedas' dari perangkat lain utuh, tak ada yang ditulis" "V == 1" \
+  "$(isi378 '["Tamu 378",[["L",1,"","dikerjakan"],["M",1,"","dikerjakan"],["M",1,"pedas","dikerjakan"]]]')"
+cek "§378 …dijawab 409, dan kiriman basi yang diulang tak pernah lolos" "V == 409" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BIDL372" "$(hp378 "$B378" . "$(t378 "$M336")")")"
+S378=$(muat378)
+J378=$(ubah378 "$(hp378 "$S378" . "$(t378 "$M336")")")
+cek "§378 dimuat ulang lalu disimpan lagi → tambahannya masuk sebagai baris sendiri" "V == 1" \
+  "$(cocok378 '["Tamu 378",[["L",1,"","dikerjakan"],["M",1,"","dikerjakan"],["M",1,"","dikerjakan"],["M",1,"pedas","dikerjakan"]]]' <<<"$J378")"
+cek "§378 …dan sidik di jawaban simpanannya sama dengan yang dibawa GET berikutnya" "V == 1" \
+  "$([ -n "$(jq -r '.sidik // ""' <<<"$J378")" ] && [ "$(jq -r '.sidik // ""' <<<"$J378")" = "$(muat378 | jq -r '.sidik // ""')" ] && echo 1 || echo 0)"
+
+# Yang sama senyapnya dulu: catatan sajian dan nama tamu kembali ke isi lama.
+bill378
+ubah378 "$(lama378 "$B378" 'if .menu_id==$m then .catatan="tidak pedas" else . end' '[]')" > /dev/null
+T378=$(ubah378 "$(hp378 "$B378" . "$(t378 "$MENU228")")")
+cek "§378 catatan sajian diganti di perangkat lain → simpanan basi ditolak, catatannya bertahan" "V == 1" \
+  "$([ "$(kode378 bill_berubah <<<"$T378")" = 1 ] && isi378 '["Tamu 378",[["L",1,"","dikerjakan"],["M",1,"tidak pedas","dikerjakan"]]]' || echo 0)"
+bill378
+ubah378 "$(lama378 "$B378" . '[]' '{customer_nama:"Bu Sari 378"}')" > /dev/null
+T378=$(ubah378 "$(hp378 "$B378" . "$(t378 "$MENU228")" '{customer_nama:"Tamu 378"}')")
+cek "§378 nama tamu diganti di perangkat lain → simpanan basi ditolak, namanya bertahan" "V == 1" \
+  "$([ "$(kode378 bill_berubah <<<"$T378")" = 1 ] && isi378 '["Bu Sari 378",[["L",1,"","dikerjakan"],["M",1,"","dikerjakan"]]]' || echo 0)"
+
+# Dua layar sama-sama menambah 1 porsi ke baris yang masih dimasak. Tanpa sidik
+# keduanya dijawab 200 dan bill-nya berisi 2 porsi, padahal yang dipesan 3.
+bill378
+ubah378 "$(lama378 "$B378" "${UBAH_PORSI378/QTY/2}" '[]')" > /dev/null
+T378=$(ubah378 "$(hp378 "$B378" "${UBAH_PORSI378/QTY/2}" '[]')")
+cek "§378 dua layar menambah 1 porsi ke baris yang sama → yang kedua ditolak, bukan dihitung sekali" "V == 1" "$(kode378 bill_berubah <<<"$T378")"
+S378=$(muat378)
+cek "§378 …dimuat ulang, ditambah lagi → tiga porsi, seperti yang dipesan" "V == 1" \
+  "$(ubah378 "$(hp378 "$S378" "${UBAH_PORSI378/QTY/3}" '[]')" | cocok378 '["Tamu 378",[["L",1,"","dikerjakan"],["M",3,"","dikerjakan"]]]')"
+
+# Dapur bukan "perangkat lain": Selesai di papan tak boleh membuat kasir ditolak.
+bill378 3
+SD378=$(jq -r '.sidik // ""' <<<"$B378")
+api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$(jq -r --arg m "$M336" '[.items[]|select(.menu_id!=$m)][0].id' <<<"$B378")/status" '{"status":"selesai"}' > /dev/null
+cek "§378 dapur menandai sajian → sidiknya tetap" "V == 1" "$([ -n "$SD378" ] && [ "$(muat378 | jq -r '.sidik // ""')" = "$SD378" ] && echo 1 || echo 0)"
+api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$(jq -r --arg m "$M336" '[.items[]|select(.menu_id==$m)][0].id' <<<"$B378")/status" '{"status":"selesai","porsi_terlihat":2}' > /dev/null
+cek "§378 dapur memisah porsi yang belum terlihat → sidiknya tetap, walau barisnya bertambah" "V == 1" \
+  "$([ "$(muat378 | jq -r '[.sidik,(.items|length|tostring)]|join(" ")')" = "$SD378 3" ] && echo 1 || echo 0)"
+cek "§378 …jadi layar kasir yang dibuka sebelum itu tetap bisa menyimpan" "V == 1" \
+  "$(ubah378 "$(hp378 "$B378" . "$(t378 "$MENU228")")" | cocok378 '["Tamu 378",[["L",1,"","dikerjakan"],["L",1,"","selesai"],["M",1,"","dikerjakan"],["M",2,"","selesai"]]]')"
+
+# Jawabannya hilang, kiriman yang SAMA diulang: ulangan dijawab dari kuncinya,
+# sebelum sidiknya dibaca. Sidik lama di kiriman itu memang sudah tak cocok.
+bill378
+U378=$(hp378 "$B378" . "$(t378 "$M336" pedas)")
+ubah378 "$U378" > /dev/null
+J378=$(ubah378 "$U378")
+cek "§378 kiriman yang sama diulang → 200 berisi bill yang sekarang, tambahannya tak dobel" "V == 1" \
+  "$(cocok378 '["Tamu 378",[["L",1,"","dikerjakan"],["M",1,"","dikerjakan"],["M",1,"pedas","dikerjakan"]]]' <<<"$J378")"
+cek "§378 …tanpa kiriman, jawabannya tak membawa kiriman_tersimpan" "V == 1" "$(jq -r 'if has("items") and (has("kiriman_tersimpan")|not) then 1 else 0 end' <<<"$J378")"
+
+# `kiriman`: satu kunci untuk semua percobaan, dan jawabannya menyebut percobaan
+# mana yang tersimpan. Kasir yang jawabannya hilang bisa menambah pesanan dulu;
+# kunci baru untuk isi baru akan memasukkan yang sudah masuk dapur sekali lagi.
+DUA378() { jq -c -n --arg m "$M336" --arg l "$MENU228" '[{menu_id:$m,qty:2,catatan:"pedas"},{menu_id:$l,qty:1}]'; }
+bill378
+P378=$(hp378 "$B378" . "$(t378 "$M336" pedas)" '{kiriman:"1"}')
+Q378=$(hp378 "$B378" . "$(DUA378)" '{kiriman:"2"}' | jq -c --arg k "$(jq -r .client_ref <<<"$P378")" '.client_ref=$k')
+cek "§378 percobaan pertama tersimpan → jawabannya menyebut penandanya" "V == 1" "$(ubah378 "$P378" | jq -r 'if .kiriman_tersimpan=="1" then 1 else 0 end')"
+J378=$(ubah378 "$Q378")
+cek "§378 jawabannya hilang, pesanannya ditambah, kunci yang sama → yang tersimpan tetap percobaan pertama" "V == 1" \
+  "$([ "$(jq -r '.kiriman_tersimpan // ""' <<<"$J378")" = 1 ] && cocok378 '["Tamu 378",[["L",1,"","dikerjakan"],["M",1,"","dikerjakan"],["M",1,"pedas","dikerjakan"]]]' <<<"$J378" || echo 0)"
+bill378
+P378=$(hp378 "$B378" . "$(t378 "$M336" pedas)" '{kiriman:"1"}')
+Q378=$(hp378 "$B378" . "$(DUA378)" '{kiriman:"2"}' | jq -c --arg k "$(jq -r .client_ref <<<"$P378")" '.client_ref=$k')
+cek "§378 percobaan pertama tak pernah sampai → yang kedua dikerjakan" "V == 1" "$(ubah378 "$Q378" | jq -r 'if .kiriman_tersimpan=="2" then 1 else 0 end')"
+J378=$(ubah378 "$P378")
+cek "§378 …lalu yang pertama baru tiba → tak ditulis, dan jawabannya menyebut percobaan kedua" "V == 1" \
+  "$([ "$(jq -r '.kiriman_tersimpan // ""' <<<"$J378")" = 2 ] && cocok378 '["Tamu 378",[["L",1,"","dikerjakan"],["L",1,"","dikerjakan"],["M",1,"","dikerjakan"],["M",2,"pedas","dikerjakan"]]]' <<<"$J378" || echo 0)"
+cek "§378 kiriman tanpa client_ref → 400" "V == 400" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BIDL372" "$(jq -c 'del(.client_ref)' <<<"$P378")")"
+
+# Dua HP menyimpan TEPAT bersamaan dengan sidik yang sama. Keduanya lolos
+# pemeriksaan di depan; yang kedua baru ketahuan basi di bawah kunci bill, dan
+# di sana pun belum ada yang ditulis: nama tamunya tetap milik yang menang.
+D378=$(mktemp -d); BAIK378=0; for i in $(seq 1 8); do
+  bill378
+  A378=$(hp378 "$B378" . "$(t378 "$M336" a)" '{customer_nama:"Tamu 378 a"}')
+  Z378=$(hp378 "$B378" . "$(t378 "$M336" b)" '{customer_nama:"Tamu 378 b"}')
+  ubah378 "$A378" > "$D378/a" & ubah378 "$Z378" > "$D378/b" & wait
+  MENANG378=""; KALAH378=""
+  for h in a b; do
+    if [ "$(jq -r 'has("items")' "$D378/$h" 2> /dev/null)" = true ]; then MENANG378="$MENANG378$h"; fi
+    if [ "$(kode378 bill_berubah < "$D378/$h" 2> /dev/null)" = 1 ]; then KALAH378="$KALAH378$h"; fi
+  done
+  if [ "${#MENANG378}" = 1 ] && [ "${#KALAH378}" = 1 ] &&
+    [ "$(isi378 "[\"Tamu 378 $MENANG378\",[[\"L\",1,\"\",\"dikerjakan\"],[\"M\",1,\"\",\"dikerjakan\"],[\"M\",1,\"$MENANG378\",\"dikerjakan\"]]]")" = 1 ]
+  then BAIK378=$((BAIK378+1)); else echo "    putaran $i: $(head -c 160 "$D378/a") | $(head -c 160 "$D378/b")"; fi
+done
+cek "§378 dua HP menyimpan TEPAT bersamaan, 8 kali → selalu satu yang masuk, satunya diberi tahu" "V == 8" "$BAIK378"
+rm -rf "$D378"
+
+# Yang tidak berubah: klien lama tetap dilayani, penolakan lain tetap dengan kodenya.
+bill378
+ubah378 "$(lama378 "$B378" . "$(t378 "$M336" pedas)")" > /dev/null
+cek "§378 layar basi yang belum mengenal sidik → tetap dijawab 200, seperti dulu" "V == 200" \
+  "$(status_code_body "$REISS105" PUT "/open-bill/$BIDL372" "$(lama378 "$B378" . "$(t378 "$M336")")")"
+bill378
+cek "§378 baris yang dihilangkan dari kiriman tetap 400, walau sidiknya segar" "V == 1" \
+  "$(ubah378 "$(jq -c --arg k "$(uuid372)" --arg m "$M336" '{sidik,client_ref:$k,items:[.items[]|select(.menu_id==$m)|{id,menu_id,qty}]}' <<<"$B378")" | kode378 baris_bill_tak_bisa_dihapus)"
+ubah378 "$(lama378 "$B378" . "$(t378 "$M336" pedas)")" > /dev/null
+api "$REISS105" DELETE "/open-bill/$BIDL372" "{$IZIN_BATAL}" > /dev/null
+cek "§378 bill yang berubah lalu dibatalkan → bill_sudah_ditutup, bukan bill_berubah" "V == 1" \
+  "$(ubah378 "$(hp378 "$B378" . "$(t378 "$M336")")" | kode378 bill_sudah_ditutup)"
+
+# Bill BARU: jawaban Open Bill bisa hilang juga, lalu porsinya ditambah kasir.
+baru378() { jq -nc --arg m "$M336" --arg k "$1" --arg n "$2" --argjson q "$3" '{customer_nama:"Tamu 378",client_ref:$k,kiriman:$n,sidik:"apa-saja",items:[{menu_id:$m,qty:$q}]}'; } # <kunci> <percobaan> <porsi>
+K378=$(uuid372)
+B378=$(api "$REISS105" POST /open-bill "$(baru378 "$K378" 1 1)")
+SISA372="$SISA372 $(jq -r '.id // ""' <<<"$B378")"
+cek "§378 bill baru: sidik kiriman diabaikan, jawabannya membawa sidiknya sendiri dan penanda percobaannya" "V == 1" \
+  "$(jq -r 'if ((.sidik // "")|length)==22 and .sidik!="apa-saja" and .kiriman_tersimpan=="1" then 1 else 0 end' <<<"$B378")"
+cek "§378 …jawabannya hilang, porsinya ditambah, kunci yang sama → bill yang sama, dan yang tersimpan percobaan pertama" "V == 1" \
+  "$(api "$REISS105" POST /open-bill "$(baru378 "$K378" 2 2)" | jq -r --arg b "$(jq -r '.id // ""' <<<"$B378")" 'if .id==$b and .kiriman_tersimpan=="1" and ([(.items // [])[].qty]==[1]) then 1 else 0 end')"
+cek "§378 …penanda tanpa client_ref → 400" "V == 400" \
+  "$(status_code_body "$REISS105" POST /open-bill "$(baru378 "$K378" 1 1 | jq -c 'del(.client_ref)')")"
+
+for bid372 in $SISA372; do api "$REISS105" DELETE "/open-bill/$bid372" "{$IZIN_BATAL}" > /dev/null; done
+cek "§378 …bill ujinya dibereskan: tak ada yang tertinggal terbuka" "V == 0" \
+  "$(api "$REISS105" GET /open-bill | jq '[.[]|select((.customer_nama // "")|test("378"))]|length')"
+
+echo "── §379 Dua perangkat, satu bill: layar yang basi ditolak juga di pintu bayar ──"
+# Pembayaran menagih keranjang layar pengirimnya, lalu menutup bill-nya
+# seluruhnya. Terukur 2026-12-26: perangkat lain menaikkan satu sajian dari 1 ke
+# 2, layar yang belum memuatnya menaikkannya juga lalu langsung membayar. Dijawab
+# 201, tertagih dan termasak 2 porsi, padahal dipesan 3 (UAT 2026-12-24, lanjutan
+# temuan 6). `porsi_bill_tak_cocok` tak menangkapnya: yang ditagih tak kurang dari
+# isi bill. Bill dan layarnya disusun dengan pembantu §378.
+SISA372=""
+# Keranjang sebuah layar saat membayar: baris bill SAAT DIMUAT dengan <ubah>, lalu
+# <tambahan> tanpa id. Sidiknya milik bill yang dimuat itu juga.
+bayar379() { # <bill saat dimuat> <ubah> <tambahan> [kunci lain]
+  jq -c --argjson i "$(baris378 "$1" "$2" "$3")" "{metode_bayar:\"tunai\",open_bill_id:.id,open_bill_sidik:.sidik,items:[\$i[]|{menu_id,qty,catatan}+(if .id then {open_bill_item_id:.id} else {} end)]}${4:+ + $4}" <<<"$1"
+}
+jual379() { api "$REISS105" POST /penjualan "$1"; }
+sebab379() { jq -r --arg s "$1" 'if .sebab==$s then 1 else 0 end'; }
+# Yang tertagih: [M336 atau lainnya, porsi, catatan], lalu porsi yang masih harus dimasak.
+nota379() { # <jawaban POST /penjualan>
+  local dapur; dapur=$(papan377 "$(jq -r '.sale.id // ""' <<<"$1")" | jq '[(.items // [])[]|select(.status=="dikerjakan")|.qty]|add // 0')
+  jq -c --arg m "$M336" --argjson d "$dapur" '[([(.items // [])[]|[(if .menuId==$m then "M" else "L" end),(.qty|tonumber),(.catatan // "")]]|sort),$d]' <<<"$1"
+}
+sama379() { if [ "$1" = "$2" ]; then echo 1; else echo "    terbaca: $1" >&2; echo 0; fi; }
+
+# Kasus yang dilaporkan.
+bill378; LAMA379=$B378; K379=$(uuid372)
+ubah378 "$(lama378 "$B378" "${UBAH_PORSI378/QTY/2}" '[]')" > /dev/null
+T379=$(jual379 "$(bayar379 "$LAMA379" "${UBAH_PORSI378/QTY/2}" '[]' "{client_ref:\"$K379\"}")")
+cek "§379 layar basi menaikkan sajian yang sama lalu membayar → ditolak dengan sebab bill_berubah" "V == 1" "$(sebab379 bill_berubah <<<"$T379")"
+cek "§379 …bill-nya tetap terbuka dengan isi yang disimpan perangkat lain" "V == 1" \
+  "$(isi378 '["Tamu 378",[["L",1,"","dikerjakan"],["M",2,"","dikerjakan"]]]')"
+J379=$(jual379 "$(bayar379 "$(muat378)" "${UBAH_PORSI378/QTY/3}" '[]' "{client_ref:\"$K379\"}")")
+cek "§379 dimuat ulang lalu dibayar lagi dengan client_ref yang sama → tiga porsi tertagih, dan ketiganya sampai ke dapur" "V == 1" \
+  "$(sama379 "$(nota379 "$J379")" '[[["L",1,""],["M",3,""]],4]')"
+cek "§379 bill yang berubah lalu dibayar → bill_sudah_dibayar, bukan bill_berubah" "V == 1" \
+  "$(jual379 "$(bayar379 "$LAMA379" . '[]')" | sebab379 bill_sudah_dibayar)"
+
+# Totalnya sama persis di kedua layar, jadi tak ada penjaga lain yang melihatnya.
+bill378
+ubah378 "$(lama378 "$B378" 'if .menu_id==$m then .catatan="tidak pedas" else . end' '[]')" > /dev/null
+cek "§379 catatan sajian diganti di perangkat lain → layar basi tak bisa membayar dengan catatan lama" "V == 409" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(bayar379 "$B378" . '[]')")"
+
+# Dapur bukan "perangkat lain", dan pembayaran yang jawabannya hilang tetap satu.
+bill378 3
+api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$(jq -r --arg m "$M336" '[.items[]|select(.menu_id!=$m)][0].id' <<<"$B378")/status" '{"status":"selesai"}' > /dev/null
+api "$REISS105" POST "/pesanan/open_bill/$BIDL372/item/$(jq -r --arg m "$M336" '[.items[]|select(.menu_id==$m)][0].id' <<<"$B378")/status" '{"status":"selesai","porsi_terlihat":2}' > /dev/null
+U379=$(bayar379 "$B378" . '[]' "{client_ref:\"$(uuid372)\"}")
+J379=$(jual379 "$U379")
+cek "§379 dapur menandai dan memisah porsi → layar yang dibuka sebelum itu tetap bisa membayar" "V == 1" \
+  "$(sama379 "$(nota379 "$J379")" '[[["L",1,""],["M",1,""],["M",2,""]],1]')"
+cek "§379 pembayaran yang sama diulang → struk yang sama, sidiknya tak diadili lagi" "V == 1" \
+  "$(jual379 "$U379" | jq -r --arg s "$(jq -r '.sale.id // "-"' <<<"$J379")" 'if .sale.id==$s then 1 else 0 end')"
+
+# Dibayar dan ditambah TEPAT bersamaan: bill-nya dikunci, jadi selalu ada yang
+# pertama, dan yang kedua diberi tahu. Tak boleh dua-duanya diterima.
+D379=$(mktemp -d); BAIK379=0; for i in $(seq 1 8); do
+  bill378
+  A379=$(bayar379 "$B378" . '[]'); Z379=$(hp378 "$B378" "${UBAH_PORSI378/QTY/2}" '[]')
+  jual379 "$A379" > "$D379/bayar" & ubah378 "$Z379" > "$D379/simpan" & wait
+  if [ -n "$(jq -r '.sale.id // ""' "$D379/bayar" 2> /dev/null)" ]; then H379=$(kode378 bill_sudah_ditutup < "$D379/simpan")
+  elif [ "$(sebab379 bill_berubah < "$D379/bayar" 2> /dev/null)" = 1 ]; then H379=$(isi378 '["Tamu 378",[["L",1,"","dikerjakan"],["M",2,"","dikerjakan"]]]')
+  else H379=0; fi
+  if [ "$H379" = 1 ]; then BAIK379=$((BAIK379+1)); else echo "    putaran $i: $(head -c 160 "$D379/bayar") | $(head -c 160 "$D379/simpan")"; fi
+done
+cek "§379 dibayar dan ditambah TEPAT bersamaan, 8 kali → yang kedua selalu diberi tahu" "V == 8" "$BAIK379"
+rm -rf "$D379"
+
+# Yang tidak berubah: susulan offline sudah terjadi di lapangan, dan klien lama.
+bill378
+ubah378 "$(lama378 "$B378" "${UBAH_PORSI378/QTY/2}" '[]')" > /dev/null
+SY379=$(jq -nc --arg r "$(uuid372)" --arg w "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$(bayar379 "$B378" "${UBAH_PORSI378/QTY/2}" '[]')" \
+  '{device_id:"dev379",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')
+cek "§379 transaksi susulan lewat /sync → kuncinya diterima tapi tak diperiksa" "V == 201" "$(api "$REISS105" POST /sync "$SY379" | jq '.hasil[0].kode // 0')"
+bill378
+ubah378 "$(lama378 "$B378" "${UBAH_PORSI378/QTY/2}" '[]')" > /dev/null
+cek "§379 layar basi yang belum mengenal kuncinya → tetap dijawab 201, seperti dulu" "V == 201" \
+  "$(status_code_body "$REISS105" POST /penjualan "$(bayar379 "$B378" "${UBAH_PORSI378/QTY/2}" '[]' | jq -c 'del(.open_bill_sidik)')")"
+
+for bid372 in $SISA372; do api "$REISS105" DELETE "/open-bill/$bid372" "{$IZIN_BATAL}" > /dev/null; done
+cek "§379 …bill ujinya dibereskan: tak ada yang tertinggal terbuka" "V == 0" \
+  "$(api "$REISS105" GET /open-bill | jq '[.[]|select((.customer_nama // "")|test("378"))]|length')"
 
 echo "── §373 audit ronde 2: sisa keamanan ──"
 # Login GAGAL dihitung per AKUN lintas IP: 30 salah/jam → akun ditahan, bahkan

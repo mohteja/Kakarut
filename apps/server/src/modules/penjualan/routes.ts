@@ -85,6 +85,13 @@ export const SaleBody = z.object({
    * hari ini.
    */
   open_bill_id: z.string().uuid().optional(),
+  /**
+   * `sidik` bill itu seperti saat dimuat layar pembayarnya (`GET
+   * /open-bill/:id`). Bila isi bill sudah lain, pembayarannya ditolak 409
+   * `bill_berubah` sebelum ada yang ditulis (lihat `siapkanPenjualan`). Tanpa
+   * ini perilakunya seperti dulu.
+   */
+  open_bill_sidik: z.string().trim().min(1).max(64).optional(),
   items: z
     .array(
       z.object({
@@ -242,6 +249,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           uangDiterima: body.uang_diterima,
           refBayar: body.ref_bayar,
           openBillId: body.open_bill_id,
+          openBillSidik: body.open_bill_sidik,
           reservasiId: body.reservasi_id,
           items: body.items,
         });
@@ -393,7 +401,11 @@ export const penjualanRoutes = new Hono<AppEnv>()
     if (terikatCabang(auth.role) && sale.branchId !== auth.branch_id) {
       throw new HTTPException(403, { message: "Kasir hanya boleh melihat transaksi cabangnya" });
     }
-    const items = await db.select().from(saleItems).where(eq(saleItems.saleId, sale.id));
+    const items = await db
+      .select()
+      .from(saleItems)
+      .where(eq(saleItems.saleId, sale.id))
+      .orderBy(saleItems.pesananMasukAt, saleItems.urutan, saleItems.id);
     const addons = await muatAddonPenjualan(
       db,
       auth.company_id!,
@@ -462,7 +474,11 @@ export const penjualanRoutes = new Hono<AppEnv>()
     if (terikatCabang(auth.role) && sale.branchId !== auth.branch_id) {
       throw new HTTPException(403, { message: "Kasir hanya boleh melihat transaksi cabangnya" });
     }
-    const items = await db.select().from(saleItems).where(eq(saleItems.saleId, sale.id));
+    const items = await db
+      .select()
+      .from(saleItems)
+      .where(eq(saleItems.saleId, sale.id))
+      .orderBy(saleItems.pesananMasukAt, saleItems.urutan, saleItems.id);
     const addonPerBaris = kelompokkanAddon(
       await muatAddonPenjualan(
         db,

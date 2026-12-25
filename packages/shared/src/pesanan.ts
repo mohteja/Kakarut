@@ -1,3 +1,4 @@
+import { keSkalaKolom, SKALA_QTY_BARIS_KOLOM } from "./skala";
 import type { JenisMenu, PesananItemRow, PesananRow, PesananStatus } from "./types";
 
 /**
@@ -31,6 +32,92 @@ export function barisDitagih<T>(
   status: (item: T) => string | null | undefined,
 ): T[] {
   return items.filter((it) => !dibatalkanDapur(status(it)));
+}
+
+/**
+ * Porsi berikutnya boleh menumpang di baris berstatus ini?
+ *
+ * Satu baris punya satu status. Yang menumpang di baris `selesai` ikut tercatat
+ * selesai: tamunya ditagih, dapurnya tak pernah tahu harus membuatnya. Yang
+ * menumpang di baris `batal` tak dimasak dan tak ditagih (UAT 2026-12-24,
+ * temuan 6). Kosong = belum pernah sampai ke dapur.
+ */
+export function bisaDitambah(status: string | null | undefined): boolean {
+  return status == null || status === "dikerjakan";
+}
+
+/**
+ * Porsi dalam satu kiriman yang sebenarnya PESANAN BARU: lebihnya dari yang
+ * tersimpan, pada baris yang sudah ditutup dapur. Kuncinya kunci pemanggil.
+ *
+ * Dihitung per baris tersimpan melintasi semua kirimannya, urut. Satu baris bisa
+ * dipecah ke beberapa item ("satu dibungkus") tanpa ada porsi yang bertambah.
+ */
+export function porsiPesananBaru<K>(
+  tersimpan: Iterable<{ id: string; qty: number; status: string | null | undefined }>,
+  kiriman: Iterable<{ kunci: K; asal: string; qty: number }>,
+): Map<K, number> {
+  const sisa = new Map<string, number>();
+  for (const b of tersimpan) if (!bisaDitambah(b.status)) sisa.set(b.id, b.qty);
+  const baru = new Map<K, number>();
+  for (const { kunci, asal, qty } of kiriman) {
+    const jatah = sisa.get(asal);
+    if (jatah === undefined) continue;
+    sisa.set(asal, Math.max(0, jatah - qty));
+    if (qty - jatah > 1e-9) baru.set(kunci, qty - jatah);
+  }
+  return baru;
+}
+
+/**
+ * Kenali porsi yang dipisah dapur dalam kiriman layar yang belum mengetahuinya.
+ *
+ * Selesai di papan hanya menutup porsi yang tampil di sana; sisanya menjadi
+ * baris sendiri (`sisaDariId`). Layar kasir yang dibuka sebelumnya masih
+ * menyebut baris asalnya untuk semuanya, jadi sisa itu tampak seperti baris yang
+ * dibuang. Porsinya diambilkan dari kiriman baris asal, dan hanya bila cukup:
+ * yang kurang dibiarkan, supaya ditolak pemanggilnya seperti pengurangan biasa.
+ */
+export function sertakanSisaPorsi<T extends { qty: number }>(
+  kiriman: readonly T[],
+  tersimpan: readonly { id: string; qty: number; sisaDariId: string | null }[],
+  cara: {
+    /** Baris tersimpan yang disebut item ini. */
+    asal: (item: T) => string | null | undefined;
+    /** Item yang mewakili barisnya, bukan pecahannya: diambil paling akhir, jadi tak pernah habis. */
+    utama?: (item: T) => boolean;
+    /** Item ini, kini untuk baris `id`; `pertama` = yang pertama menyebutnya. */
+    atasNama: (item: T, id: string, pertama: boolean) => T;
+  },
+): T[] {
+  const disebut = new Set(kiriman.map(cara.asal));
+  const baris = new Map(tersimpan.map((b) => [b.id, b]));
+  const hasil = [...kiriman];
+  for (const sisa of tersimpan) {
+    if (disebut.has(sisa.id)) continue;
+    // Dipisah lebih dari sekali: naik sampai baris yang dikenal layarnya.
+    let asal = baris.get(sisa.sisaDariId ?? "");
+    while (asal && !disebut.has(asal.id)) asal = baris.get(asal.sisaDariId ?? "");
+    if (!asal) continue;
+    const { id, qty } = asal;
+    const milik = hasil.filter((it) => cara.asal(it) === id);
+    if (milik.reduce((n, it) => n + it.qty, 0) - qty < sisa.qty - 1e-9) continue;
+    const pecahan = milik.filter((it) => !cara.utama?.(it)).reverse();
+    let kurang = sisa.qty;
+    for (const it of [...pecahan, ...milik.filter((x) => cara.utama?.(x))]) {
+      if (kurang < 1e-9) break;
+      const ambil = Math.min(kurang, it.qty);
+      const tinggal = keSkalaKolom(it.qty - ambil, SKALA_QTY_BARIS_KOLOM);
+      hasil.splice(
+        hasil.indexOf(it),
+        1,
+        ...(tinggal > 0 ? [{ ...it, qty: tinggal }] : []),
+        cara.atasNama({ ...it, qty: ambil }, sisa.id, kurang === sisa.qty),
+      );
+      kurang = keSkalaKolom(kurang - ambil, SKALA_QTY_BARIS_KOLOM);
+    }
+  }
+  return hasil;
 }
 
 /**

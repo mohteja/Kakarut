@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { LaporanTutupToko } from "@kakarut/shared";
+import type { LaporanTutupToko, TutupTokoMetode } from "@kakarut/shared";
 import { AreaCetak } from "../../components/AreaCetak";
 import { Card, ErrorText, PageTitle, Spinner, btnSecondary, inputClass } from "../../components/ui";
 import { useBranch } from "../../context/BranchContext";
@@ -12,6 +12,22 @@ import { unduhCsv } from "../../lib/unduh";
 import { usePeriodeLaporan } from "./PilihPeriode";
 import { Ikon } from "../../components/Ikon";
 import { DownloadIcon } from "lucide-react";
+
+/**
+ * DP reservasi dan pelunasan piutang yang tak lewat laci. Totalnya hanya untuk
+ * non-tunai, yaitu angka yang dicocokkan dengan rekening; uang tunai
+ * dicocokkan di Rekonsiliasi shift.
+ */
+function bukanPenjualan(m: TutupTokoMetode): string | null {
+  const bagian = [
+    m.dp_reservasi !== 0 && `DP reservasi ${formatRupiah(m.dp_reservasi)}`,
+    m.pelunasan_piutang !== 0 && `Pelunasan piutang ${formatRupiah(m.pelunasan_piutang)}`,
+  ].filter(Boolean);
+  if (bagian.length === 0) return null;
+  return m.metode === "tunai"
+    ? `Di luar laci: ${bagian.join(" · ")}`
+    : `Ditambah ${bagian.join(" · ")} · Total ${m.metode.toUpperCase()} ${formatRupiah(m.total)}`;
+}
 
 export function TutupTokoPage() {
   const { cabang } = useBranch();
@@ -51,12 +67,16 @@ export function TutupTokoPage() {
       <Card className="p-4">
         <h2 className="break-after-avoid font-semibold">Metode pembayaran</h2>
         {data.per_metode.length === 0 && <p>Belum ada pembayaran.</p>}
-        {data.per_metode.map((m) => (
-          <div key={m.metode}>
-            {m.metode.toUpperCase()} · Diterima {formatRupiah(m.diterima)} · Dikembalikan{" "}
-            {formatRupiah(m.dikembalikan)} · Bersih {formatRupiah(m.bersih)}
-          </div>
-        ))}
+        {data.per_metode.map((m) => {
+          const lain = bukanPenjualan(m);
+          return (
+            <div key={m.metode}>
+              {m.metode.toUpperCase()} · Diterima {formatRupiah(m.diterima)} · Dikembalikan{" "}
+              {formatRupiah(m.dikembalikan)} · Bersih {formatRupiah(m.bersih)}
+              {lain && <p className="pl-4">{lain}</p>}
+            </div>
+          );
+        })}
       </Card>
       <Card className="space-y-2 p-4">
         <h2 className="break-after-avoid font-semibold">Rekonsiliasi shift</h2>

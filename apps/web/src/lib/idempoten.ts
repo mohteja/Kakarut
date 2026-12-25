@@ -37,3 +37,42 @@ export function uuidV4(): string {
   const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
+
+/** Kunci satu pesanan, dan tanda isi apa saja yang pernah berangkat dengannya. */
+export type KunciPesanan = { ref: string; tanda: string[] };
+
+/**
+ * KUNCI IKUT PESANANNYA, bukan umur layarnya (UAT 2026-12-24, temuan 6).
+ *
+ * Server memulangkan hasil PERTAMA untuk kunci yang sama, apa pun isi kiriman
+ * keduanya. Dulu kuncinya hanya dilepas oleh pembayaran yang berhasil, jadi
+ * keranjang yang dikosongkan sesudah jawabannya hilang mewariskannya ke tamu
+ * berikutnya: terukur 25 Des 2026, "Tamu Baru" membayar es teh, yang keluar
+ * struk "Tamu Lama", dan es tehnya tak pernah tercatat.
+ *
+ * Sekarang kuncinya dipakai lagi selama masih ada [tanda] yang pernah
+ * berangkat bersamanya. Apa yang menjadi tanda ditentukan pemanggilnya.
+ */
+export function kunciPesanan(lama: KunciPesanan | null, tanda: string[]): KunciPesanan {
+  if (!lama || !masihPesanan(lama, tanda)) return { ref: uuidV4(), tanda };
+  return { ref: lama.ref, tanda: [...new Set([...lama.tanda, ...tanda])] };
+}
+
+/** Yang ber-[tanda] ini pernah berangkat dengan [kunci]? */
+export function masihPesanan(kunci: KunciPesanan | null, tanda: string[]): boolean {
+  return kunci !== null && tanda.some((t) => kunci.tanda.includes(t));
+}
+
+/**
+ * Kirimannya berangkat, jawabannya tak pernah sampai: server mungkin sudah
+ * mencatat, mungkin belum. Dibaca dari bentuk `ApiError`: 0 = putus atau bukan
+ * jawaban aplikasi ini.
+ */
+export function jawabanHilang(e: unknown): boolean {
+  const { status, data } = (e ?? {}) as { status?: unknown; data?: { sebab?: unknown } };
+  return (
+    status === 0 ||
+    (typeof status === "number" && status >= 500) ||
+    data?.sebab === "sedang_diproses"
+  );
+}

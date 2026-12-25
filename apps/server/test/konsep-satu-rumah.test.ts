@@ -65,6 +65,15 @@ const DASAR: Record<string, { berkas: number; alasan: string }> = {
       "membuat urutan daftar berbeda",
   },
 
+  "qty - qty": {
+    berkas: 2,
+    alasan:
+      "porsi yang ditambahkan kasir di atas yang sudah tersimpan di bill " +
+      "(`selisihPorsi` di `lib/bill-tersimpan.ts`, satu rumah untuk semua " +
+      "pencocokan bill) vs sisa baris produksi yang belum maju tahap " +
+      "(modules/produksi). Dua hal yang kebetulan sama-sama bernama `qty`",
+  },
+
   // ── Sengaja terpisah, dan alasannya tertulis di kodenya ───────────────────
   "saldo - get": {
     berkas: 2,

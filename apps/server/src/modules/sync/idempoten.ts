@@ -128,8 +128,8 @@ export class SedangDiproses extends HTTPException {
  * Kontrak "lepas saat gagal" DISENGAJA dan berbeda dari `/sync`:
  * `/sync` menyimpan penolakan sebagai 'gagal' agar mobile mendapat sebab yang
  * sama tanpa mengeksekusi ulang. Jalur online tidak boleh begitu — web menahan
- * `client_ref` yang SAMA sampai sukses (`refPembayaran.current ??= uuidV4()`,
- * hanya direset di `onSuccess`). Kalau penolakan disimpan dan diputar ulang,
+ * `client_ref` yang SAMA selama pesanannya masih yang itu (`kunciPesanan` di
+ * `lib/idempoten.ts`-nya web). Kalau penolakan disimpan dan diputar ulang,
  * kasir yang ditolak karena stok kurang lalu memperbaiki keranjangnya akan
  * mendapat penolakan lama itu SELAMANYA. Maka bila `jalankan` melempar,
  * barisnya DILEPAS: perintahnya memang tidak berefek (transaksinya rollback),
