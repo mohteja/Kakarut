@@ -30,6 +30,8 @@ tanpa akses repo server.
 🟡 **PERLU DICEK** — aplikasi lama tetap jalan, tapi di sana tambahan dari dua
 perangkat ke satu bill masih bisa saling menimpa tanpa pesan.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#281 (`ca187fee`); ponsel lewat mohteja/kakarut-mobile#55.
+
 - `GET /open-bill/:id`, `POST /open-bill`, dan `PUT /open-bill/:id` membalas
   `sidik: string`. Kirim balik apa adanya di `PUT` berikutnya; jangan diurai.
 - Bill-nya sudah berubah sejak dimuat (perangkat lain menambah pesanan, mengubah
@@ -69,6 +71,8 @@ perangkat ke satu bill masih bisa saling menimpa tanpa pesan.
 🟡 **PERLU DICEK** — aplikasi lama tetap jalan, tapi di sana porsi yang baru
 ditambah kasir masih ikut tercatat selesai.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#281 (`ca187fee`); ponsel lewat mohteja/kakarut-mobile#55.
+
 - `POST /pesanan/:jenis/:id/item/:itemId/status` dengan `status: "selesai"`
   menerima `porsi_terlihat?: number`: porsi baris itu yang sedang tampil. Kasir
   yang menambah porsi sebelum papannya menyegarkan diri membesarkan baris yang
@@ -94,6 +98,8 @@ ditambah kasir masih ikut tercatat selesai.
 
 ⚪️ **INFO** — tidak menuntut perubahan kode.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#281 (`ca187fee`); ponsel lewat mohteja/kakarut-mobile#55.
+
 - `items[]` pada `GET /pesanan`, `GET /open-bill/:id`, dan `GET /penjualan/:id`,
   juga slip pesanan, kini selalu dalam urutan kasir memesannya; yang menyusul ada
   di bawah. Dulu baris yang baru ditandai pindah ke bawah dan sajian berikutnya
@@ -108,6 +114,8 @@ ditambah kasir masih ikut tercatat selesai.
 ## ⚪️ Open bill: porsi tambahan pada sajian yang sudah ditutup dapur jadi baris baru
 
 ⚪️ **INFO** — tidak menuntut perubahan kode.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#281 (`ca187fee`); ponsel lewat mohteja/kakarut-mobile#55.
 
 - `PUT /open-bill/:id`: `qty` yang dinaikkan pada baris ber-`pesanan_status`
   `"batal"` atau `"selesai"` tidak lagi ikut batal atau ikut selesai. Yang sudah
@@ -126,6 +134,8 @@ ditambah kasir masih ikut tercatat selesai.
 ## 🟢 Open Bill menerima `client_ref`: kiriman ulang tak membuat bill kembar
 
 🟢 **BARU** — opsional; aplikasi lama tetap jalan seperti sebelumnya.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#281 (`ca187fee`); ponsel lewat mohteja/kakarut-mobile#55.
 
 - `POST /open-bill` + `client_ref?: uuid`, satu per pesanan. Kalau jawabannya
   hilang di jalan, kirim lagi dengan kunci yang SAMA: server membalas **200**
@@ -151,6 +161,8 @@ ditambah kasir masih ikut tercatat selesai.
 🟡 **PERLU DICEK** — hanya menambah; aplikasi lama tetap jalan, tapi belum
 menampilkan totalnya.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#281 (`ca187fee`); ponsel lewat mohteja/kakarut-mobile#55.
+
 - `GET /laporan/tutup-toko` → `per_metode[]` + `dp_reservasi`,
   `pelunasan_piutang`, `total`: uang DP reservasi dan pelunasan piutang yang
   TIDAK lewat laci. Dulu tak tampil di mana pun, jadi QRIS di laporan lebih
@@ -168,6 +180,8 @@ menampilkan totalnya.
 ## ⚪️ Operasional Cabang & Laporan: refund mengurangi metode yang mengembalikan uangnya
 
 ⚪️ **INFO** — tidak menuntut perubahan kode; angkanya yang berubah.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#281 (`ca187fee`); ponsel lewat mohteja/kakarut-mobile#55.
 
 - `GET /shift/pantau` (`penjualan_tunai`, `penjualan_nontunai`) dan
   `GET /laporan` (`per_metode`): refund dan void kini mengurangi metode yang
@@ -187,6 +201,8 @@ menampilkan totalnya.
 
 ⚪️ **INFO** — tidak menuntut perubahan kode; versi HP lama ikut terlindungi.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#281 (`ca187fee`); ponsel lewat mohteja/kakarut-mobile#55.
+
 - `POST /onboarding/perusahaan` dari token tanpa perusahaan, untuk akun yang
   sudah punya usaha aktif sendiri, kini membalas **200** berisi sesi usaha itu.
   Dulu lahir usaha kedua setiap kali balasan pertama hilang di jalan.
@@ -200,6 +216,8 @@ menampilkan totalnya.
 **400** (`sebab: "alasan_diskon_wajib"`). Antrean `/sync` dari aplikasi lama
 tetap diterima.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#256 (`9cf54e86`); ponsel lewat mohteja/kakarut-mobile#29.
+
 - Badan penjualan + `diskon_kategori`, `diskon_catatan?`,
   `diskon_pin_owner?`. Di atas `diskon_maks_persen` boleh dengan PIN
   owner/admin (`diskon_butuh_pin` bila tanpa PIN). Jangan menyimpan PIN di
@@ -212,6 +230,8 @@ tetap diterima.
 ## 🔴 Pembatalan sebelum bayar wajib alasan + PIN (`DELETE /open-bill/:id`, status `batal`)
 
 🔴 **WAJIB** — tanpa badan baru, menghapus bill berisi pesanan kini **400**.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#256 (`9cf54e86`); ponsel lewat mohteja/kakarut-mobile#29.
 
 - `DELETE /open-bill/:id` dan `POST /pesanan/open_bill/:id/item/:itemId/status`
   / `POST /pesanan/open_bill/:id/status` dengan `status: "batal"` butuh
@@ -227,6 +247,8 @@ tetap diterima.
 
 🟡 **PERLU DICEK** — `DELETE /penjualan/:id` kini **409** untuk transaksi
 di shift yang sudah ditutup; `SaleRow` bertambah 5 medan.
+
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#256 (`9cf54e86`); ponsel lewat mohteja/kakarut-mobile#29.
 
 - `POST /penjualan/:id/batal` `{kategori, catatan?, pin_owner?, metode_kembali?, client_ref?}` —
   owner/admin/kasir (kasir wajib PIN owner/admin). Transaksi tetap ada;

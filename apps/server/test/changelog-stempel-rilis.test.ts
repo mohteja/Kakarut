@@ -125,19 +125,11 @@ const BELUM_TAYANG = new Set([
   // tempat, nilai rupiah riwayat opname, dan peran finance tayang lewat merge
   // PR #255 (`ece887a`); stempelnya dipasang pada commit yang SAMA.
   //
-  // BELUM DI-MERGE (2026-12-03): batalkan transaksi + laporan void & refund.
-  "## 🟢 Batalkan transaksi (void) + Laporan Void & Refund",
-  "## 🔴 Pembatalan sebelum bayar wajib alasan + PIN (`DELETE /open-bill/:id`, status `batal`)",
-  "## 🔴 Diskon kasir wajib alasan; di atas batas dengan PIN + Laporan Diskon",
-  // BELUM DI-MERGE (2026-12-24): perbaikan temuan UAT.
-  '## ⚪️ Kirim ulang "Buat Perusahaan" membuka usaha yang sama',
-  "## ⚪️ Operasional Cabang & Laporan: refund mengurangi metode yang mengembalikan uangnya",
-  "## 🟡 Tutup Toko memuat DP & pelunasan lewat QRIS/transfer",
-  "## 🟢 Open Bill menerima `client_ref`: kiriman ulang tak membuat bill kembar",
-  "## 🟡 Papan Pesanan: Selesai hanya mengenai porsi yang terlihat di papan",
-  "## ⚪️ Papan Pesanan: urutan sajian di kartu tetap",
-  "## ⚪️ Open bill: porsi tambahan pada sajian yang sudah ditutup dapur jadi baris baru",
-  "## 🟡 Open bill: `sidik` menolak simpanan dari layar yang basi",
+  // PARUH "belum di-merge" KOSONG LAGI sejak 2026-12-26 — perbaikan temuan UAT
+  // tayang lewat merge PR #281 (`ca187fee`); stempelnya dipasang pada commit yang
+  // SAMA. Tiga entri void, pembatalan, dan diskon ikut distempel di sini: ketiganya
+  // sudah tayang sejak 2026-12-04 lewat PR #256 (`9cf54e86`), tapi masih terdaftar
+  // sebagai belum tayang selama 22 hari — batas yang sudah ditulis di atas.
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */
