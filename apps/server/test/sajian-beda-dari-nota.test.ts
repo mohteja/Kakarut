@@ -321,7 +321,7 @@ describe("kontrak mobile cocok dengan kodenya", () => {
     // `pisah_dari` ikut mewarisi penandanya, kalimat kontras itu jadi bohong —
     // dan uji inilah yang memaksa dokumennya ditinjau ulang.
     const src = bacaAkar("apps/server/src/modules/open-bill/routes.ts");
-    const i = src.indexOf("const asal = it.pisah_dari");
+    const i = src.indexOf("baru.map(({ it, asal, warisStatus }, bi) =>");
     expect(i, "blok pisah_dari tak ditemukan").toBeGreaterThan(0);
     const blok = src.slice(i, i + 900);
     expect(blok).toContain("pesananStatus: asal.pesananStatus");

@@ -134,7 +134,7 @@ describe("kedua pemanggil mengoper konteks pencatatannya", () => {
 
   it("status seluruh kartu", () => {
     expect(PESANAN).toMatch(
-      /return await selaraskanTutupBill\(tx, id, sekarang, \{\s*\n\s*companyId: auth\.company_id!,/,
+      /const kartu = await selaraskanTutupBill\(tx, id, sekarang, \{\s*\n\s*companyId: auth\.company_id!,/,
     );
   });
 

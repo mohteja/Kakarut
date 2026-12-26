@@ -277,6 +277,21 @@ describe("status batal: satu rumah, dan pintu bayar ikut memakainya", () => {
     expect(s).toContain("dibatalkanDapur(l.pesananStatus)");
     expect(s).toContain("cartTagih");
   });
+
+  it("kertas pesanan dari kasir web menyaring yang SAMA dengan slip server", () => {
+    const s = readFileSync(
+      fileURLToPath(new URL("../../web/src/pages/kasir/KasirPage.tsx", import.meta.url)),
+      "utf8",
+    );
+    const slip = s.slice(s.indexOf("async function cetakSlipPesanan("), s.indexOf("async function cetakBonTagihan("));
+    expect(slip.length, "PREMIS: fungsinya ketemu").toBeGreaterThan(500);
+    // Sampai 2026-12-25 `cart.map(`: dapur disuruh membuat lagi yang baru saja
+    // dibatalkannya. Putaran utuhnya di e2e `pesan-lagi.spec.ts`.
+    expect(slip).toContain("items: cartTagih.map(");
+    expect(s, "tak ada yang ditagih → tak ada tombolnya").toMatch(
+      /\{isThermal && cartTagih\.length > 0 && \(\s*<button\s+onClick=\{\(\) => void cetakSlipPesanan\(\)\}/,
+    );
+  });
 });
 
 describe("perilaku pembantunya: yang batal dibuang, yang lain TIDAK", () => {

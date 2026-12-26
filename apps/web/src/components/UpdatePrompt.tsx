@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { LOADED_BUILD, UPDATE_AVAILABLE_EVENT, periksaBuildServer } from "../lib/api";
+import { muatUlang } from "../lib/muat-ulang";
 import { Ikon } from "./Ikon";
 import { RefreshCwIcon, SparklesIcon } from "lucide-react";
 
@@ -96,7 +97,7 @@ export function UpdatePrompt() {
               } catch {
                 /* sessionStorage diblokir — muat ulang tetap dilakukan */
               }
-              window.location.reload();
+              muatUlang();
             }}
             className="rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-500"
           >

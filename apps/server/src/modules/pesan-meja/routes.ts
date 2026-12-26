@@ -86,11 +86,23 @@ async function mejaPublik(dbx: Db | Tx, token: string | undefined, kunci = false
   return m;
 }
 
-// Pengosongan paksa mengakhiri kunjungan. Bill lamanya tetap bisa dilunasi kasir.
-const billSudahDibereskan = sql<boolean>`exists (
-  select 1 from ${mejaKosongLogs}
-  where ${mejaKosongLogs.mejaId} = ${openBills.mejaId}
-    and ${mejaKosongLogs.paksa} and ${mejaKosongLogs.sampai} >= ${openBills.createdAt}
+/**
+ * Pengosongan paksa mengakhiri kunjungan. Bill lamanya tetap bisa dilunasi kasir.
+ *
+ * KOLOM LUARNYA DITULIS `open_bills.meja_id`, BUKAN `${openBills.mejaId}`. Di
+ * dalam `select({...})` atas SATU tabel, drizzle merender kolom terinterpolasi
+ * tanpa nama tabelnya, jadi `"meja_id"` teresolusi ke tabel subkueri ini sendiri
+ * dan syaratnya jadi `meja_id = meja_id`: selalu benar. Terukur lewat HTTP
+ * (2026-12-24): satu pengosongan paksa di meja MANA PUN, bahkan di usaha lain,
+ * membalas 409 untuk setiap pesanan QR di meja yang tagihannya dibuka lebih
+ * dulu. Kejadian yang sama pernah dicatat di `rekomendasi/routes.ts`.
+ *
+ * Diekspor untuk `pesan-meja-dibereskan.test.ts`, yang memaku bentuk SQL-nya.
+ */
+export const billSudahDibereskan = sql<boolean>`exists (
+  select 1 from meja_kosong_logs k
+  where k.meja_id = open_bills.meja_id
+    and k.paksa and k.sampai >= open_bills.created_at
 )`;
 function kunciMejaPublik(tx: Tx, token: string | undefined) {
   return mejaPublik(tx, token, true);
@@ -600,7 +612,7 @@ export const pesanMejaStaf = new Hono<AppEnv>()
             .insert(openBillItems)
             .values(
               r.items.map((it, i) => ({
-                ...barisBaru(billId!, it, harga, addons[i]),
+                ...barisBaru(billId!, it, harga, addons[i], i),
                 dariQr: true,
               })),
             )

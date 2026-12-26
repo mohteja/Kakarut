@@ -1,6 +1,7 @@
 import { pembayaranMeja } from "../../db/schema";
 import { zValidator } from "../../lib/validator";
-import { addonBarisDto, kelompokkanAddon, muatAddonBill, muatAddonPenjualan } from "../menu/addon";
+import { addonBarisDto, kelompokkanAddon, muatAddonBill, muatAddonPenjualan, snapDariBaris } from "../menu/addon";
+import { BATAS_QTY_BARIS, keSkalaKolom, SKALA_QTY_BARIS_KOLOM } from "../../lib/batas-angka";
 import { zTanggal } from "../../lib/tanggal-query";
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -17,6 +18,7 @@ import {
   type PesananLogRow,
   type PesananRow,
   type PesananStatus,
+  type PesananStatusHasil,
 } from "@kakarut/shared";
 import { db, type Tx } from "../../db/client";
 import {
@@ -32,6 +34,7 @@ import {
   users,
 } from "../../db/schema";
 import { resolveBranchId, type AppEnv } from "../../middleware/auth";
+import { BATAS_BARIS_BILL, kunciCabangBill, simpanAddonBaris } from "../open-bill/routes";
 import {
   catatPembatalan,
   IzinBatalField,
@@ -115,9 +118,39 @@ function jenisDariJalur(c: { req: { param: (k: "jenis") => string } }) {
  * Status + (untuk `batal` pada OPEN BILL yang bernilai) alasan & PIN owner/admin
  * — pembatalan sebelum bayar, 2026-12-03 (`pembatalan.ts`).
  */
-const StatusBody = z
-  .object({ status: z.enum(["dikerjakan", "selesai", "batal"]), ...IzinBatalField })
-  .strict();
+const StatusIsi = { status: z.enum(["dikerjakan", "selesai", "batal"]), ...IzinBatalField };
+
+/** Kelipatan 0,01 = presisi kolomnya. Yang lebih kecil akan tersimpan 0 porsi. */
+const PorsiTampil = z.number().positive().max(BATAS_QTY_BARIS).multipleOf(0.01);
+
+/**
+ * PORSI YANG TAMPIL DI PAPAN saat Selesai ditekan (UAT 2026-12-24, lanjutan
+ * temuan 6). Opsional: aplikasi yang belum mengirimnya menutup seluruh barisnya
+ * seperti dulu. Hanya berlaku pada open bill; porsi yang sudah dibayar tak bisa
+ * bertambah lagi.
+ */
+const StatusBarisBody = z
+  .object({ ...StatusIsi, porsi_terlihat: PorsiTampil.optional() })
+  .strict()
+  .refine((b) => b.porsi_terlihat === undefined || b.status === "selesai", {
+    path: ["porsi_terlihat"],
+    message: "hanya untuk status selesai",
+  });
+
+/** Sama, untuk seluruh kartu. Baris yang tak disebut belum tampil di papan itu. */
+const StatusKartuBody = z
+  .object({
+    ...StatusIsi,
+    baris_terlihat: z
+      .array(z.object({ id: z.string().uuid(), qty: PorsiTampil }).strict())
+      .max(BATAS_BARIS_BILL)
+      .optional(),
+  })
+  .strict()
+  .refine((b) => b.baris_terlihat === undefined || b.status === "selesai", {
+    path: ["baris_terlihat"],
+    message: "hanya untuk status selesai",
+  });
 
 /** Label bill untuk laporan: meja / TA-n / nama tamu. */
 async function infoBill(tx: Tx, id: string) {
@@ -302,6 +335,91 @@ async function selaraskanTutupBill(
   return kartu;
 }
 
+const sudahDibayar = () =>
+  new HTTPException(409, {
+    message: "Pesanan sudah dibayar — ubah statusnya lewat kartu penjualan",
+  });
+
+/**
+ * Kunci cabangnya lalu bill-nya: urutan yang sama dengan kasir yang menyimpan,
+ * membayar, atau membatalkan bill itu. Dulu dapur memegang barisnya lebih dulu
+ * baru menunggu cabangnya, kasir sebaliknya, dan salah satunya dijawab galat
+ * server (terukur 2026-12-25). `pastikanKartu` membaca tanpa kunci, jadi yang
+ * dibayar di sela keduanya diperiksa lagi di sini.
+ */
+async function kunciBill(tx: Tx, companyId: string, branchId: string, id: string) {
+  await kunciCabangBill(tx, companyId, branchId);
+  const [bill] = await tx
+    .select({ saleId: openBills.saleId })
+    .from(openBills)
+    .where(and(eq(openBills.id, id), eq(openBills.companyId, companyId)))
+    .for("update");
+  if (bill?.saleId) throw sudahDibayar();
+}
+
+/** Yang belum ikut selesai, untuk disebut di papan. */
+type PorsiBaru = PesananStatusHasil["porsi_baru"][number];
+const KOLOM_PORSI_BARU = {
+  id: openBillItems.id,
+  nama: openBillItems.menuNama,
+  qty: openBillItems.qty,
+};
+
+/**
+ * SELESAI HANYA MENGENAI PORSI YANG TAMPIL (UAT 2026-12-24, lanjutan temuan 6).
+ *
+ * Papan menyegarkan diri tiap 15 detik, dan porsi yang ditambah kasir
+ * membesarkan baris yang masih dimasak. Dulu Selesai yang ditekan di sela itu
+ * ikut menutup tambahannya: ditagih, tak pernah dimasak. Baris yang baru ditutup
+ * kini tinggal sebanyak yang `terlihat`; selebihnya baris sendiri yang masih
+ * dikerjakan, dengan harga, catatan, penyajian, dan add-on yang sama.
+ */
+async function sisakanPorsiBaru(
+  tx: Tx,
+  companyId: string,
+  ditutup: (typeof openBillItems.$inferSelect)[],
+  terlihat: ReadonlyMap<string, number>,
+  sekarang: Date,
+): Promise<PorsiBaru[]> {
+  const terpisah = ditutup.flatMap((baris) => {
+    const tampil = terlihat.get(baris.id) ?? baris.qty;
+    return tampil < baris.qty ? [{ baris, tampil }] : [];
+  });
+  if (terpisah.length === 0) return [];
+  for (const { baris, tampil } of terpisah) {
+    await tx.update(openBillItems).set({ qty: tampil }).where(eq(openBillItems.id, baris.id));
+  }
+  const sisa = await tx
+    .insert(openBillItems)
+    .values(
+      terpisah.map(({ baris, tampil }) => ({
+        ...baris,
+        id: undefined,
+        qty: keSkalaKolom(baris.qty - tampil, SKALA_QTY_BARIS_KOLOM),
+        // Tambahan kasir, walau barisnya datang dari QR: tamunya tak pernah
+        // memesan lebih lewat baris yang sudah ada.
+        dariQr: false,
+        pesananStatus: "dikerjakan" as const,
+        pesananStatusAt: null,
+        pesananStatusOleh: null,
+        pesananMasukAt: sekarang,
+        sisaDariId: baris.id,
+      })),
+    )
+    .returning(KOLOM_PORSI_BARU);
+  const addon = kelompokkanAddon(
+    await muatAddonBill(tx, companyId, terpisah.map(({ baris }) => baris.id)),
+    (a) => a.openBillItemId,
+  );
+  await simpanAddonBaris(
+    tx,
+    companyId,
+    sisa.map((r) => r.id),
+    terpisah.map(({ baris }) => (addon.get(baris.id) ?? []).map(snapDariBaris)),
+  );
+  return sisa;
+}
+
 /** Pastikan kartunya ada, milik perusahaan & cabang penggunanya. */
 async function pastikanKartu(
   jenis: "open_bill" | "penjualan",
@@ -325,11 +443,7 @@ async function pastikanKartu(
     // Bill yang sudah dibayar hidup sebagai penjualan; menandainya di sini akan
     // mengubah kartu yang tak lagi tampil dan meninggalkan kartu penjualannya
     // tak tersentuh.
-    if (untukUbah && row.saleId) {
-      throw new HTTPException(409, {
-        message: "Pesanan sudah dibayar — ubah statusnya lewat kartu penjualan",
-      });
-    }
+    if (untukUbah && row.saleId) throw sudahDibayar();
     return;
   }
   const [row] = await db
@@ -513,7 +627,8 @@ export const pesananRoutes = new Hono<AppEnv>()
               eq(menuCategories.companyId, auth.company_id!),
             ),
           )
-          .where(inArray(openBillItems.billId, billIds));
+          .where(inArray(openBillItems.billId, billIds))
+          .orderBy(openBillItems.pesananMasukAt, openBillItems.urutan, openBillItems.id);
         // Add-on: satu kueri untuk seluruh papan, terkurung perusahaan.
         const addonBill = kelompokkanAddon(
           await muatAddonBill(
@@ -583,7 +698,8 @@ export const pesananRoutes = new Hono<AppEnv>()
               eq(menuCategories.companyId, auth.company_id!),
             ),
           )
-          .where(inArray(saleItems.saleId, saleIds));
+          .where(inArray(saleItems.saleId, saleIds))
+          .orderBy(saleItems.pesananMasukAt, saleItems.urutan, saleItems.id);
         const addonSale = kelompokkanAddon(
           await muatAddonPenjualan(
             db,
@@ -674,11 +790,13 @@ export const pesananRoutes = new Hono<AppEnv>()
    *
    * Guard balapan ada di klausa WHERE: dua orang di dapur menekan tombol baris
    * yang sama → yang kedua tidak menimpa yang pertama, dan mendapat 409 supaya
-   * layarnya menyegarkan diri.
+   * layarnya menyegarkan diri. Karena itu statusnya dibaca SEBELUM kuncinya
+   * ditunggu: dibaca sesudahnya, yang kedua melihat status yang baru saja
+   * ditulis orang lain dan menimpanya.
    */
   .post(
     "/:jenis/:id/item/:itemId/status",
-    zValidator("json", StatusBody),
+    zValidator("json", StatusBarisBody),
     async (c) => {
       const auth = c.get("auth");
       const branchId = await resolveBranchId(c);
@@ -713,6 +831,8 @@ export const pesananRoutes = new Hono<AppEnv>()
             .from(openBillItems)
             .where(and(eq(openBillItems.id, itemId), eq(openBillItems.billId, id)));
           if (!baris) throw new HTTPException(404, { message: "Baris pesanan tidak ditemukan" });
+          await kunciBill(tx, auth.company_id!, branchId, id);
+          let porsiBaru: PorsiBaru[] = [];
           if (baris.status !== status) {
             if (izin) {
               const info = await infoBill(tx, id);
@@ -739,17 +859,29 @@ export const pesananRoutes = new Hono<AppEnv>()
               .where(
                 and(eq(openBillItems.id, itemId), eq(openBillItems.pesananStatus, baris.status)),
               )
-              .returning({ id: openBillItems.id });
+              .returning();
             if (ubah.length === 0) {
               throw new HTTPException(409, {
                 message: "Status baris ini baru saja diubah orang lain — muat ulang papan",
               });
             }
+            // Hanya yang masih dimasak yang bisa bertambah. Sisa baris yang sudah
+            // dibatalkan bukan pekerjaan baru.
+            const terlihat = baris.status === "dikerjakan" ? body.porsi_terlihat : undefined;
+            if (terlihat !== undefined) {
+              porsiBaru = await sisakanPorsiBaru(
+                tx,
+                auth.company_id!,
+                ubah,
+                new Map([[itemId, terlihat]]),
+                sekarang,
+              );
+            }
             await tx.insert(pesananLogs).values({
               companyId: auth.company_id!,
               branchId,
               openBillId: id,
-              aksi: LABEL_STATUS[status],
+              aksi: `${LABEL_STATUS[status]}${porsiBaru.length > 0 ? ` (${terlihat} dari ${ubah[0].qty} porsi)` : ""}`,
               itemNama: baris.nama,
               statusLama: baris.status,
               statusBaru: status,
@@ -762,9 +894,10 @@ export const pesananRoutes = new Hono<AppEnv>()
             branchId,
             userId: auth.sub,
           }),
+            porsiBaru,
           };
         });
-        return c.json({ ok: true, status, kartu_status: hasil.kartu });
+        return c.json({ ok: true, status, kartu_status: hasil.kartu, porsi_baru: hasil.porsiBaru } satisfies PesananStatusHasil);
       }
 
       const hasil = await db.transaction(async (tx) => {
@@ -801,7 +934,7 @@ export const pesananRoutes = new Hono<AppEnv>()
           .where(eq(saleItems.saleId, id));
         return { kartu: turunkanStatus(rows) };
       });
-      return c.json({ ok: true, status, kartu_status: hasil.kartu });
+      return c.json({ ok: true, status, kartu_status: hasil.kartu, porsi_baru: [] } satisfies PesananStatusHasil);
     },
   )
   /**
@@ -907,7 +1040,7 @@ export const pesananRoutes = new Hono<AppEnv>()
    * Kartunya tetap pindah ke kolom Selesai, karena status kartu hanya menuntut
    * tak ada lagi baris `dikerjakan`.
    */
-  .post("/:jenis/:id/status", zValidator("json", StatusBody), async (c) => {
+  .post("/:jenis/:id/status", zValidator("json", StatusKartuBody), async (c) => {
     const auth = c.get("auth");
     const branchId = await resolveBranchId(c);
     const jenis = jenisDariJalur(c);
@@ -934,7 +1067,7 @@ export const pesananRoutes = new Hono<AppEnv>()
       izin = await periksaIzinBatal(auth, body, ringkas.nilai);
     }
 
-    const kartu = await db.transaction(async (tx) => {
+    const { kartu, porsiBaru } = await db.transaction(async (tx) => {
       /**
        * Baris mana yang ikut berubah. Untuk `selesai` hanya yang masih
        * `dikerjakan` — baris `batal` dibiarkan (lihat catatan di atas). Untuk
@@ -946,11 +1079,27 @@ export const pesananRoutes = new Hono<AppEnv>()
           : sql`${kolom} <> ${status}`;
 
       if (jenis === "open_bill") {
+        await kunciBill(tx, auth.company_id!, branchId, id);
+        const terlihat = body.baris_terlihat && new Map(body.baris_terlihat.map((b) => [b.id, b.qty]));
         const ubah = await tx
           .update(openBillItems)
           .set({ pesananStatus: status, pesananStatusAt: sekarang, pesananStatusOleh: auth.sub })
-          .where(and(eq(openBillItems.billId, id), sasaran(openBillItems.pesananStatus)))
-          .returning({ id: openBillItems.id });
+          .where(
+            and(
+              eq(openBillItems.billId, id),
+              sasaran(openBillItems.pesananStatus),
+              terlihat && inArray(openBillItems.id, [...terlihat.keys()]),
+            ),
+          )
+          .returning();
+        if (terlihat) await sisakanPorsiBaru(tx, auth.company_id!, ubah, terlihat, sekarang);
+        // Sisanya, dan pesanan yang belum pernah tampil di papan itu.
+        const porsiBaru: PorsiBaru[] = terlihat
+          ? await tx
+              .select(KOLOM_PORSI_BARU)
+              .from(openBillItems)
+              .where(and(eq(openBillItems.billId, id), eq(openBillItems.pesananStatus, "dikerjakan")))
+          : [];
         if (ubah.length > 0 && izin) {
           const info = await infoBill(tx, id);
           await catatPembatalan(tx, {
@@ -976,11 +1125,12 @@ export const pesananRoutes = new Hono<AppEnv>()
             userId: auth.sub,
           });
         }
-        return await selaraskanTutupBill(tx, id, sekarang, {
+        const kartu = await selaraskanTutupBill(tx, id, sekarang, {
           companyId: auth.company_id!,
           branchId,
           userId: auth.sub,
         });
+        return { kartu, porsiBaru };
       }
       const ubah = await tx
         .update(saleItems)
@@ -1001,9 +1151,9 @@ export const pesananRoutes = new Hono<AppEnv>()
         .select({ status: saleItems.pesananStatus })
         .from(saleItems)
         .where(eq(saleItems.saleId, id));
-      return turunkanStatus(rows);
+      return { kartu: turunkanStatus(rows), porsiBaru: [] };
     });
-    return c.json({ ok: true, status: kartu });
+    return c.json({ ok: true, status: kartu, porsi_baru: porsiBaru } satisfies PesananStatusHasil);
   })
   /**
    * Tandai penyajian SELURUH baris sekaligus. Aturan biaya identik dengan versi

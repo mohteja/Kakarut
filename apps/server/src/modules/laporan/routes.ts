@@ -36,6 +36,7 @@ import { tutupToko } from "./tutup-toko";
 import { hitungLabaRugi } from "../biaya/laba-rugi";
 import { bulanLaporan } from "../biaya/routes";
 import { rapatkanJam } from "./per-jam";
+import { uangPerMetode } from "./uang-per-metode";
 import {
   companies,
   ingredients,
@@ -265,18 +266,13 @@ export const laporanRoutes = new Hono<AppEnv>()
       .groupBy(ingredients.nama, ingredients.slug)
       .orderBy(desc(sum(saleConsumptions.qty)));
 
-    // rekap uang masuk per metode bayar (total = nilai yang benar-benar dibayar)
+    // Uang per metode bayar: dibayar dikurangi yang dikembalikan lewat metode itu.
+    // `jumlah` = nota yang DIBAYAR dengannya, jadi 0 bila hanya dipakai refund.
     const perMetode = (
       await db.execute<{ metode: MetodeBayar; jumlah: number; total: number }>(sql`
-      SELECT metode, count(*)::int AS jumlah, sum(nominal)::float8 AS total FROM (
-        SELECT ${sales.id}, tender.metode, sum(tender.nominal) AS nominal FROM ${sales}
-        CROSS JOIN LATERAL (
-          SELECT ${sales.metodeBayar} AS metode, ${sales.total} AS nominal WHERE ${sales.metodeBayar} <> 'campuran'
-          UNION ALL SELECT p.metode,p.nominal FROM sale_payments p WHERE p.sale_id=${sales.id}
-          UNION ALL SELECT p.metode,-p.nominal FROM refund_payments p JOIN sale_refunds r ON p.refund_id=r.id WHERE r.sale_id=${sales.id}
-        ) tender WHERE ${saleFilter ?? sql`TRUE`} GROUP BY ${sales.id}, tender.metode
-      ) distribusi GROUP BY metode ORDER BY total DESC
-    `)
+        SELECT metode, count(*) FILTER (WHERE masuk)::int AS jumlah, sum(nominal)::float8 AS total
+        FROM ${uangPerMetode(auth.company_id!, saleFilter!)} GROUP BY metode ORDER BY total DESC
+      `)
     ).rows;
 
     /*

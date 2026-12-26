@@ -14,6 +14,7 @@ import {
 } from "react";
 import { api, AUTH_STORAGE_KEY, loadAuth, saveAuth, type AuthState } from "../lib/api";
 import { aturNegaraPerusahaan, aturZonaPerusahaan } from "../lib/format";
+import { buangTitipanOrangLain, titipkanKeranjang } from "../lib/keranjang-titipan";
 import { hapusLokal } from "../lib/simpanan";
 
 /*
@@ -83,6 +84,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuth((kini) => {
         if (!berikut) {
           if (!kini) return kini;
+          // Sesi yang mati sering ketahuan lebih dulu oleh tab yang rajin
+          // meminta (Papan Pesanan), padahal pesanannya diketik di tab INI.
+          titipkanKeranjang();
           queryClient.clear();
           return null; // logout dari tab lain
         }
@@ -163,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // ganti-peran, jadi ia bertahan melintasi logout DAN login: pemilik
       // warung B mewarisi pilihan CK milik warung A di browser POS yang sama.
       hapusLokal("kakarut.cabang-data-ck");
+      buangTitipanOrangLain(data.user);
       saveAuth(data);
       setAuth(data);
       // Sesi baru = data server paling mutakhir; mulai lagi jendela jedanya

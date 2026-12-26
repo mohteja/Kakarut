@@ -201,7 +201,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 
 ## 2. Rute dasar / non-modul (`index.ts`, `app.ts`)
 
-- `GET /api/health` — [public] — res: `{ ok: true, storage: <mode>, build: <id> }` (jalankan `SELECT 1`)
+- `GET /api/health` — [public] — res: `{ ok: true, build: <id> }` (jalankan `SELECT 1`). Aplikasi HP juga memakainya untuk mengetuk server **tanpa token** begitu sesinya lewat umur: sesi baru diakhiri bila rute ini membalas JSON berstatus di bawah 500. Jangan diblokir di proxy: balasan yang bukan JSON dibaca HP sebagai "server sedang diganti", dan kasirnya tidak pernah diminta masuk lagi.
 - `GET /uploads/*` — [public] — penyajian file statis, **hanya saat mode storage `local`** (mode R2/remote menyajikan dari URL object store langsung)
 - `GET /`, `GET /index.html`, `GET /*` — [public] — shell SPA + aset statis dari `apps/web/dist` (non-API; history-fallback untuk deep link)
 
@@ -254,7 +254,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 > MENGGANTI sesi tersimpan (seperti login), bukan menggabung.
 
 - `GET /api/onboarding/status` — res: `{ has_company: bool, email: string, undangan: [{ id, company_nama, role, cabang_nama|null, diundang_pada }] }`
-- `POST /api/onboarding/perusahaan` — req: **`BuatPerusahaanBody`** = `{ nama (1..80), jenis_usaha (kode `JENIS_USAHA`), alamat (5..300), telepon (8–15 angka, boleh `+`/spasi/-), timezone? (`Asia/Jakarta` | `Asia/Makassar` | `Asia/Jayapura`, bawaan `Asia/Jakarta`) }` — `.strict()` — res: **201** sesi baru (jadi owner perusahaan baru; `company.timezone` = zona yang dipilih) — error: **400** isian kurang/tak sah (kalimat menyebut isiannya, mis. `alamat: wajib diisi`), **403** super-admin. **BERUBAH 2026-10-26:** dulu cukup `{ nama }`; klien lama kini menerima 400. Alamat & telepon ikut ditulis ke cabang "Pusat". **Zona waktu hanya bisa dipilih di sini** — `PATCH /company` tak menerimanya; klien wajib menampilkan tanggal/jam di zona `company.timezone` dari sesi, bukan zona perangkat. Pilihan & aturan: `packages/shared/src/profil-usaha.ts`.
+- `POST /api/onboarding/perusahaan` — req: **`BuatPerusahaanBody`** = `{ nama (1..80), jenis_usaha (kode `JENIS_USAHA`), alamat (5..300), telepon (8–15 angka, boleh `+`/spasi/-), timezone? (`Asia/Jakarta` | `Asia/Makassar` | `Asia/Jayapura`, bawaan `Asia/Jakarta`) }` — `.strict()` — res: **201** sesi baru (jadi owner perusahaan baru; `company.timezone` = zona yang dipilih), atau **200** sesi untuk usaha yang SUDAH ada bila akunnya sudah punya usaha aktif sendiri sedangkan token pengirimnya masih tanpa perusahaan (kiriman ulang sesudah balasan pertama hilang; isian kedua diabaikan) — error: **400** isian kurang/tak sah (kalimat menyebut isiannya, mis. `alamat: wajib diisi`), **403** super-admin. **BERUBAH 2026-10-26:** dulu cukup `{ nama }`; klien lama kini menerima 400. Alamat & telepon ikut ditulis ke cabang "Pusat". **Zona waktu hanya bisa dipilih di sini** — `PATCH /company` tak menerimanya; klien wajib menampilkan tanggal/jam di zona `company.timezone` dari sesi, bukan zona perangkat. Pilihan & aturan: `packages/shared/src/profil-usaha.ts`.
 - `POST /api/onboarding/undangan/:id/terima` — res: sesi baru (bergabung ke perusahaan) — error: **404** bukan untuk email ini, **400** undangan tak berlaku
 - `POST /api/onboarding/undangan/:id/tolak` — res: `{ ok }` — error: **404**
 - `DELETE /api/onboarding/akun` — req: `{ password, email }` — SOFT delete akun sendiri — **`email` = email akun ini diketik ulang** (trim, tak peka huruf besar; wajib sejak 2026-10-26 — klien lama yang hanya mengirim `password` menerima 400) — res: `{ ok }` — error: **400** `"Email yang diketik tidak sama dengan email akun ini — akun tidak dihapus"` (diperiksa SEBELUM password), **401** password salah, **400** owner terakhir sebuah perusahaan (harus serahkan/hapus perusahaan dulu)
@@ -404,7 +404,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 - `POST /api/shift/mutasi-kas` menerima `{shift_id, client_ref, jenis: "masuk"|"keluar", nominal, alasan}` dari kasir online. Server mengambil identitas kasir dari sesi. Untuk retry gunakan UUID yang sama. Perubahan isi dengan UUID yang sama atau mutasi baru sesudah hitungan terkunci menghasilkan 409.
 - `GET /api/shift/:id/mutasi-kas` mengembalikan riwayat `MutasiKasRow[]` dari terbaru. `kas_masuk` dan `kas_keluar` masuk dalam kas seharusnya untuk shift tersebut. Koreksi dicatat sebagai mutasi pembalik.
 
-- `POST /api/penjualan` — **[cashier only]** (`requireRole("cashier")` inline) — req `SaleBody`: `{ branch_id?: uuid, is_dine_in: bool=false, meja_id?: uuid, catatan?|null, diskon_tipe?: "persen"|"nominal", diskon_nilai?: number(≥0), customer_nama?|null, customer_wa?|null, metode_bayar?: "tunai"|"qris"|"transfer"|"campuran", pembayaran?: BagianBayar[], uang_diterima?: number(≥0), open_bill_id?: uuid, items: [{menu_id:uuid, qty:number(>0), is_dine_in?:bool, catatan?, open_bill_item_id?:uuid|null, addons?: [{id:uuid, jumlah:int 1–20}] (max 50)}] (min 1) }` — res: **201** **`SaleResult`** = `{ sale: SaleRow, items: SaleItemRow[], branch_nama, kasir }` (sejak 2026-09-05 bentuknya bernama di Lampiran A; sebelumnya baris tabel mentah tanpa satu tipe pun). **`sale.totalHpp` dan `items[].hppSatuan` DITAHAN (`null`) untuk peran non-manajemen** — dan rute ini kasir-saja, jadi keduanya selalu `null` di sini. Sampai 2026-09-05 pintu ini mengirim ANGKA-nya (terukur: 4000 & 2000 pada transaksi yang `GET /:id`-nya memulangkan `null` untuk kasir yang sama); gerbang di `GET /:id` sudah ada sejak 2026-08-26, pintu POST tak pernah ikut ditutup sebab bentuknya tak pernah ditulis siapa pun. `null` berarti DITAHAN, bukan "nol biaya" — error: **400** (validasi/diskon lewat batas / baris open bill tak cocok / `open_bill_item_id` tanpa `open_bill_id`), **403** kasir di luar cabang, **404** open bill tak ada di cabang ini, **409** (lihat tabel `sebab` di bawah)
+- `POST /api/penjualan` — **[cashier only]** (`requireRole("cashier")` inline) — req `SaleBody`: `{ branch_id?: uuid, is_dine_in: bool=false, meja_id?: uuid, catatan?|null, diskon_tipe?: "persen"|"nominal", diskon_nilai?: number(≥0), customer_nama?|null, customer_wa?|null, metode_bayar?: "tunai"|"qris"|"transfer"|"campuran", pembayaran?: BagianBayar[], uang_diterima?: number(≥0), open_bill_id?: uuid, open_bill_sidik?: string (1..64), items: [{menu_id:uuid, qty:number(>0), is_dine_in?:bool, catatan?, open_bill_item_id?:uuid|null, addons?: [{id:uuid, jumlah:int 1–20}] (max 50)}] (min 1) }` — res: **201** **`SaleResult`** = `{ sale: SaleRow, items: SaleItemRow[], branch_nama, kasir }` (sejak 2026-09-05 bentuknya bernama di Lampiran A; sebelumnya baris tabel mentah tanpa satu tipe pun). **`sale.totalHpp` dan `items[].hppSatuan` DITAHAN (`null`) untuk peran non-manajemen** — dan rute ini kasir-saja, jadi keduanya selalu `null` di sini. Sampai 2026-09-05 pintu ini mengirim ANGKA-nya (terukur: 4000 & 2000 pada transaksi yang `GET /:id`-nya memulangkan `null` untuk kasir yang sama); gerbang di `GET /:id` sudah ada sejak 2026-08-26, pintu POST tak pernah ikut ditutup sebab bentuknya tak pernah ditulis siapa pun. `null` berarti DITAHAN, bukan "nol biaya" — error: **400** (validasi/diskon lewat batas / baris open bill tak cocok / `open_bill_item_id` tanpa `open_bill_id`), **403** kasir di luar cabang, **404** open bill tak ada di cabang ini, **409** (lihat tabel `sebab` di bawah)
   > ### Add-on pada penjualan
   > Harga add-on **dilebur ke `hargaSatuan`** (`harga_jual + Σ harga × jumlah`), jadi `lineTotal = hargaSatuan × qty` tetap berlaku untuk refund, omzet, bon, dan struk. HPP & konsumsi bahan memakai takaran resep + delta add-on (`qty_bahan × jumlah`), **dilantai 0 per bahan per baris** ("Tanpa mie" tak pernah menambah stok). Snapshot ditulis ke `sale_item_addons` dan dipulangkan sebagai `items[].addons: SaleItemAddonRow[]`; hitung ulang (refund, toggle bawa pulang) memakai snapshot itu, bukan konfigurasi add-on hari ini. Pilihan tak sah (grup wajib kosong, melebihi `maks_pilih`/`maks_jumlah`, add-on nonaktif/terhapus, id bukan milik menu) → **400 `sebab: "addon_tidak_valid"`**. Baris ber-`open_bill_item_id` memakai snapshot bill; `addons` yang dikirim dan berbeda → 400 yang sama. Perintah `penjualan` di `/api/sync` **lenien**: add-on nonaktif/terhapus dan grup wajib yang tak terpenuhi diterima; id asing & jumlah tak sah tetap 400.
   > ### 409 pada penjualan SELALU membawa `sebab` — jangan baca teksnya
@@ -415,6 +415,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
   > | --- | --- | --- | --- |
   > | `bill_sudah_dibayar` | bill sudah punya penjualan | **YA** | kiriman kembar — aman dibuang dari antrean offline |
   > | `bill_dibatalkan` | bill ditutup lewat pembatalan, tanpa penjualan | **TIDAK** | jangan dibuang — tampilkan ke kasir |
+  > | `bill_berubah` | isi bill sudah lain dari `open_bill_sidik` (hanya bila kuncinya dikirim) | **TIDAK** | muat ulang bill, perlihatkan ke kasir, bayar lagi dengan sidik yang baru |
   > | `kasir_belum_dibuka` | tak ada shift terbuka di cabang | **TIDAK** | tampilkan gerbang "Buka Kasir" |
   > | `shift_tidak_cocok` | tak ada shift yang mencakup `waktu` (hanya jalur `/api/sync`) | **TIDAK** | tampilkan; `data.shift_terdekat` jadi konteksnya |
   >
@@ -428,6 +429,24 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 > `open_bill_item_id` milik bill lain ditolak **400**. `qty` bebas berubah saat
 > pembayaran. Yang dikunci hanya harga jual: `hpp_satuan` tetap dihitung saat
 > pembayaran dari resep × harga acuan bahan saat itu.
+>
+> ### 🧬 `open_bill_sidik` — layar yang basi ditolak sebelum menagih
+>
+> Isi `sidik` dari `GET /api/open-bill/:id` saat layar pembayarnya memuat bill
+> itu (lihat bagian Open bill). Bill-nya sudah lain → **409** `sebab:
+> "bill_berubah"`, tanpa transaksi. Muat ulang, satukan dengan yang belum
+> tersimpan di layar, perlihatkan ke kasir (totalnya bisa berubah), lalu kirim
+> lagi dengan sidik yang baru. `client_ref`-nya boleh tetap: penolakan tidak
+> menguncinya.
+>
+> Tanpa kunci ini pembayaran menagih isi layar pengirimnya dan menutup bill-nya
+> seluruhnya. Dua perangkat yang sama-sama menaikkan satu sajian dari 1 ke 2 lalu
+> salah satunya membayar: jawabannya **201**, tertagih dan termasak 2 porsi,
+> padahal dipesan 3. `porsi_bill_tak_cocok` tidak menangkapnya, sebab yang
+> ditagih tidak kurang dari isi bill.
+>
+> `POST /api/sync` menerima kuncinya tapi tidak memeriksanya: transaksi susulan
+> sudah terjadi, dan menolaknya tidak mencegah apa pun.
 >
 > ### 🍱 PISAH PORSI — satu `open_bill_item_id` boleh dipakai BEBERAPA baris
 >
@@ -953,9 +972,10 @@ Aksesnya sengaja **asimetris**: membaca terbuka untuk seluruh peran cabang
 ## `/api/open-bill` — Open bill (`modules/open-bill/routes.ts`) — group guard **[cashier only]**
 
 - `GET /api/open-bill` — query: `branch_id?` — res: `OpenBillRow[]`
-- `GET /api/open-bill/:id` — res: `OpenBillDetail` — error: **404**
-- `POST /api/open-bill` — req `BillBody`: `{ branch_id?: uuid, meja_id?: uuid|null, customer_nama?|null, customer_wa?|null, catatan?|null, items: [{id?:uuid, pisah_dari?:uuid|null, menu_id:uuid, qty:number(>0), dine_in_override?:bool|null, catatan?, addons?: [{id, jumlah}]}] (min 1) }` — res: **201** `OpenBillDetail` (tiap baris membawa `addons: AddonBarisDto[]`; `harga_satuan` terkunci TERMASUK add-on) — error: **400** menu invalid/tak tersedia, **403** kasir luar cabang, **404** meja tak ada, **409** `{ kode: "meja_sudah_ada_bill", bill_id }` meja dine-in itu masih punya bill belum dibayar
-- `PUT /api/open-bill/:id` — req: `BillBody` — res: `OpenBillDetail` — **add-on baris yang sudah tersimpan TERKUNCI**: kirim `addons` yang sama atau jangan kirim kuncinya (klien lama); berbeda → **400 `sebab: "addon_tidak_valid"`** (pilihan lain = baris baru). `pisah_dari` mewarisi add-on baris asal. Pasangan cadangan tanpa `id` memakai menu + tanda add-on bila `addons` dikirim (tanpa kunci `addons`: per menu, seperti dulu). Slip & bon (`/:id/slip`, `/:id/bon`) mencetak `+ Extra mie x2` (bon: `(+Rp6.000)`) — error: **400** (baris tak ditemukan / tak cocok menunya / dikirim dua kali / `pisah_dari` tak valid / **`baris_bill_tak_bisa_dihapus`** / `addon_tidak_valid`), **404**, **409** `meja_sudah_ada_bill` bila `meja_id` dipindah ke meja yang sudah punya bill lain, **409** `bill_sudah_ditutup` bila bill-nya sudah dibayar atau dibatalkan
+- `GET /api/open-bill/:id` — res: `OpenBillDetail` (membawa `sidik`, lihat di bawah) — error: **404**
+- `POST /api/open-bill` — req `BillBody` + `client_ref?: uuid`, `kiriman?: string (1..40)` (lihat catatan di bawah): `{ client_ref?: uuid, kiriman?: string, branch_id?: uuid, meja_id?: uuid|null, customer_nama?|null, customer_wa?|null, catatan?|null, items: [{id?:uuid, pisah_dari?:uuid|null, menu_id:uuid, qty:number(>0), dine_in_override?:bool|null, catatan?, addons?: [{id, jumlah}]}] (min 1) }` — res: **201** `OpenBillDetail` (+ `kiriman_tersimpan` bila `kiriman` dikirim; tiap baris membawa `addons: AddonBarisDto[]`; `harga_satuan` terkunci TERMASUK add-on) — error: **400** menu invalid/tak tersedia, **403** kasir luar cabang, **404** meja tak ada, **409** `{ kode: "meja_sudah_ada_bill", bill_id }` meja dine-in itu masih punya bill belum dibayar
+  > **Idempotensi (`client_ref`).** Opsional: satu UUID v4 per PESANAN, dipakai lagi saat mengulang kiriman yang jawabannya hilang. Ledger-nya sama dengan `POST /penjualan`, kunci `(company_id, client_ref)`. Kiriman ulang membalas **200** berisi bill yang sudah ada dengan isinya yang sekarang (bukan salinan jawaban pertama), dan tidak terkena `meja_sudah_ada_bill`. Bill-nya sudah ditutup → **409** `{ kode: "bill_sudah_ditutup", sudah_dibayar: bool }`; kiriman pertamanya masih dikerjakan → **409** `sebab: "sedang_diproses"`, ulangi sebentar lagi. Server tidak membandingkan isinya: pesanan yang berubah sebelum sempat diulang tetap memakai kunci yang SAMA, lalu klien membandingkan bill yang dipulangkan dengan layarnya dan menyusulkan bedanya lewat `PUT` ke bill itu. Kunci baru untuk pesanan yang sama melahirkan bill Take Away kedua. Penolakan tidak mengunci kuncinya. `PUT` menerimanya juga, dengan aturannya sendiri (lihat di bawah); kunci yang sudah dipakai perintah lain → **400**.
+- `PUT /api/open-bill/:id` — req: `BillBody` + `client_ref?: uuid`, `sidik?: string`, `kiriman?: string (1..40)` — res: `OpenBillDetail` (+ `kiriman_tersimpan` bila `kiriman` dikirim) — **add-on baris yang sudah tersimpan TERKUNCI**: kirim `addons` yang sama atau jangan kirim kuncinya (klien lama); berbeda → **400 `sebab: "addon_tidak_valid"`** (pilihan lain = baris baru). `pisah_dari` mewarisi add-on baris asal. Pasangan cadangan tanpa `id` memakai menu + tanda add-on bila `addons` dikirim (tanpa kunci `addons`: per menu, seperti dulu). Slip & bon (`/:id/slip`, `/:id/bon`) mencetak `+ Extra mie x2` (bon: `(+Rp6.000)`) — error: **400** (baris tak ditemukan / tak cocok menunya / dikirim dua kali / `pisah_dari` tak valid / **`baris_bill_tak_bisa_dihapus`** / `addon_tidak_valid`), **404**, **409** `meja_sudah_ada_bill` bila `meja_id` dipindah ke meja yang sudah punya bill lain, **409** `bill_sudah_ditutup` bila bill-nya sudah dibayar atau dibatalkan, **409** `bill_berubah` bila `sidik` yang dikirim sudah tak cocok, atau pesanan QR masuk tepat saat kiriman itu dikerjakan
 
 > ### ✏️ `PUT` itu **perbarui-sebagian** untuk metadata bill
 >
@@ -972,6 +992,82 @@ Aksesnya sengaja **asimetris**: membaca terbuka untuk seluruh peran cabang
 > selalu — pakai `null` untuk mengosongkan, jangan menghilangkan kuncinya.
 > Kalau tidak mengelolanya, jangan kirim sama sekali. `items[]` tidak ikut
 > aturan ini: ia tetap daftar penuh (lihat larangan hapus baris di bawah).
+
+> ### ♻️ `client_ref` pada `PUT` — perubahan yang diulang tak dikerjakan dua kali
+>
+> Opsional: satu UUID v4 per PERUBAHAN, dipakai lagi hanya untuk mengulang
+> perubahan yang jawabannya hilang. Kiriman ulang membalas **200** berisi bill
+> yang sekarang tanpa menulis apa pun, juga bila isinya sudah lain: bandingkan
+> dengan layar, lalu susulkan bedanya dengan kunci BARU. Bill-nya sudah ditutup →
+> **409** `bill_sudah_ditutup`. Penolakan tidak mengunci kuncinya, dan kunci yang
+> sudah dipakai untuk bill atau perintah lain → **400**.
+>
+> Tanpa kunci, mengulang aman selama isinya tidak dipisah server. Yang dipisah
+> (porsi tambahan pada sajian yang sudah ditutup dapur, lihat di bawah) ditolak
+> **400** `baris_bill_tak_bisa_dihapus`, sebab baris barunya tak ada di kiriman itu.
+>
+> **Dengan kunci atau `sidik`, `items[]` tanpa `id` selalu baris BARU.** Pencocokan
+> per menu hanya berlaku untuk kiriman tanpa keduanya; tebakannya bisa jatuh ke
+> baris yang baru ditambahkan perangkat lain dan menimpanya.
+
+> ### 🧬 `sidik` pada `PUT` — layar yang basi ditolak sebelum menimpa
+>
+> `GET`, `POST`, dan `PUT` memulangkan `sidik`: sidik dari semua yang bisa
+> ditimpa sebuah `PUT`, yaitu meja, nama dan WA tamu, catatan bill, dan tiap
+> sajian beserta porsi, catatan, dan `dine_in_override`-nya. Kirim balik apa
+> adanya di `PUT` berikutnya. Jangan diurai dan jangan dihitung sendiri: cara
+> menyusunnya boleh berubah.
+>
+> Bill-nya sudah lain dari yang dimuat layar itu → **409**, dan tak satu pun
+> ditulis:
+>
+> ```json
+> {
+>   "error": "Bill ini baru saja berubah di perangkat lain. Buka ulang bill-nya, lalu simpan lagi.",
+>   "kode": "bill_berubah"
+> }
+> ```
+>
+> Muat ulang (`GET`), satukan dengan yang belum terkirim di layar, lalu kirim
+> lagi dengan `sidik` yang baru dan `client_ref` yang baru. Mengulang kiriman
+> yang sama tak akan pernah lolos. Jawaban ini juga dipakai bila pesanan QR
+> masuk tepat saat `PUT` itu dikerjakan, dengan atau tanpa `sidik`.
+>
+> Yang TIDAK mengubah `sidik`: status dapur (`pesanan_status`), dan baris yang
+> dipisah dapur lewat `porsi_terlihat`. Sajian yang sama dengan catatan dan
+> `dine_in_override` yang sama dijumlahkan dulu, jadi layar yang masih
+> menampilkannya sebagai satu baris tetap boleh menyimpan.
+>
+> Tanpa `sidik` perilakunya seperti dulu: perubahan dari layar yang basi bisa
+> menimpa catatan sajian, nama tamu, atau porsi yang baru ditambah perangkat
+> lain, dan jawabannya tetap **200**. `POST` mengabaikan `sidik`.
+>
+> #### `kiriman` — satu kunci untuk semua percobaan menyimpan
+>
+> Jawaban yang hilang di jalan tidak memberi tahu apakah perubahannya tersimpan,
+> dan kasir bisa menambah pesanan sebelum menekan lagi. Kunci baru untuk isi yang
+> baru akan mengirim pesanan yang sudah masuk dapur sekali lagi. Jadi, di `POST`
+> maupun `PUT`:
+>
+> - Pakai SATU `client_ref` untuk semua percobaan menyimpan sebuah bill, sampai
+>   salah satunya diketahui tersimpan. Baru sesudah itu ganti kuncinya.
+> - Beri tiap percobaan yang ISINYA berbeda penanda `kiriman` yang berbeda (mis.
+>   `"1"`, `"2"`). Isi yang sama memakai penanda yang sama. `kiriman` tanpa
+>   `client_ref` → **400**.
+> - Kunci yang sama menjamin hanya satu dari percobaan itu yang dikerjakan: yang
+>   pertama sampai. Jawabannya, juga jawaban tiap ulangannya, membawa
+>   `kiriman_tersimpan`: penanda percobaan yang benar-benar tersimpan.
+> - `kiriman_tersimpan` sama dengan yang baru dikirim → isi layar sudah tersimpan.
+>   Berbeda → yang tersimpan adalah percobaan yang lama: bandingkan bill yang
+>   dipulangkan dengan layar, lalu susulkan bedanya dengan kunci BARU dan `sidik`
+>   dari jawaban itu.
+> - Simpan isi layar tiap percobaan. Isi percobaan yang tersimpan adalah
+>   pembandingnya: bill yang lain darinya diubah perangkat lain, layar yang lain
+>   darinya diubah di sini. Membandingkan layar dengan bill saja menghilangkan
+>   satu porsi bila keduanya bertambah satu.
+>
+> Ulangan berkunci dijawab **200** dari bill yang sekarang sebelum `sidik`-nya
+> dibaca, jadi `sidik` lama pada kiriman ulang tidak membuatnya ditolak.
 
 > ### 🔒 `PUT` pada bill yang sudah ditutup → **409 `bill_sudah_ditutup`**
 >
@@ -1052,7 +1148,8 @@ Aksesnya sengaja **asimetris**: membaca terbuka untuk seluruh peran cabang
 > ```
 >
 > Baris pecahan mewarisi `harga_satuan`, `menu_nama`, dan trio status dapur
-> (`pesanan_status` + siapa + kapan). Yang **tidak** diwarisi adalah
+> (`pesanan_status` + siapa + kapan; pecahan baris `batal` atau `selesai` hanya
+> sebanyak porsi yang tersimpan). Yang **tidak** diwarisi adalah
 > `sajian_takeaway` — memecah porsi justru dilakukan supaya penyajiannya
 > BERBEDA, jadi penandanya lahir dari `dine_in_override` baris itu sendiri saat
 > bill dibayar.
@@ -1145,11 +1242,38 @@ bill dibayar — bukan `menus.harga_jual` terbaru.
 
 Pada `PUT`, tiap baris kiriman dipasangkan ke baris lama supaya kuncinya tidak
 hilang: pertama lewat `items[].id` (dari `GET`), lalu sisanya dicocokkan per
-`menu_id` secara berurutan. **Kirim `id` untuk baris yang sudah ada** — itu
+`menu_id` secara berurutan (tidak untuk kiriman ber-`client_ref` atau ber-`sidik`). **Kirim `id`
+untuk baris yang sudah ada** — itu
 pasangan yang pasti, dan satu-satunya cara benar bila satu menu muncul di lebih
 dari satu baris. Baris tanpa pasangan = tambahan baru → memakai harga hari ini;
 baris lama tanpa pasangan dihapus. `qty`/`catatan`/`dine_in_override` boleh
 berubah bebas tanpa melepas kunci harga.
+
+**Baris yang sudah ditutup dapur (`pesanan_status` `"batal"` atau `"selesai"`)
+tidak ikut membesar.** Porsi yang dikirim melebihi yang tersimpan (baris itu +
+pecahan `pisah_dari`-nya) disimpan sebagai baris BARU berstatus `dikerjakan`,
+dengan harga terkunci, nama, dan add-on baris asalnya; tanpa itu dapurnya tak
+pernah tahu harus membuatnya. Jadi jawabannya bisa memuat satu baris lebih banyak
+daripada yang dikirim, dan gerbang stok (`blokir_jual_minus`) ikut menimbangnya.
+Kiriman yang sama diulang tanpa `client_ref` → **400**
+`baris_bill_tak_bisa_dihapus` (baris barunya belum ada di kiriman itu), jadi
+porsinya tak tercatat dua kali: muat ulang bill-nya. Layar yang sudah tahu
+barisnya ditutup cukup mengirim menunya lagi sebagai baris baru tanpa `id`.
+Baris yang masih `dikerjakan` tetap membesar di tempat.
+
+Berlaku juga saat bill-nya DIBAYAR: `POST /api/penjualan` dengan
+`open_bill_item_id` baris `selesai` dan `qty` di atas yang tersimpan melahirkan
+dua baris nota, `selesai` sebanyak yang tersimpan dan `dikerjakan` untuk lebihnya.
+Harga terkuncinya sama, jadi totalnya tidak berubah. Beberapa item yang menunjuk
+baris yang sama dijumlahkan dulu. (Baris `batal` tetap ditolak 409.)
+
+**Baris yang dipisah dapur dikenali walau layarnya belum tahu.** Selesai di papan
+hanya menutup porsi yang terlihat di sana (`porsi_terlihat`), jadi satu baris bisa
+menjadi dua sesudah bill-nya terbuka di layar kasir. `PUT` dan `POST
+/api/penjualan` yang masih menyebut baris asalnya untuk semuanya tetap diterima:
+porsi baris barunya diambilkan dari sana. Yang porsinya kurang ditolak seperti
+pengurangan biasa (**400** `baris_bill_tak_bisa_dihapus`, **409**
+`porsi_bill_tak_cocok`). `sidik` bill-nya juga tidak berubah karena pemisahan itu.
 
 > ### 🍳 `batch` & `batch_teks` pada baris produksi/pembelian
 >
@@ -1179,12 +1303,36 @@ mereka; semua `POST` (status, sajian, per baris maupun pintasan kartu) dibalas
 kartu dicari. Yang menandai pesanan: cashier/tim/kitchen/bar.
 
 - `GET /api/pesanan` — query: `branch_id?`, `tanggal?` (YYYY-MM-DD, default hari ini TZ perusahaan), `status?` (`dikerjakan|selesai|batal`) — res: `PesananRow[]` — tiap `items[]` membawa `addons: AddonBarisDto[]` (snapshot add-on baris itu, untuk dapur) dan `jenis: "makanan"|"minuman"` (dari kategori menunya saat ini; menu/kategori yang sudah tiada = `makanan`) — dasar hitungan kotak papan grid (`hitungKirimPerJenis`)
-- `POST /api/pesanan/:jenis/:id/item/:itemId/status` — **tombol utama papan** — `:jenis` = `open_bill|penjualan`, `:itemId` = `PesananItemRow.id` — req: `{ status: "dikerjakan"|"selesai"|"batal" }` — res: `{ ok: true, status, kartu_status }` (`kartu_status` = status kartu setelah diturunkan ulang) — error: **404** bukan cabangnya / kartu atau barisnya tak ada, **409** status baris baru saja diubah orang lain, **409** bill sudah dibayar (ubah lewat kartu penjualannya)
+- `POST /api/pesanan/:jenis/:id/item/:itemId/status` — **tombol utama papan** — `:jenis` = `open_bill|penjualan`, `:itemId` = `PesananItemRow.id` — req: `{ status: "dikerjakan"|"selesai"|"batal", porsi_terlihat? }` — res: `PesananStatusHasil` = `{ ok: true, status, kartu_status, porsi_baru: [{ id, nama, qty }] }` (`kartu_status` = status kartu setelah diturunkan ulang; `porsi_baru` = yang belum ikut selesai, lihat di bawah) — error: **404** bukan cabangnya / kartu atau barisnya tak ada, **409** status baris baru saja diubah orang lain, **409** bill sudah dibayar (ubah lewat kartu penjualannya)
 - `POST /api/pesanan/:jenis/:id/item/:itemId/sajian` — req: `{ takeaway: boolean }` — res: `{ ok: true, sajian_takeaway, total_hpp }` (`total_hpp` = HPP transaksi SESUDAH hitung-ulang; `null` untuk open bill) — error: **404**, **409** bill sudah dibayar. ⚠️ **Menggeser biaya & stok** pada penjualan yang sudah dibayar — lihat blok `sajian_takeaway` di bawah.
   - **Sejak 2026-12-03 (pembatalan SEBELUM BAYAR):** `status: "batal"` pada `:jenis = open_bill` yang bernilai (baris belum batal) wajib menyertakan `kategori` (`KATEGORI_BATAL`: `salah_input|dobel_input|pelanggan_batal|pembayaran_gagal|bahan_habis|lainnya`), `catatan?` (wajib untuk `lainnya`), dan `pin_owner` (kasir & peran cabang; owner/admin tak perlu) — tanpa alasan **400** `sebab: "alasan_batal_wajib"`, PIN **403** `sebab` sama dengan refund. Nilai nol (bill kosong / baris sudah batal) tak perlu apa pun. Kejadiannya dicatat di `pembatalan_pesanan` dan tampil di `GET /api/laporan/void-refund` (`jenis: "batal_pesanan"`).
-- `POST /api/pesanan/:jenis/:id/status` — **pintasan "semua baris"** — req: `{ status: …, kategori?, catatan?, pin_owner? }` (aturan pembatalan sama dengan versi per baris) — res: `{ ok: true, status }` (status **kartu** hasil turunan) — error: sama seperti versi per baris, **tanpa** 409 balapan: perintahnya "jadikan semuanya X", jadi dua orang yang menekannya bersamaan sampai di hasil yang sama
+- `POST /api/pesanan/:jenis/:id/status` — **pintasan "semua baris"** — req: `{ status: …, kategori?, catatan?, pin_owner?, baris_terlihat? }` (aturan pembatalan sama dengan versi per baris) — res: `PesananStatusHasil` tanpa `kartu_status`: `{ ok: true, status, porsi_baru: [{ id, nama, qty }] }` (status **kartu** hasil turunan) — error: sama seperti versi per baris, **tanpa** 409 balapan: perintahnya "jadikan semuanya X", jadi dua orang yang menekannya bersamaan sampai di hasil yang sama
   - ⚠️ **`status:"selesai"` TIDAK menyentuh baris yang sudah `batal`.** Menandai sebuah pesanan kelar bukan alasan menghidupkan lagi sajian yang dibatalkan — porsinya tak pernah keluar dari dapur. Kartunya tetap pindah ke kolom Selesai, karena status kartu hanya menuntut tak ada lagi baris `dikerjakan`. `dikerjakan`/`batal` tetap mengenai semua baris.
   - Di web tombol ini bernama **"Pindahkan ke Selesai"**. Pintasan "batal semua" dan "kembalikan semua" **dihapus dari antarmuka** (endpoint-nya masih menerimanya): membatalkan/mengembalikan sepiring makanan adalah keputusan per sajian, dan satu tombol yang melakukannya serentak menghapus keterangan siapa membatalkan apa.
+
+> ### 👀 `porsi_terlihat` & `baris_terlihat`: yang belum tampil tak ikut selesai
+>
+> Papan tertinggal sampai satu putaran polling (15 detik di web), dan porsi yang
+> ditambah kasir membesarkan baris yang masih `dikerjakan`. Dulu satu ketukan
+> Selesai di sela itu ikut menutup tambahannya: ditagih, tak pernah dimasak.
+> Karena itu papan menyebut apa yang sedang ia tampilkan:
+>
+> - per baris: `porsi_terlihat: number` = porsi baris itu di layar;
+> - per kartu: `baris_terlihat: [{ id, qty }]` = semua baris `dikerjakan` di layar.
+>
+> Barisnya selesai sebanyak yang terlihat. Selebihnya menjadi baris BARU berstatus
+> `dikerjakan` dengan harga, catatan, penyajian, dan add-on yang sama; baris yang
+> tak disebut dalam `baris_terlihat` tidak disentuh. Keduanya disebut dalam
+> `porsi_baru` (`[]` bila tak ada): **tampilkan**, supaya dapurnya tahu masih ada
+> yang harus dibuat. Baris yang dikirim dengan porsi lebih banyak daripada yang
+> tersimpan selesai utuh.
+>
+> Keduanya opsional, dan tanpa itu semuanya ditutup seperti dulu. Hanya boleh
+> bersama `status: "selesai"`, `qty` di atas 0 dan kelipatan 0,01; selain itu
+> **400**. Kirim hanya untuk `open_bill`: pada `penjualan` nilainya diabaikan
+> karena porsinya tak bisa bertambah lagi, dan yang direfund seluruhnya tampil 0.
+> Server yang lebih lama menolak kuncinya (**400** `isian tak dikenal: …`): klien
+> yang bisa lebih baru dari servernya mengulang sekali tanpa kunci itu.
 
 > ### 🔝 Urutan papan: yang TERAKHIR DIUBAH di atas
 >
@@ -1297,7 +1445,7 @@ lahir sebagai pekerjaan baru yang belum tersentuh.
 ## `/api/shift` — Shift kasir (`modules/shift/routes.ts`) — group guard **[owner/admin/cashier]** (buka/tutup **cashier only**)
 
 - `GET /api/shift/aktif` — [owner/admin/cashier] — query: `branch_id?` — res: `Shift | null` (shift terbuka + rekap live). **HITUNG BUTA:** untuk peran terkunci cabang (kasir/tim) selagi shift masih TERBUKA **dan hitungan belum dikunci**, `hitung_buta: true` dan angka tunai disembunyikan — `kas_sistem`, `penjualan_tunai`, dan `selisih` semuanya `null` (**bukan 0** — nol adalah angka yang sah). `jumlah_transaksi`, non-tunai, dan `modal_awal` tetap tampil. Owner/admin tak pernah dibutakan.
-- `GET /api/shift/pantau` — **[owner/admin]** — res: `ShiftPantauRow[]` — pantau operasional SEMUA cabang store: status kasir + rekap **hari ini** (zona waktu perusahaan) + jam operasional + tanda telat buka/lupa tutup. **DUA JENDELA, jangan dicampur:** `penjualan_tunai`/`penjualan_nontunai`/`jumlah_transaksi` berjendela **hari ini** (boleh memuat beberapa shift), sedangkan `penjualan_tunai_shift` & `kas_sistem` hanya milik **shift yang sedang terbuka** — `kas_sistem = modal_awal + penjualan_tunai_shift`, angka yang sama dengan `/shift/aktif` dan dengan yang dibandingkan `POST /shift/tutup`. Pada cabang bershift dua, uang shift yang sudah ditutup sudah dihitung dan diangkat dari laci, jadi ia TIDAK boleh ikut di `kas_sistem`.
+- `GET /api/shift/pantau` — **[owner/admin]** — res: `ShiftPantauRow[]` — pantau operasional SEMUA cabang store: status kasir + rekap **hari ini** (zona waktu perusahaan) + jam operasional + tanda telat buka/lupa tutup. **DUA JENDELA, jangan dicampur:** `penjualan_tunai`/`penjualan_nontunai`/`jumlah_transaksi` berjendela **hari ini** (boleh memuat beberapa shift; nota `campuran` dipecah per metode; refund/void mengurangi metode yang MENGEMBALIKAN uangnya, jadi nota QRIS yang dibayar balik tunai mengurangi `penjualan_tunai`), sedangkan `penjualan_tunai_shift` & `kas_sistem` hanya milik **shift yang sedang terbuka** — `kas_sistem = modal_awal + penjualan_tunai_shift`, angka yang sama dengan `/shift/aktif` dan dengan yang dibandingkan `POST /shift/tutup`. Pada cabang bershift dua, uang shift yang sudah ditutup sudah dihitung dan diangkat dari laci, jadi ia TIDAK boleh ikut di `kas_sistem`.
 - `GET /api/shift` — [owner/admin/cashier] — query: `branch_id?` — res: `Shift[]` (shift tertutup, maks 50; **`X-Kakarut-Terpotong: 50`** bila ada yang lebih lama)
 - `GET /api/shift/:id` — [owner/admin/cashier; cashier terkunci cabangnya] — res: `ShiftDetail` (= `Shift` + `transaksi: ShiftTransaksiRow[]`, maks 300, urut waktu desc, + `transaksi_terpotong: boolean` — true bila masih ada transaksi lain di luar 300 itu; `jumlah_transaksi` tetap hitungan SEBENARNYA dari agregat tanpa batas, jadi rekap kas tak terpengaruh pemotongan) — error: **403** shift bukan cabang kasir, **404**
 - `POST /api/shift/buka` — **[cashier]** — req: `{ modal_awal: number(≥0)=0 }` — res: **201** `Shift` — error: **400** shift sudah terbuka **atau kasir belum absen masuk hari ini** (pesan: "Absen masuk dulu sebelum buka kasir"), **403** luar cabang
@@ -1579,7 +1727,7 @@ Checkout menerima `kanal`, `versi_aturan`, `voucher`, `tukar_poin` dan `total_di
 
 ## 8. `/api/laporan` — Laporan (`modules/laporan/routes.ts`) — group guard **[owner/admin]**
 
-- `GET /api/laporan` — query: `branch_id?` (atau `all`), `dari?`, `sampai?`, `tanggal?` — res: `LaporanHarian` (**sejak 2026-09-02** memuat `omzet_sebelum_refund` = Σ subtotal seperti sebelum refund mana pun; jangan merakitnya dari `omzet + total_refund` — satuannya berbeda: `omzet` kotor, `total_refund` nominal bersih)
+- `GET /api/laporan` — query: `branch_id?` (atau `all`), `dari?`, `sampai?`, `tanggal?` — res: `LaporanHarian` (**sejak 2026-09-02** memuat `omzet_sebelum_refund` = Σ subtotal seperti sebelum refund mana pun; jangan merakitnya dari `omzet + total_refund` — satuannya berbeda: `omzet` kotor, `total_refund` nominal bersih). `per_metode[].total` = yang dibayar − yang dikembalikan lewat metode itu, jadi **bisa negatif**; `per_metode[].jumlah` = nota yang dibayar dengannya, **0** bila metode itu hanya dipakai mengembalikan uang
   - **Sejak 2026-11-12:** `per_jenis: LaporanPerJenisRow[]` — pendapatan dipisah **makanan** & **minuman** (jenis kategori menu; menu/kategori tiada = makanan), selalu dua baris berurutan makanan, minuman: `{jenis, qty, omzet, hpp, laba_kotor, persen}`. `omzet` = Σ harga × porsi ditagih (sesudah refund, sebelum diskon per transaksi & PB1) — Σ kedua `omzet` = `omzet` kartu. `persen` dihitung server. `item_terjual[]` membawa `jenis`.
   - **`per_jam: { jam, jumlah, omzet }[]` — sebaran transaksi per jam.** Deretnya sudah BERSAMBUNG dan sudah DIPANGKAS ujungnya: mulai dari jam transaksi pertama, berhenti di yang terakhir. **Jam kosong DI TENGAH ikut, bernilai nol, dan jangan disaring klien** — itu jeda sungguhan, dan membuangnya membuat jam 12 dan jam 17 tergambar bersebelahan sehingga bentuk harinya berbohong. `[]` berarti tak ada transaksi pada rentangnya.
   - **`jam` dihitung di ZONA PERUSAHAAN** (`companies.timezone`, bawaan `Asia/Jakarta`) — bukan UTC dan bukan zona perangkat, jadi klien tidak boleh menggesernya lagi. Server berjalan UTC: tanpa konversi ini seluruh grafik meleset tujuh jam di WIB, dan "jam ramai" yang dibaca pemilik warung jadi jam yang salah.
@@ -1587,7 +1735,7 @@ Checkout menerima `kanal`, `versi_aturan`, `voucher`, `tukar_poin` dan `total_di
 - `GET /api/laporan/pembelian` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanPembelian`
 - `GET /api/laporan/selisih-pemakaian` — **[owner/admin]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?`, `ambang?` (persen 0–100, bawaan 5; bukan angka → **400**) — res: `LaporanSelisihPemakaian` `{dari, sampai, ambang_persen, total_nilai_selisih, total_nilai_waste, jumlah_lewat_ambang, jumlah_belum_dihitung, rows: SelisihPemakaianRow[]}`. Per bahan ber-`track_stok`: `pakai_resep` = Σ `sale_consumptions` penjualan pada rentang (`sale_date`); dari baris `stock_opnames` **disetujui** ber-`opname_date` pada rentang: `waste` = −Σ selisih kategori `waste_*`, `koreksi` = −Σ selisih `koreksi_pencatatan`, `selisih` = −Σ selisih lainnya (positif = terpakai lebih dari resep); `pakai_nyata` = resep + selisih (**null** bila tak ada opname → `status: belum_dihitung`); `persen` = selisih ÷ resep × 100 (1 desimal); `nilai_selisih` = selisih × harga acuan (`harga_beli/isi`); `status` `wajar|lebih|kurang|belum_dihitung|tanpa_resep` (ambang ±`ambang`%); untuk `lebih|kurang`: `faktor` & `saran[]` `{menu_id, menu_nama, qty_resep, qty_saran}` (menu aktif yang resepnya memakai bahan itu). Urut: lebih, kurang, tanpa_resep, wajar, belum_dihitung; lalu |nilai| terbesar. **Baru 2026-12-01.**
 - `GET /api/laporan/void-refund` — **[owner/admin/finance]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanVoidRefund` `{dari, sampai, rows: VoidRefundRow[], rows_terpotong: boolean, jumlah_void, total_void, jumlah_refund, total_refund}`. Satu baris = satu KEJADIAN pengembalian uang (baris `sale_refunds` per sajian digabung per `(sale, waktu, jenis)`): `{sale_id, nomor, cabang, jenis: "void"|"refund", waktu, kasir (pembuat transaksi), oleh (pelaku), disetujui_oleh (pemberi PIN; null = owner/admin sendiri), alasan, metode_kembali, nominal, item}`. Terbaru dulu; maks 2000 (`rows_terpotong: true` bila lebih). **Baru 2026-12-03.**
-- `GET /api/laporan/tutup-toko?tanggal=YYYY-MM-DD&branch_id=all|uuid` (owner, admin, finance) mengembalikan `LaporanTutupToko`. Penjualan dan diskon memakai nilai nota asli. Refund, void dan mutasi memakai tanggal kejadiannya di zona perusahaan. Selisih dan uang fisik diatribusikan pada tanggal buka shift. Rekap memuat seluruh kejadian, dengan paling banyak 300 rincian terbaru. Shift lama yang menerima susulan sebelum ada snapshot dapat memiliki `kas_saat_tutup: null`.
+- `GET /api/laporan/tutup-toko?tanggal=YYYY-MM-DD&branch_id=all|uuid` (owner, admin, finance) mengembalikan `LaporanTutupToko`. Penjualan dan diskon memakai nilai nota asli. Refund, void dan mutasi memakai tanggal kejadiannya di zona perusahaan. Selisih dan uang fisik diatribusikan pada tanggal buka shift. `per_metode[].bersih` = pembayaran nota, dan jumlahnya di semua metode = `penerimaan_bersih`. DP reservasi dan pelunasan piutang yang TIDAK lewat laci (QRIS/transfer, dan pelunasan tunai saat kasir tutup) ada di `dp_reservasi`/`pelunasan_piutang`, dan `total` menjumlahkan ketiganya: untuk QRIS/transfer itulah yang dicocokkan dengan rekening. Yang tunai lewat laci tetap hanya di `kas_masuk`/`kas_keluar`. DP yang dikembalikan bertanda minus; DP hangus tidak mengubah apa pun. Rekap memuat seluruh kejadian, dengan paling banyak 300 rincian terbaru. Shift lama yang menerima susulan sebelum ada snapshot dapat memiliki `kas_saat_tutup: null`.
 - `GET /api/laporan/diskon` — **[owner/admin/finance]** — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `LaporanDiskon` `{dari, sampai, batas_persen, rows: DiskonRow[], rows_terpotong, jumlah, total_diskon, jumlah_dengan_pin, jumlah_tanpa_alasan}`; `DiskonRow` `{sale_id, nomor, cabang, waktu, kasir, subtotal, diskon, persen, alasan, disetujui_oleh, dibatalkan}` (subtotal & diskon ASAL, sebelum refund; persen dihitung server). Ringkasan atas seluruh periode; baris maks 2000 terbaru. **Baru 2026-12-03.**
 - `GET /api/laporan/menu-laris` — query: `branch_id?` (atau `all`), `dari?`, `sampai?` — res: `MenuLaris`
   - **Sejak 2026-12-01:** baris membawa `qty_paket` (porsi menu ini sebagai isi paket = Σ porsi paket ditagih × `base_mult`, susunan paket SAAT INI, satu tingkat), `qty_total` (= qty + qty_paket; dasar urutan), `tipe`, `isi_paket`. Menu yang hanya terjual lewat paket ikut tampil dengan `qty` 0 & `omzet` 0. `total_qty` tetap Σ `qty`. Balasan membawa `addons: AddonLarisRow[]` `{grup, nama, jumlah, omzet}` (jumlah = pilihan × porsi ditagih; omzet sudah termasuk di omzet menunya).
@@ -4398,6 +4546,15 @@ export type SebabPenjualanGagal =
    * PIN owner/admin).
    */
   | "porsi_bill_tak_cocok"
+  /**
+   * Isi bill sudah lain dari yang dimuat layar pembayarnya: `open_bill_sidik`
+   * yang dikirim tak cocok lagi, karena perangkat lain menambah porsi atau
+   * sajian, atau mengganti catatan, nama tamu, atau mejanya. Transaksinya
+   * TIDAK tercatat: muat ulang bill (`GET /open-bill/:id`), perlihatkan isinya
+   * ke kasir, lalu tagih lagi dengan sidik yang baru. Hanya dipulangkan kepada
+   * klien yang mengirim `open_bill_sidik`.
+   */
+  | "bill_berubah"
   | "kasir_belum_dibuka"
   | "shift_tidak_cocok";
 
@@ -4882,7 +5039,11 @@ export interface LaporanHarian {
   sampai: string;
   omzet: number;
   jumlah_transaksi: number;
-  /** rekap penjualan per metode bayar (total = omzet bruto/subtotal per metode) */
+  /**
+   * Uang nota rentang ini per metode: yang DIBAYAR lewat metode itu dikurangi
+   * yang DIKEMBALIKAN lewat metode itu, jadi `total` bisa negatif. `jumlah` =
+   * nota yang dibayar dengannya; 0 bila ia hanya dipakai mengembalikan uang.
+   */
   per_metode: { metode: MetodeBayar; jumlah: number; total: number }[];
   /** total potongan/diskon yang diberikan pada rentang (Rp) */
   total_diskon: number;
@@ -5201,6 +5362,18 @@ export interface OpenBillDetail {
   customer_nama: string | null;
   customer_wa: string | null;
   catatan: string | null;
+  /**
+   * Sidik isi bill saat dibaca. Kirim balik apa adanya di `PUT /open-bill/:id`:
+   * bila perangkat lain sudah mengubah bill-nya, simpanan dari layar ini ditolak
+   * 409 `bill_berubah` alih-alih menimpa perubahan itu. Buram: jangan diurai.
+   */
+  sidik: string;
+  /**
+   * Hanya pada jawaban `PUT` yang dikirim dengan `kiriman`: penanda percobaan
+   * yang benar-benar tersimpan di bawah `client_ref` itu. Lain dari yang baru
+   * dikirim = jawaban ini putaran ulang, dan yang tersimpan percobaan itu.
+   */
+  kiriman_tersimpan?: string;
   items: OpenBillItemDto[];
 }
 
@@ -5337,6 +5510,17 @@ export interface PesananLogRow {
   oleh: string | null;
   /** nama baris yang disentuh; null = aksinya mengenai seluruh pesanan */
   item_nama: string | null;
+}
+
+/** Balasan tombol status papan, per sajian maupun per kartu. */
+export interface PesananStatusHasil {
+  ok: true;
+  /** status sajian yang ditandai; di tombol kartu: status kartunya */
+  status: PesananStatus;
+  /** status kartunya sesudah itu — hanya di tombol per sajian */
+  kartu_status?: PesananStatus;
+  /** porsi yang belum tampil di papan saat ditekan, jadi belum ikut selesai */
+  porsi_baru: { id: string; nama: string; qty: number }[];
 }
 
 /** Sesi kas (shift) per cabang. ditutup_* null → shift masih terbuka. */
@@ -5751,6 +5935,11 @@ export interface ShiftPantauRow {
   dibuka_oleh: string | null;
   dibuka_pada: string | null;
   modal_awal: number | null;
+  /**
+   * Uang nota HARI INI, tunai dan QRIS/transfer. Refund/void mengurangi metode
+   * yang MENGEMBALIKAN uangnya: QRIS yang dibayar balik tunai mengurangi
+   * `penjualan_tunai`. Piutang dan DP tak ikut keduanya.
+   */
   penjualan_tunai: number;
   penjualan_nontunai: number;
   jumlah_transaksi: number;
@@ -6918,17 +7107,28 @@ export interface DiskonPerPromo {
 }
 
 export interface TutupTokoMetode {
+  /** pembayaran NOTA: `diterima - dikembalikan`; jumlah semua metode = `penerimaan_bersih` */
   bersih: number;
   metode: MetodeTunggal;
   diterima: number;
   dikembalikan: number;
+  /**
+   * Uang lewat metode ini yang BUKAN pembayaran nota dan TIDAK lewat laci:
+   * DP reservasi (diterima - dikembalikan) dan pelunasan piutang. Yang tunai
+   * lewat laci sudah ada di `kas_masuk`/`kas_keluar`, jadi tak diulang di sini.
+   */
+  dp_reservasi: number;
+  pelunasan_piutang: number;
+  /** `bersih + dp_reservasi + pelunasan_piutang`: QRIS/transfer yang dicocokkan dengan rekening */
+  total: number;
 }
 
 export interface TutupTokoSumber {
   id: string;
   waktu: string;
   cabang: string;
-  jenis: "penjualan" | "refund" | "void" | "kas_masuk" | "kas_keluar";
+  /** `dp_masuk`/`dp_keluar`/`pelunasan` = yang tidak lewat laci; metodenya ditulis di `keterangan` */
+  jenis: "penjualan" | "refund" | "void" | "kas_masuk" | "kas_keluar" | "dp_masuk" | "dp_keluar" | "pelunasan";
   keterangan: string;
   nominal: number;
 }

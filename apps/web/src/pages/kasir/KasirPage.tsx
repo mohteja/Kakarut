@@ -3,7 +3,7 @@ import { BatalSajianModal, type IzinBatalIsian } from "../pesanan/BatalSajianMod
 import { ATURAN_AWAL, KANAL_JUAL, batasDiskonRupiah, diskonPerluPin, hargaKanal, hitungAturanKasir, promoUntukMember, type SaldoPoinMember, type PiutangMemberDetail, type DaftarReservasiDto, type ReservasiRow, type KanalJual, type StatusMemberDto, type VersiAturanKasir } from "@kakarut/shared";
 import { AlokasiBayar, rincian, sisaAlokasi, type IsianAlokasi } from "./AlokasiBayar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type {
   AddonBarisDto,
@@ -23,7 +23,7 @@ import type {
   Shift,
   StatusHadirDto,
 } from "@kakarut/shared";
-import { angkaDari, bulatUang, dibatalkanDapur, hargaAddon, hitungPb1, ringkasAddon, tandaAddon } from "@kakarut/shared";
+import { angkaDari, bisaDitambah, bulatUang, dibatalkanDapur, hargaAddon, hitungPb1, ringkasAddon } from "@kakarut/shared";
 import { labelAntrean, labelMejaPesanan } from "@kakarut/shared";
 import { KATEGORI_DISKON, keteranganDiskonBon, type KategoriDiskon } from "@kakarut/shared";
 import {
@@ -42,12 +42,18 @@ import { CabangDataBar } from "../../components/CabangDataBar";
 import { KartuMenuKasir, StokBadge } from "../../components/KartuMenuKasir";
 import { api, ApiError } from "../../lib/api";
 import { formatAngka, formatRupiah, formatUangRapat, labelMetodeQris, negaraPerusahaan, pecahanUang, simbolUang, waktuKertasWIB, zonaPerusahaan } from "../../lib/format";
-import { uuidV4 } from "../../lib/idempoten";
+import { pesanBillBerubah, susunUlangBill, terimaTersimpan } from "../../lib/bill-berubah";
+import {
+  catatPercobaan, cocokkanBill, percobaanTersimpan, pesananBaruDari, tandaPilihan,
+  type KunciBill, type LayarBill,
+} from "../../lib/bill-tersimpan";
+import { jawabanHilang, kunciPesanan, masihPesanan, uuidV4, type KunciPesanan } from "../../lib/idempoten";
+import { ambilTitipan, daftarkanTitipan } from "../../lib/keranjang-titipan";
 import { bacaLokal, tulisLokal } from "../../lib/simpanan";
 import { petunjukMember } from "../../lib/member-wa";
 import { ReceiptModal, type SaleResult } from "./ReceiptModal";
 import { AntreanQrKasir } from "./AntreanQrKasir";
-import { AddonPickerModal, butuhPemilihAddon } from "./AddonPicker";
+import { AddonPickerModal, addonPesanLagi, butuhPemilihAddon } from "./AddonPicker";
 import { BarisKategori } from "./BarisKategori";
 import {
   KosongkanMejaModal,
@@ -57,6 +63,13 @@ import {
 } from "../pengaturan/MejaStatusPanel";
 import { Ikon } from "../../components/Ikon";
 import { BanIcon, BanknoteIcon, CakeIcon, CalendarClockIcon, ClipboardListIcon, ClockIcon, HandIcon, ImageIcon, LandmarkIcon, LockIcon, LockOpenIcon, NotebookPenIcon, ReceiptIcon, SaveIcon, SettingsIcon, ShoppingBagIcon, SmartphoneIcon, StarIcon, Trash2Icon, TriangleAlertIcon, TypeIcon, UserRoundIcon, UtensilsIcon } from "lucide-react";
+
+/**
+ * Bukan kegagalan: bill-nya ternyata sudah tersimpan, atau berubah di perangkat
+ * lain. Isinya sudah termuat di layar, dan kasir diminta memeriksanya dulu
+ * sebelum menekan lagi.
+ */
+class PeriksaDulu extends Error {}
 
 /**
  * `MenuDto` darurat dari snapshot baris bill — dipakai HANYA saat katalog tak
@@ -166,6 +179,16 @@ function dibatalkan(l: CartLine) {
   return dibatalkanDapur(l.pesananStatus);
 }
 
+/** Dapur sudah selesai memasaknya: tetap ditagih, tapi "satu lagi" pesanan baru. */
+function selesaiDimasak(l: CartLine) {
+  return !bisaDitambah(l.pesananStatus) && !dibatalkan(l);
+}
+
+/** Gulung secukupnya sampai `el` utuh terlihat; dipakai juga sebagai `ref`. */
+function perlihatkan(el: Element | null | undefined) {
+  el?.scrollIntoView({ block: "nearest" });
+}
+
 /**
  * Badge sisa porsi untuk kasir. `porsi` null → menu tak terlacak stoknya →
  * tak menampilkan apa pun. 0 → "Habis" (merah) + bahan PEMBATAS yang kosong
@@ -210,7 +233,7 @@ export function KasirPage() {
     queryKey: ["kategori"],
     queryFn: () => api<KategoriDto[]>("/kategori"),
   });
-  const { data: mejaList = [], isLoading: mejaLoading } = useQuery({
+  const { data: mejaList = [], isLoading: mejaLoading, isSuccess: mejaSiap } = useQuery({
     queryKey: ["meja", branchQuery],
     queryFn: () => api<MejaDto[]>(`/meja${branchQuery}`),
   });
@@ -260,10 +283,19 @@ export function KasirPage() {
   // "belum absen" untuk orang yang sedang berdiri di kasirnya, lalu menyodorkan
   // tombol yang mencatatkan cap KELUAR. Server punya jawabannya lewat aturan
   // yang sama dengan gerbangnya sendiri; tanyakan itu saja.
-  const { data: statusAbsen, error: gagalAbsensi } = useQuery({
+  //
+  // Dan jawabannya harus dari KUNJUNGAN INI. Simpanan kueri segar 10 detik
+  // (`main.tsx`), jadi kasir yang absen lalu kembali secepat itu masih dituduh
+  // belum absen, menekan "Absen Sekarang" sekali lagi, dan tercatat pulang.
+  // Ditanyakan ulang selagi gerbangnya terbuka: absennya bisa dicap dari HP.
+  const {
+    data: statusAbsen, error: gagalAbsensi, isFetchedAfterMount: absenTerjawab,
+  } = useQuery({
     queryKey: ["absensi-status", branchQuery],
     queryFn: () => api<StatusHadirDto>(`/absensi/status${branchQuery}`),
     enabled: kasirTutup,
+    staleTime: 0,
+    refetchInterval: 30_000,
   });
   // Bacaan yang GAGAL tidak boleh terbaca "belum absen" — lihat gerbangnya di
   // bawah. Bandingkan dengan `shiftAktif === null` beberapa baris di atas: yang
@@ -293,6 +325,15 @@ export function KasirPage() {
    * nilai ini tak berpengaruh: keranjang selalu tampil di kanan.
    */
   const [keranjangBuka, setKeranjangBuka] = useState(false);
+  const refIsiKeranjang = useRef<HTMLDivElement>(null);
+  const refKonsumen = useRef<HTMLDivElement>(null);
+  const refDaftarPesanan = useRef<HTMLDivElement>(null);
+  /**
+   * Yang harus terlihat sesudah keranjangnya berubah: baris yang baru diketuk,
+   * "daftar" (bill dibuka), atau "lembar" (HP: nama tamu, lalu daftarnya).
+   */
+  const refSorot = useRef<"daftar" | "lembar" | ((l: CartLine) => boolean) | null>(null);
+  const lepasSorot = () => { refSorot.current = null; };
   const [mejaCari, setMejaCari] = useState("");
   // meja yang sedang dikonfirmasi untuk dibereskan (dari modal Pilih Meja)
   const [kosongkanId, setKosongkanId] = useState<string | null>(null);
@@ -345,6 +386,14 @@ export function KasirPage() {
    */
   const [mintaIzinKurang, setMintaIzinKurang] = useState(false);
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
+  /**
+   * Bill itu SEPERTI SAAT DIMUAT ke layar ini (UAT 2026-12-24, lanjutan
+   * temuan 6). `sidik`-nya ikut tiap simpanan dan pembayaran: bila kasir lain
+   * sudah mengubah bill-nya, server menahan kiriman dari sini alih-alih
+   * membiarkannya menimpa perubahan itu. Isinya lalu menjadi pembanding saat
+   * layarnya disusun ulang: yang berbeda darinya adalah ubahan kasir ini.
+   */
+  const [billDimuat, setBillDimuat] = useState<OpenBillDetail | null>(null);
   /**
    * "Meja ini sudah punya bill berjalan."
    *
@@ -529,6 +578,10 @@ export function KasirPage() {
   // Meja menentukan mode transaksi: meja bernomor = dine-in (default), meja
   // Kasir & Take Away = bawa pulang. Sebelum meja dipilih, tampilan default dine-in.
   const dineIn = mejaTerpilih ? mejaTerpilih.tipe === "dine_in" : true;
+  const siapa = [
+    dineIn ? mejaTerpilih?.nama : labelAntrean(billDibuka?.nomor_antrean) ?? "Bawa pulang",
+    konsumenNama.trim(),
+  ].filter(Boolean).join(" · ");
   // Pencarian meja: cocok sebagian (mis. ketik "8" → "Meja 8"), tak harus persis.
   const mejaCocok = useMemo(() => {
     const q = mejaCari.trim().toLowerCase();
@@ -667,20 +720,49 @@ export function KasirPage() {
     else tambah(menu);
   }
 
-  function tambah(menu: MenuDto, addons: AddonBarisDto[] = []) {
-    const tanda = tandaAddon(addons.map((a) => ({ id: a.addon_id, jumlah: a.jumlah })));
+  /** Satu porsi lagi di baris pertama yang [cocok], atau [baru] di bawah [asal] (kosong: paling bawah). */
+  function masukkan(cocok: (l: CartLine) => boolean, baru: CartLine, asal?: CartLine) {
+    refSorot.current = cocok;
     setCart((prev) => {
-      // Digabung HANYA dengan baris menu yang sama DAN add-on yang sama persis.
-      const idx = prev.findIndex(
-        (l) => l.menu.id === menu.id && tandaAddon(l.addons.map((a) => ({ id: a.addon_id, jumlah: a.jumlah }))) === tanda,
-      );
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = { ...copy[idx], qty: copy[idx].qty + 1 };
-        return copy;
-      }
-      return [...prev, { key: uuidV4(), menu, qty: 1, addons, dineInOverride: null, catatan: "" }];
+      const idx = prev.findIndex(cocok);
+      if (idx >= 0) return prev.map((l, i) => (i === idx ? { ...l, qty: l.qty + 1 } : l));
+      const di = asal ? prev.findIndex((l) => l.key === asal.key) + 1 : prev.length;
+      return [...prev.slice(0, di), baru, ...prev.slice(di)];
     });
+  }
+
+  function tambah(menu: MenuDto, addons: AddonBarisDto[] = []) {
+    const tanda = tandaPilihan(addons);
+    // Digabung HANYA dengan baris menu yang sama DAN add-on yang sama persis,
+    // dan tak pernah dengan yang sudah ditutup dapur: porsinya ikut batal atau
+    // ikut selesai, dan tak pernah dimasak (UAT 2026-12-24, temuan 6).
+    masukkan(
+      (l) => bisaDitambah(l.pesananStatus) && l.menu.id === menu.id && tandaPilihan(l.addons) === tanda,
+      { key: uuidV4(), menu, qty: 1, addons, dineInOverride: null, catatan: "" },
+    );
+  }
+
+  /**
+   * "+" pada sajian yang sudah selesai dimasak: satu porsi lagi yang seperti
+   * itu, jadi catatan dan penyajiannya ikut. Barisnya sendiri, tepat di bawah
+   * yang ditekan, dan harganya harga hari ini seperti pesanan baru lainnya.
+   */
+  function pesanLagi(asal: CartLine) {
+    const menu = menus?.find((m) => m.id === asal.menu.id);
+    if (!menu) return;
+    const addons = addonPesanLagi(menu, asal.addons);
+    if (!addons) return setPilihAddonUntuk(menu);
+    const tanda = tandaPilihan(addons);
+    masukkan(
+      (l) =>
+        !l.billItemId &&
+        l.menu.id === menu.id &&
+        tandaPilihan(l.addons) === tanda &&
+        l.dineInOverride === asal.dineInOverride &&
+        l.catatan.trim() === asal.catatan.trim(),
+      { ...pesananBaruDari(asal, uuidV4(), 1), menu, addons },
+      asal,
+    );
   }
 
   function ubahCatatanLine(key: string, val: string) {
@@ -706,15 +788,15 @@ export function KasirPage() {
            * hendak dicegah — tanpa baris `pesanan_logs`, tanpa pelaku, tanpa
            * waktu, dan tanpa ada yang membayar makanan yang terlanjur dibuat.
            *
-           * Menambah tetap bebas (itu pesanan baru). Mengurangi lewat Papan
-           * Pesanan, yang menyimpan pelaku & waktunya. Penjagaan ditaruh DI
-           * SINI, bukan cuma di tombolnya, supaya tak ada jalur lain yang
-           * melewatinya.
+           * Menambah tetap bebas selama dapurnya masih mengerjakan. Mengurangi
+           * lewat Papan Pesanan, yang menyimpan pelaku & waktunya. Penjagaan
+           * ditaruh DI SINI, bukan cuma di tombolnya, supaya tak ada jalur lain
+           * yang melewatinya.
            */
           if (delta < 0 && l.billItemId) return l;
-          // Sajian yang dibatalkan dapur tak jadi dibuat — menambah qty-nya
-          // tak berarti apa-apa (tetap tak ditagih). Pesan lagi = baris baru.
-          if (dibatalkan(l)) return l;
+          // Yang sudah ditutup dapur (batal atau selesai) tak bertambah di
+          // barisnya: porsinya ikut tertutup. Pesan lagi = baris baru.
+          if (!bisaDitambah(l.pesananStatus)) return l;
           return { ...l, qty: Math.max(0, l.qty + delta) };
         })
         .filter((l) => l.qty > 0),
@@ -813,6 +895,24 @@ export function KasirPage() {
     placeholderData: (lama) => lama,
   });
 
+  /**
+   * YANG BARU DIKETUK DIBAWA KE DEPAN MATA. Seluruh keranjang satu gulungan,
+   * jadi di laptop kecil baris baru bisa jatuh di bawah batasnya. Diulang saat
+   * peringatan stoknya datang (ia mengambil tempat dari bawah), sampai kasir
+   * sendiri menyentuh atau menggulung keranjangnya: sesudah itu barisnya tak
+   * boleh bergeser dari bawah jarinya.
+   */
+  useLayoutEffect(() => {
+    // Pesanan berikutnya mulai dari atas: di sana nomor antrean disebutkan.
+    if (cart.length === 0) refSorot.current = null;
+    const sorot = refSorot.current;
+    const daftar = refDaftarPesanan.current;
+    if (typeof sorot === "function") return perlihatkan(daftar?.children[cart.findIndex(sorot)]);
+    if (cart.length === 0 || sorot) refIsiKeranjang.current?.scrollTo(0, 0);
+    if (sorot) perlihatkan(daftar);
+    if (sorot === "lembar") perlihatkan(refKonsumen.current);
+  }, [cart, keranjangBuka, cekStok, gagalCek]);
+
   // diskon per transaksi (cermin logika server: clamp ke [0, subtotal])
   // `angkaDari`, bukan `Number`: kotaknya melayani DUA mode sekaligus —
   // persen ("7,5") dan nominal rupiah ("10.000"). `Number` salah di keduanya:
@@ -903,12 +1003,37 @@ export function KasirPage() {
    * transaksinya benar-benar tercatat. Kalau ia dibuat ulang tiap percobaan,
    * pengaman ini tak ada gunanya: justru percobaan KEDUA-lah yang harus
    * membawa kunci yang sama, karena di situlah penjualan dobel lahir.
+   *
+   * Tandanya baris keranjang. Selama satu baris pun masih ada, ini masih
+   * pesanan yang tadi; yang semua barisnya sudah lain mendapat kunci baru.
    */
-  const refPembayaran = useRef<string | null>(null);
+  const refPembayaran = useRef<KunciPesanan | null>(null);
+  const tandaPesanan = cart.map((l) => l.key);
+  /**
+   * Kunci yang sama untuk Open Bill dan Perbarui Bill. Server memulangkan bill
+   * yang tadi tersimpan dengan isinya yang TADI; bedanya disusulkan `simpanBill`.
+   */
+  const refBill = useRef<KunciBill<CartLine> | null>(null);
+  /**
+   * Kiriman terakhir yang jawabannya hilang: mungkin tercatat, mungkin tidak.
+   * Kasir diminta mengulanginya, selama yang di layar masih pesanan yang itu.
+   */
+  const [belumPasti, setBelumPasti] = useState<"bayar" | "bill" | null>(null);
+  const catatGagal = (jalur: "bayar" | "bill", e: unknown) =>
+    setBelumPasti((b) => (jawabanHilang(e) ? jalur : b === jalur ? null : b));
+  const bayarMenggantung = belumPasti === "bayar" && masihPesanan(refPembayaran.current, tandaPesanan);
 
   const bayar = useMutation({
     mutationFn: () => {
-      refPembayaran.current ??= uuidV4();
+      refPembayaran.current = kunciPesanan(refPembayaran.current, tandaPesanan);
+      /*
+       * Pembayaran menagih keranjang INI lalu menutup bill-nya seluruhnya.
+       * Terukur 26 Des 2026: kasir lain menaikkan satu sajian dari 1 ke 2,
+       * layar ini menaikkannya juga lalu langsung membayar; struknya 2 porsi,
+       * padahal yang dipesan 3. Jadi sidik bill-nya ikut, seperti di
+       * `simpanBill`, dan penolakannya diurus di bawah.
+       */
+      const sidik = billDimuat?.id === editingBillId ? billDimuat?.sidik : undefined;
       return api<SaleResult>("/penjualan", {
         method: "POST",
         body: {
@@ -929,7 +1054,7 @@ export function KasirPage() {
            * membalas penjualan yang ASLI, bukan keranjang barunya. Itu memang
            * yang benar — uangnya sudah berpindah untuk transaksi yang itu.
            */
-          client_ref: refPembayaran.current,
+          client_ref: refPembayaran.current.ref,
           ...(versi && {kanal, versi_aturan:versi.versi, total_dilihat:total, voucher:voucher.trim(), tukar_poin:Number(poin)}),
           ...(!isKasir && branchId ? { branch_id: branchId } : {}),
           is_dine_in: dineIn,
@@ -951,7 +1076,7 @@ export function KasirPage() {
               }
             : {}),
           // membayar open bill → server menagih harga yang dikunci di bill
-          ...(editingBillId ? { open_bill_id: editingBillId } : {}),
+          ...(editingBillId ? { open_bill_id: editingBillId, ...(sidik ? { open_bill_sidik: sidik } : {}) } : {}),
           // `cartTagih`, bukan `cart`: sajian yang dibatalkan dapur (bahan
           // habis) tak jadi dibuat, jadi tak masuk penjualan — tak ditagih,
           // tak memotong stok, tak menambah HPP. Servernya menerima ini:
@@ -968,8 +1093,16 @@ export function KasirPage() {
             ...(!(editingBillId && l.billItemId) && l.addons.length > 0 ? { addons: pilihanAddon(l) } : {}),
           })),
         },
+      }).catch(async (e: unknown) => {
+        const berubah = await muatBillBerubah(e, editingBillId, billDimuat, "lanjutkan pembayarannya", true);
+        if (!berubah) throw e;
+        // Uang yang tadi disebut ke tamu bisa sudah bukan totalnya: kasir
+        // membacakan pesanannya lagi sebelum menerima uang.
+        setKonfirmasiBayar({ total, perluUlang: true });
+        throw berubah;
       });
     },
+    onError: (e) => catatGagal("bayar", e),
     onSuccess: (data) => {
       // Transaksi ini sudah punya rumah. Kunci berikutnya harus BARU — memakai
       // ulang kunci ini akan membuat server membalas struk yang lama untuk
@@ -1001,6 +1134,9 @@ export function KasirPage() {
   // Kosongkan seluruh state transaksi (dipakai setelah bayar / simpan bill).
   function resetTransaksi() {
     refPembayaran.current = null;
+    refBill.current = null;
+    setBelumPasti(null);
+    simpanBill.reset(); // galatnya milik pesanan yang ini, bukan yang berikutnya
     setMemberPoin(null);
     setCart([]);
     setKanal("toko"); setPoin(""); setVoucher("");
@@ -1020,7 +1156,75 @@ export function KasirPage() {
     setKonfirmasiBayar(null);
     setMejaId(null);
     setEditingBillId(null);
+    setBillDimuat(null);
   }
+
+  /**
+   * HALAMANNYA DIBUANG DI TENGAH PESANAN (sesi berakhir, atau dimuat ulang dari
+   * aplikasi ini): isinya dititipkan saat itu, lalu dipasang lagi untuk orang
+   * yang sama (`lib/keranjang-titipan.ts`).
+   *
+   * Kedua kuncinya ikut. Bila percobaan terakhir ternyata sudah tercatat di
+   * server, tekanan berikutnya memulangkan struk atau bill itu, bukan membuat
+   * yang kedua. PIN diskon sengaja TIDAK ikut: ia milik owner/admin yang
+   * mengetiknya, bukan milik kasir ini.
+   */
+  const isiKeranjang = {
+    cart, mejaId, editingBillId, billDimuat, kanal, voucher, poin, konsumenNama, konsumenWa, memberPoin,
+    diskonTipe, diskonNilai, diskonKategori, diskonCatatan,
+    metodeBayar, alokasi, dpRsv, refBayar, uangDiterima, belumPasti,
+    kunciBayar: null as KunciPesanan | null,
+    kunciBill: null as KunciBill<CartLine> | null,
+  };
+  useEffect(() =>
+    daftarkanTitipan((kirimanTerputus) => {
+      if (!auth || cart.length === 0) return null;
+      const diJalan = bayar.isPending ? "bayar" : simpanBill.isPending ? "bill" : null;
+      return {
+        pemilik: auth.user,
+        isi: {
+          ...isiKeranjang,
+          belumPasti: (kirimanTerputus && diJalan) || belumPasti,
+          kunciBayar: refPembayaran.current,
+          kunciBill: refBill.current,
+        },
+      };
+    }),
+  );
+  useEffect(() => {
+    // Menunggu daftar mejanya BERHASIL dibaca, bukan sekadar selesai dicoba:
+    // sesudah muat ulang servernya bisa masih naik-turun, daftar yang gagal
+    // terbaca kosong, dan efek di atas melepas meja yang tak ada di daftar.
+    if (!auth || !mejaSiap) return;
+    const titipan = ambilTitipan<Partial<typeof isiKeranjang>>(auth.user);
+    if (!titipan) return;
+    // "Perbarui sekarang": yang menitipkan versi lama, yang membacanya versi
+    // baru. Isian yang belum dikenalnya memakai nilai awal.
+    const t = { ...isiKeranjang, ...titipan };
+    refPembayaran.current = t.kunciBayar;
+    refBill.current = t.kunciBill;
+    setBelumPasti(t.belumPasti);
+    refSorot.current = "daftar";
+    setCart(t.cart);
+    setMejaId(t.mejaId);
+    setEditingBillId(t.editingBillId);
+    setBillDimuat(t.billDimuat);
+    setKanal(t.kanal); setVoucher(t.voucher); setPoin(t.poin);
+    setKonsumenNama(t.konsumenNama);
+    setKonsumenWa(t.konsumenWa);
+    setMemberPoin(t.memberPoin);
+    setDiskonTipe(t.diskonTipe);
+    setDiskonNilai(t.diskonNilai);
+    setDiskonKategori(t.diskonKategori);
+    setDiskonCatatan(t.diskonCatatan);
+    setMetodeBayar(t.metodeBayar);
+    setAlokasi(t.alokasi);
+    setDpRsv(t.dpRsv);
+    setRefBayar(t.refBayar);
+    setUangDiterima(t.uangDiterima);
+    setMejaModalOpen(false);
+    setKeranjangBuka(true); // di HP: langsung tampilkan yang tadi terputus
+  }, [mejaSiap]);
 
   /**
    * "Tamu baru" — bereskan meja dulu, lalu pakai untuk tamu berikutnya.
@@ -1059,6 +1263,9 @@ export function KasirPage() {
    *
    * Tipenya `OrderSlipData` yang memang tak punya kolom harga, jadi ini bukan
    * struk yang harganya disembunyikan: tak ada angka rupiah yang bisa ikut.
+   *
+   * `cartTagih`, bukan `cart`: kertas ini perintah masak, dan yang dibatalkan
+   * dapur di atasnya menyuruh dapur membuatnya lagi. Slip server sama.
    */
   const [slipError, setSlipError] = useState<string | null>(null);
   const [slipPending, setSlipPending] = useState(false);
@@ -1075,7 +1282,7 @@ export function KasirPage() {
         isDineIn: dineIn,
         mejaLabel: labelMejaPesanan(mejaTerpilih?.nama ?? null, billDibuka?.nomor_antrean),
         customerNama: konsumenNama.trim() || null,
-        items: cart.map((l) => ({
+        items: cartTagih.map((l) => ({
           nama: l.menu.nama,
           qty: l.qty,
           // Penanda hanya saat sajian baris BEDA dari transaksinya — itu yang
@@ -1160,40 +1367,160 @@ export function KasirPage() {
     }
   }
 
+  const isiBill = (layar: LayarBill<CartLine>) => ({
+    ...(versi && {kanal}),
+    ...(!isKasir && branchId ? { branch_id: branchId } : {}),
+    meja_id: layar.mejaId ?? undefined,
+    // Dikirim SELALU, termasuk saat kosong — sebagai `null`, bukan
+    // dihilangkan. `PUT /open-bill/:id` kini memperlakukan kunci yang tak
+    // dikirim sebagai "jangan sentuh", jadi menghilangkannya saat kasir
+    // MENGHAPUS nama tamu justru membuat nama lama bertahan. Yang tidak
+    // dikirim di sini hanya `catatan` bill — layar ini memang tak
+    // mengelolanya, dan diamnya kini berarti membiarkannya utuh.
+    customer_nama: layar.nama.trim() || null,
+    customer_wa: layar.wa.trim() || null,
+    items: layar.cart.map((l) => ({
+      // baris lama dikirim ber-id agar harga terkuncinya dipertahankan;
+      // baris tanpa id = tambahan baru → memakai harga hari ini
+      ...(l.billItemId ? { id: l.billItemId } : {}),
+      menu_id: l.menu.id,
+      qty: l.qty,
+      ...(l.dineInOverride !== null ? { dine_in_override: l.dineInOverride } : {}),
+      ...(l.catatan.trim() ? { catatan: l.catatan.trim() } : {}),
+      // Add-on baris tersimpan terkunci di server — hanya baris baru yang
+      // membawa pilihannya.
+      ...(!l.billItemId && l.addons.length > 0 ? { addons: pilihanAddon(l) } : {}),
+    })),
+  });
+  const billMenggantung = belumPasti === "bill" && masihPesanan(refBill.current, tandaPesanan);
+  /**
+   * Selama itu pesanannya mungkin sudah tercatat dan bahannya sudah dipotong.
+   * Peringatan stok keranjang menghitungnya sekali lagi, jadi ia diam dulu.
+   */
+  const menggantung = bayarMenggantung || billMenggantung;
+
+  const layarIni = { billId: editingBillId, mejaId, nama: konsumenNama, wa: konsumenWa, cart };
+  /** Isi layar yang TERAKHIR, untuk dibaca sesudah menunggu jawaban server. */
+  const refLayar = useRef(layarIni);
+  useLayoutEffect(() => {
+    refLayar.current = layarIni;
+  });
+  const alatBill = { dariBill: barisDariBill, kunciBaru: uuidV4 };
+
+  /**
+   * Satu percobaan menyimpan [layar] ke bill [id], atau ke bill baru.
+   *
+   * `sidik` milik [dasar], bill-nya seperti saat dimuat ke layar ini: kalau
+   * kasir lain sudah mengubahnya, server menahan kiriman ini (409
+   * `bill_berubah`) alih-alih membiarkannya menulis ulang perubahan itu dengan
+   * isi lama. `kiriman` nomor percobaannya: bila jawabannya hilang, tekanan
+   * berikutnya diberi tahu percobaan mana yang tersimpan.
+   */
+  function kirimBill(
+    id: string | null,
+    layar: LayarBill<CartLine>,
+    dasar: OpenBillDetail | null,
+    izinKurang?: IzinBatalIsian,
+  ) {
+    const kunci = catatPercobaan(refBill.current, layar);
+    refBill.current = kunci;
+    const sidik = dasar?.id === id ? dasar?.sidik : undefined;
+    return api<OpenBillDetail>(id ? `/open-bill/${id}` : "/open-bill", {
+      method: id ? "PUT" : "POST",
+      body: {
+        ...(id && izinKurang ? { izin_batal: izinKurang } : {}),
+        ...isiBill(layar),
+        ...(sidik ? { sidik } : {}),
+        client_ref: kunci.ref,
+        kiriman: String(kunci.percobaan.length),
+      },
+    });
+  }
+
+  /** Jawaban yang memuat bill [bill] dibandingkan dengan layar sekarang. */
+  const terimaBill = (bill: OpenBillDetail) =>
+    terimaTersimpan(refLayar.current, percobaanTersimpan(refBill.current, bill), bill, alatBill);
+
+  /**
+   * Layar ini memegang bill [bill] dengan isi [layar]. Percobaan yang tadi
+   * selesai urusannya, jadi simpanan berikutnya perintah baru; yang gagal
+   * sesudah ini tetap menuju bill itu, juga kalau yang ditekan Bayar.
+   */
+  function pasangBill({ cart, mejaId, nama, wa }: LayarBill<CartLine>, bill: OpenBillDetail) {
+    refBill.current = null;
+    refLayar.current = { billId: bill.id, cart, mejaId, nama, wa };
+    setBelumPasti((b) => (b === "bill" ? null : b));
+    setEditingBillId(bill.id);
+    setBillDimuat(bill);
+    refSorot.current = "daftar";
+    setCart(cart);
+    setMejaId(mejaId);
+    setKonsumenNama(nama);
+    setKonsumenWa(wa);
+  }
+
   const simpanBill = useMutation({
     mutationFn: (izinKurang?: IzinBatalIsian) => {
-      const body = {
-        ...(izinKurang ? { izin_batal: izinKurang } : {}),
-        ...(versi && {kanal}),
-        ...(!isKasir && branchId ? { branch_id: branchId } : {}),
-        meja_id: mejaId ?? undefined,
-        // Dikirim SELALU, termasuk saat kosong — sebagai `null`, bukan
-        // dihilangkan. `PUT /open-bill/:id` kini memperlakukan kunci yang tak
-        // dikirim sebagai "jangan sentuh", jadi menghilangkannya saat kasir
-        // MENGHAPUS nama tamu justru membuat nama lama bertahan. Yang tidak
-        // dikirim di sini hanya `catatan` bill — layar ini memang tak
-        // mengelolanya, dan diamnya kini berarti membiarkannya utuh.
-        customer_nama: konsumenNama.trim() || null,
-        customer_wa: konsumenWa.trim() || null,
-        items: cart.map((l) => ({
-          // baris lama dikirim ber-id agar harga terkuncinya dipertahankan;
-          // baris tanpa id = tambahan baru → memakai harga hari ini
-          ...(l.billItemId ? { id: l.billItemId } : {}),
-          menu_id: l.menu.id,
-          qty: l.qty,
-          ...(l.dineInOverride !== null ? { dine_in_override: l.dineInOverride } : {}),
-          ...(l.catatan.trim() ? { catatan: l.catatan.trim() } : {}),
-          // Add-on baris tersimpan terkunci di server — hanya baris baru yang
-          // membawa pilihannya.
-          ...(!l.billItemId && l.addons.length > 0 ? { addons: pilihanAddon(l) } : {}),
-        })),
+      const lalu = "tekan Perbarui Bill";
+      const kirim = async (
+        id: string | null,
+        layar: LayarBill<CartLine>,
+        dasar: OpenBillDetail | null,
+      ): Promise<OpenBillDetail> => {
+        const ulangan = masihPesanan(refBill.current, layar.cart.map((l) => l.key));
+        const bill = await kirimBill(id, layar, dasar, izinKurang).catch(async (e: unknown) => {
+          throw (await muatBillBerubah(e, id, dasar, lalu)) ?? e;
+        });
+        // Bill lain sudah dibuka selagi menunggu: tak ada lagi yang dibandingkan.
+        if (!ulangan || refLayar.current.billId !== id) return bill;
+        // Bisa jadi yang tersimpan percobaan yang TADI, dan sejak itu layarnya
+        // atau bill-nya berubah lagi.
+        const kini = terimaBill(bill);
+        const beda = cocokkanBill(kini, bill);
+        if (beda.sama && !kini.diubahDiSana && !kini.takDiLayar) return bill;
+        pasangBill(kini, bill);
+        queryClient.invalidateQueries({ queryKey: ["open-bill"] });
+        const sebutan = [labelMejaPesanan(bill.meja_label, bill.nomor_antrean), bill.customer_nama]
+          .filter(Boolean)
+          .join(" · ");
+        if (!id && (kini.takDiLayar || beda.perluDilihat)) {
+          throw new PeriksaDulu(
+            `Pesanan tadi ternyata sudah tersimpan (${sebutan}) dan sekarang ` +
+              "terbuka di sini. Periksa isi dan nama tamunya, lalu tekan Perbarui Bill. " +
+              "Kalau ini tamu lain, tekan Meja lalu Tinggalkan perubahan.",
+          );
+        }
+        if (kini.takDiLayar) {
+          throw new PeriksaDulu(
+            pesanBillBerubah(
+              kini.tertimpa,
+              lalu,
+              `Perubahan bill ini (${sebutan}) tadi ternyata sudah tersimpan, dan di sana ada pesanan yang ` +
+                "tidak ada di layar. Semuanya sekarang terbuka di sini.",
+            ),
+          );
+        }
+        if (kini.diubahDiSana) throw new PeriksaDulu(pesanBillBerubah(kini.tertimpa, lalu));
+        return kirim(bill.id, kini, bill);
       };
-      return editingBillId
-        ? api<OpenBillDetail>(`/open-bill/${editingBillId}`, { method: "PUT", body })
-        : api<OpenBillDetail>("/open-bill", { method: "POST", body });
+      return kirim(editingBillId, layarIni, billDimuat);
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.data?.sebab === "alasan_batal_wajib") setMintaIzinKurang(true);
+      catatGagal("bill", e);
+      // Yang perlu diperiksa ada di keranjang, di belakang kedua jendela ini.
+      if (e instanceof PeriksaDulu) {
+        setMintaIzinKurang(false);
+        setGantiMejaOpen(false);
+      }
+      if (!(e instanceof ApiError)) return;
+      if (e.data?.sebab === "alasan_batal_wajib") setMintaIzinKurang(true);
+      // Yang tadi ternyata tersimpan, lalu ditutup orang lain. Kalau DIBATALKAN,
+      // tekanan berikutnya memang bill baru. Kalau DIBAYAR, kuncinya tetap:
+      // pesanan yang sama tak boleh ditagih dua kali.
+      if (e.data?.kode === "bill_sudah_ditutup") {
+        if (!e.data.sudah_dibayar) refBill.current = null;
+        queryClient.invalidateQueries({ queryKey: ["open-bill"] });
+      }
     },
     onSuccess: (bill) => {
       setMintaIzinKurang(false);
@@ -1208,6 +1535,70 @@ export function KasirPage() {
       queryClient.invalidateQueries({ queryKey: ["menu-ketersediaan"] });
     },
   });
+
+  /**
+   * Kasir sedang diminta memeriksa isi bill-nya. Peringatan stok di atas pesan
+   * itu mendorong daftar pesanannya keluar layar, jadi ia diam dulu.
+   */
+  const stokDiam = menggantung || simpanBill.error instanceof PeriksaDulu;
+
+  /** `kode` dari `PUT /open-bill/:id`, `sebab` dari `POST /penjualan`. */
+  const billBerubah = (e: unknown) =>
+    e instanceof ApiError && [e.data?.kode, e.data?.sebab].includes("bill_berubah");
+
+  /**
+   * BILL-NYA BERUBAH DI PERANGKAT LAIN (409 `bill_berubah`): belum ada yang
+   * ditulis. Isi segarnya dimuat, pesanan baru kasir ini dipasang di atasnya
+   * (`susunUlangBill`), dan pegangannya pindah ke isi segar itu, jadi tekanan
+   * berikutnya membawa sidik yang baru.
+   *
+   * [membayar]: penyebabnya bisa layar ini sendiri, yaitu Perbarui Bill yang
+   * jawabannya hilang lalu langsung Bayar. Nasibnya ditanyakan dulu dengan
+   * mengulang simpanan itu. Sidiknya sudah pasti basi, jadi yang belum
+   * tersimpan ditolak, bukan ditulis sekarang.
+   *
+   * Memulangkan galat untuk dilempar, dengan kalimat yang menyuruh kasirnya
+   * memeriksa dulu. `null` bila [e] bukan penolakan itu, isi segarnya gagal
+   * dimuat, atau bill lain sudah dibuka selagi menunggu: galat aslinya yang
+   * terlihat, dan tekanan berikutnya mencoba lagi dari awal.
+   */
+  async function muatBillBerubah(
+    e: unknown,
+    id: string | null,
+    dasar: OpenBillDetail | null,
+    lalu: string,
+    membayar = false,
+  ) {
+    if (!id || !billBerubah(e)) return null;
+    queryClient.invalidateQueries({ queryKey: ["open-bill"] });
+    try {
+      const layar = refLayar.current;
+      const tadi = membayar && masihPesanan(refBill.current, layar.cart.map((l) => l.key))
+        ? await kirimBill(id, layar, dasar).catch((x: unknown) => {
+            if (billBerubah(x)) return null;
+            throw x;
+          })
+        : null;
+      const segar = tadi ?? (await api<OpenBillDetail>(`/open-bill/${id}`));
+      if (refLayar.current.billId !== id) return null;
+      const kini = tadi
+        ? terimaBill(tadi)
+        : susunUlangBill(refLayar.current, dasar?.id === id ? dasar : null, segar, alatBill);
+      pasangBill(kini, segar);
+      const milikSendiri = "diubahDiSana" in kini && !kini.diubahDiSana;
+      return new PeriksaDulu(
+        pesanBillBerubah(
+          kini.tertimpa,
+          lalu,
+          milikSendiri
+            ? "Perubahan bill ini tadi ternyata sudah tersimpan, dan isinya sudah dimuat ulang."
+            : undefined,
+        ),
+      );
+    } catch {
+      return null;
+    }
+  }
 
   const batalBill = useMutation({
     mutationFn: ({ id, izin }: { id: string; izin: IzinBatalIsian }) =>
@@ -1236,45 +1627,48 @@ export function KasirPage() {
     },
   });
 
+  /**
+   * TIDAK BOLEH ada baris bill yang hilang di sini.
+   *
+   * `GET /menu` menyaring menu nonaktif (dan menu yang dibatasi ke cabang
+   * lain), jadi baris bill yang menunya baru diarsipkan — "bakso habis" —
+   * tak punya pasangan di katalog. Dulu baris itu dilewati: ia lenyap dari
+   * keranjang tanpa ada yang menekan apa pun, lalu `PUT` menghapusnya dari
+   * bill. Tamu sudah memakannya, tak ada galat, tak ada jejak.
+   *
+   * Jadi kalau katalog tak punya menunya, barisnya disusun dari SNAPSHOT
+   * bill sendiri (`menu_nama` + `harga_satuan`) — cukup untuk ditampilkan,
+   * ditagih, dan dikirim balik utuh.
+   */
+  function barisDariBill(it: OpenBillDetail["items"][number]): CartLine {
+    return {
+      key: it.id,
+      menu: menus?.find((m) => m.id === it.menu_id) ?? menuDariBarisBill(it),
+      qty: it.qty,
+      addons: it.addons ?? [],
+      dineInOverride: it.dine_in_override,
+      catatan: it.catatan ?? "",
+      // harga & id baris ikut dibawa: yang ditagih adalah harga saat dipesan,
+      // dan id-nya dipakai agar PUT/bayar tidak kehilangan kunci harga itu
+      billItemId: it.id,
+      hargaKunci: it.harga_satuan,
+      pesananStatus: it.pesanan_status,
+    };
+  }
+
   // Buka open bill → muat kembali item & data ke keranjang untuk dilanjut/bayar.
   async function bukaBill(id: string) {
     const bill = await api<OpenBillDetail>(`/open-bill/${id}`);
-    const menuById = new Map((menus ?? []).map((m) => [m.id, m]));
-    const lines: CartLine[] = [];
-    for (const it of bill.items) {
-      // TIDAK BOLEH ada baris bill yang hilang di sini.
-      //
-      // `GET /menu` menyaring menu nonaktif (dan menu yang dibatasi ke cabang
-      // lain), jadi baris bill yang menunya baru diarsipkan — "bakso habis" —
-      // tak punya pasangan di katalog. Dulu baris itu dilewati: ia lenyap dari
-      // keranjang tanpa ada yang menekan apa pun, lalu `PUT` menghapusnya dari
-      // bill. Tamu sudah memakannya, tak ada galat, tak ada jejak.
-      //
-      // Jadi kalau katalog tak punya menunya, barisnya disusun dari SNAPSHOT
-      // bill sendiri (`menu_nama` + `harga_satuan`) — cukup untuk ditampilkan,
-      // ditagih, dan dikirim balik utuh.
-      const menu = menuById.get(it.menu_id) ?? menuDariBarisBill(it);
-      // harga & id baris ikut dibawa: yang ditagih adalah harga saat dipesan,
-      // dan id-nya dipakai agar PUT/bayar tidak kehilangan kunci harga itu
-      lines.push({
-        key: it.id,
-        menu,
-        qty: it.qty,
-        addons: it.addons ?? [],
-        dineInOverride: it.dine_in_override,
-        catatan: it.catatan ?? "",
-        billItemId: it.id,
-        hargaKunci: it.harga_satuan,
-        pesananStatus: it.pesanan_status,
-      });
-    }
     if (editingBillId !== id) resetTransaksi();
+    simpanBill.reset(); // galatnya milik isi layar yang tadi
     setKanal(bill.kanal ?? "toko");
-    setCart(lines);
-    setMejaId(bill.meja_id);
-    setKonsumenNama(bill.customer_nama ?? "");
-    setKonsumenWa(bill.customer_wa ?? "");
-    setEditingBillId(id);
+    pasangBill(
+      {
+        mejaId: bill.meja_id, nama: bill.customer_nama ?? "", wa: bill.customer_wa ?? "",
+        cart: bill.items.map(barisDariBill),
+      },
+      bill,
+    );
     setMejaModalOpen(false);
     setKeranjangBuka(true); // bill dimuat → di HP langsung tampilkan isinya
   }
@@ -1283,7 +1677,7 @@ export function KasirPage() {
 
   return (
     // `pb-24` di HP: ruang untuk bilah keranjang yang menempel di bawah layar.
-    <div className="sentuh-hp flex flex-col gap-4 pb-24 md:h-[calc(100vh-3rem)] md:pb-0">
+    <div className="sentuh-hp flex flex-col gap-4 pb-24 setinggi-layar md:pb-0">
       <CabangDataBar />
       <AntreanQrKasir companyNama={company?.nama ?? ""} branchNama={cabangIni?.nama ?? ""} />
       <div className="flex min-h-0 flex-1 flex-col gap-4 md:flex-row">
@@ -1442,16 +1836,24 @@ export function KasirPage() {
       </div>
 
       {/* Keranjang — kanan pada desktop; pada mobile lembar penuh yang dibuka
-          dari bilah bawah (lihat `keranjangBuka`). */}
+          dari bilah bawah (lihat `keranjangBuka`).
+
+          SATU GULUNGAN, dan kaki yang tak ikut tergulung. Sampai 2026-12-25
+          hanya daftar pesanannya yang boleh menyusut, jadi kotak lain yang
+          bertambah tinggi menekannya sampai 0 px lalu mendorong tombol bayar
+          keluar layar: di laptop 768 px cukup satu bill dan printer thermal,
+          dengan delapan bill bawa pulang bahkan di 1440×900. Kotak baru
+          tempatnya di dalam gulungan; di kaki hanya yang wajib selalu terlihat.
+          (UAT 2026-12-24, temuan 6) */}
       <Card
-        className={`flex w-full shrink-0 flex-col p-4 md:w-96 ${
+        className={`flex w-full shrink-0 flex-col md:w-96 md:pt-3 ${
           keranjangBuka
-            ? "max-md:fixed max-md:inset-0 max-md:z-40 max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-none max-md:border-0"
+            ? "max-md:fixed max-md:inset-0 max-md:z-40 max-md:rounded-none max-md:border-0"
             : "max-md:hidden"
         }`}
       >
         {/* Kembali ke katalog — hanya mobile, selalu terjangkau di atas lembar */}
-        <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 border-b border-stone-200 bg-white px-4 py-3 md:hidden">
+        <div className="border-b border-stone-200 px-4 py-3 md:hidden">
           <button
             type="button"
             data-testid="keranjang-kembali"
@@ -1461,6 +1863,13 @@ export function KasirPage() {
             ← Kembali ke menu
           </button>
         </div>
+        <div
+          ref={refIsiKeranjang}
+          onPointerDown={lepasSorot}
+          onWheel={lepasSorot}
+          onKeyDown={lepasSorot}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 md:pt-1"
+        >
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-baseline gap-2 max-md:items-center">
             <h2 className="text-lg font-bold text-stone-800">Keranjang</h2>
@@ -1498,7 +1907,9 @@ export function KasirPage() {
             <div className="mb-1 px-1 text-xs font-semibold text-amber-800">
               <Ikon i={ClipboardListIcon} /> Open Bill ({openBills.length}) — ketuk untuk buka
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            {/* Bill bawa pulang tak dibatasi jumlahnya; isian pesanan di
+                bawahnya harus tetap terjangkau. */}
+            <div className="flex max-h-[30vh] flex-wrap gap-1.5 overflow-y-auto">
               {openBills.map((b) => (
                 <button
                   key={b.id}
@@ -1627,7 +2038,7 @@ export function KasirPage() {
 
         {/* Konsumen/member (opsional) — di bawah meja; ketik nama ATAU WA →
             dropdown member muncul, pilih untuk isi keduanya sekaligus. */}
-        <div className="relative mb-3">
+        <div ref={refKonsumen} className="relative mb-3 scroll-mt-6">
           <div className="grid grid-cols-2 gap-2">
             <input
               value={konsumenNama}
@@ -1673,7 +2084,10 @@ export function KasirPage() {
             </p>
           )}
           {memberOpen && memberSaran.length > 0 && (
-            <ul className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-stone-200 bg-white py-1 shadow-lg">
+            <ul
+              ref={perlihatkan}
+              className="absolute z-30 mt-1 max-h-[min(14rem,25vh)] w-full scroll-my-2 overflow-y-auto rounded-lg border border-stone-200 bg-white py-1 shadow-lg"
+            >
               {memberSaran.map((m) => (
                 <li key={m.id}>
                   <button
@@ -1700,9 +2114,16 @@ export function KasirPage() {
             dapur, jadi tak bisa dihapus dari sini — batalkan lewat <b>Papan Pesanan</b> (<Ikon i={BanIcon} />{" "}
             Batalkan, dengan alasan &amp; PIN owner/admin) supaya ada jejaknya. <b className="text-orange-800">Baru</b> = tambahan yang belum
             disimpan.
+            {cart.some(selesaiDimasak) && (
+              <>
+                {" "}
+                <b className="text-emerald-800">✓ Siap disajikan</b> = sudah selesai dimasak; tombol + di sana
+                membuat pesanan baru untuk dapur.
+              </>
+            )}
           </div>
         )}
-        <div className="space-y-2 md:flex-1 md:overflow-y-auto">
+        <div ref={refDaftarPesanan} className="scroll-my-2 space-y-2">
           {cart.length === 0 && (
             <div className="py-10 text-center text-sm text-stone-400">
               {/* Jangan menyuruh "ketuk menu" saat katalognya memang masih
@@ -1721,10 +2142,11 @@ export function KasirPage() {
             const sudahKeDapur = editingBillId != null && l.billItemId != null;
             const barisBaru = editingBillId != null && l.billItemId == null;
             const batal = dibatalkan(l);
+            const selesai = selesaiDimasak(l);
             return (
               <div
                 key={l.key}
-                className={`rounded-lg border p-2 ${
+                className={`scroll-my-2 rounded-lg border p-2 ${
                   batal
                     ? "border-stone-200 bg-stone-100 opacity-70"
                     : sudahKeDapur
@@ -1763,7 +2185,7 @@ export function KasirPage() {
                       </div>
                     ) : sudahKeDapur ? (
                       <div className="mt-0.5 inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                        ✓ Sudah masuk pesanan
+                        ✓ {selesai ? "Siap disajikan" : "Sudah masuk pesanan"}
                       </div>
                     ) : null}
                     {barisBaru && (
@@ -1825,9 +2247,9 @@ export function KasirPage() {
                     </button>
                     <span className="w-6 text-center text-sm font-semibold">{l.qty}</span>
                     <button
-                      onClick={() => ubahQty(l.key, 1)}
-                      disabled={batal}
-                      title="Tambah jumlah"
+                      onClick={() => (selesai ? pesanLagi(l) : ubahQty(l.key, 1))}
+                      disabled={batal || (selesai && !menus?.some((m) => m.id === l.menu.id))}
+                      title={selesai ? "Pesan satu lagi — baris baru untuk dapur" : "Tambah jumlah"}
                       aria-label="Tambah jumlah"
                       className="h-7 w-7 rounded-lg border border-stone-300 text-stone-600 hover:bg-stone-50 disabled:cursor-not-allowed disabled:border-stone-200 disabled:text-stone-300 disabled:hover:bg-transparent"
                     >
@@ -1843,7 +2265,7 @@ export function KasirPage() {
                   className="mt-2 w-full rounded-lg border border-stone-200 bg-stone-50 px-2 py-1 text-xs focus:border-orange-400 focus:bg-white focus:outline-none"
                 />
                 {/* Peringatan bila pesanan melebihi stok tersisa (mis. pesan 3, sisa 2) */}
-                {(() => {
+                {!batal && (() => {
                   const sisa = sisaByMenu.get(l.menu.id)?.porsi;
                   if (sisa == null || l.qty <= sisa) return null;
                   return (
@@ -1856,12 +2278,38 @@ export function KasirPage() {
             );
           })}
         </div>
+        </div>
 
-        <div className="mt-3 space-y-2 border-t border-stone-200 pt-3">
-          <div className="flex justify-between text-base font-bold text-stone-800">
+        <div className="space-y-2 border-t border-stone-200 px-4 pt-3 pb-4 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-baseline justify-between gap-2 text-base font-bold text-stone-800">
             <span>Subtotal</span>
+            {/* Meja dan nama tamunya bisa sedang tergulung; bill siapa yang
+                sedang dipegang harus tetap terbaca. */}
+            {cart.length > 0 && siapa && (
+              <span data-testid="pesanan-siapa" className="min-w-0 flex-1 truncate text-xs font-medium text-stone-500">
+                {siapa}
+              </span>
+            )}
             <span>{subtotalTeks}</span>
           </div>
+          {/* Panjang kalimatnya tak terbatas (menyebut tiap bahan yang kurang),
+              jadi kotaknya yang dibatasi. Galat di atas peringatan stok, supaya
+              yang baru terjadi tak terkubur di bawah yang sudah terbaca. */}
+          <div className="max-h-[20vh] space-y-2 overflow-y-auto empty:hidden">
+          {!menggantung && <ErrorText error={simpanBill.error} />}
+          {slipError && (
+            <div className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+              Gagal mencetak pesanan: {slipError}
+            </div>
+          )}
+          {bonError && (
+            <p className="text-xs text-red-600">Gagal mencetak bon: {bonError}</p>
+          )}
+          {cart.length > 0 && !mejaId && (
+            <div className="text-center text-xs font-medium text-amber-600">
+              Pilih meja dulu untuk melanjutkan.
+            </div>
+          )}
           {/*
             PERINGATAN SELURUH KERANJANG — di sini, tepat di atas tombolnya,
             sebab inilah detik terakhir sebelum kasir menekan Bayar. Peringatan
@@ -1872,13 +2320,16 @@ export function KasirPage() {
             yang sama dengan pesan penolakan, jadi kasir membaca lebih dulu
             kalimat yang akan ia terima.
           */}
-          {cekStok && cekStok.kurang.length > 0 && (
+          {!stokDiam && cekStok && cekStok.kurang.length > 0 && (
+            // Lebih pendek daripada kotaknya: di HP 360×640 pesanan pertamanya harus
+            // tetap utuh walau huruf perangkatnya lebar dan tombol cetaknya jadi
+            // dua baris. Kabar di atasnya tetap boleh memakai kotaknya penuh.
             <div
-              className={
+              className={`max-h-[16vh] overflow-y-auto rounded-lg border px-3 py-2 text-xs ${
                 cekStok.akan_ditolak
-                  ? "rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800"
-                  : "rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800"
-              }
+                  ? "border-red-300 bg-red-50 text-red-800"
+                  : "border-amber-300 bg-amber-50 text-amber-800"
+              }`}
             >
               {cekStok.akan_ditolak ? (
                 <>
@@ -1904,24 +2355,15 @@ export function KasirPage() {
             berbentuk "tampil kalau ada masalah" berubah jadi kebohongan begitu
             yang gagal adalah pembacaannya sendiri.
           */}
-          {gagalCek && (
+          {!stokDiam && gagalCek && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               <Ikon i={TriangleAlertIcon} /> Kecukupan stok keranjang tidak terbaca — peringatan “pesanan ini akan ditolak”
               tidak akan muncul walau bahannya kurang. Tanyakan dapur sebelum menerima pesanan
               besar.
             </div>
           )}
-          <ErrorText error={simpanBill.error} />
-          {slipError && (
-            <div className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
-              Gagal mencetak pesanan: {slipError}
-            </div>
-          )}
-          {cart.length > 0 && !mejaId && (
-            <div className="text-center text-xs font-medium text-amber-600">
-              Pilih meja dulu untuk melanjutkan.
-            </div>
-          )}
+          </div>
+          <div className="grid auto-cols-fr grid-flow-col gap-2 empty:hidden">
           {/*
             SLIP PESANAN — menu & jumlah saja, tanpa harga. Sengaja di ATAS
             pasangan tombol Open Bill / Lanjut, sebab urutannya memang begitu di
@@ -1930,14 +2372,14 @@ export function KasirPage() {
             Hanya muncul saat printer thermal terpilih; "Cetak Browser" mencetak
             struk lengkap dan bukan itu yang diminta di sini.
           */}
-          {isThermal && cart.length > 0 && (
+          {isThermal && cartTagih.length > 0 && (
             <button
               onClick={() => void cetakSlipPesanan()}
               disabled={slipPending}
-              className={`${btnSecondary} w-full py-3`}
+              className={`${btnSecondary} !px-1`}
               title="Menu & jumlah saja, tanpa harga — untuk dapur atau meja tamu"
             >
-              {slipPending ? "Mencetak…" : <><Ikon i={UtensilsIcon} /> Cetak Pesanan (tanpa harga)</>}
+              {slipPending ? "Mencetak…" : <><Ikon i={UtensilsIcon} /> Cetak Pesanan <span className="block text-[11px] font-normal">(tanpa harga)</span></>}
             </button>
           )}
           {/*
@@ -1956,25 +2398,49 @@ export function KasirPage() {
             <button
               onClick={() => void cetakBonTagihan()}
               disabled={bonPending}
-              className={`${btnSecondary} w-full py-3`}
+              className={`${btnSecondary} !px-1`}
               title="Tagihan berharga untuk diperiksa tamu — bukan bukti pembayaran"
             >
-              {bonPending ? "Mencetak…" : <><Ikon i={ReceiptIcon} /> Cetak Bon Tagihan (belum dibayar)</>}
+              {bonPending ? "Mencetak…" : <><Ikon i={ReceiptIcon} /> Cetak Bon Tagihan <span className="block text-[11px] font-normal">(belum dibayar)</span></>}
             </button>
           )}
-          {bonError && (
-            <p className="text-xs text-red-600">Gagal mencetak bon: {bonError}</p>
-          )}
-          {/* Setelah meja & menu: pilih simpan Open Bill atau Lanjut ke pembayaran.
-              Di HP dua tombol ini menempel di bawah lembar keranjang, supaya
-              tak perlu menggulung melewati seluruh isi keranjang untuk membayar. */}
-          <div className="grid grid-cols-2 gap-2 max-md:sticky max-md:bottom-0 max-md:-mx-4 max-md:-mb-4 max-md:border-t max-md:border-stone-200 max-md:bg-white max-md:px-4 max-md:py-3">
+          </div>
+          {/* Setelah meja & menu: pilih simpan Open Bill atau Lanjut ke pembayaran. */}
+          <div className="grid grid-cols-2 gap-2">
+            {/* Jawabannya hilang di jalan, jadi layar ini tak tahu kirimannya
+                tercatat atau tidak. Yang bisa dikatakannya: cara mengulang yang
+                aman, menempel pada tombolnya dan tak ikut tergulung. */}
+            {menggantung && (
+              <div
+                role="status"
+                data-testid="kiriman-belum-pasti"
+                className="col-span-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-800"
+              >
+                {bayarMenggantung ? (
+                  <>
+                    <b>Pembayaran ini belum pasti tercatat.</b> Ulangi lewat <b>Lanjut</b> tanpa
+                    mengubah pesanannya. Kalau yang tadi sudah tercatat, struk yang sama yang keluar.
+                  </>
+                ) : (
+                  <>
+                    <b>{editingBillId ? "Perubahan bill" : "Open Bill"} ini belum pasti tersimpan.</b>{" "}
+                    Tekan <b>{editingBillId ? "Perbarui Bill" : "Open Bill"}</b> sekali lagi. Kalau
+                    yang tadi sudah tersimpan, bill-nya tetap satu.
+                  </>
+                )}
+              </div>
+            )}
             <button
               onClick={() => {
-                // Bill BARU di meja yang sudah punya bill berjalan → tanya dulu.
+                // Bill BARU di meja dine-in yang sudah punya bill berjalan →
+                // tanya dulu. Bawa pulang tidak: tiap pesanannya punya bill dan
+                // nomor antrean sendiri. Sampai 2026-12-25 ia ikut tertahan, jadi
+                // pesanan bawa pulang kedua tak bisa disimpan dari sini.
+                //
                 // Saat memperbarui bill (editingBillId terisi) tak ada yang
-                // perlu ditanya: itu memang bill yang sama.
-                if (!editingBillId && billDiMeja.length > 0) setBillGandaOpen(true);
+                // perlu ditanya: itu memang bill yang sama. Begitu juga kiriman
+                // yang jawabannya hilang: bill di meja itu bisa jadi dirinya.
+                if (!editingBillId && dineIn && billDiMeja.length > 0 && !billMenggantung) setBillGandaOpen(true);
                 else simpanBill.mutate(undefined);
               }}
               disabled={cart.length === 0 || !mejaId || simpanBill.isPending}
@@ -1985,6 +2451,7 @@ export function KasirPage() {
             <button
               onClick={() => {
                 // selalu mulai dari baca-ulang pesanan, bukan dari layar uang
+                if (bayar.error instanceof PeriksaDulu) bayar.reset();
                 setKonfirmasiBayar(null);
                 setResumeOpen(true);
               }}
@@ -2006,7 +2473,10 @@ export function KasirPage() {
         <button
           type="button"
           data-testid="bilah-keranjang"
-          onClick={() => setKeranjangBuka(true)}
+          onClick={() => {
+            refSorot.current = editingBillId ? "daftar" : "lembar";
+            setKeranjangBuka(true);
+          }}
           className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-stone-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-left shadow-[0_-4px_12px_rgba(0,0,0,0.08)] md:hidden print:hidden"
         >
           <span className="min-w-0 flex-1">
@@ -2022,7 +2492,7 @@ export function KasirPage() {
             <span className="block truncate text-base font-bold text-stone-800">
               {cart.length === 0
                 ? "Keranjang kosong"
-                : `${cart.reduce((a, l) => a + l.qty, 0)} item · ${subtotalTeks}`}
+                : `${cartTagih.reduce((a, l) => a + l.qty, 0)} item · ${subtotalTeks}`}
             </span>
           </span>
           <span className="shrink-0 rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white">
@@ -2073,6 +2543,17 @@ export function KasirPage() {
               {` · ${cartTagih.reduce((a, l) => a + l.qty, 0)} item`}
             </div>
 
+            {/* Pembayarannya ditahan server karena bill-nya berubah di
+                perangkat lain. Isi segarnya sudah termuat di bawah ini. */}
+            {bayar.error instanceof PeriksaDulu && (
+              <p
+                role="status"
+                data-testid="bill-berubah-bayar"
+                className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-snug text-amber-800"
+              >
+                {bayar.error.message}
+              </p>
+            )}
             {totalBerubah && (
               <p role="status" className="mb-3 text-sm text-amber-800">
                 Total berubah dari Rp{formatAngka(konfirmasiBayar.total)} menjadi Rp{formatAngka(total)}. Konfirmasikan kembali dengan pembeli.
@@ -2390,7 +2871,12 @@ export function KasirPage() {
                     ← Kembali
                   </button>
                   <button
-                    onClick={() => setKonfirmasiBayar({ total, perluUlang: false })}
+                    onClick={() => {
+                      // Kabarnya sudah dibaca dan pesanannya sudah dicocokkan
+                      // lagi, jadi ia tak ikut ke layar uang.
+                      if (bayar.error instanceof PeriksaDulu) bayar.reset();
+                      setKonfirmasiBayar({ total, perluUlang: false });
+                    }}
                     disabled={diskonBelumLengkap}
                     title={diskonBelumLengkap ? "Lengkapi alasan diskon (dan PIN bila di atas batas)" : undefined}
                     className={`${btnPrimary} py-3`}
@@ -2446,7 +2932,7 @@ export function KasirPage() {
             </p>
 
             {/* Syarat: kasir harus sudah absen masuk.
-                TIGA keadaan, bukan dua — dan yang ketiga bukan kemewahan.
+                EMPAT keadaan, bukan dua — dan yang lain bukan kemewahan.
                 Kotak amber di bawah menyuruh menekan "Absen Sekarang",
                 sedangkan cap absen BERGANTIAN (`absenTipeBerikutnya`: sesudah
                 `masuk` yang berikutnya `keluar`). Kasir yang SUDAH absen lalu
@@ -2471,6 +2957,10 @@ export function KasirPage() {
                   berjaga-jaga — kalau tadi sudah masuk, cap berikutnya justru tercatat{" "}
                   <b>keluar</b>. Coba langsung Buka Kasir; server yang memutuskan.
                 </div>
+              </div>
+            ) : !absenTerjawab ? (
+              <div className="mb-3 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-600">
+                Memeriksa status absen…
               </div>
             ) : sudahAbsen ? (
               <div className="mb-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm font-medium text-green-700">

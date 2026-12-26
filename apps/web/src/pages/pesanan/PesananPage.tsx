@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   durasiPesananDetik,
   dibatalkanDapur,
@@ -20,6 +20,7 @@ import {
   type PesananLogRow,
   type PesananRow,
   type PesananStatus,
+  type PesananStatusHasil,
 } from "@kakarut/shared";
 import { CabangDataBar } from "../../components/CabangDataBar";
 import { Card, ErrorText, Modal, PageTitle, Spinner } from "../../components/ui";
@@ -454,14 +455,47 @@ function KotakPesanan({
   );
 }
 
+/** Lamanya Selesai belum diterima sesudah porsi baru muncul di kartunya. */
+const JEDA_PORSI_BARU_MS = 1_000;
+
+/**
+ * KETUKAN KEDUA DI TITIK YANG SAMA BUKAN TEKANAN BARU (UAT 2026-12-24, lanjutan
+ * temuan 6).
+ *
+ * Begitu ditekan, tombol di bawah jari sudah lain: Selesai menjadi "Kembalikan"
+ * (di layar kasir "Batalkan"), dan pesanan yang baru dibuka bisa memajang
+ * "Pindahkan ke Selesai" persis di sana. Jaraknya di bawah setengah tinggi satu
+ * sajian, jadi menekan dua sajian berturut-turut tetap diterima.
+ */
+const JEDA_KETUKAN_MS = 1_000;
+const JARAK_KETUKAN_PX = 40;
+
+/** Dipasang sebagai `onClickCapture` di akar halaman, supaya ketukan yang membuka kartunya ikut dihitung. */
+function useAbaikanKetukanKedua() {
+  const lalu = useRef({ pada: 0, x: 0, y: 0 });
+  return (e: MouseEvent) => {
+    const tombol = (e.target as Element).closest("button, [role=button]");
+    // `detail` 0 = ditekan dari papan ketik: tak punya titik.
+    if (!tombol || e.detail === 0) return;
+    const { pada, x, y } = lalu.current;
+    const kedua =
+      Date.now() - pada < JEDA_KETUKAN_MS && Math.hypot(e.clientX - x, e.clientY - y) < JARAK_KETUKAN_PX;
+    if (kedua && tombol.closest("[data-kartu-pesanan]")) e.stopPropagation();
+    else lalu.current = { pada: Date.now(), x: e.clientX, y: e.clientY };
+  };
+}
+
 function KartuPesanan({
   p,
+  baruMasuk,
   onStatusItem,
   onSajianItem,
   onPindahSelesai,
   onRiwayat,
 }: {
   p: PesananRow;
+  /** Yang tak ikut selesai karena belum tampil saat tombolnya ditekan. */
+  baruMasuk: PesananItemRow[];
   onStatusItem: (itemId: string, status: PesananStatus) => void;
   onSajianItem: (itemId: string, takeaway: boolean) => void;
   onPindahSelesai: () => void;
@@ -482,8 +516,22 @@ function KartuPesanan({
   // justru menyuruh kasir mengejar uang yang memang tak akan datang.
   const perluDitagih = !p.dibayar && !dibatalkanDapur(p.status);
   const sisa = p.items.length - p.item_selesai - p.item_batal;
+  /*
+   * KETUKAN GANDA. Porsi barunya muncul sepersekian detik sesudah Selesai ditekan
+   * dan daftarnya bergeser, jadi tombol Selesai-nya bisa jatuh persis di bawah
+   * jari yang sama: 16 dari 18 ketukan ganda ikut menutupnya (terukur 2026-12-25).
+   */
+  const munculPada = useRef(0);
+  const sudahTampil = useRef<string[]>([]);
+  useEffect(() => {
+    const id = baruMasuk.map((it) => it.id);
+    if (id.some((x) => !sudahTampil.current.includes(x))) munculPada.current = Date.now();
+    sudahTampil.current = id;
+  });
+  const bolehSelesai = () => Date.now() - munculPada.current >= JEDA_PORSI_BARU_MS;
   return (
     <div
+      data-kartu-pesanan
       className={`rounded-xl border bg-white p-3 shadow-sm ${
         perluDitagih ? "border-amber-400 ring-1 ring-amber-200" : "border-stone-200"
       }`}
@@ -552,7 +600,9 @@ function KartuPesanan({
                 <BarisPesanan
                   key={it.id}
                   it={it}
-                  onStatus={(status) => onStatusItem(it.id, status)}
+                  onStatus={(status) => {
+                    if (status !== "selesai" || bolehSelesai()) onStatusItem(it.id, status);
+                  }}
                   onSajian={(takeaway) => onSajianItem(it.id, takeaway)}
                 />
               ))}
@@ -582,7 +632,7 @@ function KartuPesanan({
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2">
         {!lihatSaja && p.status !== "selesai" && p.items.length > 0 && (
           <button
-            onClick={onPindahSelesai}
+            onClick={() => bolehSelesai() && onPindahSelesai()}
             title="Tandai semua sajian yang masih dikerjakan sebagai selesai (yang batal tetap batal)"
             className="rounded-lg bg-green-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-green-700"
           >
@@ -604,6 +654,17 @@ function KartuPesanan({
       {p.status_oleh && p.status_pada && (
         <div className="mt-1.5 text-[11px] text-stone-400">
           Terakhir: {p.status_oleh} · {formatWaktu(p.status_pada)}
+        </div>
+      )}
+      {/* Menempel di tepi bawah: kartu yang panjang digulir di dalam lembarnya. */}
+      {baruMasuk.length > 0 && (
+        <div
+          role="status"
+          data-testid="porsi-baru"
+          className="sticky bottom-0 mt-3 rounded-lg bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900 ring-1 ring-amber-300"
+        >
+          <Ikon i={BellIcon} /> {baruMasuk.map((it) => `${it.qty}× ${it.nama}`).join(", ")} baru masuk, jadi
+          belum ikut selesai.
         </div>
       )}
     </div>
@@ -808,17 +869,38 @@ export function PesananPage() {
     return { ...baru, durasi_detik: durasiPesananDetik(baru) };
   };
 
+  /**
+   * YANG BELUM TAMPIL TAK IKUT SELESAI (UAT 2026-12-24, lanjutan temuan 6).
+   *
+   * Papan ini tertinggal sampai 15 detik dari kasirnya. Porsi yang ditambah di
+   * sela itu dulu ikut tercatat selesai: ditagih, tak pernah dimasak. Karena itu
+   * Selesai menyebut porsi yang sedang tampil, dan server menyisakan selebihnya
+   * sebagai pekerjaan baru. Hanya untuk open bill: yang sudah dibayar tak bisa
+   * bertambah lagi.
+   */
+  const terlihat = (p: PesananRow, pilih: (it: PesananItemRow) => boolean) =>
+    p.jenis === "open_bill" ? p.items.filter(pilih).map(({ id, qty }) => ({ id, qty })) : undefined;
+  /** Disebut di kartunya sampai dikerjakan, atau sampai kartunya ditutup. */
+  const [belumIkut, setBelumIkut] = useState<ReadonlySet<string>>(new Set());
+  const catatBelumIkut = (d: PesananStatusHasil) =>
+    setBelumIkut((lama) => new Set([...lama, ...d.porsi_baru.map((b) => b.id)]));
+
   const statusItem = useMutation({
     mutationKey: ["pesanan-aksi"],
     mutationFn: (v: { p: PesananRow; itemId: string; status: PesananStatus }) =>
-      api(`/pesanan/${v.p.jenis}/${v.p.id}/item/${v.itemId}/status${branchQuery}`, {
+      api<PesananStatusHasil>(`/pesanan/${v.p.jenis}/${v.p.id}/item/${v.itemId}/status${branchQuery}`, {
         method: "POST",
-        body: { status: v.status },
+        body: {
+          status: v.status,
+          porsi_terlihat:
+            v.status === "selesai" ? terlihat(v.p, (it) => it.id === v.itemId)?.[0]?.qty : undefined,
+        },
       }),
     onMutate: (v) =>
       terapkanOptimistis(v.p, (it) =>
         it.id === v.itemId ? tandai(it, v.status) : it,
       ),
+    onSuccess: catatBelumIkut,
     onError: (_e, _v, ctx) => pulihkan(ctx),
     onSettled: segarkan,
   });
@@ -851,14 +933,18 @@ export function PesananPage() {
   const pindahSelesai = useMutation({
     mutationKey: ["pesanan-aksi"],
     mutationFn: (v: { p: PesananRow }) =>
-      api(`/pesanan/${v.p.jenis}/${v.p.id}/status${branchQuery}`, {
+      api<PesananStatusHasil>(`/pesanan/${v.p.jenis}/${v.p.id}/status${branchQuery}`, {
         method: "POST",
-        body: { status: "selesai" },
+        body: {
+          status: "selesai",
+          baris_terlihat: terlihat(v.p, (it) => it.status === "dikerjakan"),
+        },
       }),
     onMutate: (v) =>
       terapkanOptimistis(v.p, (it) =>
         it.status === "dikerjakan" ? tandai(it, "selesai") : it,
       ),
+    onSuccess: catatBelumIkut,
     onError: (_e, _v, ctx) => pulihkan(ctx),
     onSettled: segarkan,
   });
@@ -933,10 +1019,11 @@ export function PesananPage() {
     },
   });
   const lihatSaja = auth?.user.role === "owner" || auth?.user.role === "admin";
+  const abaikanKetukanKedua = useAbaikanKetukanKedua();
 
   return (
     <LihatSaja.Provider value={lihatSaja}>
-    <div className="max-w-7xl">
+    <div className="max-w-7xl" onClickCapture={abaikanKetukanKedua}>
       <PageTitle>Papan Pesanan Masuk</PageTitle>
       <CabangDataBar />
       {lihatSaja && (
@@ -1217,7 +1304,10 @@ export function PesananPage() {
           selesai, riwayat. Pesanan yang hilang dari daftar menutup dirinya. */}
       <Modal
         open={pesananDibuka !== undefined}
-        onClose={() => setDibuka(null)}
+        onClose={() => {
+          setDibuka(null);
+          setBelumIkut(new Set());
+        }}
         title={pesananDibuka ? judulPesanan(pesananDibuka) : ""}
         lebar="max-w-xl"
       >
@@ -1231,6 +1321,7 @@ export function PesananPage() {
           >
           <KartuPesanan
             p={pesananDibuka}
+            baruMasuk={pesananDibuka.items.filter((it) => it.status === "dikerjakan" && belumIkut.has(it.id))}
             onStatusItem={(itemId, status) => statusItem.mutate({ p: pesananDibuka, itemId, status })}
             onSajianItem={(itemId, takeaway) =>
               sajianItem.mutate({ p: pesananDibuka, itemId, takeaway })

@@ -74,8 +74,10 @@ export const adminTenantsRoutes = new Hono<AppEnv>()
         plan_expires_at: companies.planExpiresAt,
         is_active: companies.isActive,
         created_at: companies.createdAt,
-        jumlah_cabang: sql<number>`(SELECT count(*)::int FROM branches b WHERE b.company_id = ${companies.id})`,
-        jumlah_user: sql<number>`(SELECT count(*)::int FROM memberships m WHERE m.company_id = ${companies.id})`,
+        // `companies.id` DITULIS, bukan diinterpolasi: di select satu tabel drizzle
+        // merendernya jadi "id" saja, yaitu `b.id` / `m.id`, dan hitungannya selalu 0.
+        jumlah_cabang: sql<number>`(SELECT count(*)::int FROM branches b WHERE b.company_id = companies.id)`,
+        jumlah_user: sql<number>`(SELECT count(*)::int FROM memberships m WHERE m.company_id = companies.id)`,
       })
       .from(companies)
       .orderBy(desc(companies.createdAt));

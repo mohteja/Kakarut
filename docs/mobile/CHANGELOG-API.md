@@ -25,6 +25,175 @@ tanpa akses repo server.
 
 ---
 
+## 🟡 Open bill: `sidik` menolak simpanan dari layar yang basi
+
+🟡 **PERLU DICEK** — aplikasi lama tetap jalan, tapi di sana tambahan dari dua
+perangkat ke satu bill masih bisa saling menimpa tanpa pesan.
+
+- `GET /open-bill/:id`, `POST /open-bill`, dan `PUT /open-bill/:id` membalas
+  `sidik: string`. Kirim balik apa adanya di `PUT` berikutnya; jangan diurai.
+- Bill-nya sudah berubah sejak dimuat (perangkat lain menambah pesanan, mengubah
+  porsi, catatan sajian, nama tamu, atau meja) → **409** `kode: "bill_berubah"`,
+  tanpa menulis apa pun. Muat ulang, satukan dengan yang belum terkirim di layar,
+  lalu kirim lagi dengan `sidik` dan `client_ref` yang baru.
+- Dulu jawabannya 200: 1 Bakso dari HP menimpa 1 Bakso "pedas" yang baru ditambah
+  perangkat lain, dan catatan sajian atau nama tamu yang diganti di sana kembali
+  ke isi lamanya.
+- Status dapur dan baris yang dipisah dapur (`porsi_terlihat`) tidak mengubah
+  `sidik`.
+- `PUT` ber-`sidik` tidak menebak pasangan per menu, sama seperti yang
+  ber-`client_ref`: `items[]` tanpa `id` selalu baris baru.
+- `POST /penjualan` menerima `open_bill_sidik?: string`: `sidik` bill yang dimuat
+  layar pembayarnya. Bill-nya sudah lain → **409** `sebab: "bill_berubah"`, tanpa
+  transaksi. Dulu 201: dua perangkat menaikkan satu sajian dari 1 ke 2, salah
+  satunya langsung membayar, dan yang ditagih serta dimasak hanya 2 dari 3 porsi.
+  Muat ulang, perlihatkan ke kasir (totalnya bisa berubah), lalu bayar lagi.
+  `/sync` menerima kuncinya tanpa memeriksanya.
+- `POST` dan `PUT /open-bill` + `kiriman?: string` (butuh `client_ref`), penanda
+  percobaan. Pakai satu `client_ref` untuk semua percobaan menyimpan sampai salah
+  satunya diketahui tersimpan, dan penanda berbeda untuk isi yang berbeda.
+  Jawabannya membawa `kiriman_tersimpan`: percobaan yang benar-benar tersimpan.
+  Berbeda dari yang baru dikirim → susulkan bedanya dengan kunci baru. Pesanan
+  yang jawabannya hilang lalu ditambah kasir tidak masuk dapur dua kali.
+- Server yang belum diperbarui tidak membalas `sidik`. Kirim `sidik`,
+  `client_ref`, `kiriman`, dan `open_bill_sidik` hanya bila bill yang dimuat
+  membawa `sidik`; server lama menolak kunci yang tak dikenalnya (**400**). Di
+  `POST /open-bill` belum ada bill yang dimuat: `kiriman` di sana hanya sesudah
+  server itu pernah membalas `sidik`.
+- Rinciannya di `docs/API-CONTRACT.md`, bagian Open bill.
+
+---
+
+## 🟡 Papan Pesanan: Selesai hanya mengenai porsi yang terlihat di papan
+
+🟡 **PERLU DICEK** — aplikasi lama tetap jalan, tapi di sana porsi yang baru
+ditambah kasir masih ikut tercatat selesai.
+
+- `POST /pesanan/:jenis/:id/item/:itemId/status` dengan `status: "selesai"`
+  menerima `porsi_terlihat?: number`: porsi baris itu yang sedang tampil. Kasir
+  yang menambah porsi sebelum papannya menyegarkan diri membesarkan baris yang
+  sama; dulu satu ketukan menutup semuanya, jadi tambahannya ditagih tanpa pernah
+  dimasak. Kini selebihnya menjadi baris baru berstatus `dikerjakan`.
+- `POST /pesanan/:jenis/:id/status` dengan `status: "selesai"` menerima
+  `baris_terlihat?: [{ id, qty }]`: semua baris `dikerjakan` yang sedang tampil.
+  Yang tak disebut tetap `dikerjakan`.
+- Keduanya membalas `porsi_baru: [{ id, nama, qty }]`: yang belum ikut selesai.
+  Sebutkan di layar, supaya dapurnya tahu masih ada yang harus dibuat. Barisnya
+  bisa muncul persis di bawah jari yang baru menekan, jadi web dan HP baru
+  menerima Selesai lagi di kartu itu sesudah sedetik.
+- Kirim hanya untuk `open_bill`. Penjualan yang direfund seluruhnya tampil 0
+  porsi, dan 0 ditolak **400**.
+- Server yang belum diperbarui menolak kuncinya, **400** `isian tak dikenal: …`:
+  ulangi sekali tanpa kunci itu.
+- `PUT /open-bill/:id` dan `POST /penjualan` dari layar yang belum mengenal baris
+  barunya tetap diterima.
+
+---
+
+## ⚪️ Papan Pesanan: urutan sajian di kartu tetap
+
+⚪️ **INFO** — tidak menuntut perubahan kode.
+
+- `items[]` pada `GET /pesanan`, `GET /open-bill/:id`, dan `GET /penjualan/:id`,
+  juga slip pesanan, kini selalu dalam urutan kasir memesannya; yang menyusul ada
+  di bawah. Dulu baris yang baru ditandai pindah ke bawah dan sajian berikutnya
+  naik ke tempatnya, jadi ketukan kedua pada Selesai menutup sajian yang belum
+  dimasak. Jangan mengurutkannya lagi di layar.
+- Tombol yang muncul di titik yang sama kini milik sajian yang sama
+  (Kembalikan, atau Batalkan di kasir). Web dan HP baru mengabaikan tekanan kedua
+  di titik itu selama sedetik.
+
+---
+
+## ⚪️ Open bill: porsi tambahan pada sajian yang sudah ditutup dapur jadi baris baru
+
+⚪️ **INFO** — tidak menuntut perubahan kode.
+
+- `PUT /open-bill/:id`: `qty` yang dinaikkan pada baris ber-`pesanan_status`
+  `"batal"` atau `"selesai"` tidak lagi ikut batal atau ikut selesai. Yang sudah
+  ditutup dapur tetap sebanyak itu; lebihnya menjadi baris baru berstatus
+  `dikerjakan`, dengan harga terkunci dan add-on yang sama. Dulu dapurnya tak
+  pernah tahu harus membuatnya, padahal jawabannya 200.
+- `POST /penjualan` yang membayar bill: porsi di atas baris yang sudah `selesai`
+  juga menjadi baris nota sendiri berstatus `dikerjakan`, dengan harga terkunci
+  yang sama. Totalnya tidak berubah.
+- Jawabannya bisa memuat satu baris lebih banyak daripada yang dikirim.
+- `PUT` menimbang porsi itu di gerbang "tolak pesanan melebihi stok": **400** bila
+  bahannya kurang.
+
+---
+
+## 🟢 Open Bill menerima `client_ref`: kiriman ulang tak membuat bill kembar
+
+🟢 **BARU** — opsional; aplikasi lama tetap jalan seperti sebelumnya.
+
+- `POST /open-bill` + `client_ref?: uuid`, satu per pesanan. Kalau jawabannya
+  hilang di jalan, kirim lagi dengan kunci yang SAMA: server membalas **200**
+  berisi bill yang sudah tersimpan. Tanpa kunci, kiriman ulang Take Away tetap
+  membuat bill kedua, dan di meja dine-in tetap ditolak `meja_sudah_ada_bill`
+  oleh bill-nya sendiri.
+- Tamunya menambah pesanan sebelum sempat diulang: kuncinya tetap yang itu.
+  Server tidak membandingkan isinya, jadi bandingkan jawabannya dengan layar dan
+  susulkan bedanya lewat `PUT /open-bill/:id`. Kunci baru melahirkan bill kedua.
+- Bill-nya sudah dibayar atau dibatalkan orang lain: **409**
+  `kode: "bill_sudah_ditutup"` + `sudah_dibayar`.
+- `PUT /open-bill/:id` + `client_ref?: uuid` yang BARU untuk tiap perubahan, dan
+  yang sama hanya untuk mengulangnya: **200** berisi bill yang sekarang, tanpa
+  menulis apa pun. Tanpa kunci, ulangan dari perubahan yang dipisah server jadi
+  baris baru (entri di atas) ditolak **400** `baris_bill_tak_bisa_dihapus`.
+- `PUT` berkunci tidak lagi menebak pasangan per menu: `items[]` tanpa `id` selalu
+  baris baru. Sebutkan `id` semua baris yang sudah ada.
+
+---
+
+## 🟡 Tutup Toko memuat DP & pelunasan lewat QRIS/transfer
+
+🟡 **PERLU DICEK** — hanya menambah; aplikasi lama tetap jalan, tapi belum
+menampilkan totalnya.
+
+- `GET /laporan/tutup-toko` → `per_metode[]` + `dp_reservasi`,
+  `pelunasan_piutang`, `total`: uang DP reservasi dan pelunasan piutang yang
+  TIDAK lewat laci. Dulu tak tampil di mana pun, jadi QRIS di laporan lebih
+  kecil daripada yang masuk rekening. `total` = `bersih` + keduanya.
+- `bersih` tidak berubah: tetap pembayaran nota, tetap berjumlah
+  `penerimaan_bersih`. Yang tunai lewat laci tetap di `kas_masuk`/`kas_keluar`
+  dan tidak diulang.
+- Pelunasan TUNAI yang diterima saat kasir tutup ikut di sini, di bawah `tunai`.
+- `dp_reservasi` dan `total` bisa **negatif** (DP dikembalikan). Sebuah metode
+  bisa tampil dengan `diterima` 0 bila hari itu hanya menerima DP/pelunasan.
+- `sumber[].jenis` + `dp_masuk`, `dp_keluar`, `pelunasan`.
+
+---
+
+## ⚪️ Operasional Cabang & Laporan: refund mengurangi metode yang mengembalikan uangnya
+
+⚪️ **INFO** — tidak menuntut perubahan kode; angkanya yang berubah.
+
+- `GET /shift/pantau` (`penjualan_tunai`, `penjualan_nontunai`) dan
+  `GET /laporan` (`per_metode`): refund dan void kini mengurangi metode yang
+  dipakai MENGEMBALIKAN uangnya, sama dengan Tutup Toko dan rekap shift. Nota
+  QRIS yang dibayar balik tunai dulu mengurangi QRIS.
+- `GET /shift/pantau`: refund dan void nota `campuran` ikut dikurangkan. Dulu
+  tunainya kelebihan sebesar tunai yang sudah dikembalikan.
+- `per_metode[].total` kini **bisa negatif** dan `jumlah` **bisa 0**: metode yang
+  pada rentang itu hanya dipakai mengembalikan uang.
+- Refund tetap dihitung di tanggal NOTANYA. Tutup Toko memakai hari uangnya
+  keluar, jadi keduanya sama untuk refund di hari yang sama.
+- `penjualan_tunai_shift` dan `kas_sistem` tidak berubah; keduanya sudah benar.
+
+---
+
+## ⚪️ Kirim ulang "Buat Perusahaan" membuka usaha yang sama
+
+⚪️ **INFO** — tidak menuntut perubahan kode; versi HP lama ikut terlindungi.
+
+- `POST /onboarding/perusahaan` dari token tanpa perusahaan, untuk akun yang
+  sudah punya usaha aktif sendiri, kini membalas **200** berisi sesi usaha itu.
+  Dulu lahir usaha kedua setiap kali balasan pertama hilang di jalan.
+- Bentuk balasannya sama dengan 201. Isian kiriman kedua diabaikan.
+
+---
+
 ## 🔴 Diskon kasir wajib alasan; di atas batas dengan PIN + Laporan Diskon
 
 🔴 **WAJIB** — `POST /penjualan` dengan diskon tanpa `diskon_kategori` kini

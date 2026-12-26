@@ -19,7 +19,7 @@ import { bentrokUnikPada } from "../../lib/pg-galat";
 import { branches, companies, invitations, memberships, users } from "../../db/schema";
 import { requireAuth, verifikasiPassword, type AppEnv } from "../../middleware/auth";
 import { buatSesi } from "../auth/session";
-import { buatPerusahaanUntuk, terimaUndangan } from "./service";
+import { buatPerusahaanUntuk, terimaUndangan, usahaMilik } from "./service";
 
 /**
  * PROFIL USAHA yang wajib diisi saat membuat perusahaan dari halaman welcome.
@@ -166,12 +166,40 @@ export const onboardingRoutes = new Hono<AppEnv>()
        * dengan tangan lebih dulu, dan yang ini terlewat sampai
        * `penjaga-semua-pintu` menunjukkannya.
        */
-      let companyId: string | undefined;
+      let hasil: { companyId: string; baru: boolean } | undefined;
       for (let percobaan = 0; percobaan < 3; percobaan += 1) {
         try {
-          companyId = await db.transaction((tx) =>
-            buatPerusahaanUntuk(tx, { ...c.req.valid("json"), userId: auth.sub }),
-          );
+          hasil = await db.transaction(async (tx) => {
+            /*
+             * KIRIMAN ULANG: usahanya sudah jadi, sesinya yang belum tahu.
+             *
+             * Koneksi yang putus sesudah transaksi selesai tetapi sebelum
+             * balasannya sampai meninggalkan orangnya di halaman welcome dengan
+             * token TANPA perusahaan. Tekanan kedua dulu membuat usaha KEDUA.
+             * Pemiliknya mengisi data di sana, lalu login berikutnya membuka
+             * yang pertama, yang kosong (4 dari 4 percobaan, 2026-12-24).
+             *
+             * Yang dikenali KEADAAN SESINYA, bukan kunci kiriman dan bukan
+             * kesamaan isiannya: aplikasi yang dibuka ulang meminta formulirnya
+             * diketik lagi dari awal, dan ponsel versi lama tak mengirim kunci.
+             *
+             * Sesi yang SUDAH berperusahaan tidak disentuh. Boleh tidaknya satu
+             * orang punya beberapa usaha bukan diputuskan di sini.
+             *
+             * Kuncinya per akun: tanpa itu dua ketukan serentak sama-sama
+             * melihat "belum punya", lalu sama-sama membuat.
+             */
+            if (!auth.company_id) {
+              await kunciAntrean(tx, "buat-perusahaan", auth.sub);
+              const milik = await usahaMilik(tx, auth.sub);
+              if (milik) return { companyId: milik, baru: false };
+            }
+            const companyId = await buatPerusahaanUntuk(tx, {
+              ...c.req.valid("json"),
+              userId: auth.sub,
+            });
+            return { companyId, baru: true };
+          });
           break;
         } catch (e) {
           if (percobaan < 2 && bentrokUnikPada(e, "companies_slug_unique")) continue;
@@ -179,7 +207,7 @@ export const onboardingRoutes = new Hono<AppEnv>()
         }
       }
       const [user] = await db.select().from(users).where(eq(users.id, auth.sub));
-      return c.json(await buatSesi(user, companyId!), 201);
+      return c.json(await buatSesi(user, hasil!.companyId), hasil!.baru ? 201 : 200);
     },
   )
   // Terima undangan → jadi anggota perusahaan itu → sesi baru diarahkan ke sana.

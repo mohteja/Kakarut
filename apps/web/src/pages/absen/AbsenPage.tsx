@@ -6,7 +6,8 @@ import { Card, ErrorText, PageTitle, btnPrimary, btnSecondary, inputClass } from
 import { useAuth } from "../../context/AuthContext";
 import { useBranch, type Cabang } from "../../context/BranchContext";
 import { PengajuanCutiSection } from "../../components/PengajuanCutiSection";
-import { api } from "../../lib/api";
+import { AbsenBelumPasti, absenSekali, niatAbsen } from "../../lib/absen-sekali";
+import { api, loadAuth, waktuServerKira } from "../../lib/api";
 import { formatWaktu, hariIniWIB } from "../../lib/format";
 import { Ikon } from "../../components/Ikon";
 import { BanIcon, CameraIcon, CircleCheckIcon, HandIcon, MapPinIcon, UserRoundIcon } from "lucide-react";
@@ -127,7 +128,7 @@ export function AbsenPage() {
 
   const queryClient = useQueryClient();
   const [kode, setKode] = useState("");
-  const [hasil, setHasil] = useState<AbsenResult | null>(null);
+  const [hasil, setHasil] = useState<(AbsenResult & { sejakTadi: boolean }) | null>(null);
   const [mode, setMode] = useState<Mode>("idle");
   const [kameraError, setKameraError] = useState<string | null>(null);
   // Kamera swafoto sedang untuk absen SENDIRI atau untuk kode manual (operator)?
@@ -137,6 +138,7 @@ export function AbsenPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const startingRef = useRef(false);
+  const mengirimRef = useRef(false);
   const rafRef = useRef<number | null>(null);
   const modeRef = useRef<Mode>("idle");
   const hasilTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -149,28 +151,49 @@ export function AbsenPage() {
 
   // Absen: unggah foto bukti → dapat URL → catat absen. kode=null → absen
   // SENDIRI (POST /absensi/saya); kode terisi → stasiun (POST /absensi).
+  // Keduanya lewat `absenSekali`: tekanan yang jawabannya hilang diulang dengan
+  // penanda yang sama, jadi server tidak membacanya sebagai cap berikutnya.
   const absen = useMutation({
-    mutationFn: async ({ blob, kode }: { blob: Blob; kode: string | null }) => {
-      const fd = new FormData();
-      fd.append("file", blob, "absen.jpg");
-      const { url } = await api<{ url: string }>(`/upload?tujuan=bukti`, {
-        method: "POST",
-        formData: fd,
-      });
-      const lokasi = await ambilLokasi();
-      const body = { foto_url: url, lat: lokasi?.lat ?? null, lng: lokasi?.lng ?? null };
-      return kode
-        ? api<AbsenResult>(`/absensi${branchQuery}`, { method: "POST", body: { ...body, kode } })
-        : api<AbsenResult>(`/absensi/saya${branchQuery}`, { method: "POST", body });
-    },
+    mutationFn: ({ blob, kode }: { blob: Blob; kode: string | null }) =>
+      absenSekali(niatAbsen(auth!.user, branchId, kode), waktuServerKira, async (ambilRef) => {
+        const fd = new FormData();
+        fd.append("file", blob, "absen.jpg");
+        const { url } = await api<{ url: string }>(`/upload?tujuan=bukti`, {
+          method: "POST",
+          formData: fd,
+        });
+        const lokasi = await ambilLokasi();
+        // GPS bisa ditunggu 8 detik, dan `api()` memakai sesi SAAT DIKIRIM. Kalau
+        // perangkatnya sudah berpindah tangan, absen ini tercatat atas nama orang
+        // yang baru masuk, dengan foto orang sebelumnya.
+        if (loadAuth()?.user.sub !== auth!.user.sub) {
+          throw new Error("Akun di perangkat ini sudah berganti, jadi absennya tidak dikirim.");
+        }
+        const body = {
+          foto_url: url, lat: lokasi?.lat ?? null, lng: lokasi?.lng ?? null, client_ref: ambilRef(),
+        };
+        const data = await (kode
+          ? api<AbsenResult>(`/absensi${branchQuery}`, { method: "POST", body: { ...body, kode } })
+          : api<AbsenResult>(`/absensi/saya${branchQuery}`, { method: "POST", body }));
+        // Foto yang tercatat bukan yang baru dikirim = ini cap dari tekanan
+        // sebelumnya, yang jawabannya dulu tak sampai.
+        return { ...data, sejakTadi: data.foto_url !== url };
+      }),
     onSuccess: (data) => {
       setHasil(data);
       setKode("");
-      queryClient.invalidateQueries({ queryKey: ["absensi"] });
       if (hasilTimer.current) clearTimeout(hasilTimer.current);
       hasilTimer.current = setTimeout(() => setHasil(null), 6000);
     },
+    onSettled: () => {
+      mengirimRef.current = false;
+      // Juga sesudah GAGAL: kalau capnya ternyata tercatat, daftar di bawah yang
+      // memperlihatkannya. TIDAK ditunggu (`return`): kartu galatnya baru keluar
+      // sesudah `onSettled`, dan daftarnya ikut putus bersama jaringan yang sama.
+      void queryClient.invalidateQueries({ queryKey: ["absensi"] });
+    },
   });
+  const belumPasti = absen.error instanceof AbsenBelumPasti;
 
   function stopCamera() {
     modeRef.current = "idle";
@@ -275,6 +298,10 @@ export function AbsenPage() {
       setKameraError("Kode karyawan kosong.");
       return;
     }
+    // `absen.isPending` baru mematikan tombolnya sesudah React menggambar ulang.
+    // Dua ketukan beruntun lolos sebelum itu dan mencatat masuk DAN pulang.
+    if (mengirimRef.current) return;
+    mengirimRef.current = true; // dilepas `onSettled` di atas
     stopCamera();
     absen.mutate({ blob, kode: target === "manual" ? kode.trim() : null });
   }
@@ -328,6 +355,11 @@ export function AbsenPage() {
             {hasil.employee_code} · {hasil.branch_nama}
             {hasil.jarak_m != null && <> · {hasil.jarak_m} m dari cabang</>}
           </div>
+          {hasil.sejakTadi && (
+            <div className="mt-2 text-sm text-stone-600">
+              Absen ini sudah tercatat sejak tadi, jadi tidak dicatat dua kali.
+            </div>
+          )}
           {hasil.foto_url && (
             <img
               src={hasil.foto_url}
@@ -354,18 +386,33 @@ export function AbsenPage() {
         kegagalan yang benar, dilekatkan pada orang yang salah.
       */}
       {absen.error != null && (
-        <div className="mb-4 rounded-2xl bg-red-50 p-4 text-center ring-1 ring-red-200">
+        <div
+          className={`mb-4 rounded-2xl p-4 text-center ring-1 ${
+            belumPasti ? "bg-amber-50 ring-amber-200" : "bg-red-50 ring-red-200"
+          }`}
+        >
           {/*
             `absen.variables` = argumen kiriman TERAKHIR, jadi jalurnya dikenali
             tanpa state tambahan yang harus dijaga tetap sinkron. `kode` terisi
             hanya pada jalur stasiun (pindai/ketik); absen sendiri mengirim null.
+
+            "Gagal" hanya untuk yang memang tak tercatat. Jawaban yang hilang
+            bukan itu: capnya bisa saja sudah ada di server.
           */}
-          <div className="text-sm font-semibold text-red-800">
+          <div className={`text-sm font-semibold ${belumPasti ? "text-amber-800" : "text-red-800"}`}>
             {absen.variables?.kode
-              ? `Absen kode ${absen.variables.kode} gagal`
-              : "Absen Anda gagal"}
+              ? belumPasti
+                ? `Absen kode ${absen.variables.kode} belum pasti tercatat`
+                : `Absen kode ${absen.variables.kode} gagal`
+              : belumPasti
+                ? "Absen Anda belum pasti tercatat"
+                : "Absen Anda gagal"}
           </div>
-          <ErrorText error={absen.error} />
+          {belumPasti ? (
+            <p className="mt-1 text-sm text-amber-800">{absen.error.message}</p>
+          ) : (
+            <ErrorText error={absen.error} />
+          )}
         </div>
       )}
 
@@ -423,7 +470,7 @@ export function AbsenPage() {
             disabled={absen.isPending}
             className={`${btnPrimary} mt-3 w-full py-3 text-base`}
           >
-            <Ikon i={CameraIcon} /> Absen Sekarang (swafoto)
+            {absen.isPending ? "Mengirim absen…" : <><Ikon i={CameraIcon} /> Absen Sekarang (swafoto)</>}
           </button>
         </Card>
       )}
@@ -448,7 +495,12 @@ export function AbsenPage() {
               <Ikon i={CameraIcon} /> Absen wajib disertai foto sebagai bukti kehadiran.
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => void startCamera("scan")} className={btnSecondary}>
+              <button
+                type="button"
+                onClick={() => void startCamera("scan")}
+                disabled={absen.isPending}
+                className={btnSecondary}
+              >
                 <Ikon i={CameraIcon} /> Scan QR
               </button>
               <button type="submit" disabled={!kode.trim() || absen.isPending} className={btnPrimary}>
