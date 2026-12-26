@@ -101,7 +101,7 @@ describe("PUT /open-bill/:id ikut menolak bill yang sudah ditutup", () => {
     // memulangkan null di sini adalah bill yang tertutup — dan itu kini sudah
     // dicegat di atas.
     const iGuard = PUT.indexOf("if (existing.closedAt) {");
-    const iAkhir = PUT.indexOf("return c.json(await loadDetail(auth.company_id!, id, cabangTerikat(c)));");
+    const iAkhir = PUT.indexOf("return c.json(detail && denganKiriman(detail, body.kiriman));");
     expect(iGuard, "penjaga tak ditemukan di PUT").toBeGreaterThan(0);
     expect(iAkhir).toBeGreaterThan(iGuard);
   });
@@ -178,20 +178,23 @@ describe("KasirPage mengirim tegas apa yang memang dikelolanya", () => {
   const KASIR = baca("../../web/src/pages/kasir/KasirPage.tsx");
 
   /**
-   * Dibatasi ke blok `simpanBill` saja — BUKAN seluruh berkas. Checkout
+   * Dibatasi ke isi `simpanBill` saja — BUKAN seluruh berkas. Checkout
    * (`POST /penjualan`) memakai bentuk "hilangkan saat kosong" yang sama dan
    * di sana itu benar: ia MEMBUAT baris, tak ada nilai lama yang bisa
    * dilestarikan secara keliru.
    */
-  const iSimpan = KASIR.indexOf("const simpanBill = useMutation({");
-  const BODY = KASIR.slice(iSimpan, KASIR.indexOf("return editingBillId", iSimpan));
+  const iSimpan = KASIR.indexOf("const isiBill = (layar: LayarBill<CartLine>) => ({");
+  const BODY = KASIR.slice(iSimpan, KASIR.indexOf("const simpanBill = useMutation", iSimpan));
 
   it("nama & WA tamu SELALU dikirim — kosong pun, sebagai null", () => {
     // Kalau dihilangkan saat kosong, aturan "kunci absen = jangan sentuh"
     // justru membuat nama tamu yang baru DIHAPUS kasir bertahan di server.
-    expect(BODY).toContain("customer_nama: konsumenNama.trim() || null,");
-    expect(BODY).toContain("customer_wa: konsumenWa.trim() || null,");
-    expect(BODY).not.toContain("...(konsumenNama.trim() ? { customer_nama:");
+    expect(BODY).toContain("customer_nama: layar.nama.trim() || null,");
+    expect(BODY).toContain("customer_wa: layar.wa.trim() || null,");
+    expect(BODY).not.toMatch(/\.\.\.\((konsumenNama|layar\.nama)\.trim\(\) \? \{ customer_nama:/);
+    // `layar` itu isi formulir kasir, bukan salinan dari bill yang dimuat.
+    expect(BODY).toContain("const layarIni = { billId: editingBillId, mejaId, nama: konsumenNama, wa: konsumenWa, cart };");
+    expect(KASIR).toContain("return kirim(editingBillId, layarIni, billDimuat);");
   });
 
   it("dan checkout TETAP boleh menghilangkannya — ia membuat, bukan menyunting", () => {
@@ -201,11 +204,8 @@ describe("KasirPage mengirim tegas apa yang memang dikelolanya", () => {
   it("catatan BILL sengaja tidak dikirim — layar ini tak mengelolanya", () => {
     // Diamnya kini berarti "biarkan utuh", jadi catatan dari mobile selamat.
     // (`catatan` per BARIS tetap dikirim — itu memang milik layar ini.)
-    const i = KASIR.indexOf("const simpanBill = useMutation({");
-    const j = KASIR.indexOf("return editingBillId", i);
-    const body = KASIR.slice(i, j);
-    expect(body).not.toMatch(/^\s*catatan:/m);
-    expect(body).toContain("catatan: l.catatan.trim()");
+    expect(BODY).not.toMatch(/^\s*catatan:/m);
+    expect(BODY).toContain("catatan: l.catatan.trim()");
   });
 });
 

@@ -6,6 +6,7 @@ import {
   KASIR_PASS,
   OWNER_EMAIL,
   OWNER_PASS,
+  lapangkanTakeAway,
   masukLewatSesi,
   sesiApi,
 } from "./util";
@@ -17,6 +18,12 @@ import {
  */
 type Meja = { id: string; tipe: string };
 type Menu = { id: string };
+
+let kembalikanDenah: () => Promise<void>;
+test.beforeEach(async ({ request }) => {
+  kembalikanDenah = await lapangkanTakeAway(request);
+});
+test.afterEach(() => kembalikanDenah());
 
 for (const sasaran of ["sajian", "bill"] as const) {
   test(`kasir membatalkan ${sasaran} dengan alasan dan PIN, tercatat sekali di laporan`, async ({

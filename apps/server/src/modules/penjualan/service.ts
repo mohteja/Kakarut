@@ -5,6 +5,7 @@ import { bacaAturan, saldoPoin, statusMemberDariId } from "../aturan-kasir/servi
 import { aturanKasir, mutasiDpReservasi, mutasiPiutang, mutasiPoin, pemakaianPromoUltah, pemakaianVoucher, reservasi } from "../../db/schema";
 import { waktuDi } from "../../lib/time";
 import { ambilNomorAntrean } from "../meja/antrean";
+import { sidikBill } from "../open-bill/sidik";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import {
@@ -13,6 +14,8 @@ import {
   hargaAddon,
   hitungPb1,
   penandaSajian,
+  porsiPesananBaru,
+  sertakanSisaPorsi,
   profilNegara,
   qtyEfektif,
   type SaleItemInput,
@@ -144,6 +147,12 @@ export interface CreateSaleParams {
    * ditagih memakai harga yang dikunci di bill saat dipesan.
    */
   openBillId?: string | null;
+  /**
+   * Sidik bill itu seperti saat dimuat layar pembayarnya. Bila diisi dan isi
+   * bill sudah lain, pembayarannya ditolak `bill_berubah`. Hanya jalur online
+   * yang mengisinya.
+   */
+  openBillSidik?: string | null;
   /** reservasi yang DP-nya dipakai / tamunya datang (jalur online saja) */
   reservasiId?: string | null;
   /**
@@ -332,6 +341,16 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         sajianTakeaway: boolean;
       }
     >();
+    /**
+     * Porsi yang TIDAK mewarisinya (indeks `items` → porsi): lebihnya dari
+     * baris yang sudah ditutup dapur selagi bill-nya terbuka di layar kasir.
+     * Harganya tetap yang terkunci, sebab itu yang terbaca di layar itu. Tapi
+     * dulu ia ikut tercatat selesai: tamunya ditagih, dapurnya tak pernah tahu
+     * (UAT 2026-12-24, lanjutan temuan 6).
+     */
+    let porsiBaru = new Map<number, number>();
+    /** Yang ditagih. Porsi yang dipisah dapur dikenali di blok bill di bawah. */
+    let items = params.items;
     let kanal = params.kanal ?? "toko";
     let komisiBill: number | undefined;
     let versi = await bacaAturan(tx, params.companyId, params.waktu);
@@ -362,6 +381,10 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
           saleId: openBills.saleId,
           pernahJadiPenjualan: openBills.pernahJadiPenjualan,
           nomorAntrean: openBills.nomorAntrean,
+          mejaId: openBills.mejaId,
+          customerNama: openBills.customerNama,
+          customerWa: openBills.customerWa,
+          catatan: openBills.catatan,
         })
         .from(openBills)
         .where(
@@ -425,15 +448,46 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
           menuNama: openBillItems.menuNama,
           hargaSatuan: openBillItems.hargaSatuan,
           qty: openBillItems.qty,
+          catatan: openBillItems.catatan,
+          dineInOverride: openBillItems.dineInOverride,
           pesananStatus: openBillItems.pesananStatus,
           pesananStatusAt: openBillItems.pesananStatusAt,
           pesananStatusOleh: openBillItems.pesananStatusOleh,
           pesananMasukAt: openBillItems.pesananMasukAt,
           sajianTakeaway: openBillItems.sajianTakeaway,
+          sisaDariId: openBillItems.sisaDariId,
         })
         .from(openBillItems)
         .where(eq(openBillItems.billId, bill.id));
-      const ditagih = new Set(params.items.map(i => i.open_bill_item_id));
+      /*
+       * LAYAR YANG TERTINGGAL DITAHAN JUGA DI PINTU BAYAR (UAT 2026-12-24,
+       * lanjutan temuan 6).
+       *
+       * Pembayaran menagih keranjang layar pengirimnya, lalu menutup bill-nya
+       * SELURUHNYA. Terukur 26 Des 2026: kasir lain menaikkan satu sajian dari
+       * 1 ke 2 dan menyimpannya; layar yang dimuat sebelum itu menaikkannya
+       * juga, lalu langsung membayar. Jawabannya 201, struknya 2 porsi, dapurnya
+       * memasak 2, padahal yang dipesan 3. Penjaga porsi di bawah tak
+       * menangkapnya (yang ditagih tak kurang dari isi bill), penjaga total pun
+       * tidak (kedua layar menghitung total yang sama).
+       *
+       * Sidiknya sama dengan milik `PUT /open-bill/:id`, dan diadili di sini:
+       * di bawah kunci bill, sebelum satu baris pun ditulis. Hanya jalur
+       * online yang mengirimnya. Transaksi susulan `/sync` sudah terjadi di
+       * lapangan, dan menolaknya tak mencegah apa pun.
+       */
+      if (params.openBillSidik && params.openBillSidik !== sidikBill(bill, barisBill)) {
+        throw new PenjualanGagal(
+          409,
+          "Bill ini baru saja berubah di perangkat lain. Buka ulang bill-nya, lalu bayar lagi.",
+          "bill_berubah",
+        );
+      }
+      items = sertakanSisaPorsi(items, barisBill, {
+        asal: (it) => it.open_bill_item_id,
+        atasNama: (it, id) => ({ ...it, open_bill_item_id: id }),
+      });
+      const ditagih = new Set(items.map(i => i.open_bill_item_id));
       if (barisBill.some(b => b.dariQr && !dibatalkanDapur(b.pesananStatus) && !ditagih.has(b.id))) {
         throw new HTTPException(409, { message: "Ada pesanan meja yang belum ditagih. Buka ulang bill sebelum membayar." });
       }
@@ -446,7 +500,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         ),
         (r) => r.openBillItemId,
       );
-      for (const item of params.items) {
+      for (const item of items) {
         if (!item.open_bill_item_id) continue;
         const baris = byId.get(item.open_bill_item_id);
         if (!baris || baris.menuId !== item.menu_id) {
@@ -515,6 +569,12 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
           sajianTakeaway: baris.sajianTakeaway,
         });
       }
+      porsiBaru = porsiPesananBaru(
+        barisBill.map((b) => ({ id: b.id, qty: Number(b.qty), status: b.pesananStatus })),
+        items.flatMap((i, kunci) =>
+          i.open_bill_item_id ? [{ kunci, asal: i.open_bill_item_id, qty: i.qty }] : [],
+        ),
+      );
       /*
        * SEMUA PORSI BILL DITAGIH (keputusan pemilik 2026-12-12).
        *
@@ -537,7 +597,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
         porsiBill.set(b.menuId, x);
       }
       const porsiDitagih = new Map<string, number>();
-      for (const i of params.items) {
+      for (const i of items) {
         porsiDitagih.set(i.menu_id, (porsiDitagih.get(i.menu_id) ?? 0) + i.qty);
       }
       for (const [menuId, x] of porsiBill) {
@@ -549,7 +609,7 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
           );
         }
       }
-    } else if (params.items.some((i) => i.open_bill_item_id)) {
+    } else if (items.some((i) => i.open_bill_item_id)) {
       throw new HTTPException(400, {
         message: "open_bill_item_id butuh open_bill_id transaksi",
       });
@@ -562,7 +622,17 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
     const addonRows: AddonSnapBaris[][] = [];
     const konsumsi = new Map<string, number>(); // ingredientId -> qty
 
-    for (const item of params.items) {
+    const barisNota = items.flatMap((item, i) => {
+      const waris = item.open_bill_item_id ? warisBill.get(item.open_bill_item_id) : undefined;
+      const baru = porsiBaru.get(i);
+      if (baru === undefined) return [{ item, waris }];
+      const lama = item.qty - baru;
+      return [
+        ...(lama > 1e-9 ? [{ item: { ...item, qty: lama }, waris }] : []),
+        { item: { ...item, qty: baru }, waris: undefined },
+      ];
+    });
+    for (const { item, waris } of barisNota) {
       const menu = menuById.get(item.menu_id);
       if (!menu || !menu.isActive) {
         throw new HTTPException(400, { message: `Menu tidak ditemukan/nonaktif: ${item.menu_id}` });
@@ -580,7 +650,6 @@ export async function siapkanPenjualan(tx: Tx, params: CreateSaleParams, untukQr
       // FAKTA PEMBUKUAN: di mana pesanan ini dimakan. Menentukan pemisahan
       // omzet dine-in/bawa-pulang dan label meja pada struk — bukan biaya.
       const dineIn = item.is_dine_in ?? isDineIn;
-      const waris = item.open_bill_item_id ? warisBill.get(item.open_bill_item_id) : undefined;
       /**
        * Penanda penyajian. Aturannya tinggal di `@kakarut/shared` karena papan
        * pesanan menyimpulkan sesuatu DARI aturan ini (lihat
@@ -1068,7 +1137,7 @@ export async function simpanPenjualan(
 
     const insertedItems = await tx
       .insert(saleItems)
-      .values(itemRows.map((r) => ({ ...r, saleId: sale.id })))
+      .values(itemRows.map((r, urutan) => ({ ...r, saleId: sale.id, urutan })))
       .returning();
 
     // `.returning()` memulangkan baris dalam urutan VALUES — sejajar itemRows.

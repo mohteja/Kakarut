@@ -73,7 +73,12 @@ jobs:
   verify-api:
     name: Verify API + E2E web (DB segar)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 35, bukan 20: verify-api ± 6 menit, lalu 222 tes Playwright ± 14 menit
+    # (satu worker, sebab semua spec berbagi satu database). Dengan 20 menit
+    # run ini dihentikan di tengah suite walau tak ada yang merah, dan deploy
+    # di bawahnya ikut tertahan. Angka ini penjaga proses yang menggantung,
+    # bukan target lama jalannya.
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:16

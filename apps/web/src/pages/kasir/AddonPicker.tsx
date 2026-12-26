@@ -30,6 +30,18 @@ function keSnapshot(groups: MenuAddonGroupDto[], jumlah: Map<string, number>): A
   );
 }
 
+/**
+ * Add-on yang sama untuk SATU PORSI LAGI, dengan harga hari ini. `null` bila tak
+ * bisa lagi dipesan apa adanya: ada yang habis atau dihapus, atau aturannya berubah.
+ */
+export function addonPesanLagi(menu: MenuDto, lama: AddonBarisDto[]): AddonBarisDto[] | null {
+  const groups = menu.addon_groups ?? [];
+  const jumlah = new Map(lama.flatMap((a) => (a.addon_id ? [[a.addon_id, a.jumlah] as const] : [])));
+  const kini = keSnapshot(groups, jumlah);
+  const { ok } = validasiPilihanAddon(groups, kini.map((a) => ({ id: a.addon_id!, jumlah: a.jumlah })));
+  return ok && kini.length === lama.length ? kini : null;
+}
+
 function labelAturan(g: MenuAddonGroupDto): string {
   if (g.min_pilih >= 1 && g.maks_pilih === g.min_pilih) return g.min_pilih === 1 ? "Wajib pilih 1" : `Wajib pilih ${g.min_pilih}`;
   if (g.min_pilih >= 1) return g.maks_pilih ? `Wajib, ${g.min_pilih}–${g.maks_pilih}` : `Wajib, min ${g.min_pilih}`;

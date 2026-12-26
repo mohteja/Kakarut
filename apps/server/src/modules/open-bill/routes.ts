@@ -4,12 +4,12 @@ import { bacaAturan } from "../aturan-kasir/service";
 import { zValidator } from "../../lib/validator";
 import { BATAS_HARGA, BATAS_QTY_BARIS, keSkalaKolom, pastikanMuat, SKALA_UANG_KOLOM } from "../../lib/batas-angka";
 import { and, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { OpenBillDetail, OpenBillRow, PilihanAddon } from "@kakarut/shared";
 import { db, type Tx } from "../../db/client";
-import { barisDitagih, dibatalkanDapur, hargaAddon, hitungPb1, labelMejaPesanan, profilNegara, tandaAddon, waktuKertas } from "@kakarut/shared";
+import { barisDitagih, dibatalkanDapur, hargaAddon, hitungPb1, labelMejaPesanan, porsiPesananBaru, profilNegara, sertakanSisaPorsi, tandaAddon, waktuKertas } from "@kakarut/shared";
 import { ambilNomorAntreanHariIni } from "../meja/antrean";
 import { opsiKertasDariQuery, responsBon, responsSlip } from "../print/kertas";
 import { loadKatalog, type AddonSnapBaris, type KatalogMenu } from "../menu/service";
@@ -44,6 +44,8 @@ import {
   type AppEnv,
 } from "../../middleware/auth";
 import { catatPembatalan, IzinBatalBody, periksaIzinBatal, ringkasBatal } from "../pesanan/pembatalan";
+import { clientRefField, denganKlaimIdempoten } from "../sync/idempoten";
+import { sidikBill } from "./sidik";
 
 export const BATAS_BARIS_BILL = 500;
 
@@ -59,6 +61,29 @@ const BillBody = z.object({
    * `PUT`; tanpa ini pengurangan porsi ditolak 400 `alasan_batal_wajib`.
    */
   izin_batal: IzinBatalBody.optional(),
+  /**
+   * Kunci kiriman, supaya yang diulang karena jawabannya hilang tidak
+   * dikerjakan dua kali: `POST` akan membuat bill kedua, `PUT` akan menambah
+   * porsinya sekali lagi atau ditolak (lihat klaimnya di depan `PUT`).
+   */
+  client_ref: clientRefField,
+  /**
+   * `sidik` yang dibawa `GET` saat layar ini memuat bill-nya. Hanya dibaca
+   * `PUT`: bila isi bill sudah lain, simpanannya ditolak 409 `bill_berubah`
+   * sebelum ada yang ditulis (lihat `sidikBill`).
+   */
+  sidik: z.string().trim().min(1).max(64).optional(),
+  /**
+   * Penanda PERCOBAAN di bawah satu `client_ref`, bebas isinya. Jawabannya
+   * membawa `kiriman_tersimpan`: penanda percobaan yang benar-benar tersimpan
+   * di bawah kunci itu.
+   *
+   * Untuk kasir yang jawabannya hilang lalu mengubah pesanannya sebelum
+   * menekan lagi. Kunci yang sama menjamin hanya SATU dari kiriman-kirimannya
+   * yang dikerjakan; penanda ini memberi tahu yang mana, tanpa klien harus
+   * menebaknya dari isi bill.
+   */
+  kiriman: z.string().trim().min(1).max(40).optional(),
   items: z
     .array(
       z.object({
@@ -100,6 +125,35 @@ const BillBody = z.object({
     .min(1)
     .max(BATAS_BARIS_BILL),
 }).strict();
+
+/**
+ * Meja dine-in itu sudah punya bill berjalan. DILEMPAR, bukan dipulangkan:
+ * hasil yang dipulangkan disimpan sebagai "berhasil" untuk kuncinya, dan
+ * percobaan berikutnya mendapat penolakan ini selamanya.
+ */
+class MejaSudahAdaBill extends Error {
+  constructor(readonly bill: { id: string; mejaLabel: string | null }) {
+    super("meja_sudah_ada_bill");
+  }
+}
+
+/** `PUT` yang dijawab penolakan: klaim kuncinya dilepas, jawabannya sudah ada. */
+class TakTersimpan extends Error {}
+
+/**
+ * Isi bill sudah lain dari yang dimuat layar pengirimnya (lihat `sidikBill`).
+ * Dipulangkan, bukan dilempar, dan selalu sebelum ada yang ditulis. Klien
+ * membaca `kode`; kalimatnya untuk kasir yang kliennya belum mengenal kode itu.
+ */
+const billBerubah = (error = "Bill ini baru saja berubah di perangkat lain. Buka ulang bill-nya, lalu simpan lagi.") => ({
+  error,
+  kode: "bill_berubah" as const,
+});
+
+const kunciTerpakai = () =>
+  new HTTPException(400, {
+    message: "client_ref ini sudah dipakai untuk perintah lain — kirim dengan kunci baru",
+  });
 
 /**
  * Pastikan semua menu milik perusahaan pemanggil & tersedia di cabang bill,
@@ -177,7 +231,11 @@ async function loadDetail(
   // papan pesanan & jejak audit, tapi jalur kasir memperlakukannya hilang.
   if (!bill || bill.companyId !== companyId || bill.closedAt) return null;
   if (kurung && bill.branchId !== kurung) return null;
-  const items = await db.select().from(openBillItems).where(eq(openBillItems.billId, id));
+  const items = await db
+    .select()
+    .from(openBillItems)
+    .where(eq(openBillItems.billId, id))
+    .orderBy(openBillItems.pesananMasukAt, openBillItems.urutan, openBillItems.id);
   const addonPerBaris = kelompokkanAddon(
     await muatAddonBill(
       db,
@@ -194,6 +252,7 @@ async function loadDetail(
     customer_nama: bill.customerNama,
     customer_wa: bill.customerWa,
     catatan: bill.catatan,
+    sidik: sidikBill(bill, items),
     items: items.map((it) => ({
       id: it.id,
       menu_id: it.menuId,
@@ -210,6 +269,47 @@ async function loadDetail(
     })),
   };
 }
+
+/**
+ * Jawaban untuk kiriman yang sudah tersimpan. Isinya dibaca SEGAR: kiriman
+ * ulang bisa datang sesudah bill-nya berubah lagi, dibayar, atau dibatalkan.
+ */
+async function jawabTersimpan(
+  c: Context<AppEnv>,
+  id: string,
+  status: 200 | 201,
+  [apa, sesudahBatal]: [string, string],
+  /** Penanda percobaan yang tersimpan di bawah kuncinya (lihat `BillBody.kiriman`). */
+  kiriman?: string | null,
+) {
+  const companyId = c.get("auth").company_id!;
+  const detail = await loadDetail(companyId, id, cabangTerikat(c));
+  if (detail) return c.json(denganKiriman(detail, kiriman), status);
+  const [bill] = await db
+    .select({ saleId: openBills.saleId })
+    .from(openBills)
+    .where(and(eq(openBills.companyId, companyId), eq(openBills.id, id)));
+  const dibayar = bill?.saleId != null;
+  return c.json(
+    {
+      error: dibayar
+        ? `${apa} tadi sudah tersimpan, dan bill-nya sudah dibayar.`
+        : `${apa} tadi sudah tersimpan, tapi bill-nya sudah dibatalkan. ${sesudahBatal}`,
+      kode: "bill_sudah_ditutup",
+      sudah_dibayar: dibayar,
+    },
+    409,
+  );
+}
+
+/** Tanpa kunci tak ada "kiriman yang sama" untuk ditandai. */
+function tolakPenandaTanpaKunci({ kiriman, client_ref }: z.infer<typeof BillBody>) {
+  if (kiriman && !client_ref) throw new HTTPException(400, { message: "kiriman butuh client_ref" });
+}
+
+/** Bill jawabannya, berikut penanda percobaan yang tersimpan bila kliennya mengirim satu. */
+const denganKiriman = (detail: OpenBillDetail, kiriman?: string | null): OpenBillDetail =>
+  kiriman ? { ...detail, kiriman_tersimpan: kiriman } : detail;
 
 type BillItemInput = z.infer<typeof BillBody>["items"][number];
 type KatalogHarga = Map<string, { nama: string; hargaJual: number }>;
@@ -295,6 +395,8 @@ export function barisBaru(
   it: BillItemInput,
   katalog: KatalogHarga,
   addons: AddonSnapBaris[],
+  /** tempatnya di pesanan yang sedang disimpan, lihat `open_bill_items.urutan` */
+  urutan: number,
   /** harga terkunci yang DIWARISI (pisah porsi) — bukan harga hari ini */
   hargaWarisan?: number,
 ) {
@@ -318,6 +420,7 @@ export function barisBaru(
     dineInOverride: it.dine_in_override ?? null,
     sajianTakeaway: sajianDariKasir(it.dine_in_override),
     catatan: it.catatan?.trim() || null,
+    urutan,
   };
 }
 
@@ -368,6 +471,16 @@ function cocokPerMenu(
     (r) => !terpakai.has(r.id) && r.menuId === it.menu_id && (tanda === null || r.tanda === tanda),
   )?.id;
 }
+
+/** Isian layar yang belum tahu porsinya dipisah dapur: lihat `sertakanSisaPorsi`. */
+const kenaliSisa = (items: BillItemInput[], tersimpan: Parameters<typeof sertakanSisaPorsi>[1]) =>
+  sertakanSisaPorsi(items, tersimpan, {
+    asal: (it) => it.id ?? it.pisah_dari,
+    utama: (it) => it.id !== undefined,
+    // `id` hanya boleh dikirim sekali; selebihnya pecahannya.
+    atasNama: (it, id, pertama) =>
+      pertama ? { ...it, id, pisah_dari: undefined } : { ...it, id: undefined, pisah_dari: id },
+  });
 
 // Gerbang stok berlaku untuk seluruh cabang. Kunci baris yang juga dikunci
 // createSale sebelum meja dan bill, sampai reservasi bahan tersimpan.
@@ -604,122 +717,181 @@ export const openBillRoutes = new Hono<AppEnv>()
   .post("/", zValidator("json", BillBody), async (c) => {
     const auth = c.get("auth");
     const body = c.req.valid("json");
-    const branchId = await branchUntukTulis(
-      c,
-      body.branch_id,
-      "Kasir hanya boleh bill di cabangnya",
-    );
-    if (body.items.some((i) => i.pisah_dari)) {
-      // Bill baru belum punya baris apa pun untuk diwarisi — mengizinkannya
-      // hanya akan diam-diam memakai harga hari ini, jadi lebih jujur ditolak.
-      throw new HTTPException(400, { message: "pisah_dari hanya berlaku saat memperbarui bill" });
-    }
-    const katalog = await validateMenus(auth.company_id!, branchId, body.items);
-    const kanal = body.kanal ?? "toko";
-    const versi = await bacaAturan(db, auth.company_id!);
-    const aturan = aturanUntukCabang(versi.aturan, branchId);
-    for (const [id,m] of katalog) m.hargaJual = hargaKanal(aturan,kanal,id,m.hargaJual);
-    const katalogMenu = await loadKatalog(db, auth.company_id!);
-    const addonPerItem = body.items.map((it) => addonBaru(katalogMenu, katalog, it));
-    const { mejaId, mejaLabel, tipe } = await resolveMeja(auth.company_id!, branchId, body.meja_id);
-    // Sesudah `resolveMeja`: tipe meja yang menentukan dine-in bill, dan
-    // dine-in menentukan apakah bahan kemasan ikut terpakai.
+    tolakPenandaTanpaKunci(body);
     /**
-     * SATU MEJA DINE-IN = SATU BILL BERJALAN.
-     *
-     * Selama masih ada bill belum dibayar di meja itu, pesanan tambahan WAJIB
-     * masuk ke bill itu lewat `PUT /open-bill/:id` — bukan jadi bill kedua.
-     * Alasannya dari lapangan: dua bill di satu meja bikin salah satu
-     * tertinggal tak tertagih saat tamu pulang, dan kasir tak punya cara tahu
-     * sampai selisih muncul di tutup kasir.
-     *
-     * `bill_id` ikut dikirim supaya klien bisa langsung menawarkan
-     * "tambahkan ke bill ini" tanpa mencari sendiri.
-     *
-     * DUA PENGECUALIAN, keduanya penting:
-     *
-     * 1. **Meja takeaway (Ruang Tunggu) DIKECUALIKAN.** Seluruh pesanan bawa
-     *    pulang cabang menunjuk ke satu baris takeaway yang tak bisa dihapus.
-     *    Kalau ia ikut dijaga, satu bill bawa pulang yang terparkir akan
-     *    memblokir SEMUA pesanan bawa pulang berikutnya — jalur itu mati.
-     * 2. **Bill tanpa meja** tak punya apa pun untuk bertabrakan.
-     *
-     * Baris mejanya di-LOCK (`FOR UPDATE`) di dalam transaksi: tanpa itu dua
-     * perangkat yang menyimpan bill bersamaan sama-sama melihat "belum ada
-     * bill" lalu keduanya menyisipkan, dan aturan ini bocor persis di kondisi
-     * yang paling mungkin terjadi — jam ramai.
+     * SATU PESANAN = SATU BILL, walau jawabannya hilang di jalan. Klaimnya
+     * diambil PALING AWAL: pada kiriman ulang, bill yang sudah berjalan di meja
+     * itu justru bill pesanan ini sendiri, dan pemeriksaan di bawah akan
+     * menolaknya. Yang disimpan hanya id-nya; isinya dibaca segar.
      */
-    type HasilSimpan =
-      | { bentrok: { id: string; mejaLabel: string | null }; id?: undefined }
-      | { id: string; bentrok?: undefined };
-    const hasil: HasilSimpan = await db.transaction(async (tx): Promise<HasilSimpan> => {
-      await kunciCabangBill(tx,auth.company_id!,branchId);
-      await pastikanStokCukup(auth.company_id!, branchId, body.items, tipe === "dine_in", katalogMenu, tx);
-      // Kunci + periksa + sisipkan dalam SATU transaksi. Kalau pemeriksaannya
-      // di transaksi terpisah, kuncinya lepas begitu transaksi itu commit dan
-      // celah balapannya terbuka lagi tepat sebelum penyisipan.
-      if (mejaId && tipe === "dine_in") {
-        await tx.execute(sql`SELECT 1 FROM meja WHERE id = ${mejaId} FOR UPDATE`);
-        const [ada] = await tx
-          .select({ id: openBills.id, mejaLabel: openBills.mejaLabel })
-          .from(openBills)
-          .where(
-            and(
-              eq(openBills.companyId, auth.company_id!),
-              eq(openBills.branchId, branchId),
-              eq(openBills.mejaId, mejaId),
-              isNull(openBills.closedAt),
-            ),
-          )
-          .limit(1);
-        if (ada) return { bentrok: ada };
-      }
-      const [bill] = await tx
-        .insert(openBills)
-        .values({
-          companyId: auth.company_id!,
-          branchId,
-          mejaId,
-          mejaLabel,
-          kanal, komisiPersen: kanal === "toko" ? 0 : aturan.komisi[kanal] ?? 0,
-          // Take away: nomor antrean baru (TA-1, TA-2, …) — banyak bill bawa
-          // pulang berjalan bersamaan di satu meja "Kasir & Take Away".
-          nomorAntrean:
-            tipe === "takeaway"
-              ? await ambilNomorAntreanHariIni(tx, auth.company_id!, branchId)
-              : null,
-          customerNama: body.customer_nama?.trim() || null,
-          customerWa: body.customer_wa?.trim() || null,
-          catatan: body.catatan?.trim() || null,
-          createdBy: auth.sub,
-        })
-        .returning({ id: openBills.id });
-      const disisip = await tx
-        .insert(openBillItems)
-        .values(body.items.map((it, i) => barisBaru(bill.id, it, katalog, addonPerItem[i])))
-        .returning({ id: openBillItems.id });
-      await simpanAddonBaris(
-        tx,
-        auth.company_id!,
-        disisip.map((r) => r.id),
-        addonPerItem,
-      );
-      return { id: bill.id };
+    const hasil = await denganKlaimIdempoten(
+      {
+        companyId: auth.company_id!,
+        clientRef: body.client_ref,
+        userId: auth.sub,
+        tipe: "open_bill",
+      },
+      async () => {
+        const branchId = await branchUntukTulis(
+          c,
+          body.branch_id,
+          "Kasir hanya boleh bill di cabangnya",
+        );
+        if (body.items.some((i) => i.pisah_dari)) {
+          // Bill baru belum punya baris apa pun untuk diwarisi — mengizinkannya
+          // hanya akan diam-diam memakai harga hari ini, jadi lebih jujur ditolak.
+          throw new HTTPException(400, { message: "pisah_dari hanya berlaku saat memperbarui bill" });
+        }
+        const katalog = await validateMenus(auth.company_id!, branchId, body.items);
+        const kanal = body.kanal ?? "toko";
+        const versi = await bacaAturan(db, auth.company_id!);
+        const aturan = aturanUntukCabang(versi.aturan, branchId);
+        for (const [id,m] of katalog) m.hargaJual = hargaKanal(aturan,kanal,id,m.hargaJual);
+        const katalogMenu = await loadKatalog(db, auth.company_id!);
+        const addonPerItem = body.items.map((it) => addonBaru(katalogMenu, katalog, it));
+        const { mejaId, mejaLabel, tipe } = await resolveMeja(auth.company_id!, branchId, body.meja_id);
+        // Sesudah `resolveMeja`: tipe meja yang menentukan dine-in bill, dan
+        // dine-in menentukan apakah bahan kemasan ikut terpakai.
+        /**
+         * SATU MEJA DINE-IN = SATU BILL BERJALAN.
+         *
+         * Selama masih ada bill belum dibayar di meja itu, pesanan tambahan WAJIB
+         * masuk ke bill itu lewat `PUT /open-bill/:id` — bukan jadi bill kedua.
+         * Alasannya dari lapangan: dua bill di satu meja bikin salah satu
+         * tertinggal tak tertagih saat tamu pulang, dan kasir tak punya cara tahu
+         * sampai selisih muncul di tutup kasir.
+         *
+         * `bill_id` ikut dikirim supaya klien bisa langsung menawarkan
+         * "tambahkan ke bill ini" tanpa mencari sendiri.
+         *
+         * DUA PENGECUALIAN, keduanya penting:
+         *
+         * 1. **Meja takeaway (Ruang Tunggu) DIKECUALIKAN.** Seluruh pesanan bawa
+         *    pulang cabang menunjuk ke satu baris takeaway yang tak bisa dihapus.
+         *    Kalau ia ikut dijaga, satu bill bawa pulang yang terparkir akan
+         *    memblokir SEMUA pesanan bawa pulang berikutnya — jalur itu mati.
+         * 2. **Bill tanpa meja** tak punya apa pun untuk bertabrakan.
+         *
+         * Baris mejanya di-LOCK (`FOR UPDATE`) di dalam transaksi: tanpa itu dua
+         * perangkat yang menyimpan bill bersamaan sama-sama melihat "belum ada
+         * bill" lalu keduanya menyisipkan, dan aturan ini bocor persis di kondisi
+         * yang paling mungkin terjadi — jam ramai.
+         */
+        return db.transaction(async (tx) => {
+          await kunciCabangBill(tx,auth.company_id!,branchId);
+          await pastikanStokCukup(auth.company_id!, branchId, body.items, tipe === "dine_in", katalogMenu, tx);
+          // Kunci + periksa + sisipkan dalam SATU transaksi. Kalau pemeriksaannya
+          // di transaksi terpisah, kuncinya lepas begitu transaksi itu commit dan
+          // celah balapannya terbuka lagi tepat sebelum penyisipan.
+          if (mejaId && tipe === "dine_in") {
+            await tx.execute(sql`SELECT 1 FROM meja WHERE id = ${mejaId} FOR UPDATE`);
+            const [ada] = await tx
+              .select({ id: openBills.id, mejaLabel: openBills.mejaLabel })
+              .from(openBills)
+              .where(
+                and(
+                  eq(openBills.companyId, auth.company_id!),
+                  eq(openBills.branchId, branchId),
+                  eq(openBills.mejaId, mejaId),
+                  isNull(openBills.closedAt),
+                ),
+              )
+              .limit(1);
+            if (ada) throw new MejaSudahAdaBill(ada);
+          }
+          const [bill] = await tx
+            .insert(openBills)
+            .values({
+              companyId: auth.company_id!,
+              branchId,
+              mejaId,
+              mejaLabel,
+              kanal, komisiPersen: kanal === "toko" ? 0 : aturan.komisi[kanal] ?? 0,
+              // Take away: nomor antrean baru (TA-1, TA-2, …) — banyak bill bawa
+              // pulang berjalan bersamaan di satu meja "Kasir & Take Away".
+              nomorAntrean:
+                tipe === "takeaway"
+                  ? await ambilNomorAntreanHariIni(tx, auth.company_id!, branchId)
+                  : null,
+              customerNama: body.customer_nama?.trim() || null,
+              customerWa: body.customer_wa?.trim() || null,
+              catatan: body.catatan?.trim() || null,
+              createdBy: auth.sub,
+            })
+            .returning({ id: openBills.id });
+          const disisip = await tx
+            .insert(openBillItems)
+            .values(body.items.map((it, i) => barisBaru(bill.id, it, katalog, addonPerItem[i], i)))
+            .returning({ id: openBillItems.id });
+          await simpanAddonBaris(
+            tx,
+            auth.company_id!,
+            disisip.map((r) => r.id),
+            addonPerItem,
+          );
+          return { id: bill.id, kiriman: body.kiriman };
+        });
+      },
+    ).catch((e: unknown) => {
+      if (e instanceof MejaSudahAdaBill) return e;
+      throw e;
     });
-    if (hasil.bentrok) {
+    if (hasil instanceof MejaSudahAdaBill) {
       // Badan galat BERKODE — klien membaca `kode`, bukan teks pesannya.
       return c.json(
         {
-          error: `${hasil.bentrok.mejaLabel ?? "Meja ini"} masih punya bill yang belum dibayar — tambahkan pesanan ke bill itu`,
+          error: `${hasil.bill.mejaLabel ?? "Meja ini"} masih punya bill yang belum dibayar — tambahkan pesanan ke bill itu`,
           kode: "meja_sudah_ada_bill",
-          bill_id: hasil.bentrok.id,
+          bill_id: hasil.bill.id,
         },
         409,
       );
     }
-    return c.json(await loadDetail(auth.company_id!, hasil.id, cabangTerikat(c)), 201);
+    if (!hasil.data.id) throw kunciTerpakai();
+    return jawabTersimpan(
+      c,
+      hasil.data.id,
+      hasil.baru ? 201 : 200,
+      ["Pesanan ini", "Simpan lagi untuk membuat bill baru."],
+      hasil.data.kiriman,
+    );
   })
-  .put("/:id", zValidator("json", BillBody), async (c) => {
+  .put("/:id", zValidator("json", BillBody), async (c, next) => {
+    /**
+     * PERUBAHAN YANG DIULANG KARENA JAWABANNYA HILANG (UAT 2026-12-24, temuan 6).
+     *
+     * Dulu mengirimnya dua kali tanpa akibat. Sejak porsi tambahan pada sajian
+     * yang sudah ditutup dapur dipisah jadi baris sendiri, layar yang tak
+     * menerima jawabannya belum mengenal baris itu: kiriman yang sama persis
+     * ditolak, seakan-akan kasir menghapusnya.
+     *
+     * Klaimnya di depan handler, bukan di dalamnya, supaya semua jalan
+     * keluarnya (404, 409, 400, galat yang dilempar) terbaca dari satu jawaban.
+     */
+    const auth = c.get("auth");
+    const id = c.req.param("id");
+    const { client_ref: kunciKiriman, kiriman } = c.req.valid("json");
+    tolakPenandaTanpaKunci(c.req.valid("json"));
+    const hasil = await denganKlaimIdempoten(
+      {
+        companyId: auth.company_id!,
+        clientRef: kunciKiriman,
+        userId: auth.sub,
+        tipe: "open_bill_ubah",
+      },
+      async () => {
+        await next();
+        if (!c.res.ok) throw new TakTersimpan();
+        return { ubah: id, kiriman };
+      },
+    ).catch((e: unknown) => {
+      if (e instanceof TakTersimpan) return null;
+      throw e;
+    });
+    if (!hasil || hasil.baru) return; // jawabannya sudah di `c.res`
+    if (hasil.data.ubah !== id) throw kunciTerpakai();
+    return jawabTersimpan(c, id, 200, ["Perubahan ini", "Buat bill baru untuk pesanan ini."], hasil.data.kiriman);
+  }, async (c) => {
     const auth = c.get("auth");
     const body = c.req.valid("json");
     const id = c.req.param("id");
@@ -771,6 +943,30 @@ export const openBillRoutes = new Hono<AppEnv>()
         409,
       );
     }
+    const lamaBaris = await db
+      .select({
+        id: openBillItems.id,
+        menuId: openBillItems.menuId,
+        qty: openBillItems.qty,
+        catatan: openBillItems.catatan,
+        dineInOverride: openBillItems.dineInOverride,
+        sisaDariId: openBillItems.sisaDariId,
+      })
+      .from(openBillItems)
+      .where(eq(openBillItems.billId, id));
+    /*
+     * LAYAR YANG TERTINGGAL DITOLAK DI DEPAN (UAT 2026-12-24, lanjutan temuan 6).
+     *
+     * Dari layar yang dimuat sebelum perangkat lain mengubah bill ini, pesanan
+     * perangkat itu tampak seperti baris yang dibuang dan porsi tambahannya
+     * seperti porsi yang dikurangi. Kasirnya lalu membaca "tidak bisa dihapus",
+     * atau diminta alasan dan PIN pembatalan, untuk sesuatu yang tak pernah ia
+     * sentuh. Catatan sajian, nama tamu, dan meja yang baru diubah di sana
+     * kembali ke isi lamanya tanpa pesan apa pun (terukur 2026-12-26).
+     *
+     * Diperiksa lagi di dalam transaksi, di bawah kunci bill.
+     */
+    if (body.sidik && body.sidik !== sidikBill(existing, lamaBaris)) return c.json(billBerubah(), 409);
     const katalog = await validateMenus(auth.company_id!, existing.branchId, body.items);
     const kanal = existing.kanal;
     const versi = await bacaAturan(db, auth.company_id!);
@@ -806,10 +1002,7 @@ export const openBillRoutes = new Hono<AppEnv>()
      * barisnya tetap ada, lengkap dengan pelaku & waktunya. Membatalkan SELURUH
      * bill tetap lewat `DELETE /open-bill/:id`.
      */
-    const lamaBaris = await db
-      .select({ id: openBillItems.id, menuId: openBillItems.menuId })
-      .from(openBillItems)
-      .where(eq(openBillItems.billId, id));
+    const dikenali = kenaliSisa(body.items, lamaBaris);
     const tandaLama = new Map(
       [
         ...kelompokkanAddon(
@@ -824,15 +1017,22 @@ export const openBillRoutes = new Hono<AppEnv>()
     );
     const lamaCek = lamaBaris.map((r) => ({ ...r, tanda: tandaLama.get(r.id) ?? "" }));
     const terpakaiCek = new Set<string>();
-    for (const it of body.items) {
+    for (const it of dikenali) {
       if (it.id && lamaCek.some((r) => r.id === it.id)) terpakaiCek.add(it.id);
     }
     // Baris kiriman yang akan jadi baris BARU — gerbang stok & add-on hanya
     // menimbang ini.
     const akanBaru: BillItemInput[] = [];
-    for (const it of body.items) {
+    /*
+     * Klien yang mengirim `client_ref` atau `sidik` menyebut id semua baris yang
+     * ia kenal, jadi barisnya yang tanpa id memang pesanan baru. Menebak
+     * pasangannya bisa jatuh ke baris yang baru ditambahkan perangkat lain, dan
+     * menimpanya.
+     */
+    const cariPasangan = body.client_ref || body.sidik ? () => undefined : cocokPerMenu;
+    for (const it of dikenali) {
       if (it.id || it.pisah_dari) continue;
-      const cocok = cocokPerMenu(lamaCek, terpakaiCek, it);
+      const cocok = cariPasangan(lamaCek, terpakaiCek, it);
       if (cocok) terpakaiCek.add(cocok);
       else akanBaru.push(it);
     }
@@ -869,7 +1069,6 @@ export const openBillRoutes = new Hono<AppEnv>()
     }
     const konflik = await db.transaction(async (tx) => {
       await kunciCabangBill(tx,auth.company_id!,existing.branchId);
-      await pastikanStokCukup(auth.company_id!, existing.branchId, akanBaru, tipe === "dine_in", katalogMenu, tx);
       /*
        * PEMERIKSAAN ULANG DI DALAM TRANSAKSI, di bawah kunci baris.
        *
@@ -892,17 +1091,23 @@ export const openBillRoutes = new Hono<AppEnv>()
        * menang, pembayarannya ikut menagih baris yang baru ditambahkan.
        */
       const [kini] = await tx
-        .select({ closedAt: openBills.closedAt, saleId: openBills.saleId })
+        .select({
+          closedAt: openBills.closedAt,
+          saleId: openBills.saleId,
+          mejaId: openBills.mejaId,
+          customerNama: openBills.customerNama,
+          customerWa: openBills.customerWa,
+          catatan: openBills.catatan,
+        })
         .from(openBills)
         .where(eq(openBills.id, id))
         .for("update");
       // Kasir lain bisa menerima pesanan QR sejak pemeriksaan di luar transaksi.
+      // Belum ada yang ditulis, jadi cukup dipulangkan: jawabannya kini berkode.
       const [tambahanQr] = await tx.select({ id: openBillItems.id }).from(openBillItems)
         .where(and(eq(openBillItems.billId, id), eq(openBillItems.dariQr, true),
           notInArray(openBillItems.id, lamaBaris.map(r => r.id)))).limit(1);
-      if (tambahanQr) {
-        throw new HTTPException(409, { message: "Ada tambahan pesanan meja. Buka ulang bill." });
-      }
+      if (tambahanQr) return billBerubah("Ada tambahan pesanan meja. Buka ulang bill.");
       if (!kini || kini.closedAt) {
         // Sebab & bentuk badan persis sama dengan penjaga di atas — klien
         // sudah menanganinya, dan sebab baru justru terbaca asing olehnya.
@@ -914,6 +1119,29 @@ export const openBillRoutes = new Hono<AppEnv>()
           sudah_dibayar: kini?.saleId != null,
         };
       }
+      /*
+       * Barisnya dibaca di bawah kunci bill, SEBELUM apa pun ditulis: sidiknya
+       * diadili dari sini, dan jawaban yang dipulangkan di tengah transaksi
+       * tidak membatalkan `UPDATE` yang sudah jalan. Perangkat lain bisa
+       * mengubah bill-nya di sela pemeriksaan di depan dan kunci ini.
+       */
+      const lama = await tx
+        .select({
+          id: openBillItems.id,
+          menuId: openBillItems.menuId,
+          menuNama: openBillItems.menuNama,
+          hargaSatuan: openBillItems.hargaSatuan,
+          qty: openBillItems.qty,
+          catatan: openBillItems.catatan,
+          pesananStatus: openBillItems.pesananStatus,
+          pesananStatusAt: openBillItems.pesananStatusAt,
+          pesananStatusOleh: openBillItems.pesananStatusOleh,
+          dineInOverride: openBillItems.dineInOverride,
+          sisaDariId: openBillItems.sisaDariId,
+        })
+        .from(openBillItems)
+        .where(eq(openBillItems.billId, id));
+      if (body.sidik && body.sidik !== sidikBill(kini, lama)) return billBerubah();
 
       /**
        * PINDAH MEJA ikut dijaga aturan "satu meja dine-in = satu bill".
@@ -1020,21 +1248,10 @@ export const openBillRoutes = new Hono<AppEnv>()
       //      dengan harga hari ini.
       // Baris lama yang tak berpasangan dihapus; baris kiriman yang tak dapat
       // pasangan = tambahan baru → memakai harga katalog hari ini.
-      const lama = await tx
-        .select({
-          id: openBillItems.id,
-          menuId: openBillItems.menuId,
-          menuNama: openBillItems.menuNama,
-          hargaSatuan: openBillItems.hargaSatuan,
-          qty: openBillItems.qty,
-          pesananStatus: openBillItems.pesananStatus,
-          pesananStatusAt: openBillItems.pesananStatusAt,
-          pesananStatusOleh: openBillItems.pesananStatusOleh,
-          dineInOverride: openBillItems.dineInOverride,
-        })
-        .from(openBillItems)
-        .where(eq(openBillItems.billId, id));
       const lamaById = new Map(lama.map((r) => [r.id, r]));
+      // Dibaca lagi di bawah kunci: dapur bisa memisah porsinya sesudah
+      // pemeriksaan di luar transaksi. Dari sini ke bawah hanya ini yang dipakai.
+      const items = kenaliSisa(body.items, lama);
       // Snapshot add-on baris lama — dibaca ulang DI DALAM transaksi, di bawah
       // kunci bill, sama seperti barisnya.
       const snapLama = kelompokkanAddon(
@@ -1054,7 +1271,7 @@ export const openBillRoutes = new Hono<AppEnv>()
       const pasangan = new Map<number, string>(); // indeks item kiriman → id baris lama
       const terpakai = new Set<string>();
 
-      for (const [i, it] of body.items.entries()) {
+      for (const [i, it] of items.entries()) {
         if (it.id && it.pisah_dari) {
           throw new HTTPException(400, {
             message: "Baris tidak boleh sekaligus memperbarui baris lama dan pisah dari baris lain",
@@ -1071,7 +1288,7 @@ export const openBillRoutes = new Hono<AppEnv>()
         pastikanAddonSama(asal.menuNama, snapDari(asal.id), it.addons);
         void i;
       }
-      for (const [i, it] of body.items.entries()) {
+      for (const [i, it] of items.entries()) {
         if (!it.id) continue;
         const row = lamaById.get(it.id);
         // id asing / milik bill lain → jangan diam-diam jadi baris baru
@@ -1087,17 +1304,58 @@ export const openBillRoutes = new Hono<AppEnv>()
         terpakai.add(it.id);
         pasangan.set(i, it.id);
       }
-      for (const [i, it] of body.items.entries()) {
+      for (const [i, it] of items.entries()) {
         // Baris pisah porsi SELALU baris baru — kalau ia ikut pencocokan
         // per-menu, ia akan merebut baris lama yang seharusnya jadi pasangan
         // baris lain, dan hasilnya bill kehilangan satu baris tanpa sebab.
         if (it.id || it.pisah_dari) continue;
-        const cocok = cocokPerMenu(lamaBertanda, terpakai, it);
+        const cocok = cariPasangan(lamaBertanda, terpakai, it);
         if (cocok) {
           terpakai.add(cocok);
           pasangan.set(i, cocok);
         }
       }
+
+      /*
+       * PORSI TAMBAHAN PADA SAJIAN YANG SUDAH DITUTUP DAPUR = PESANAN BARU
+       * (UAT 2026-12-24, lanjutan temuan 6).
+       *
+       * Dapur bisa membatalkan atau menyelesaikannya selagi bill-nya terbuka di
+       * layar kasir. Layar itu belum tahu, jadi "satu lagi" datang sebagai qty
+       * yang naik di baris yang sama. Dulu porsi itu ikut batal (tak dimasak,
+       * tak ditagih) atau ikut selesai (ditagih, tapi dapurnya tak tahu), dan
+       * jawabannya tetap 200. Yang sudah ditutup tetap sebanyak yang dilihat
+       * dapur; selebihnya baris baru, dengan harga dan add-on yang sedang
+       * terbaca di layar kasirnya.
+       */
+      const asalBaris = (i: number) => lamaById.get(pasangan.get(i) ?? items[i].pisah_dari ?? "");
+      // Baris pasangannya dulu, baru pecahannya, apa pun urutan kirimannya.
+      const pecahan = [...items.keys()].filter((i) => items[i].pisah_dari);
+      const lebih = porsiPesananBaru(
+        lama.map((r) => ({ id: r.id, qty: Number(r.qty), status: r.pesananStatus })),
+        [...pasangan.keys(), ...pecahan].map((i) => ({
+          kunci: i,
+          asal: asalBaris(i)!.id,
+          qty: items[i].qty,
+        })),
+      );
+      const porsiTambahan = [...lebih].map(([i, qty]) => ({ it: { ...items[i], qty }, asal: asalBaris(i)! }));
+
+      // Baru di sini semua porsi yang benar-benar baru diketahui.
+      await pastikanStokCukup(
+        auth.company_id!,
+        existing.branchId,
+        [
+          ...akanBaru,
+          ...porsiTambahan.map(({ it, asal }) => ({
+            ...it,
+            addons: snapDari(asal.id).flatMap((a) => (a.addonId ? [{ id: a.addonId, jumlah: a.jumlah }] : [])),
+          })),
+        ],
+        tipe === "dine_in",
+        katalogMenu,
+        tx,
+      );
 
       /*
        * MENGURANGI PORSI = MEMBATALKAN (keputusan pemilik 2026-12-12).
@@ -1109,7 +1367,7 @@ export const openBillRoutes = new Hono<AppEnv>()
        * `pisah_dari`-nya; yang hilang dihitung seperti pembatalan sajian.
        */
       const porsiDikirim = new Map<string, number>();
-      for (const [i, it] of body.items.entries()) {
+      for (const [i, it] of items.entries()) {
         const asal = pasangan.get(i) ?? it.pisah_dari ?? null;
         if (asal) porsiDikirim.set(asal, (porsiDikirim.get(asal) ?? 0) + it.qty);
       }
@@ -1146,7 +1404,7 @@ export const openBillRoutes = new Hono<AppEnv>()
         }
       }
 
-      for (const [i, it] of body.items.entries()) {
+      for (const [i, it] of items.entries()) {
         const barisId = pasangan.get(i);
         if (!barisId) continue;
         // hargaSatuan & menuNama SENGAJA tidak ikut diperbarui — itulah kuncinya
@@ -1162,7 +1420,7 @@ export const openBillRoutes = new Hono<AppEnv>()
         await tx
           .update(openBillItems)
           .set({
-            qty: it.qty,
+            qty: it.qty - (lebih.get(i) ?? 0),
             dineInOverride: baruOverride,
             catatan: it.catatan?.trim() || null,
             ...(overrideBerubah ? { sajianTakeaway: sajianDariKasir(baruOverride) } : {}),
@@ -1179,17 +1437,23 @@ export const openBillRoutes = new Hono<AppEnv>()
           message: "Perhitungan baris bill tidak konsisten — perubahan dibatalkan",
         });
       }
-      const baru = body.items.filter((_, i) => !pasangan.has(i));
+      const baru = [
+        ...items.flatMap((it, i) => {
+          const qty = it.qty - (lebih.get(i) ?? 0);
+          if (pasangan.has(i) || qty < 1e-9) return [];
+          return [{ it: { ...it, qty }, asal: asalBaris(i), warisStatus: true }];
+        }),
+        ...porsiTambahan.map((p) => ({ ...p, warisStatus: false })),
+      ];
       if (baru.length > 0) {
-        // Pisah porsi mewarisi snapshot add-on asalnya; baris baru biasa
-        // memakai konfigurasi hari ini.
-        const addonBaruPerItem = baru.map((it) =>
-          it.pisah_dari ? snapDari(it.pisah_dari) : addonBaru(katalogMenu, katalog, it),
+        // Pisah porsi dan porsi tambahan membawa snapshot add-on asalnya; baris
+        // baru biasa memakai konfigurasi hari ini.
+        const addonBaruPerItem = baru.map(({ it, asal }) =>
+          asal ? snapDari(asal.id) : addonBaru(katalogMenu, katalog, it),
         );
         const disisip = await tx.insert(openBillItems).values(
-          baru.map((it, bi) => {
-            const asal = it.pisah_dari ? lamaById.get(it.pisah_dari) : undefined;
-            const dasar = barisBaru(id, it, katalog, addonBaruPerItem[bi], asal?.hargaSatuan);
+          baru.map(({ it, asal, warisStatus }, bi) => {
+            const dasar = barisBaru(id, it, katalog, addonBaruPerItem[bi], bi, asal?.hargaSatuan);
             if (!asal) return dasar;
             // `sajianTakeaway` SENGAJA tidak diwarisi: memecah porsi justru
             // dilakukan supaya penyajiannya BERBEDA. Penandanya lahir dari
@@ -1197,9 +1461,12 @@ export const openBillRoutes = new Hono<AppEnv>()
             return {
               ...dasar,
               menuNama: asal.menuNama,
-              pesananStatus: asal.pesananStatus,
-              pesananStatusAt: asal.pesananStatusAt,
-              pesananStatusOleh: asal.pesananStatusOleh,
+              // Porsi tambahan belum dikerjakan siapa pun, apa pun nasib asalnya.
+              ...(warisStatus && {
+                pesananStatus: asal.pesananStatus,
+                pesananStatusAt: asal.pesananStatusAt,
+                pesananStatusOleh: asal.pesananStatusOleh,
+              }),
             };
           }),
         ).returning({ id: openBillItems.id });
@@ -1213,7 +1480,8 @@ export const openBillRoutes = new Hono<AppEnv>()
       return null;
     });
     if (konflik) return c.json(konflik, 409);
-    return c.json(await loadDetail(auth.company_id!, id, cabangTerikat(c)));
+    const detail = await loadDetail(auth.company_id!, id, cabangTerikat(c));
+    return c.json(detail && denganKiriman(detail, body.kiriman));
   })
   /**
    * BATALKAN bill (bukan hapus keras lagi).
@@ -1245,6 +1513,7 @@ export const openBillRoutes = new Hono<AppEnv>()
         antrean: openBills.nomorAntrean,
         customer: openBills.customerNama,
         kasirId: openBills.createdBy,
+        branchId: openBills.branchId,
       })
       .from(openBills)
       .where(
@@ -1270,6 +1539,9 @@ export const openBillRoutes = new Hono<AppEnv>()
       : { nilai: 0, item: "" };
     const izin = await periksaIzinBatal(auth, dibaca.data, ringkas.nilai);
     const row = await db.transaction(async (tx) => {
+      // Cabangnya dulu, sama seperti yang menyimpan, membayar, dan menandainya
+      // di dapur. Tanpa itu keduanya bisa saling menunggu.
+      if (billnya) await kunciCabangBill(tx, auth.company_id!, billnya.branchId);
       const [bill] = await tx
         .update(openBills)
         .set({ closedAt: sekarang })

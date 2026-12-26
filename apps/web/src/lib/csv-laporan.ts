@@ -112,8 +112,29 @@ export function csvTutupToko(d: LaporanTutupToko, cabang: string): string {
   ] as const)
     b.push(baris([k, v]));
   b.push("");
-  b.push(baris(["Metode", "Diterima", "Dikembalikan", "Bersih"]));
-  for (const m of d.per_metode) b.push(baris([m.metode, m.diterima, m.dikembalikan, m.bersih]));
+  b.push(
+    baris([
+      "Metode",
+      "Diterima",
+      "Dikembalikan",
+      "Bersih",
+      "DP reservasi di luar laci",
+      "Pelunasan piutang di luar laci",
+      "Total",
+    ]),
+  );
+  for (const m of d.per_metode)
+    b.push(
+      baris([
+        m.metode,
+        m.diterima,
+        m.dikembalikan,
+        m.bersih,
+        m.dp_reservasi,
+        m.pelunasan_piutang,
+        m.total,
+      ]),
+    );
   b.push("");
   b.push(
     baris([

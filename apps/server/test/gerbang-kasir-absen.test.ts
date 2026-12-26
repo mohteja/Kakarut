@@ -69,7 +69,7 @@ describe("premis: inilah yang membuat 'absen lagi' berbahaya", () => {
   });
 });
 
-describe("gerbang: tiga keadaan, bukan dua", () => {
+describe("gerbang: gagal dibaca bukan 'belum absen'", () => {
   it("galat absensi diambil dari useQuery", () => {
     expect(KODE).toMatch(/data: statusAbsen, error: gagalAbsensi/);
   });
@@ -108,6 +108,49 @@ describe("gerbang: tiga keadaan, bukan dua", () => {
   it("jalur 'memang belum absen' tetap utuh — ini bukan penghapusan syarat", () => {
     expect(KODE).toContain("Anda belum absen masuk");
     expect(KODE).toContain("<Ikon i={HandIcon} /> Absen Sekarang");
+  });
+});
+
+/**
+ * "BELUM ABSEN" HANYA DARI JAWABAN YANG SEGAR (UAT 2026-12-24, temuan 6).
+ *
+ * Penjaga di atas menutup bacaan yang GAGAL. Dua bacaan lain masih sampai ke
+ * kalimat yang sama:
+ *
+ *   BELUM TERJAWAB   `statusAbsen` undefined → "Anda belum absen masuk", lengkap
+ *                    dengan tombolnya, selama jawabannya masih di jalan.
+ *   SUDAH BASI       jawaban dari sebelum kasir pindah ke halaman Absen. Kuerinya
+ *                    segar 10 detik (bawaan `main.tsx`), jadi kasir yang absen
+ *                    lalu kembali dalam 10 detik TETAP dituduh belum absen, dan
+ *                    layarnya tak pernah meralat diri. Terukur 25 Des: masih
+ *                    menuduh 11,7 detik kemudian, dengan cap `masuk` di server.
+ *
+ * Kasir yang menurut menekan "Absen Sekarang" sekali lagi, dan tercatat pulang.
+ */
+describe("gerbang: 'belum absen' hanya dari jawaban yang segar", () => {
+  const i = KODE.indexOf('queryKey: ["absensi-status", branchQuery]');
+  const KUERI = KODE.slice(KODE.lastIndexOf("const {", i), KODE.indexOf("});", i));
+  const iPeriksa = KODE.indexOf(") : !absenTerjawab ? (");
+
+  it("simpanan dari kunjungan sebelumnya tidak dipercaya", () => {
+    expect(KUERI).toContain("isFetchedAfterMount: absenTerjawab");
+    // `refetchOnMount` tak cukup: kuerinya baru menyala sesudah `/shift/aktif`
+    // menjawab, dan pada saat itu yang menentukan hanya basi-tidaknya.
+    expect(KUERI).toContain("staleTime: 0");
+  });
+
+  it("dan ditanyakan ulang selagi gerbangnya terbuka: absennya bisa dicap dari HP", () => {
+    expect(KUERI).toContain("refetchInterval: 30_000");
+  });
+
+  it("selama belum terjawab: tidak menuduh, tidak pula menyodorkan tombol absen", () => {
+    const iSudah = KODE.indexOf(") : sudahAbsen ? (");
+    expect(iPeriksa, "percabangan 'belum terjawab' tak ditemukan").toBeGreaterThan(KODE.indexOf("{gagalAbsensi ? ("));
+    expect(iSudah).toBeGreaterThan(iPeriksa);
+    const blok = KODE.slice(iPeriksa, iSudah);
+    expect(blok).toContain("Memeriksa status absen");
+    expect(blok).not.toContain("Absen Sekarang");
+    expect(blok).not.toContain('to="/absen"');
   });
 });
 

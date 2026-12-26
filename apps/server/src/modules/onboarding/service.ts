@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { Tx } from "../../db/client";
 import { profilNegara, type JenisUsaha, type Negara, type ZonaWaktu } from "@kakarut/shared";
@@ -95,6 +95,32 @@ export async function buatPerusahaanUntuk(
     .insert(memberships)
     .values({ userId: opts.userId, companyId: company.id, role: "owner", employeeCode });
   return company.id;
+}
+
+/**
+ * Usaha aktif MILIK akun ini (peran owner), atau null. Dipakai mengenali kiriman
+ * ulang "Buat Perusahaan" dari halaman welcome.
+ *
+ * Usaha tempat ia hanya bekerja tidak dihitung: karyawan boleh membuat usahanya
+ * sendiri. Usaha yang ditangguhkan juga tidak: `buatSesi` tak bisa membukanya,
+ * jadi pemiliknya akan berputar di halaman welcome.
+ */
+export async function usahaMilik(tx: Tx, userId: string): Promise<string | null> {
+  const [milik] = await tx
+    .select({ companyId: memberships.companyId })
+    .from(memberships)
+    .innerJoin(companies, eq(companies.id, memberships.companyId))
+    .where(
+      and(
+        eq(memberships.userId, userId),
+        eq(memberships.role, "owner"),
+        isNull(memberships.archivedAt),
+        eq(companies.isActive, true),
+      ),
+    )
+    .orderBy(desc(memberships.createdAt), desc(memberships.id))
+    .limit(1);
+  return milik?.companyId ?? null;
 }
 
 /**

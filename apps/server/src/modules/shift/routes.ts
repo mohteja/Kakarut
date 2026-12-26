@@ -30,6 +30,7 @@ import {
 import { bentrokUnik } from "../../lib/pg-galat";
 import { tanggalDi, waktuDi } from "../../lib/time";
 import { sedangHadir } from "../absensi/routes";
+import { uangPerMetode } from "../laporan/uang-per-metode";
 
 const opener = alias(users, "shift_opener");
 const closer = alias(users, "shift_closer");
@@ -757,36 +758,18 @@ export const shiftRoutes = new Hono<AppEnv>()
       .orderBy(asc(branches.createdAt));
     if (storeBranches.length === 0) return c.json([] as ShiftPantauRow[]);
     const ids = storeBranches.map((b) => b.id);
-    // Penjualan HARI INI (tanggal bisnis tz) per cabang & metode.
-    const salesRows = await db
-      .select({
-        branchId: sales.branchId,
-        metode: sales.metodeBayar,
-        total: sum(sales.total),
-        bagianTunai: sql<number>`SUM(CASE WHEN ${sales.metodeBayar} = 'campuran' THEN
-          COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'tunai'),0)
-          - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='tunai'),0)
-          ELSE 0 END)::float8`,
-        bagianPiutang: sql<number>`SUM(CASE WHEN ${sales.metodeBayar} = 'campuran' THEN
-          COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'piutang'),0)
-          - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='piutang'),0)
-          ELSE 0 END)::float8`,
-        bagianDp: sql<number>`SUM(CASE WHEN ${sales.metodeBayar} = 'campuran' THEN
-          COALESCE((SELECT nominal FROM sale_payments WHERE sale_id = ${sales.id} AND metode = 'dp'),0)
-          - COALESCE((SELECT SUM(p.nominal) FROM refund_payments p JOIN sale_refunds r ON r.id=p.refund_id WHERE r.sale_id=${sales.id} AND p.metode='dp'),0)
-          ELSE 0 END)::float8`,
-        jumlah: sql<number>`count(*)::int`,
-      })
-      .from(sales)
-      .where(
-        and(
-          eq(sales.companyId, auth.company_id!),
-          inArray(sales.branchId, ids),
-          eq(sales.saleDate, today),
-          isNull(sales.deletedAt),
-        ),
-      )
-      .groupBy(sales.branchId, sales.metodeBayar);
+    // Penjualan HARI INI (tanggal bisnis tz) per cabang. Piutang belum uang, DP
+    // sudah masuk saat diterima: keduanya tak ikut tunai maupun non-tunai.
+    const uangRows = (
+      await db.execute<{ branch_id: string; tunai: number; nontunai: number; jumlah: number }>(sql`
+        SELECT branch_id,
+          COALESCE(sum(nominal) FILTER (WHERE metode = 'tunai'), 0)::float8 AS tunai,
+          COALESCE(sum(nominal) FILTER (WHERE metode NOT IN ('tunai', 'piutang', 'dp')), 0)::float8 AS nontunai,
+          count(DISTINCT sale_id)::int AS jumlah
+        FROM ${uangPerMetode(auth.company_id!, and(inArray(sales.branchId, ids), eq(sales.saleDate, today))!)}
+        GROUP BY branch_id
+      `)
+    ).rows;
     // Shift yang sedang TERBUKA per cabang.
     const openRows = await baseSelect().where(
       and(
@@ -810,7 +793,7 @@ export const shiftRoutes = new Hono<AppEnv>()
     /**
      * KAS LACI MILIK SHIFT, BUKAN MILIK HARI INI.
      *
-     * Angka di atas (`salesRows`) sengaja berjendela HARI INI — kartunya
+     * Angka di atas (`uangRows`) sengaja berjendela HARI INI — kartunya
      * berjudul "Rekap hari ini" dan memang itu yang dijanjikan. Tapi kas laci
      * bukan angka harian: `modal_awal` milik shift yang sedang terbuka, jadi
      * menjumlahkannya dengan tunai SEHARIAN mencampur dua jendela berbeda.
@@ -842,20 +825,7 @@ export const shiftRoutes = new Hono<AppEnv>()
       ),
     );
 
-    const salesByBranch = new Map<string, { tunai: number; nontunai: number; jumlah: number }>();
-    for (const r of salesRows) {
-      const cur = salesByBranch.get(r.branchId) ?? { tunai: 0, nontunai: 0, jumlah: 0 };
-      const t = Number(r.total ?? 0);
-      if (r.metode === "tunai") cur.tunai += t;
-      // Piutang belum uang, DP sudah masuk saat diterima: keduanya tak ikut
-      // tunai maupun non-tunai pantauan penjualan.
-      else if (r.metode !== "piutang" && r.metode !== "dp") {
-        cur.tunai += r.bagianTunai;
-        cur.nontunai += t - r.bagianTunai - r.bagianPiutang - r.bagianDp;
-      }
-      cur.jumlah += Number(r.jumlah ?? 0);
-      salesByBranch.set(r.branchId, cur);
-    }
+    const salesByBranch = new Map(uangRows.map((r) => [r.branch_id, r]));
     const openByBranch = new Map(openRows.map((r) => [r.branchId, r]));
     const openedToday = new Set(openedTodayRows.map((r) => r.branchId));
 

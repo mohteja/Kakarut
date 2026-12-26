@@ -207,6 +207,24 @@
 }
 
 /*
+ * HALAMAN SETINGGI LAYAR (kasir, mulai `md`): tepat mengisi sisa `<main>`.
+ *
+ * Dulu `calc(100vh - 3rem)`, yang hanya benar kalau tak ada apa pun di atasnya.
+ * Pita akun demo ada di sana, dan di laptop 1366×768 ia mendorong tombol bayar
+ * keluar layar. (UAT 2026-12-24, temuan 6)
+ */
+@media (width >= 48rem) {
+  main:has(> .setinggi-layar) {
+    display: flex;
+    flex-direction: column;
+  }
+  .setinggi-layar {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+/*
  * SASARAN SENTUH DI HP — layar kasir.
  *
  * Diukur 2026-12-12 di 390×844: dari ±150 tombol/isian layar kasir, 40-an

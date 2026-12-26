@@ -2594,6 +2594,15 @@ export type SebabPenjualanGagal =
    * PIN owner/admin).
    */
   | "porsi_bill_tak_cocok"
+  /**
+   * Isi bill sudah lain dari yang dimuat layar pembayarnya: `open_bill_sidik`
+   * yang dikirim tak cocok lagi, karena perangkat lain menambah porsi atau
+   * sajian, atau mengganti catatan, nama tamu, atau mejanya. Transaksinya
+   * TIDAK tercatat: muat ulang bill (`GET /open-bill/:id`), perlihatkan isinya
+   * ke kasir, lalu tagih lagi dengan sidik yang baru. Hanya dipulangkan kepada
+   * klien yang mengirim `open_bill_sidik`.
+   */
+  | "bill_berubah"
   | "kasir_belum_dibuka"
   | "shift_tidak_cocok";
 
@@ -3078,7 +3087,11 @@ export interface LaporanHarian {
   sampai: string;
   omzet: number;
   jumlah_transaksi: number;
-  /** rekap penjualan per metode bayar (total = omzet bruto/subtotal per metode) */
+  /**
+   * Uang nota rentang ini per metode: yang DIBAYAR lewat metode itu dikurangi
+   * yang DIKEMBALIKAN lewat metode itu, jadi `total` bisa negatif. `jumlah` =
+   * nota yang dibayar dengannya; 0 bila ia hanya dipakai mengembalikan uang.
+   */
   per_metode: { metode: MetodeBayar; jumlah: number; total: number }[];
   /** total potongan/diskon yang diberikan pada rentang (Rp) */
   total_diskon: number;
@@ -3397,6 +3410,18 @@ export interface OpenBillDetail {
   customer_nama: string | null;
   customer_wa: string | null;
   catatan: string | null;
+  /**
+   * Sidik isi bill saat dibaca. Kirim balik apa adanya di `PUT /open-bill/:id`:
+   * bila perangkat lain sudah mengubah bill-nya, simpanan dari layar ini ditolak
+   * 409 `bill_berubah` alih-alih menimpa perubahan itu. Buram: jangan diurai.
+   */
+  sidik: string;
+  /**
+   * Hanya pada jawaban `PUT` yang dikirim dengan `kiriman`: penanda percobaan
+   * yang benar-benar tersimpan di bawah `client_ref` itu. Lain dari yang baru
+   * dikirim = jawaban ini putaran ulang, dan yang tersimpan percobaan itu.
+   */
+  kiriman_tersimpan?: string;
   items: OpenBillItemDto[];
 }
 
@@ -3533,6 +3558,17 @@ export interface PesananLogRow {
   oleh: string | null;
   /** nama baris yang disentuh; null = aksinya mengenai seluruh pesanan */
   item_nama: string | null;
+}
+
+/** Balasan tombol status papan, per sajian maupun per kartu. */
+export interface PesananStatusHasil {
+  ok: true;
+  /** status sajian yang ditandai; di tombol kartu: status kartunya */
+  status: PesananStatus;
+  /** status kartunya sesudah itu — hanya di tombol per sajian */
+  kartu_status?: PesananStatus;
+  /** porsi yang belum tampil di papan saat ditekan, jadi belum ikut selesai */
+  porsi_baru: { id: string; nama: string; qty: number }[];
 }
 
 /** Sesi kas (shift) per cabang. ditutup_* null → shift masih terbuka. */
@@ -3947,6 +3983,11 @@ export interface ShiftPantauRow {
   dibuka_oleh: string | null;
   dibuka_pada: string | null;
   modal_awal: number | null;
+  /**
+   * Uang nota HARI INI, tunai dan QRIS/transfer. Refund/void mengurangi metode
+   * yang MENGEMBALIKAN uangnya: QRIS yang dibayar balik tunai mengurangi
+   * `penjualan_tunai`. Piutang dan DP tak ikut keduanya.
+   */
   penjualan_tunai: number;
   penjualan_nontunai: number;
   jumlah_transaksi: number;
@@ -5114,17 +5155,28 @@ export interface DiskonPerPromo {
 }
 
 export interface TutupTokoMetode {
+  /** pembayaran NOTA: `diterima - dikembalikan`; jumlah semua metode = `penerimaan_bersih` */
   bersih: number;
   metode: MetodeTunggal;
   diterima: number;
   dikembalikan: number;
+  /**
+   * Uang lewat metode ini yang BUKAN pembayaran nota dan TIDAK lewat laci:
+   * DP reservasi (diterima - dikembalikan) dan pelunasan piutang. Yang tunai
+   * lewat laci sudah ada di `kas_masuk`/`kas_keluar`, jadi tak diulang di sini.
+   */
+  dp_reservasi: number;
+  pelunasan_piutang: number;
+  /** `bersih + dp_reservasi + pelunasan_piutang`: QRIS/transfer yang dicocokkan dengan rekening */
+  total: number;
 }
 
 export interface TutupTokoSumber {
   id: string;
   waktu: string;
   cabang: string;
-  jenis: "penjualan" | "refund" | "void" | "kas_masuk" | "kas_keluar";
+  /** `dp_masuk`/`dp_keluar`/`pelunasan` = yang tidak lewat laci; metodenya ditulis di `keterangan` */
+  jenis: "penjualan" | "refund" | "void" | "kas_masuk" | "kas_keluar" | "dp_masuk" | "dp_keluar" | "pelunasan";
   keterangan: string;
   nominal: number;
 }

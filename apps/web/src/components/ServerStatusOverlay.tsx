@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { SERVER_STATUS_EVENT } from "../lib/api";
+import { muatUlang } from "../lib/muat-ulang";
 import { Ikon } from "./Ikon";
 import { SettingsIcon } from "lucide-react";
 
@@ -61,7 +62,7 @@ export function ServerStatusOverlay() {
         Menyambung kembali…
       </div>
       <button
-        onClick={() => window.location.reload()}
+        onClick={muatUlang}
         className="mt-3 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-500"
       >
         Muat ulang sekarang
