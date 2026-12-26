@@ -198,6 +198,30 @@ export async function kosongkanMeja(request: APIRequestContext, token: string, n
 }
 
 /**
+ * Kartu "Kasir & Take Away" di denah papan, ditaruh di tempat lapang selama
+ * satu tes. Yang dipulangkan: cara mengembalikannya.
+ *
+ * verify-api menyebar semua meja, dan kartu ini mendarat di tepi kiri denah.
+ * Isinya pesanan bawa pulang dari semua spec sebelumnya, jadi ia melebar ke
+ * luar denah dan sebagian nomor antreannya terpotong atau tertutup meja lain.
+ * Yang terpotong bergantung pada banyaknya sisa pesanan dan lebar huruf
+ * mesinnya: hijau di Mac, merah di CI (2026-12-26).
+ */
+export async function lapangkanTakeAway(request: APIRequestContext) {
+  const { token } = await sesiApi(request, KASIR_EMAIL, KASIR_PASS);
+  const headers = { Authorization: `Bearer ${token}` };
+  type Letak = { id: string; tipe: string; pos_x: number; pos_y: number };
+  const taruh = async ({ id, pos_x, pos_y }: Letak) => {
+    const r = await request.put(`${BASE}/api/meja/tata-letak`, { headers, data: { items: [{ id, pos_x, pos_y }] } });
+    expect(r.ok(), "premis: letak meja take away tersimpan").toBeTruthy();
+  };
+  const semua = (await (await request.get(`${BASE}/api/meja`, { headers })).json()) as Letak[];
+  const semula = semua.find((m) => m.tipe === "takeaway")!;
+  await taruh({ ...semula, pos_x: 60, pos_y: 60 });
+  return () => taruh(semula);
+}
+
+/**
  * Masuk dengan MENANAM SESI, bukan lewat layar login.
  *
  * `POST /auth/login` dibatasi 10 per 5 menit per (IP + email). Spec yang tidak
