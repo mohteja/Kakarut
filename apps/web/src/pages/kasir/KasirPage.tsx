@@ -2294,8 +2294,12 @@ export function KasirPage() {
           </div>
           {/* Panjang kalimatnya tak terbatas (menyebut tiap bahan yang kurang),
               jadi kotaknya yang dibatasi. Galat di atas peringatan stok, supaya
-              yang baru terjadi tak terkubur di bawah yang sudah terbaca. */}
-          <div className="max-h-[20vh] space-y-2 overflow-y-auto empty:hidden">
+              yang baru terjadi tak terkubur di bawah yang sudah terbaca.
+              Di HP lebih pendek: di layar 360×640 pesanan pertamanya harus tetap
+              utuh walau huruf perangkatnya lebar dan tombol cetaknya jadi dua
+              baris. Batasnya di kotak ini, bukan di peringatannya: kalau kotaknya
+              masih bisa melar saat galat datang, pesanannya ikut terdorong. */}
+          <div className="max-h-[20vh] space-y-2 overflow-y-auto empty:hidden max-md:max-h-[16vh]">
           {!menggantung && <ErrorText error={simpanBill.error} />}
           {slipError && (
             <div className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -2321,15 +2325,12 @@ export function KasirPage() {
             kalimat yang akan ia terima.
           */}
           {!stokDiam && cekStok && cekStok.kurang.length > 0 && (
-            // Lebih pendek daripada kotaknya: di HP 360×640 pesanan pertamanya harus
-            // tetap utuh walau huruf perangkatnya lebar dan tombol cetaknya jadi
-            // dua baris. Kabar di atasnya tetap boleh memakai kotaknya penuh.
             <div
-              className={`max-h-[16vh] overflow-y-auto rounded-lg border px-3 py-2 text-xs ${
+              className={
                 cekStok.akan_ditolak
-                  ? "border-red-300 bg-red-50 text-red-800"
-                  : "border-amber-300 bg-amber-50 text-amber-800"
-              }`}
+                  ? "rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800"
+                  : "rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+              }
             >
               {cekStok.akan_ditolak ? (
                 <>
