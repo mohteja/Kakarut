@@ -25,6 +25,29 @@ tanpa akses repo server.
 
 ---
 
+## 🟡 Pembayaran kembar ditahan: 400 `penjualan_kembar`
+
+🟡 **PERLU DICEK** — tak ada yang perlu diubah selama galat 400 dari
+`POST /penjualan` tampil di lembar bayar, lembarnya tetap terbuka, dan tekanan
+berikutnya membawa `client_ref` yang sama.
+
+- Pesanan yang sama persis (kasir, meja, tamu, isi) dibayar lagi dalam 3 menit
+  dengan `client_ref` lain → **400** `sebab: "penjualan_kembar"`, tanpa transaksi.
+  Dulu 201: satu pembelian tercatat tiga kali dalam satu menit, karena lembar
+  bayar yang tertutup selagi menunggu membawa kunci baru saat dibuka lagi. Total
+  dan diskonnya tidak ikut dibandingkan.
+- `error`-nya menyebut jam dan nomor penjualan yang sudah tercatat. Tampilkan apa
+  adanya.
+- Kasir menekan sekali lagi → kirim ulang dengan `client_ref` yang **sama** →
+  **201**. Dalam 2 detik pertama jawabannya masih 400, supaya ketukan ganda dan
+  ulangan otomatis tidak dihitung sebagai jawaban kasir.
+- Tidak berlaku untuk pembayaran open bill, QRIS dinamis, `/sync`, kiriman tanpa
+  `client_ref`, dan pesanan sampai 2 porsi, kecuali meja makan, nama, atau WA-nya
+  terisi dan sama di kedua nota.
+- Rinciannya di `docs/API-CONTRACT.md`, bagian Penjualan POS.
+
+---
+
 ## 🟡 Open bill: `sidik` menolak simpanan dari layar yang basi
 
 🟡 **PERLU DICEK** — aplikasi lama tetap jalan, tapi di sana tambahan dari dua

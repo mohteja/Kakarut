@@ -33,6 +33,7 @@ import {
   denganKlaimIdempoten,
   deviceIdField,
 } from "../sync/idempoten";
+import { bacaJejak } from "./kembar";
 import { refundSajian } from "./refund";
 import { izinRefundKasir, POLA_PIN_REFUND } from "../../lib/pin-refund";
 import { strukPenjualan } from "./struk";
@@ -218,7 +219,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
         deviceId: body.device_id ?? null,
         tipe: "penjualan",
       },
-      async () => {
+      async (titipan) => {
         const branchId = await branchUntukTulis(
           c,
           body.branch_id,
@@ -251,6 +252,7 @@ export const penjualanRoutes = new Hono<AppEnv>()
           openBillId: body.open_bill_id,
           openBillSidik: body.open_bill_sidik,
           reservasiId: body.reservasi_id,
+          tahanKembar: body.client_ref && !body.open_bill_id ? { jejak: bacaJejak(titipan) } : undefined,
           items: body.items,
         });
         /*

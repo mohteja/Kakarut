@@ -416,10 +416,36 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
   > | `bill_sudah_dibayar` | bill sudah punya penjualan | **YA** | kiriman kembar — aman dibuang dari antrean offline |
   > | `bill_dibatalkan` | bill ditutup lewat pembatalan, tanpa penjualan | **TIDAK** | jangan dibuang — tampilkan ke kasir |
   > | `bill_berubah` | isi bill sudah lain dari `open_bill_sidik` (hanya bila kuncinya dikirim) | **TIDAK** | muat ulang bill, perlihatkan ke kasir, bayar lagi dengan sidik yang baru |
+  > | `penjualan_kembar` (kode **400**) | pesanan yang sama persis baru saja dibayar dengan `client_ref` lain | **TIDAK** | tampilkan pesannya, biarkan lembar bayarnya terbuka; bila kasir menekan sekali lagi, kirim ulang dengan `client_ref` yang **sama** |
   > | `kasir_belum_dibuka` | tak ada shift terbuka di cabang | **TIDAK** | tampilkan gerbang "Buka Kasir" |
   > | `shift_tidak_cocok` | tak ada shift yang mencakup `waktu` (hanya jalur `/api/sync`) | **TIDAK** | tampilkan; `data.shift_terdekat` jadi konteksnya |
   >
   > Dua yang pertama sama-sama berasal dari `open_bill_id` yang bill-nya sudah tertutup — **kode HTTP-nya identik dan artinya berlawanan**, jadi klien offline mustahil memutuskan dengan benar tanpa membaca `sebab`. Memperlakukan semua 409 sebagai "sudah berhasil" akan membuang transaksi `bill_dibatalkan` diam-diam.
+
+> ### Pembayaran kembar ditahan dulu (`penjualan_kembar`)
+>
+> Pesanan yang sama persis dibayar lagi dalam **3 menit** dengan `client_ref` yang
+> berbeda → **400** `sebab: "penjualan_kembar"`, tanpa transaksi. `error`-nya
+> menyebut jam dan nomor penjualan yang sudah tercatat. Sama persis berarti
+> kasir, cabang, meja, dine-in atau bawa pulang, kanal, dan semua barisnya (menu,
+> porsi, catatan, add-on). Nama, WA, dan catatan pesanan hanya membedakan bila
+> keduanya terisi dan berlainan. Total, diskon, dan cara bayarnya tidak ikut
+> dibandingkan. Nota yang sudah direfund atau dibatalkan tidak menahan apa pun.
+>
+> Ini pertanyaan ke kasir, bukan penolakan. Tampilkan `error` apa adanya di lembar
+> bayar dan biarkan lembarnya terbuka. Kiriman berikutnya dengan `client_ref` yang
+> **sama** diterima (**201**), asal sudah 2 detik sejak pertama kali ditahan. Yang
+> lebih cepat dari itu dianggap ketukan ganda atau ulangan otomatis dan dijawab
+> 400 lagi.
+>
+> Yang tidak ditahan: pembayaran open bill (`open_bill_id`), QRIS dinamis,
+> `/api/sync`, kiriman tanpa `client_ref`, dan pesanan sampai 2 porsi, kecuali meja
+> makan, nama, atau WA-nya terisi dan sama di kedua nota. Sesudah tiga `client_ref`
+> ditahan untuk satu penjualan, yang berikutnya diterima. `client_ref` yang sempat
+> ditahan lalu dikirim lewat `/api/sync` dieksekusi seperti biasa.
+>
+> Kodenya 400 karena aplikasi HP yang beredar sebelum 4 Desember 2026 menutup
+> lembar bayarnya pada setiap 409 yang tidak dikenalnya, dan kuncinya ikut hilang.
 
 > **Membayar open bill:** kirim `open_bill_id` transaksi **dan**
 > `items[].open_bill_item_id` untuk tiap baris yang berasal dari bill. Baris itu
@@ -4555,6 +4581,14 @@ export type SebabPenjualanGagal =
    * klien yang mengirim `open_bill_sidik`.
    */
   | "bill_berubah"
+  /**
+   * Pesanan yang sama persis (kasir, meja, tamu, isi) baru saja dibayar dengan
+   * `client_ref` lain. Yang ini TIDAK tercatat, tetapi ditahan, bukan ditolak:
+   * tampilkan pesannya, biarkan lembar bayarnya terbuka, dan kirim lagi dengan
+   * `client_ref` yang SAMA bila kasir menekan tombolnya sekali lagi. Berbeda dari
+   * sebab lain di sini, kodenya **400**. Tak pernah muncul di `/api/sync`.
+   */
+  | "penjualan_kembar"
   | "kasir_belum_dibuka"
   | "shift_tidak_cocok";
 

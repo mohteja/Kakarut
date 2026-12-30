@@ -130,6 +130,10 @@ const BELUM_TAYANG = new Set([
   // SAMA. Tiga entri void, pembatalan, dan diskon ikut distempel di sini: ketiganya
   // sudah tayang sejak 2026-12-04 lewat PR #256 (`9cf54e86`), tapi masih terdaftar
   // sebagai belum tayang selama 22 hari — batas yang sudah ditulis di atas.
+  //
+  // BELUM DI-MERGE (2026-12-30): menunggu pemilik meminta rilis. Stempelnya
+  // dipasang DAN baris ini dihapus pada commit yang sama dengan merge-nya.
+  "## 🟡 Pembayaran kembar ditahan: 400 `penjualan_kembar`",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

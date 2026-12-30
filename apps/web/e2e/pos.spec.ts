@@ -33,8 +33,10 @@ test("kasir: POS → tambah menu → dine-in → checkout → struk", async ({ p
   // Judul kotaknya — bilah keranjang HP ("Lihat keranjang") juga ada di DOM.
   await expect(page.getByRole("heading", { name: "Keranjang" })).toBeVisible();
 
-  // catatan personalisasi baris menu
-  await page.getByPlaceholder(/tanpa gula/).fill("tanpa gula");
+  // Catatan personalisasi baris menu. Lain di tiap jalan: pesanan yang sama
+  // persis dalam 3 menit ditahan server (`bayar-kembar.spec.ts`).
+  const catatan = `tanpa gula ${Date.now() % 100_000}`;
+  await page.getByPlaceholder(/tanpa gula/).fill(catatan);
 
   /*
    * Checkout kini DUA LANGKAH, bukan satu tombol "Bayar & Cetak Struk":
@@ -67,7 +69,7 @@ test("kasir: POS → tambah menu → dine-in → checkout → struk", async ({ p
   // Label mejanya kini "Meja 1" saja — dulu "Meja: Meja 1". Yang dijaga tetap
   // sama: nama mejanya benar-benar tercetak di struk.
   await expect(page.locator("#struk-print")).toContainText("Meja 1");
-  await expect(page.locator("#struk-print")).toContainText("tanpa gula");
+  await expect(page.locator("#struk-print")).toContainText(catatan);
 
   /*
    * Nomor struknya DICATAT, lalu dipakai untuk mencari transaksi yang SAMA di
@@ -93,7 +95,7 @@ test("kasir: POS → tambah menu → dine-in → checkout → struk", async ({ p
   await page.getByRole("button", { name: new RegExp(nomorStruk!) }).first().click();
   await expect(page.locator("#struk-print")).toHaveCount(1);
   await expect(page.locator("#struk-print")).toContainText(nomorStruk!);
-  await expect(page.locator("#struk-print")).toContainText("tanpa gula");
+  await expect(page.locator("#struk-print")).toContainText(catatan);
 });
 
 test("owner: stok menunjukkan pemakaian & laporan menampilkan omzet", async ({ page }) => {

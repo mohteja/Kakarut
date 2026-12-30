@@ -28,6 +28,9 @@ test("kasir: struk → Kirim WA membawa nota ini ke nomor member", async ({ page
 
   await page.getByRole("button", { name: "Paket Premium" }).click();
   await page.getByRole("button", { name: /Premium Basooopa A/ }).click();
+  // Menu dan mejanya sama dengan nota `muat-ulang-di-tengah-pesanan.spec.ts`.
+  // Tanpa catatan ini, dua spec yang berdekatan waktunya dianggap pembayaran kembar.
+  await page.getByPlaceholder(/tanpa gula/).fill(`struk WA ${Date.now() % 100_000}`);
   await page.getByPlaceholder("Nama konsumen").fill("Tamu Struk WA");
   await page.getByPlaceholder("No. WhatsApp").fill("0812 3456 7001");
 
