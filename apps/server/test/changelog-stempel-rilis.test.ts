@@ -135,9 +135,8 @@ const BELUM_TAYANG = new Set([
   // kembar tayang lewat merge PR #284 (`092ae3b1`); stempelnya dipasang pada commit
   // yang SAMA.
   //
-  // BELUM DI-MERGE (2026-12-31): menunggu pemilik meminta rilis. Stempelnya
-  // dipasang DAN baris ini dihapus pada commit yang sama dengan merge-nya.
-  "## ⚪️ Password salah di dalam sesi: 403, bukan 401",
+  // …dan jawaban 403 untuk password salah tayang lewat merge PR #286
+  // (`40c1af23`); stempelnya dipasang pada commit yang SAMA.
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

@@ -29,6 +29,8 @@ tanpa akses repo server.
 
 ⚪️ **INFO** — tidak menuntut perubahan kode; versi HP lama ikut tertolong.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#286 (`40c1af23`).
+
 - Password yang diminta ulang di dalam sesi dan ternyata salah kini dijawab
   **403**, dengan `error` yang bisa ditampilkan apa adanya: `POST /profil/password`,
   `PUT /profil/pin`, `DELETE /onboarding/akun`, dan `PATCH /{mod}/faktur/:key`.
