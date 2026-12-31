@@ -268,6 +268,10 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 - `GET /api/admin/tenants/:id` — res: `{ company, cabang: [...], anggota: [{user_id,nama,email,role}] }` — error: **404**
 - `PATCH /api/admin/tenants/:id` — req: `{ nama?, plan?, plan_expires_at?: string(datetime)|null, is_active?: boolean }` — res: row company terupdate — error: **404**
 
+## `/api/admin/akun` — Akun super admin sendiri (`modules/admin-akun/routes.ts`) — [super-admin]
+
+- `POST /api/admin/akun/password` — req & res sama persis dengan `POST /api/profil/password`, termasuk **token baru yang wajib disimpan klien**. Pintu Profil menuntut perusahaan, jadi super admin ditolak **403** di sana — error: **403** password lama salah (bukan **401** seperti di Profil: di luar login, 401 berarti sesi berakhir), **400** password baru kurang dari 8 huruf, **429** lebih dari 10 percobaan per 5 menit
+
 ## `/api/admin/sistem` — Panel sistem platform (`modules/admin-system/routes.ts`) — [super-admin]
 
 - `GET /api/admin/sistem` — res: `{ database_ok, storage_mode, node_version, migrations }`

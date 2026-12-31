@@ -3,9 +3,7 @@
  * migrasi (semua terpasang setelah AUTO_MIGRATE saat boot).
  */
 import { expect, test } from "@playwright/test";
-
-const SA_EMAIL = process.env.E2E_SA_EMAIL ?? "superadmin@kakarut.id";
-const SA_PASS = process.env.E2E_SA_PASS ?? "SuperAdmin123!";
+import { SA_EMAIL, SA_PASS } from "./util";
 
 test("super-admin melihat status sistem & daftar migrasi terpasang", async ({ page }) => {
   await page.goto("/login");

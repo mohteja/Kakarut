@@ -22617,6 +22617,42 @@ cek "§374 tautan tercabut hilang dari daftar" "V == 0" \
 cek "§374 token tercabut tak bisa ditukar → 404" "V == 404" \
   "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/uat-login" -H 'Content-Type: application/json' -d "$(jq -nc --arg t "$UAT_TOK" '{token:$t}')")"
 
+# ═════════════════════════════════════════════════════════════════════════
+# §381 — SUPER ADMIN MENGGANTI PASSWORDNYA SENDIRI
+# ═════════════════════════════════════════════════════════════════════════
+# Pintu Profil menuntut perusahaan dan super admin tak punya perusahaan, jadi
+# peringatan "password masih bawaan" (§127) menyuruhnya mengganti lewat menu
+# yang tidak ada. Password semula dikembalikan di akhir: suite ini boleh
+# dijalankan lagi atas basis data yang sama.
+echo "── §381 Super admin mengganti passwordnya sendiri ──"
+SANDI381="Sementara-381-uji"
+ganti381() { jq -nc --arg l "$1" --arg b "$2" '{password_lama:$l,password_baru:$b}'; }
+bawaan381() { api "$1" GET /admin/sistem | jq '[.pemeriksaan[]|select(.kode=="superadmin_password_bawaan")]|length'; }
+masuk381() { curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg e "$SA_EMAIL" --arg p "$1" '{email:$e,password:$p}')"; }
+cek "§381 premis: pintu Profil menolak super admin → 403" "V == 403" \
+  "$(status_code_body "$SA" POST /profil/password "$(ganti381 "$SA_PASS" "$SANDI381")")"
+cek "§381 guard: owner → 403" "V == 403" \
+  "$(status_code_body "$OWNER" POST /admin/akun/password "$(ganti381 "$OWNER_PASS" "$SANDI381")")"
+cek "§381 guard: tanpa token → 401" "V == 401" \
+  "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/admin/akun/password" -H 'Content-Type: application/json' -d "$(ganti381 "$SA_PASS" "$SANDI381")")"
+cek "§381 password lama salah → 403, bukan 401 (web membaca 401 sebagai sesi berakhir)" "V == 403" \
+  "$(status_code_body "$SA" POST /admin/akun/password "$(ganti381 "bukan-$SA_PASS" "$SANDI381")")"
+cek "§381 password baru kurang dari 8 huruf → 400" "V == 400" \
+  "$(status_code_body "$SA" POST /admin/akun/password "$(ganti381 "$SA_PASS" "pendek")")"
+cek "§381 premis: sesudah penolakan itu passwordnya masih bawaan" "V == 1" "$(bawaan381 "$SA")"
+
+R381=$(api "$SA" POST /admin/akun/password "$(ganti381 "$SA_PASS" "$SANDI381")")
+SA381=$(echo "$R381" | jq -r '.token // empty')
+cek "§381 INTI: diganti → sesi baru terbit dan tetap super admin tanpa perusahaan" "V == 1" \
+  "$(echo "$R381" | jq 'if (.ok==true and .user.is_super_admin==true and .company==null and ((.token|length)>20)) then 1 else 0 end')"
+cek "§381 …token lama langsung mati → 401" "V == 401" "$(status_code "$SA" GET /admin/sistem)"
+cek "§381 …peringatan 'masih bawaan' padam" "V == 0" "$(bawaan381 "$SA381")"
+cek "§381 …masuk dengan password lama → 401" "V == 401" "$(masuk381 "$SA_PASS")"
+cek "§381 …masuk dengan password baru → 200" "V == 200" "$(masuk381 "$SANDI381")"
+SA=$(api "$SA381" POST /admin/akun/password "$(ganti381 "$SANDI381" "$SA_PASS")" | jq -r '.token // empty')
+cek "§381 dikembalikan ke semula → peringatannya menyala lagi" "V == 1" "$(bawaan381 "$SA")"
+
 # ═══════════════════════════════════════════════════════════════════════════
 # §311 — SELURUH PERMUKAAN, TERMASUK RUTE TULIS: rekaman balasan diadu
 # ═══════════════════════════════════════════════════════════════════════════

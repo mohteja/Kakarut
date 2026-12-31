@@ -211,6 +211,7 @@ PATCH /api/satuan/:id
 PATCH /api/supplier/:id
 POST /api/absensi
 POST /api/absensi/saya
+POST /api/admin/akun/password
 POST /api/admin/error-log/pangkas
 POST /api/admin/sistem/backup
 POST /api/admin/sistem/backup/retensi

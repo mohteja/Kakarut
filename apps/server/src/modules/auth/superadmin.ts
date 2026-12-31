@@ -121,7 +121,8 @@ async function peringatkanEnvMenyimpang(dbx: Db | Tx): Promise<void> {
       `SEED_SUPERADMIN_PASSWORD TIDAK cocok dengan password akun ${sa.email} yang ada. ` +
         "Nilai env hanya dipakai saat akun pertama dibuat — mengubahnya tidak mengubah " +
         `password. Masuk akan ditolak '${PESAN_LOGIN.passwordSalah}'. Untuk menggantinya, ` +
-        "pakai alur lupa password, atau setel ulang password_hash-nya langsung " +
+        "pakai menu Ganti Password bila masih bisa masuk, atau alur lupa password, " +
+        "atau setel ulang password_hash-nya langsung " +
         "(dan naikkan token_version supaya sesi lama ikut mati).",
     );
   }
