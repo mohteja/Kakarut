@@ -1,6 +1,6 @@
 import { zValidator } from "../../lib/validator";
 import { BATAS_UANG } from "../../lib/batas-angka";
-import { and, desc, eq, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -15,7 +15,7 @@ import { lewatiRateLimit, rateLimit } from "../../middleware/rateLimit";
 import { createSale } from "../penjualan/service";
 import { strukPenjualan } from "../penjualan/struk";
 import { bukaShift } from "../shift/routes";
-import { pangkasLedgerSync } from "./idempoten";
+import { DITAHAN, pangkasLedgerSync, titipanTahan } from "./idempoten";
 import { SaleBody } from "../penjualan/routes";
 import { catatAbsen, cekRadius, ClockBody, SelfBody } from "../absensi/routes";
 import { pastikanWaktuKejadian, SKEW_MENIT } from "../../lib/waktu-kejadian";
@@ -709,10 +709,14 @@ export const syncRoutes = new Hono<AppEnv>().post("/", batasSync, zValidator("js
     // 1) Idempotency: perintah yang sudah tercatat → balas hasil tersimpan.
     //    Ini JALUR CEPAT saja; yang benar-benar menjaga dari eksekusi ganda
     //    adalah klaim atomik di bawah (lihat `KLAIM_BASI_MENIT`).
-    const [ada] = await db
+    const [tercatat] = await db
       .select({ kode: syncCommands.kode, status: syncCommands.status, hasilJson: syncCommands.hasilJson })
       .from(syncCommands)
       .where(and(eq(syncCommands.companyId, auth.company_id!), eq(syncCommands.clientRef, cmd.client_ref)));
+    // Yang DITAHAN belum dinilai. Kasirnya diminta menekan tombol bayarnya sekali
+    // lagi, dan tekanan itu jatuh ke antrean karena sambungannya putus. Memutar
+    // ulang penahanannya di sini membuang penjualan yang sudah ditegaskan.
+    const ada = titipanTahan(tercatat) ? undefined : tercatat;
     if (ada && ada.status !== BERJALAN) {
       if (ada.status === "gagal") {
         // Penolakan tersimpan dibalas UTUH (termasuk sebab & data lanjutan),
@@ -773,7 +777,8 @@ export const syncRoutes = new Hono<AppEnv>().post("/", batasSync, zValidator("js
 
     if (!klaim) {
       /*
-       * Kalah klaim. Dua kemungkinan, dan keduanya TIDAK boleh dieksekusi:
+       * Kalah klaim. Baris yang DITAHAN langsung diambil alih (lihat di atas).
+       * Selain itu dua kemungkinan, dan keduanya TIDAK boleh dieksekusi:
        *   - masih dikerjakan permintaan lain → suruh klien coba lagi nanti;
        *   - proses pengeklaimnya mati sebelum sempat menutup barisnya → setelah
        *     `KLAIM_BASI_MENIT` boleh diambil alih, lewat UPDATE bersyarat supaya
@@ -786,13 +791,18 @@ export const syncRoutes = new Hono<AppEnv>().post("/", batasSync, zValidator("js
        */
       const [rebut] = await db
         .update(syncCommands)
-        .set({ createdAt: new Date() })
+        .set({ status: BERJALAN, kode: 0, hasilJson: null, createdAt: new Date() })
         .where(
           and(
             eq(syncCommands.companyId, auth.company_id!),
             eq(syncCommands.clientRef, cmd.client_ref),
-            eq(syncCommands.status, BERJALAN),
-            lt(syncCommands.createdAt, new Date(sekarang - KLAIM_BASI_MENIT * 60_000)),
+            or(
+              DITAHAN,
+              and(
+                eq(syncCommands.status, BERJALAN),
+                lt(syncCommands.createdAt, new Date(sekarang - KLAIM_BASI_MENIT * 60_000)),
+              ),
+            ),
           ),
         )
         .returning({ id: syncCommands.id });

@@ -1,4 +1,4 @@
-import { and, eq, lt, or } from "drizzle-orm";
+import { and, eq, lt, or, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../../db/client";
@@ -86,6 +86,38 @@ export const BERJALAN = "berjalan";
 export const KLAIM_BASI_MENIT = 15;
 
 /**
+ * DITAHAN, bukan ditolak: pengirimnya diminta menegaskan dengan mengirim
+ * `client_ref` yang sama sekali lagi (pembayaran kembar, `penjualan/kembar.ts`).
+ * `titipan` disimpan di ledger dan diserahkan ke percobaan berikutnya itu.
+ */
+export class Ditahan extends HTTPException {
+  constructor(
+    status: 400 | 409,
+    message: string,
+    readonly sebab: string,
+    readonly titipan: object,
+  ) {
+    super(status, { message });
+  }
+}
+
+/**
+ * Baris ledger yang sedang ditahan. Statusnya tetap 'gagal': jalur online memang
+ * mengambil alih baris 'gagal', dan server versi lama yang membacanya tidak
+ * mengiranya sukses. `/sync` memeriksa syarat ini sendiri, sebab di sana 'gagal'
+ * biasanya diputar ulang.
+ */
+export const DITAHAN = and(
+  eq(syncCommands.status, "gagal"),
+  sql`${syncCommands.hasilJson} -> 'tahan' IS NOT NULL`,
+)!;
+
+/** Titipan sebuah baris ledger yang sedang ditahan; `null` bila bukan. */
+export function titipanTahan(baris: { status: string; hasilJson: unknown } | undefined): unknown {
+  return baris?.status === "gagal" ? ((baris.hasilJson as { tahan?: unknown } | null)?.tahan ?? null) : null;
+}
+
+/**
  * Penolakan "perintahmu sedang dikerjakan permintaan lain".
  *
  * `sebab` dipasang sebagai PROPERTI, bukan `cause`: `app.onError` membacanya
@@ -134,6 +166,9 @@ export class SedangDiproses extends HTTPException {
  * mendapat penolakan lama itu SELAMANYA. Maka bila `jalankan` melempar,
  * barisnya DILEPAS: perintahnya memang tidak berefek (transaksinya rollback),
  * dan percobaan berikutnya berhak dieksekusi sungguhan.
+ *
+ * Satu pengecualian, dan itu pun tidak diputar ulang: `Ditahan` meninggalkan
+ * titipannya, dan percobaan berikutnya dieksekusi sambil membacanya.
  */
 export async function denganKlaimIdempoten<T>(
   p: {
@@ -144,7 +179,8 @@ export async function denganKlaimIdempoten<T>(
     deviceId?: string | null;
     tipe: string;
   },
-  jalankan: () => Promise<T>,
+  /** `titipan` hanya ada bila `client_ref` ini sedang ditahan (lihat `Ditahan`). */
+  jalankan: (titipan?: unknown) => Promise<T>,
 ): Promise<{ data: T; baru: boolean }> {
   const { companyId, clientRef } = p;
   if (!clientRef) return { data: await jalankan(), baru: true };
@@ -217,8 +253,15 @@ export async function denganKlaimIdempoten<T>(
 
   let data: T;
   try {
-    data = await jalankan();
+    data = await jalankan(titipanTahan(ada));
   } catch (e) {
+    if (e instanceof Ditahan) {
+      await db
+        .update(syncCommands)
+        .set({ status: "gagal", kode: e.status, hasilJson: { tahan: e.titipan } })
+        .where(and(kunci, eq(syncCommands.status, BERJALAN)));
+      throw e;
+    }
     // Lihat kontrak "lepas saat gagal" di atas — barisnya dihapus supaya
     // percobaan berikutnya ber-`client_ref` sama benar-benar dieksekusi.
     // Dibatasi `status = BERJALAN` agar tak menyentuh baris yang sudah ditutup

@@ -19958,7 +19958,8 @@ NOTA343=$(api "$REISS105" POST /penjualan "$CEK343")
 cek "harga GoFood, service dan komisi memakai dasar menu" "V == 1" "$(jq 'if .sale.total==27500 and .sale.pos.komisi==5000 and .sale.pos.service==2500 and .sale.pos.poin_diperoleh==2 then 1 else 0 end' <<<"$NOTA343")"
 MEM343=$(jq -r '.sale.customerId' <<<"$NOTA343")
 cek "mutasi poin merujuk nomor nota" "V == 1" "$(api "$OWNER" GET "/aturan-kasir/member/$MEM343" | jq --arg n "$(jq -r .sale.nomor <<<"$NOTA343")" '[.riwayat[] | select(.nomor==$n and .perubahan==2)]|length')"
-TUKAR343=$(jq -c --arg r "$(uuid99)" '.client_ref=$r | .tukar_poin=2 | .total_dilihat=25300' <<<"$CEK343")
+# Catatan sajiannya lain: ini pembelian kedua, bukan pembayaran kembar (§380).
+TUKAR343=$(jq -c --arg r "$(uuid99)" '.client_ref=$r | .tukar_poin=2 | .total_dilihat=25300 | .items[0].catatan="porsi kedua"' <<<"$CEK343")
 STRUK343=$(api "$REISS105" POST /penjualan "$TUKAR343")
 NOMOR343=$(jq -r .sale.nomor <<<"$STRUK343")
 cek "perolehan dan penukaran pada satu nota tetap bisa ditelusuri" "V == 1" \
@@ -20011,9 +20012,11 @@ promo344() { # promo344 <nama> <jenis> <persen> <mulai> <selesai> <menu|null> [b
     --argjson b "${7:-2}" --argjson g "${8:-1}" --arg k "${9:-}" --argjson q "${10:-1}" \
     '{id:$id,nama:$n,aktif:true,jenis:$j,persen:$p,mulai:$m,selesai:$s,menu_id:(if $menu=="null" then null else $menu end),branch_id:null,beli:$b,gratis:$g,kode:$k,kuota:$q}'
 }
+# Tiap panggilan pembelian yang LAIN; tanpa catatannya sendiri, yang isi dan
+# tamunya sama ditahan sebagai pembayaran kembar (§380).
 jual344() { # jual344 <items json> <total_dilihat> [jq tambahan]
   api "$REISS105" POST /penjualan "$(jq -nc --argjson it "$1" --argjson t "$2" --arg r "$(uuid99)" \
-    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r}' | jq -c "${3:-.}")"
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r,catatan:$r}' | jq -c "${3:-.}")"
 }
 I1_344="[{\"menu_id\":\"$MX344\",\"qty\":1}]"
 I3_344="[{\"menu_id\":\"$MX344\",\"qty\":3},{\"menu_id\":\"$MY344\",\"qty\":1}]"
@@ -20244,7 +20247,7 @@ WA345="0812345$(printf '%05d' $((RANDOM % 100000)))"
 MEM345=".customer_nama=\"Sari345\"|.customer_wa=\"$WA345\""
 jual345() { # jual345 <total_dilihat> [jq tambahan] [client_ref]
   api "$REISS105" POST /penjualan "$(jq -nc --argjson it "$I345" --argjson t "$1" --arg r "${3:-$(uuid99)}" \
-    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r}' | jq -c "${2:-.}")"
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,client_ref:$r,catatan:$r}' | jq -c "${2:-.}")"
 }
 
 cek "tanpa member: nota tanpa poin & tanpa member" "V == 1" \
@@ -20282,7 +20285,7 @@ sync345() { # sync345 <payload>
     '{device_id:"uji345",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')"
 }
 P345=$(jq -nc --argjson it "$I345" --arg wa "$WA345" --arg v "$VER345" \
-  '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:10000,customer_nama:"Sari345",customer_wa:$wa,versi_aturan:$v}')
+  '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:10000,customer_nama:"Sari345",customer_wa:$wa,versi_aturan:$v,catatan:"offline"}')
 cek "penjualan offline memperoleh poin saat sinkron" "V == 10" \
   "$(sync345 "$P345" | jq '.hasil[0].data.sale.pos.poin_diperoleh // 0')"
 cek "penukaran poin dari antrean offline ditolak (wajib online)" "V == 1" \
@@ -20372,7 +20375,7 @@ MEM345=$(api "$OWNER" POST /customer '{"nama":"Utang 345","wa":"0812345678345"}'
 cek "§345 premis: member uji dibuat" "V == 1" "$([ -n "$MEM345" ] && echo 1 || echo 0)"
 jual345() { # jual345 <metode> <qty> [pembayaran-json] [wa]
   jq -nc --arg m "$M336" --arg me "$1" --argjson q "$2" --argjson p "${3:-null}" --arg wa "${4-0812345678345}" --arg r "$(uuid99)" \
-    '{client_ref:$r,items:[{menu_id:$m,qty:$q}],is_dine_in:true,metode_bayar:$me}
+    '{client_ref:$r,catatan:$r,items:[{menu_id:$m,qty:$q}],is_dine_in:true,metode_bayar:$me}
      + (if $wa=="" then {} else {customer_nama:"Utang 345",customer_wa:$wa} end)
      + (if $p==null then {} else {pembayaran:$p} end)
      + (if ($p|type)=="array" then {uang_diterima:([$p[]|select(.metode=="tunai")|.nominal]|add // 0)} else {} end)'; }
@@ -20726,7 +20729,7 @@ cek "member Gold mendapat promo Gold 20%" "V == 1" \
 sync345() { # sync345 <total_dilihat> → diskon nota atau "gagal"
   local p
   p=$(jq -nc --argjson it "$I345" --argjson t "$1" --arg v "$VER345" --arg w "$WA345" \
-    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,versi_aturan:$v,customer_nama:"Member345",customer_wa:$w}')
+    '{items:$it,is_dine_in:false,metode_bayar:"tunai",total_dilihat:$t,versi_aturan:$v,customer_nama:"Member345",customer_wa:$w,catatan:"offline"}')
   # Beberapa detik KE DEPAN (dalam skew 5 menit): stempel yang dibulatkan ke
   # detik bisa jatuh sebelum versi aturan yang baru dibuat → "versi tak sah".
   api "$REISS105" POST /sync "$(jq -nc --arg r "$(uuid99)" --arg w "$(date -u -d '+5 seconds' +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$p" \
@@ -21715,6 +21718,92 @@ cek "§379 layar basi yang belum mengenal kuncinya → tetap dijawab 201, sepert
 for bid372 in $SISA372; do api "$REISS105" DELETE "/open-bill/$bid372" "{$IZIN_BATAL}" > /dev/null; done
 cek "§379 …bill ujinya dibereskan: tak ada yang tertinggal terbuka" "V == 0" \
   "$(api "$REISS105" GET /open-bill | jq '[.[]|select((.customer_nama // "")|test("378"))]|length')"
+
+echo "── §380 Pembayaran kembar: pesanan yang sama persis ditahan sampai kasir menegaskannya ──"
+# Laporan pemilik 2026-12-30: satu pembelian tercatat tiga kali dalam satu menit.
+# Meja, tamu, dan isinya sama. Di HP sampai 1.0.1+12 kuncinya milik lembar
+# bayar, jadi lembar yang tertutup selagi menunggu membawa kunci baru saat dibuka
+# lagi. Yang dibandingkan di sini isinya, bukan kuncinya (`penjualan/kembar.ts`).
+# Batas tiga menitnya tidak ditunggu di sini.
+pesan380() { # <nama tamu, boleh kosong> <porsi M336> [kunci lain] → M336 + 1 MENU228, makan di tempat
+  jq -nc --arg n "$1" --argjson q "$2" --arg m "$M336" --arg l "$MENU228" \
+    "{metode_bayar:\"tunai\",is_dine_in:true,items:[{menu_id:\$m,qty:\$q},{menu_id:\$l,qty:1}]}+(if \$n==\"\" then {} else {customer_nama:\$n} end)${3:+ + $3}"
+}
+kunci380() { jq -c --arg r "${2:-$(uuid372)}" '.+{client_ref:$r}' <<<"$1"; } # <pesanan> [client_ref, bawaannya baru]
+bayar380() { jual379 "$(kunci380 "$@")"; }
+kode380() { status_code_body "$REISS105" POST /penjualan "$(kunci380 "$@")"; }
+nomor380() { jq -r '.sale.nomor // "-"'; }
+ditahan380() { # <nomor nota> → 1 bila jawabannya menahan dan menyebut nota itu
+  jq -r --arg n "$1" 'if .sebab=="penjualan_kembar" and ((.error // "")|contains("("+$n+")")) then 1 else 0 end'
+}
+
+# Kasus yang dilaporkan, lalu jawaban kasirnya.
+P380=$(pesan380 "Tamu 380 a" 2); K380=$(uuid372)
+A380=$(bayar380 "$P380" | nomor380)
+cek "§380 dibayar lagi dengan kunci baru → ditahan, dan nota yang sudah tercatat disebut" "V == 1" "$(bayar380 "$P380" "$K380" | ditahan380 "$A380")"
+cek "§380 …ditekan lagi seketika → masih ditahan, kodenya 400" "V == 400" "$(kode380 "$P380" "$K380")"
+cek "§380 …dan notanya tetap satu" "V == 1" "$(api "$REISS105" GET /penjualan | jq '[.[]|select(.konsumen=="Tamu 380 a")]|length')"
+sleep 2
+B380=$(bayar380 "$P380" "$K380" | nomor380)
+cek "§380 ditekan sekali lagi dengan kunci yang sama → tercatat sebagai nota baru" "V == 1" \
+  "$([ "$B380" != - ] && [ "$B380" != "$A380" ] && echo 1 || echo 0)"
+cek "§380 …kiriman itu diulang → nota yang sama" "V == 1" "$(sama379 "$(bayar380 "$P380" "$K380" | nomor380)" "$B380")"
+cek "§380 …dan pembelian ketiga ditahan atas nama nota kedua" "V == 1" "$(bayar380 "$P380" | ditahan380 "$B380")"
+
+# Yang berbeda bukan kembar.
+cek "§380 tamu lain → 201" "V == 201" "$(kode380 "$(pesan380 "Tamu 380 b" 2)")"
+cek "§380 porsi lain → 201" "V == 201" "$(kode380 "$(pesan380 "Tamu 380 a" 1)")"
+cek "§380 catatan sajian lain → 201" "V == 201" "$(kode380 "$(jq -c '.items[0].catatan="pedas"' <<<"$P380")")"
+MEJA380=$(api "$REISS105" GET /meja | jq -c '[.[]|select(.is_active and .tipe=="dine_in")|.id]')
+A380=$(bayar380 "$(pesan380 "Tamu 380 c" 1 "{meja_id:$(jq '.[0]' <<<"$MEJA380")}")" | nomor380)
+cek "§380 meja makan lain → 201" "V == 201" "$(kode380 "$(pesan380 "Tamu 380 c" 1 "{meja_id:$(jq '.[1]' <<<"$MEJA380")}")")"
+cek "§380 meja yang sama tanpa nama → ditahan: nama yang diketik hilang bersama lembar bayarnya" "V == 1" \
+  "$(bayar380 "$(pesan380 "" 1 "{meja_id:$(jq '.[0]' <<<"$MEJA380")}")" | ditahan380 "$A380")"
+A380=$(bayar380 "$(pesan380 "Tamu 380 g" 1 '{diskon_kategori:"promo",diskon_tipe:"nominal",diskon_nilai:1000}')" | nomor380)
+cek "§380 nota yang tadi berdiskon, dibayar lagi tanpa diskonnya → ditahan: diskonnya pun diketik di lembar bayar" "V == 1" \
+  "$(bayar380 "$(pesan380 "Tamu 380 g" 1)" | ditahan380 "$A380")"
+A380=$(bayar380 "$(pesan380 "Tamu 380 d" 1)" | jq -r '.sale.id // ""')
+api "$OWNER" POST "/penjualan/$A380/batal" '{"kategori":"dobel_input"}' > /dev/null
+cek "§380 nota yang sudah dibatalkan tidak menahan penggantinya" "V == 201" "$(kode380 "$(pesan380 "Tamu 380 d" 1)")"
+
+# Pesanan kecil wajar berulang selama tamunya belum tentu sama.
+kode380 "$(pesan380 "" 1 '{is_dine_in:false}')" > /dev/null
+cek "§380 bawa pulang tanpa nama, 2 porsi, dibeli dua kali → 201" "V == 201" "$(kode380 "$(pesan380 "" 1 '{is_dine_in:false}')")"
+cek "§380 …lalu yang sama atas nama seseorang → 201" "V == 201" "$(kode380 "$(pesan380 "Tamu 380 h" 1 '{is_dine_in:false}')")"
+cek "§380 …dan sekali lagi atas nama itu → ditahan" "V == 400" "$(kode380 "$(pesan380 "Tamu 380 h" 1 '{is_dine_in:false}')")"
+kode380 "$(pesan380 "" 2 '{is_dine_in:false}')" > /dev/null
+cek "§380 …3 porsi → ditahan" "V == 400" "$(kode380 "$(pesan380 "" 2 '{is_dine_in:false}')")"
+
+# Dua kunci TEPAT bersamaan: yang kedua menunggu yang pertama tercatat dulu.
+D380=$(mktemp -d); BAIK380=0; for i in $(seq 1 6); do
+  P380=$(pesan380 "Tamu 380 balapan $i" 1)
+  bayar380 "$P380" > "$D380/1" & bayar380 "$P380" > "$D380/2" & wait
+  if [ "$(jq -sc '[([.[]|select(.sale.id)]|length),([.[]|select(.sebab=="penjualan_kembar")]|length)]' "$D380/1" "$D380/2")" = "[1,1]" ]; then BAIK380=$((BAIK380+1))
+  else echo "    putaran $i: $(head -c 160 "$D380/1") | $(head -c 160 "$D380/2")"; fi
+done
+cek "§380 dua kunci tepat bersamaan, 6 kali → selalu satu nota dan satu ditahan" "V == 6" "$BAIK380"
+rm -rf "$D380"
+
+# Aplikasi yang kuncinya baru di tiap tekanan tak bisa menegaskan apa pun; ia tak boleh terkunci.
+P380=$(pesan380 "Tamu 380 e" 1); H380=""
+for i in 1 2 3 4 5; do H380="$H380$(bayar380 "$P380" | jq -r 'if .sale.id then "Y" elif .sebab=="penjualan_kembar" then "-" else "?" end')"; done
+cek "§380 kunci baru di tiap tekanan → ditahan paling banyak tiga kali" "V == 1" "$(sama379 "$H380" "Y---Y")"
+
+# Antrean offline: yang sempat ditahan bukan penolakan yang diputar ulang.
+sync380() { # <client_ref> → status dan kodenya
+  api "$REISS105" POST /sync "$(jq -nc --arg r "$1" --arg w "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" --argjson p "$P380" \
+    '{device_id:"dev380",commands:[{client_ref:$r,tipe:"penjualan",waktu:$w,payload:$p}]}')" | jq -r '.hasil[0]|"\(.status) \(.kode)"'
+}
+P380=$(pesan380 "Tamu 380 f" 1); K380=$(uuid372); bayar380 "$P380" > /dev/null
+cek "§380 premis: kunci yang akan jatuh ke antrean sedang ditahan" "V == 400" "$(kode380 "$P380" "$K380")"
+cek "§380 …tekanan berikutnya lewat /sync → tercatat" "V == 1" "$(sama379 "$(sync380 "$K380")" "ok 201")"
+cek "§380 …dikirim ulang → sudah_ada" "V == 1" "$(sama379 "$(sync380 "$K380")" "sudah_ada 201")"
+cek "§380 transaksi offline yang sama persis → tak pernah ditahan" "V == 1" "$(sama379 "$(sync380 "$(uuid372)")" "ok 201")"
+
+# Yang tidak berubah.
+cek "§380 kiriman tanpa client_ref → 201 seperti dulu" "V == 201" "$(status_code_body "$REISS105" POST /penjualan "$P380")"
+SISA372=""; bill378; kode380 "$(bayar379 "$B378" . '[]')" > /dev/null; bill378
+cek "§380 dua bill berisi sama dibayar berurutan → dua-duanya tercatat" "V == 201" "$(kode380 "$(bayar379 "$B378" . '[]')")"
 
 echo "── §373 audit ronde 2: sisa keamanan ──"
 # Login GAGAL dihitung per AKUN lintas IP: 30 salah/jam → akun ditahan, bahkan

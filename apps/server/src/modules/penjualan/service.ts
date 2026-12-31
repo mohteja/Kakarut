@@ -21,6 +21,7 @@ import {
   type SaleItemInput,
   type SebabPenjualanGagal,
 } from "@kakarut/shared";
+import { type JejakTahan, tahanKembar } from "./kembar";
 import { cadanganOpenBill, gerbangBerlaku, pesanStokKurang } from "./stok-keranjang";
 import { db, type Tx } from "../../db/client";
 import {
@@ -165,6 +166,12 @@ export interface CreateSaleParams {
    * lagi.
    */
   transaksiSusulan?: boolean;
+  /**
+   * Tahan dulu bila pesanan yang sama persis baru saja dibayar (`kembar.ts`).
+   * `jejak` = penahanan sebelumnya untuk kiriman yang sama. Hanya jalur online
+   * yang mengisinya.
+   */
+  tahanKembar?: { jejak: JejakTahan | null };
   items: SaleItemInput[];
 }
 
@@ -176,6 +183,7 @@ export interface CreateSaleParams {
 export async function createSale(params: CreateSaleParams) {
   return db.transaction(async (tx) => {
     const nota = await siapkanPenjualan(tx, params);
+    if (params.tahanKembar) await tahanKembar(tx, nota, params.tahanKembar.jejak);
     return simpanPenjualan(tx, { companyId: params.companyId, openBillId: params.openBillId, pembayaran: params.pembayaran }, nota);
   });
 }

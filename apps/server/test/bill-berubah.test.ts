@@ -417,10 +417,12 @@ describe("simpanan yang jawabannya hilang ternyata tersimpan", () => {
   const SESUDAH = kasus("naik", "naik menu baru", "hapus menu baru", "menu lain", "catatan");
   const DAPUR: (Status | null)[] = [null, "selesai", "batal"];
 
-  it(`${DAPUR.length} × ${DIKIRIM.length} × ${DI_SANA.length} × ${SESUDAH.length} gabungan`, () => {
+  // Satu tes per keadaan dapur, bukan satu untuk semuanya: 24.576 gabungan makan
+  // 2–4 detik di CI, terlalu dekat dengan batas 5 detik per tes.
+  it.each(DAPUR)(`dapur %s: ${DIKIRIM.length} × ${DI_SANA.length} × ${SESUDAH.length} gabungan`, (dapur) => {
     const jumlah = (xs: { qty: number }[]) => xs.reduce((a, x) => a + x.qty, 0);
     const diMenu = (b: OpenBillDetail, menu: string) => jumlah(b.items.filter((x) => x.menu_id === menu));
-    for (const dapur of DAPUR) for (const kirim of DIKIRIM) for (const sana of DI_SANA) for (const lalu of SESUDAH) {
+    for (const kirim of DIKIRIM) for (const sana of DI_SANA) for (const lalu of SESUDAH) {
       const nama = JSON.stringify([dapur, [...kirim], [...sana], [...lalu]]);
       let terkirim = layarDari(AWAL);
       if (kirim.has("naik")) terkirim = naik(terkirim, "a");
