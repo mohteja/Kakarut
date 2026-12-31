@@ -7,6 +7,13 @@ try {
   /* .env opsional */
 }
 
+/**
+ * Password super admin bila `SEED_SUPERADMIN_PASSWORD` tak diisi. Terbaca siapa
+ * pun yang memegang kode ini, jadi hanya sah untuk pengembangan. Diekspor supaya
+ * pemeriksa setelan membandingkan dengan nilai yang SAMA, bukan salinannya.
+ */
+export const PASSWORD_SUPERADMIN_BAWAAN = "SuperAdmin123!";
+
 const EnvSchema = z.object({
   DATABASE_URL: z
     .string()
@@ -190,7 +197,7 @@ const EnvSchema = z.object({
   ZATCA_ENCRYPTION_KEY: z.string().optional(),
 
   SEED_SUPERADMIN_EMAIL: z.string().default("superadmin@kakarut.id"),
-  SEED_SUPERADMIN_PASSWORD: z.string().default("SuperAdmin123!"),
+  SEED_SUPERADMIN_PASSWORD: z.string().default(PASSWORD_SUPERADMIN_BAWAAN),
   SEED_OWNER_EMAIL: z.string().default("terahokiindonesia@gmail.com"),
   SEED_OWNER_PASSWORD: z.string().default("Basooopa123!"),
   SEED_KASIR_EMAIL: z.string().default("kasir@basooopa.id"),

@@ -3,7 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { TemuanSetelanDto } from "@kakarut/shared";
 import { db } from "../db/client";
 import { users } from "../db/schema";
-import { env, r2Configured } from "../config/env";
+import { env, PASSWORD_SUPERADMIN_BAWAAN, r2Configured } from "../config/env";
 import { getStorage } from "../modules/upload/storage";
 import { getCadanganStorage } from "../modules/upload/backup-storage";
 import { getSmtpRow, keadaanEmail, penyediaEmail, type KeadaanEmail } from "../modules/mail/service";
@@ -24,7 +24,6 @@ import { pengamatanProxy, type PengamatanProxy } from "./pengamatan-proxy";
  * ada di tempat orang benar-benar melihatnya.
  */
 
-const KODE_DEFAULT_SUPERADMIN = "SuperAdmin123!";
 
 /**
  * CADANGAN SEEMBER DENGAN UNGGAHAN PUBLIK — vonisnya, dipisah sebagai fungsi
@@ -202,15 +201,66 @@ export function temuanEmailGagal(keadaan: KeadaanEmail | null): TemuanSetelanDto
   };
 }
 
-/** Super admin aktif yang passwordnya masih sama dengan `SEED_SUPERADMIN_PASSWORD`. */
-async function superAdminBerpasswordBawaan(): Promise<string[]> {
-  const baris = await db
+/**
+ * PASSWORD SUPER ADMIN MASIH BAWAAN — vonisnya, dipisah dari pembacaan database
+ * supaya truth-table-nya bisa diuji tanpa menyalakan server.
+ *
+ * Yang dibandingkan DUA nilai: yang tertulis di kode sumber, dan
+ * `SEED_SUPERADMIN_PASSWORD` yang sedang terpasang. Dulu hanya yang kedua, dan
+ * itu buta pada urutan yang paling wajar: akunnya lahir dengan nilai dari kode,
+ * lalu env-nya diganti dan orang mengira passwordnya ikut berganti. Env itu
+ * hanya dibaca SEKALI, saat akunnya dibuat, jadi panelnya bersih persis sesudah
+ * orang merasa sudah membereskannya.
+ */
+export async function temuanPasswordSuperAdmin(
+  akun: { email: string; hash: string }[],
+  nilaiEnv: string,
+): Promise<TemuanSetelanDto | null> {
+  const bawaan: { email: string; asal: "kode" | "env" }[] = [];
+  for (const { email, hash } of akun) {
+    if (await bcrypt.compare(PASSWORD_SUPERADMIN_BAWAAN, hash)) bawaan.push({ email, asal: "kode" });
+    else if (await bcrypt.compare(nilaiEnv, hash)) bawaan.push({ email, asal: "env" });
+  }
+  if (bawaan.length === 0) return null;
+
+  const emailDari = (asal: "kode" | "env") =>
+    bawaan.filter((b) => b.asal === asal).map((b) => b.email).join(", ");
+  const dariKode = emailDari("kode");
+  const dariEnv = emailDari("env");
+  const rincian: string[] = [];
+  if (dariKode) {
+    rincian.push(
+      `${dariKode} memakai password bawaan yang tertulis di kode sumber — ` +
+        "siapa pun yang pernah melihat kodenya mengetahuinya.",
+    );
+    if (nilaiEnv !== PASSWORD_SUPERADMIN_BAWAAN) {
+      rincian.push(
+        "SEED_SUPERADMIN_PASSWORD di server sudah berbeda, tetapi itu tidak mengganti " +
+          "password akun yang sudah ada: nilainya hanya dibaca saat akun pertama dibuat.",
+      );
+    }
+  }
+  if (dariEnv) {
+    rincian.push(
+      `${dariEnv} masih memakai SEED_SUPERADMIN_PASSWORD dari setelan server, ` +
+        "jadi passwordnya terbaca siapa pun yang bisa membuka konfigurasi deploy.",
+    );
+  }
+  return {
+    kode: "superadmin_password_bawaan",
+    tingkat: "kritis",
+    judul: `Password super admin masih bawaan (${bawaan.length} akun)`,
+    rincian: `${rincian.join(" ")} Akun ini bisa mengunduh seluruh cadangan database.`,
+    tindakan: "Masuk sebagai super admin, lalu ganti di menu Ganti Password.",
+  };
+}
+
+/** Email dan hash password tiap super admin yang masih bisa masuk. */
+function superAdminAktif(): Promise<{ email: string; hash: string }[]> {
+  return db
     .select({ email: users.email, hash: users.passwordHash })
     .from(users)
     .where(and(eq(users.isSuperAdmin, true), eq(users.isActive, true), isNull(users.deletedAt)));
-  // bcrypt sengaja lambat (~100 ms/perbandingan). Jumlah super admin selalu
-  // segelintir, dan pemeriksaan ini tidak berada di jalur permintaan panas.
-  return baris.filter((b) => bcrypt.compareSync(env.SEED_SUPERADMIN_PASSWORD, b.hash)).map((b) => b.email);
 }
 
 export async function periksaSetelan(): Promise<TemuanSetelanDto[]> {
@@ -225,22 +275,10 @@ export async function periksaSetelan(): Promise<TemuanSetelanDto[]> {
    * Yang tersisa: akun yang bisa mengunduh SELURUH database, dengan password
    * yang tertulis di `config/env.ts`.
    */
-  const bawaan = await superAdminBerpasswordBawaan().catch(() => [] as string[]);
-  if (bawaan.length > 0) {
-    const dariRepo = env.SEED_SUPERADMIN_PASSWORD === KODE_DEFAULT_SUPERADMIN;
-    temuan.push({
-      kode: "superadmin_password_bawaan",
-      tingkat: "kritis",
-      judul: `Password super admin masih bawaan (${bawaan.length} akun)`,
-      rincian:
-        `${bawaan.join(", ")} masih memakai SEED_SUPERADMIN_PASSWORD. ` +
-        (dariRepo
-          ? "Nilainya adalah bawaan yang tertulis di kode sumber — siapa pun yang pernah melihat repo ini mengetahuinya. "
-          : "Nilainya berasal dari variabel lingkungan, jadi ia sama untuk siapa pun yang bisa membaca konfigurasi deploy. ") +
-        "Akun ini bisa mengunduh seluruh cadangan database.",
-      tindakan: "Masuk sebagai super admin, ganti password lewat menu akun.",
-    });
-  }
+  const bawaan = await superAdminAktif()
+    .then((akun) => temuanPasswordSuperAdmin(akun, env.SEED_SUPERADMIN_PASSWORD))
+    .catch(() => null);
+  if (bawaan) temuan.push(bawaan);
 
   /*
    * 2. KONFIGURASI R2 SETENGAH JALAN.

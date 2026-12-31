@@ -138,7 +138,7 @@ if (env.AUTO_MIGRATE) {
 // SEED_SUPERADMIN_EMAIL/PASSWORD. Kegagalan tak boleh menggagalkan boot.
 try {
   if (await pastikanSuperAdmin(db)) {
-    console.log(`Super admin dibuat otomatis: ${env.SEED_SUPERADMIN_EMAIL} (segera ganti password).`);
+    console.log(`Super admin dibuat otomatis: ${env.SEED_SUPERADMIN_EMAIL} (segera ganti di menu Ganti Password).`);
   }
 } catch (e) {
   console.warn("Gagal memastikan super admin:", e instanceof Error ? e.message : String(e));

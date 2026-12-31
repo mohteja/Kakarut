@@ -7,6 +7,7 @@ import type {
 import { Card, ErrorText, PageTitle, Spinner, SpinnerAtauGalat, btnPrimary } from "../../components/ui";
 import { TabelResponsif } from "../../components/TabelResponsif";
 import { api } from "../../lib/api";
+import { Link } from "react-router-dom";
 import { Ikon } from "../../components/Ikon";
 import { BanIcon, TriangleAlertIcon } from "lucide-react";
 
@@ -83,6 +84,11 @@ export function SistemPage() {
               </div>
               <div className="mt-1">{t.rincian}</div>
               <div className="mt-1 font-semibold">→ {t.tindakan}</div>
+              {t.kode === "superadmin_password_bawaan" && (
+                <Link to="/superadmin/password" className={`${btnPrimary} mt-2 inline-block`}>
+                  Ganti Password
+                </Link>
+              )}
             </div>
           ))}
         </div>

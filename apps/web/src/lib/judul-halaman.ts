@@ -139,6 +139,7 @@ export const JUDUL_RUTE: Record<string, string> = {
   "/superadmin/email": "Pengaturan Email",
   "/superadmin/email/riwayat": "Riwayat Kirim Email",
   "/superadmin/uat-login": "Tautan Login UAT",
+  "/superadmin/password": "Ganti Password",
 };
 
 /** Pola ber-parameter, dicoba HANYA setelah pencocokan persis gagal. */
