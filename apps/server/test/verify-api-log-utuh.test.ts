@@ -161,8 +161,11 @@ export function bedahSkrip(src: string) {
 export function panggilanTerlaluDini(src: string): string[] {
   const { def, badan, atas } = bedahSkrip(src);
   const nama = [...def.keys()];
+  // `includes` lebih dulu: polanya memuat nama itu apa adanya, jadi baris yang tak
+  // menyebutnya tak mungkin cocok. Tanpa ini 5.000 baris × ratusan nama makan
+  // 3–5 detik di CI, dan sekali melewati batas 5 detiknya (2026-12-26).
   const dipanggil = (teks: string, kecuali?: string) =>
-    nama.filter((n) => n !== kecuali && polaPanggil(n).test(teks));
+    nama.filter((n) => n !== kecuali && teks.includes(n) && polaPanggil(n).test(teks));
   const anak = new Map<string, string[]>();
   for (const [n, b] of badan) anak.set(n, dipanggil(b.join("\n"), n));
   const jangkau = (n: string, sudah = new Set<string>()): Set<string> => {

@@ -1130,6 +1130,12 @@ export function KasirPage() {
       queryClient.invalidateQueries({ queryKey: ["meja-status"] });
     },
   });
+  /**
+   * Galatnya milik pesanan yang ditolak itu. "Pesanan yang sama persis sudah
+   * dibayar" menyuruh kasir mengosongkan keranjangnya, dan tamu berikutnya tak
+   * boleh disambut kalimat yang sama.
+   */
+  const galatBayar = masihPesanan(refPembayaran.current, tandaPesanan) ? bayar.error : null;
 
   // Kosongkan seluruh state transaksi (dipakai setelah bayar / simpan bill).
   function resetTransaksi() {
@@ -2887,7 +2893,7 @@ export function KasirPage() {
                 </div>
               ) : (
                 <>
-                  <ErrorText error={bayar.error} />
+                  <ErrorText error={galatBayar} />
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     {/* Kembali ke resume, BUKAN menutup modal — pesanan masih
                         bisa dikoreksi tanpa kehilangan konteks pembayaran. */}

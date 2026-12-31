@@ -2603,6 +2603,14 @@ export type SebabPenjualanGagal =
    * klien yang mengirim `open_bill_sidik`.
    */
   | "bill_berubah"
+  /**
+   * Pesanan yang sama persis (kasir, meja, tamu, isi) baru saja dibayar dengan
+   * `client_ref` lain. Yang ini TIDAK tercatat, tetapi ditahan, bukan ditolak:
+   * tampilkan pesannya, biarkan lembar bayarnya terbuka, dan kirim lagi dengan
+   * `client_ref` yang SAMA bila kasir menekan tombolnya sekali lagi. Berbeda dari
+   * sebab lain di sini, kodenya **400**. Tak pernah muncul di `/api/sync`.
+   */
+  | "penjualan_kembar"
   | "kasir_belum_dibuka"
   | "shift_tidak_cocok";
 
