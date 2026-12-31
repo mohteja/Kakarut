@@ -15,6 +15,8 @@ export const KASIR_EMAIL = process.env.E2E_KASIR_EMAIL ?? "kasir@basooopa.id";
 export const KASIR_PASS = process.env.E2E_KASIR_PASS ?? "Kasir123!";
 export const OWNER_EMAIL = process.env.E2E_OWNER_EMAIL ?? "terahokiindonesia@gmail.com";
 export const OWNER_PASS = process.env.E2E_OWNER_PASS ?? "Basooopa123!";
+export const SA_EMAIL = process.env.E2E_SA_EMAIL ?? "superadmin@kakarut.id";
+export const SA_PASS = process.env.E2E_SA_PASS ?? "SuperAdmin123!";
 
 /**
  * Tempat `globalSetup` menaruh sesi yang sudah dibeli sekali untuk seluruh

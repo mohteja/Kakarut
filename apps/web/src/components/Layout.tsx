@@ -34,6 +34,7 @@ import {
   IdCard,
   Link2,
   ListChecks,
+  Lock,
   LogOut,
   Mail,
   MapPin,
@@ -624,6 +625,10 @@ export function Layout() {
                 className={({ isActive }) => `${linkClass({ isActive })} ml-4 text-sm`}
               >
                 ↳ Riwayat kirim email
+              </NavLink>
+              <NavLink to="/superadmin/password" className={linkClass}>
+                <Ikon i={Lock} />
+                Ganti Password
               </NavLink>
             </>
           ) : role === "finance" ? (

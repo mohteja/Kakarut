@@ -26,6 +26,7 @@ import {
 import { absensiRoutes } from "./modules/absensi/routes";
 import { jadwalKerjaRoutes } from "./modules/jadwal-kerja/routes";
 import { catatGalat } from "./lib/error-log";
+import { adminAkunRoutes } from "./modules/admin-akun/routes";
 import { adminErrorLogRoutes } from "./modules/admin-error-log/routes";
 import { adminSystemRoutes } from "./modules/admin-system/routes";
 import { uatLoginAdminRoutes } from "./modules/uat-login/routes";
@@ -165,6 +166,7 @@ export function createApp() {
     .route("/onboarding", onboardingRoutes)
     // Platform super-admin
     .use("/admin/*", requireAuth, requireSuperAdmin)
+    .route("/admin/akun", adminAkunRoutes)
     .route("/admin/tenants", adminTenantsRoutes)
     .route("/admin/sistem", adminSystemRoutes)
     .route("/admin/error-log", adminErrorLogRoutes)

@@ -141,9 +141,15 @@ test("hapus akun: tombol merah baru menyala setelah email akun DIKETIK", async (
   await kotakEmail.fill("orang.lain@contoh.id");
   await expect(page.getByText("Email belum sama dengan email akun ini.")).toBeVisible();
   await expect(tombol).toBeDisabled();
-  // Email akun (huruf besar tak masalah) → menyala → terhapus → kembali ke login.
+  // Email akun (huruf besar tak masalah) → menyala.
   await kotakEmail.fill(email.toUpperCase());
   await expect(tombol).toBeEnabled();
+  // Password salah: dikatakan di dialognya, dan orangnya tidak dikeluarkan.
+  await page.getByPlaceholder("Password Anda").fill("salah-ketik");
+  await tombol.click();
+  await expect(page.getByText("Password salah", { exact: true })).toBeVisible();
+  // Yang benar → terhapus → kembali ke login.
+  await page.getByPlaceholder("Password Anda").fill(PASS);
   await tombol.click();
   await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
 

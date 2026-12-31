@@ -1,7 +1,9 @@
+import bcrypt from "bcryptjs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { cadanganSeemberPublik, nilaiProxy } from "../src/lib/pemeriksaan-setelan";
+import { PASSWORD_SUPERADMIN_BAWAAN } from "../src/config/env";
+import { cadanganSeemberPublik, nilaiProxy, temuanPasswordSuperAdmin } from "../src/lib/pemeriksaan-setelan";
 import { amatiProxy, pengamatanProxy, resetPengamatanProxy } from "../src/lib/pengamatan-proxy";
 
 /**
@@ -190,6 +192,62 @@ describe("cadanganSeemberPublik: cadangan yang menumpang bucket publik", () => {
     expect(sumber).toContain("cadanganSeemberPublik({");
     expect(sumber).toContain('kode: "cadangan_seember_publik"');
     expect(sumber).toContain('tingkat: "kritis"');
+  });
+});
+
+describe("temuanPasswordSuperAdmin: password yang sudah diketahui orang lain", () => {
+  // Biaya bcrypt 4: yang diuji vonisnya, bukan lambatnya hash.
+  const akun = (password: string, email = "sa@contoh.id") => ({ email, hash: bcrypt.hashSync(password, 4) });
+  const ENV_BARU = "nilai-env-yang-sudah-diganti";
+
+  it("INTI: env sudah diganti, akunnya masih memakai nilai dari kode → tetap menuduh", async () => {
+    // Urutan yang dulu lolos: akunnya lahir dengan nilai bawaan, lalu env-nya
+    // diganti. Pemeriksa yang hanya membandingkan dengan env menjawab "bersih".
+    const t = await temuanPasswordSuperAdmin([akun(PASSWORD_SUPERADMIN_BAWAAN)], ENV_BARU);
+    expect(t?.kode).toBe("superadmin_password_bawaan");
+    expect(t?.tingkat).toBe("kritis");
+    expect(t?.rincian).toContain("kode sumber");
+    // Tanpa kalimat ini orang akan mengganti env-nya sekali lagi.
+    expect(t?.rincian).toContain("tidak mengganti password akun yang sudah ada");
+  });
+
+  it("env tak diisi (nilainya sama dengan kode) → menuduh, tanpa menyebut env yang berbeda", async () => {
+    const t = await temuanPasswordSuperAdmin([akun(PASSWORD_SUPERADMIN_BAWAAN)], PASSWORD_SUPERADMIN_BAWAAN);
+    expect(t?.rincian).toContain("kode sumber");
+    expect(t?.rincian).not.toContain("sudah berbeda");
+  });
+
+  it("akunnya memakai nilai env → menuduh konfigurasi deploy, bukan kode sumber", async () => {
+    const t = await temuanPasswordSuperAdmin([akun(ENV_BARU)], ENV_BARU);
+    expect(t?.rincian).toContain("konfigurasi deploy");
+    expect(t?.rincian).not.toContain("kode sumber");
+  });
+
+  it("dua akun dengan sebab berbeda → satu temuan yang menyebut keduanya", async () => {
+    // Panel memakai `kode` sebagai kunci, jadi dua temuan berkode sama saling menimpa.
+    const t = await temuanPasswordSuperAdmin(
+      [akun(PASSWORD_SUPERADMIN_BAWAAN, "satu@contoh.id"), akun(ENV_BARU, "dua@contoh.id"), akun("sandi-pribadi", "tiga@contoh.id")],
+      ENV_BARU,
+    );
+    expect(t?.judul).toContain("(2 akun)");
+    expect(t?.rincian).toContain("satu@contoh.id memakai password bawaan");
+    expect(t?.rincian).toContain("dua@contoh.id masih memakai SEED_SUPERADMIN_PASSWORD");
+    expect(t?.rincian).not.toContain("tiga@contoh.id");
+  });
+
+  it("DIAM sesudah passwordnya diganti pemiliknya sendiri", async () => {
+    expect(await temuanPasswordSuperAdmin([akun("sandi-pribadi")], ENV_BARU)).toBeNull();
+    expect(await temuanPasswordSuperAdmin([akun("sandi-pribadi")], PASSWORD_SUPERADMIN_BAWAAN)).toBeNull();
+    expect(await temuanPasswordSuperAdmin([], ENV_BARU)).toBeNull();
+  });
+
+  it("tak pernah menuliskan passwordnya di temuan (ia juga masuk log server)", async () => {
+    for (const nilaiEnv of [ENV_BARU, PASSWORD_SUPERADMIN_BAWAAN]) {
+      const t = await temuanPasswordSuperAdmin([akun(PASSWORD_SUPERADMIN_BAWAAN), akun(nilaiEnv)], nilaiEnv);
+      const teks = JSON.stringify(t);
+      expect(teks).not.toContain(PASSWORD_SUPERADMIN_BAWAAN);
+      expect(teks).not.toContain(ENV_BARU);
+    }
   });
 });
 

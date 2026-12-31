@@ -133,15 +133,7 @@ export const pengaturanStatis = new Hono<AppEnv>()
         companyId = auth.company_id!,
         branchId = await resolveBranchId(c),
         v = c.req.valid("json");
-      try {
-        await verifikasiPassword(auth.sub, v.password);
-      } catch (e) {
-        if (e instanceof HTTPException && e.status === 401)
-          throw new HTTPException(403, {
-            message: "Password owner tidak cocok.",
-          });
-        throw e;
-      }
+      await verifikasiPassword(auth.sub, v.password, "Password owner tidak cocok.");
       const [owner] = await db
         .select({ email: users.email, terverifikasi: users.emailVerifiedAt })
         .from(users)

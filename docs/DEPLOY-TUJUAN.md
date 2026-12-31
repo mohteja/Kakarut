@@ -48,6 +48,11 @@ Compose yang dipakai **sama** (`docker-compose.yml`). Yang berbeda:
 | `LABEL_LINGKUNGAN` | **kosong** | **kosong** | `STAGING` |
 | `SEED_SUPERADMIN_PASSWORD` dkk. | sudah diganti | wajib diganti | wajib diganti |
 
+`SEED_SUPERADMIN_PASSWORD` hanya dibaca sekali, saat akun super admin pertama
+dibuat. Mengubahnya sesudah itu **tidak** mengganti password akun yang sudah
+ada: masuk sebagai super admin, lalu ganti di menu **Ganti Password**. Selama
+passwordnya masih bawaan, halaman Sistem & Migrasi menampilkan peringatan merah.
+
 Aturan yang tak boleh dilanggar:
 
 1. **Rahasia tak pernah disalin antar-tujuan.** Kunci enkripsi yang sama di dua

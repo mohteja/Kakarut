@@ -2,13 +2,13 @@ import { tolakTamu } from "../../lib/tamu";
 import bcrypt from "bcryptjs";
 import type { ProfilDto } from "@kakarut/shared";
 import { zValidator } from "../../lib/validator";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../../db/client";
 import { branches, fakturLogs, memberships, users } from "../../db/schema";
 import { verifikasiPassword, type AppEnv } from "../../middleware/auth";
-import { buatSesi } from "../auth/session";
+import { GantiPasswordBody, gantiPasswordSendiri } from "./ganti-password";
 import { HTTPException } from "hono/http-exception";
 import { POLA_PIN_REFUND } from "../../lib/pin-refund";
 import type { SlipGajiSayaRow } from "@kakarut/shared";
@@ -21,11 +21,6 @@ const PinBody = z
     password: z.string(),
   })
   .strict();
-
-const GantiPasswordBody = z.object({
-  password_lama: z.string(),
-  password_baru: z.string().min(8, "password baru minimal 8 karakter"),
-}).strict();
 
 /**
  * Profil akun SENDIRI — dapat diakses semua peran (termasuk kasir): identitas,
@@ -134,20 +129,6 @@ export const profilRoutes = new Hono<AppEnv>()
   .post("/password", tolakTamu, zValidator("json", GantiPasswordBody), async (c) => {
     const auth = c.get("auth");
     const body = c.req.valid("json");
-    await verifikasiPassword(auth.sub, body.password_lama);
-    // Naikkan token_version → semua token lama (perangkat/tab lain, atau token
-    // yang bocor) langsung batal. Kembalikan baris terbaru untuk re-issue sesi.
-    const [updated] = await db
-      .update(users)
-      .set({
-        passwordHash: bcrypt.hashSync(body.password_baru, 10),
-        tokenVersion: sql`${users.tokenVersion} + 1`,
-      })
-      .where(eq(users.id, auth.sub))
-      .returning();
-    // Re-issue sesi untuk TAB INI (token baru berversi terbaru) agar user yang
-    // baru mengganti password tidak ikut ter-logout. Pertahankan perusahaan
-    // aktif saat ini (penting untuk akun multi-perusahaan).
-    const sesi = await buatSesi(updated, auth.company_id ?? undefined);
+    const sesi = await gantiPasswordSendiri(auth, body);
     return c.json({ ok: true, ...sesi });
   });

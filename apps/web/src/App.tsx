@@ -100,6 +100,9 @@ const BackupPage = lazy(() => import("./pages/superadmin/BackupPage").then((m) =
 const ErrorLogPage = lazy(() => import("./pages/superadmin/ErrorLogPage").then((m) => ({ default: m.ErrorLogPage })));
 const TenantsPage = lazy(() => import("./pages/superadmin/TenantsPage").then((m) => ({ default: m.TenantsPage })));
 const UatLoginPage = lazy(() => import("./pages/superadmin/UatLoginPage").then((m) => ({ default: m.UatLoginPage })));
+const GantiPasswordPage = lazy(() =>
+  import("./pages/superadmin/GantiPasswordPage").then((m) => ({ default: m.GantiPasswordPage })),
+);
 const PeriodeGajiPage = lazy(() => import("./pages/gaji/PeriodeGajiPage").then((m) => ({ default: m.PeriodeGajiPage })));
 const DetailPeriodeGajiPage = lazy(() =>
   import("./pages/gaji/DetailPeriodeGajiPage").then((m) => ({ default: m.DetailPeriodeGajiPage })),
@@ -296,6 +299,7 @@ export default function App() {
               <Route path="/superadmin/error-log" element={<ErrorLogPage />} />
               <Route path="/superadmin/email" element={<SmtpPage />} />
               <Route path="/superadmin/email/riwayat" element={<RiwayatEmailPage />} />
+              <Route path="/superadmin/password" element={<GantiPasswordPage />} />
             </>
           )}
           {!isSuperAdmin && (

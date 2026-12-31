@@ -62,6 +62,9 @@ set base URL ke `https://<host-produksi>` lalu tambahkan path (mis.
   ulang. Klien: perlakukan SEMUA 401 di luar `/auth/login` sama — hapus sesi,
   ke layar login, dan **katakan sebabnya** kepada pengguna (web memakai
   `/login?sesi=berakhir`); jangan diam-diam.
+- **Password yang diminta ulang di dalam sesi** (ganti password, PIN refund,
+  hapus akun, ubah faktur, QRIS statis) **dan ternyata salah dijawab 403**,
+  bukan 401: sesinya masih hidup, jadi tampilkan `error`-nya di layar itu juga.
 - **Tidak ada cookie / CSRF** — auth murni via Bearer token. Simpan token di
   secure storage aplikasi.
 
@@ -257,7 +260,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 - `POST /api/onboarding/perusahaan` — req: **`BuatPerusahaanBody`** = `{ nama (1..80), jenis_usaha (kode `JENIS_USAHA`), alamat (5..300), telepon (8–15 angka, boleh `+`/spasi/-), timezone? (`Asia/Jakarta` | `Asia/Makassar` | `Asia/Jayapura`, bawaan `Asia/Jakarta`) }` — `.strict()` — res: **201** sesi baru (jadi owner perusahaan baru; `company.timezone` = zona yang dipilih), atau **200** sesi untuk usaha yang SUDAH ada bila akunnya sudah punya usaha aktif sendiri sedangkan token pengirimnya masih tanpa perusahaan (kiriman ulang sesudah balasan pertama hilang; isian kedua diabaikan) — error: **400** isian kurang/tak sah (kalimat menyebut isiannya, mis. `alamat: wajib diisi`), **403** super-admin. **BERUBAH 2026-10-26:** dulu cukup `{ nama }`; klien lama kini menerima 400. Alamat & telepon ikut ditulis ke cabang "Pusat". **Zona waktu hanya bisa dipilih di sini** — `PATCH /company` tak menerimanya; klien wajib menampilkan tanggal/jam di zona `company.timezone` dari sesi, bukan zona perangkat. Pilihan & aturan: `packages/shared/src/profil-usaha.ts`.
 - `POST /api/onboarding/undangan/:id/terima` — res: sesi baru (bergabung ke perusahaan) — error: **404** bukan untuk email ini, **400** undangan tak berlaku
 - `POST /api/onboarding/undangan/:id/tolak` — res: `{ ok }` — error: **404**
-- `DELETE /api/onboarding/akun` — req: `{ password, email }` — SOFT delete akun sendiri — **`email` = email akun ini diketik ulang** (trim, tak peka huruf besar; wajib sejak 2026-10-26 — klien lama yang hanya mengirim `password` menerima 400) — res: `{ ok }` — error: **400** `"Email yang diketik tidak sama dengan email akun ini — akun tidak dihapus"` (diperiksa SEBELUM password), **401** password salah, **400** owner terakhir sebuah perusahaan (harus serahkan/hapus perusahaan dulu)
+- `DELETE /api/onboarding/akun` — req: `{ password, email }` — SOFT delete akun sendiri — **`email` = email akun ini diketik ulang** (trim, tak peka huruf besar; wajib sejak 2026-10-26 — klien lama yang hanya mengirim `password` menerima 400) — res: `{ ok }` — error: **400** `"Email yang diketik tidak sama dengan email akun ini — akun tidak dihapus"` (diperiksa SEBELUM password), **403** password salah, **400** owner terakhir sebuah perusahaan (harus serahkan/hapus perusahaan dulu)
 
 ---
 
@@ -267,6 +270,10 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
 - `POST /api/admin/tenants` — req: `{ nama: string, slug?: string (regex ^[a-z0-9-]+$), cabang_nama: string = "Pusat", owner_nama: string, owner_email: string (lowercase), owner_password: string (min 8), plan: string = "lite" }` — res: **201** `{ company, branch, owner: {id,email} }` — error: **409** slug/email dipakai
 - `GET /api/admin/tenants/:id` — res: `{ company, cabang: [...], anggota: [{user_id,nama,email,role}] }` — error: **404**
 - `PATCH /api/admin/tenants/:id` — req: `{ nama?, plan?, plan_expires_at?: string(datetime)|null, is_active?: boolean }` — res: row company terupdate — error: **404**
+
+## `/api/admin/akun` — Akun super admin sendiri (`modules/admin-akun/routes.ts`) — [super-admin]
+
+- `POST /api/admin/akun/password` — req & res sama persis dengan `POST /api/profil/password`, termasuk **token baru yang wajib disimpan klien**. Pintu Profil menuntut perusahaan, jadi super admin ditolak **403** di sana — error: **403** password lama salah, **400** password baru kurang dari 8 huruf, **429** lebih dari 10 percobaan per 5 menit
 
 ## `/api/admin/sistem` — Panel sistem platform (`modules/admin-system/routes.ts`) — [super-admin]
 
@@ -782,7 +789,7 @@ jalan untuk root koleksi `/prefix`, jadi mencakup **semua** endpoint di modul):
   - **Cabang diambil dari TOKEN, bukan `?branch_id=`.** Untuk role terikat cabang (`cashier`/`tim`) barisnya harus menyentuh cabangnya (`branch_id` ATAU `dari_branch_id` ATAU `asal_branch_id` — tanpa dua yang terakhir, faktur yang sudah dikirim hilang dari mata CK). Role terikat **tanpa** cabang di token tak melihat apa pun, bukan "semua cabang". Untuk owner/admin cabangnya tidak menyempit sama sekali: tautan tak boleh mati hanya karena pemilih cabang penerimanya sedang di tempat lain.
   - **Satu 404 untuk tiga sebab** — tak ada, bukan milik perusahaan ini, atau di luar jangkauan peran/cabang ini. Membedakannya berarti memberi tahu penebak URL bahwa fakturnya ADA, cuma bukan miliknya. `fakturId` yang bukan uuid juga **404** (bukan 400), supaya jawabannya tak membocorkan bentuk yang benar.
   - Kolom biaya tetap tunduk `bolehLihatBiaya` seperti di daftarnya.
-- `PATCH /api/{mod}/faktur/:key` — req `FakturEditBody`: `{ password: string (wajib), supplier_id?:uuid|null, no_faktur?|null (max60), catatan?|null, storage_location_id?:uuid|null, worker_id?:uuid|null, prod_date?: "YYYY-MM-DD" }` — res: `{ ok, jumlah_baris }` — error: **401** password salah, **400** supplier/storage invalid, **404**
+- `PATCH /api/{mod}/faktur/:key` — req `FakturEditBody`: `{ password: string (wajib), supplier_id?:uuid|null, no_faktur?|null (max60), catatan?|null, storage_location_id?:uuid|null, worker_id?:uuid|null, prod_date?: "YYYY-MM-DD" }` — res: `{ ok, jumlah_baris }` — error: **403** password salah, **400** supplier/storage invalid, **404**
 - `DELETE /api/{mod}/faktur/:key` — soft delete → Tempat Sampah (tanpa password) — res: `{ ok, jumlah_baris }` — error: **404**
 
 ## `/api/penerimaan` — Penerimaan barang di cabang (`modules/penerimaan/routes.ts`)
@@ -1641,11 +1648,11 @@ Laporan:
 ## `/api/profil` — Akun sendiri (`modules/profil/routes.ts`) — [any]
 
 - `GET /api/profil` — res: `ProfilDto` `{ nama, email, role, cabang, employee_code, pin_refund_diatur }`
-- `PUT /api/profil/pin` — **[owner/admin]** — req: `{ pin: string (tepat 6 angka), password: string }` — atur/ganti PIN refund (kasir wajib mengetikkan PIN owner/admin saat refund) — res: `{ ok }` — error: **401** password salah, **403** bukan owner/admin atau akun tamu (`sebab: "akun_tamu"`)
+- `PUT /api/profil/pin` — **[owner/admin]** — req: `{ pin: string (tepat 6 angka), password: string }` — atur/ganti PIN refund (kasir wajib mengetikkan PIN owner/admin saat refund) — res: `{ ok }` — error: **403** password salah, bukan owner/admin, atau akun tamu (`sebab: "akun_tamu"`)
 - `GET /api/profil/aktivitas` — res: `{ rows: [...] }` (log aktivitas faktur sendiri, maks 50)
 - `GET /api/profil/slip-gaji` — [any] res: `SlipGajiSayaRow[]` — slip MILIK SENDIRI, **hanya periode `final`/`dibayar`** (draft tak ditunjukkan), terbaru dulu
 - `GET /api/profil/slip-gaji/:id` — [any] res: `GajiSlipDetailDto` — **404** bila bukan milik pemegang token atau periodenya masih draft
-- `POST /api/profil/password` — req: `{ password_lama: string, password_baru: string (min 8) }` — res: **`{ ok: true, token, user, company, branch }`** (bentuk **sesi** yang sama seperti login) — error: **401** password lama salah. **PENTING:** ganti password menaikkan token_version → token LAMA (perangkat/tab lain) langsung jadi **401**. Endpoint ini **menerbitkan token baru** untuk tab/perangkat yang melakukan perubahan agar TIDAK ikut ter-logout — **klien WAJIB menyimpan `token` baru ini menggantikan yang lama**. Perusahaan aktif dipertahankan (penting untuk akun multi-perusahaan).
+- `POST /api/profil/password` — req: `{ password_lama: string, password_baru: string (min 8) }` — res: **`{ ok: true, token, user, company, branch }`** (bentuk **sesi** yang sama seperti login) — error: **403** password lama salah. **PENTING:** ganti password menaikkan token_version → token LAMA (perangkat/tab lain) langsung jadi **401**. Endpoint ini **menerbitkan token baru** untuk tab/perangkat yang melakukan perubahan agar TIDAK ikut ter-logout — **klien WAJIB menyimpan `token` baru ini menggantikan yang lama**. Perusahaan aktif dipertahankan (penting untuk akun multi-perusahaan).
 
 ## `/api/stok` — Stok & opname (`modules/stok/routes.ts`)
 
