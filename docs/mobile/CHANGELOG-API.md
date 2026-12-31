@@ -31,6 +31,8 @@ tanpa akses repo server.
 `POST /penjualan` tampil di lembar bayar, lembarnya tetap terbuka, dan tekanan
 berikutnya membawa `client_ref` yang sama.
 
+**Sudah di-merge ke production.** Tayang lewat merge PR mohteja/Kakarut#284 (`092ae3b1`).
+
 - Pesanan yang sama persis (kasir, meja, tamu, isi) dibayar lagi dalam 3 menit
   dengan `client_ref` lain → **400** `sebab: "penjualan_kembar"`, tanpa transaksi.
   Dulu 201: satu pembelian tercatat tiga kali dalam satu menit, karena lembar
