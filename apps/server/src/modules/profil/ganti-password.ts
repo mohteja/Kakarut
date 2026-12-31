@@ -23,7 +23,7 @@ export const GantiPasswordBody = z.object({
  *     satunya jalannya adalah "Lupa password" lewat email.
  */
 export async function gantiPasswordSendiri(auth: AuthUser, body: z.infer<typeof GantiPasswordBody>) {
-  await verifikasiPassword(auth.sub, body.password_lama);
+  await verifikasiPassword(auth.sub, body.password_lama, "Password sekarang salah");
   // Naikkan token_version → semua token lama (perangkat/tab lain, atau token
   // yang bocor) langsung batal. Kembalikan baris terbaru untuk re-issue sesi.
   const [updated] = await db

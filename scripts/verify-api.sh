@@ -876,8 +876,8 @@ cek "pembelian dikonfirmasi → saldo +10" "abs(V - 10) < 0.001" "$(python3 -c "
 cek "pembelian: dibuat_oleh terisi" "V == 1" \
   "$(api "$OWNER" GET "/pembelian?per_page=500" | jq --arg f "$FKID" '([.rows[] | select(.faktur_id==$f and (.dibuat_oleh|type)=="string")] | length>=1) | if . then 1 else 0 end')"
 
-# PATCH metadata: password salah → 401; benar → catatan & diubah_oleh terisi
-cek "PATCH faktur password salah → 401" "V == 401" \
+# PATCH metadata: password salah → 403; benar → catatan & diubah_oleh terisi
+cek "PATCH faktur password salah → 403" "V == 403" \
   "$(curl -s -o /dev/null -w '%{http_code}' -X PATCH "$BASE/api/pembelian/faktur/$FKID" -H "Authorization: Bearer $OWNER" -H 'Content-Type: application/json' -d '{"password":"salah","catatan":"x"}')"
 api "$OWNER" PATCH "/pembelian/faktur/$FKID" "{\"password\":\"$OWNER_PASS\",\"catatan\":\"faktur uji edit\"}" > /dev/null
 cek "PATCH metadata → catatan berubah + diubah_oleh" "V == 1" \
@@ -1812,7 +1812,7 @@ cek "profil owner: email & role benar" "V == 1" \
   "$(echo "$PRF48" | jq --arg e "$OWNER_EMAIL" '((.email == $e) and (.role == "owner") and ((.nama | length) > 0)) | if . then 1 else 0 end')"
 cek "profil owner: kode karyawan (QR absen) = 8 digit angka" "V == 1" \
   "$(echo "$PRF48" | jq '((.employee_code != null) and (.employee_code | test("^[0-9]{8}$"))) | if . then 1 else 0 end')"
-cek "ganti password: password lama salah → 401" "V == 401" \
+cek "ganti password: password lama salah → 403, bukan 401 (klien membaca 401 sebagai sesi berakhir)" "V == 403" \
   "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/profil/password" -H "Authorization: Bearer $OWNER" -H 'Content-Type: application/json' -d '{"password_lama":"salah-total","password_baru":"PasswordBaru1"}')"
 cek "ganti password: baru < 8 karakter → 400" "V == 400" \
   "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/profil/password" -H "Authorization: Bearer $OWNER" -H 'Content-Type: application/json' -d "{\"password_lama\":\"$OWNER_PASS\",\"password_baru\":\"abc\"}")"
@@ -4088,7 +4088,7 @@ cek "daftar ulang email yang dihapus → berhasil (kode verifikasi baru)" "V == 
   "$(echo "$REG3B" | jq '((.ok==true) and ((.dev_verify_kode|length)==6))|if . then 1 else 0 end')"
 VT3B=$(echo "$REG3B" | jq -r '.dev_verify_kode')
 TOK3B=$(api "" POST /auth/verify-email "{\"email\":\"hapus96@example.com\",\"kode\":\"$VT3B\"}" | jq -r .token)
-cek "hapus akun password salah → 401" "V == 401" \
+cek "hapus akun password salah → 403" "V == 403" \
   "$(status_code_body "$TOK3B" DELETE /onboarding/akun '{"password":"salahbanget","email":"hapus96@example.com"}')"
 # 6. Owner terakhir tak boleh hapus akun
 cek "hapus akun owner terakhir → 400" "V == 400" \
@@ -14145,7 +14145,7 @@ cek "PASANGAN: faktur yang bukan miliknya → 404" "V == 404" \
 # `/produksi`-nya belum pernah dilewati sekali pun.
 cek "ubah faktur produksi (password benar) dibalas 200" "V == 200" \
   "$(status_code_body "$OWNER" PATCH "/produksi/faktur/$FKP244" "{\"password\":\"$OWNER_PASS\",\"catatan\":\"disunting §244\"}")"
-cek "PASANGAN: password salah → 401/403, bukan 500" "V >= 401" \
+cek "PASANGAN: password salah → 403" "V == 403" \
   "$(status_code_body "$OWNER" PATCH "/produksi/faktur/$FKP244" '{"password":"salahXX123","catatan":"x"}')"
 
 # ── 9. POST /onboarding/undangan/:id/tolak ───────────────────────────────
@@ -19199,12 +19199,16 @@ cek "§322 kasir refund TANPA PIN → 403 pin_refund_wajib" "V == 1" \
   "$([ "$(sebab322 "$REISS105" POST "/penjualan/$SID322/refund" "{\"items\":[{\"sale_item_id\":\"$IT322\",\"qty\":1}]}")" = "403:pin_refund_wajib" ] && echo 1 || echo 0)"
 cek "§322 kasir refund PIN SALAH → 403 pin_refund_salah" "V == 1" \
   "$([ "$(sebab322 "$REISS105" POST "/penjualan/$SID322/refund" "{\"pin_owner\":\"000000\",\"items\":[{\"sale_item_id\":\"$IT322\",\"qty\":1}]}")" = "403:pin_refund_salah" ] && echo 1 || echo 0)"
-cek "§322 kasir refund dengan PIN owner → berhasil" "V == 1" \
+cek "§322 owner mengatur PIN dengan password salah → 403" "V == 403" \
+  "$(status_code_body "$OWNER" PUT /profil/pin '{"pin":"123123","password":"bukan-ini"}')"
+cek "§322 kasir refund dengan PIN owner → berhasil (PIN-nya tak ikut terganti)" "V == 1" \
   "$(api "$REISS105" POST "/penjualan/$SID322/refund" "{\"pin_owner\":\"$PIN_OWNER\",\"items\":[{\"sale_item_id\":\"$IT322\",\"qty\":1}]}" | jq '(.ok==true)|if . then 1 else 0 end')"
 cek "§322 PIN refund: profil owner menandai sudah diatur" "V == 1" \
   "$(api "$OWNER" GET /profil | jq '(.pin_refund_diatur==true)|if . then 1 else 0 end')"
+# Password-nya BENAR: password salah juga dijawab 403, jadi hanya dengan yang benar
+# penolakan ini membuktikan aturan perannya.
 cek "§322 kasir tak boleh mengatur PIN refund (403)" "V == 403" \
-  "$(status_code_body "$REISS105" PUT /profil/pin '{"pin":"123123","password":"x"}')"
+  "$(status_code_body "$REISS105" PUT /profil/pin "{\"pin\":\"123123\",\"password\":\"$KASIR_PASS\"}")"
 
 # ═══════════════════════════════════════════════════════════════════════════
 # §323 — LAPORAN UJI 31 OKT 2026, GELOMBANG 2: shift > 24 jam, no. referensi

@@ -134,6 +134,10 @@ const BELUM_TAYANG = new Set([
   // PARUH "belum di-merge" KOSONG LAGI sejak 2026-12-31 — penahan pembayaran
   // kembar tayang lewat merge PR #284 (`092ae3b1`); stempelnya dipasang pada commit
   // yang SAMA.
+  //
+  // BELUM DI-MERGE (2026-12-31): menunggu pemilik meminta rilis. Stempelnya
+  // dipasang DAN baris ini dihapus pada commit yang sama dengan merge-nya.
+  "## ⚪️ Password salah di dalam sesi: 403, bukan 401",
 ]);
 
 /** Dua bentuk stempel yang sah — baris mandiri (baru) dan blockquote (lama). */

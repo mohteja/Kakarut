@@ -13,14 +13,27 @@ import { branches, companies, memberships, tokenDicabut, users } from "../db/sch
 export type AppEnv = { Variables: { auth: AuthUser } };
 
 /**
- * Verifikasi password login akun (dipakai konfirmasi aksi merusak: hapus/edit
- * transaksi). Lempar 401 bila akun tak ada/nonaktif atau password salah.
+ * Memeriksa ulang password akun yang SUDAH masuk (ganti password, PIN refund,
+ * hapus akun, ubah faktur, QRIS statis).
+ *
+ * Password yang salah dijawab 403, bukan 401. Web dan aplikasi HP membaca tiap
+ * 401 di luar pintu login sebagai sesi berakhir, jadi sampai 2026-12-31 orang
+ * yang sekadar salah ketik dilempar ke halaman login. 401 disisakan untuk yang
+ * memang soal sesi: akunnya dihapus atau dinonaktifkan sesudah `requireAuth`
+ * lewat.
  */
-export async function verifikasiPassword(userId: string, password: string): Promise<void> {
-  if (!password) throw new HTTPException(401, { message: "Password wajib diisi" });
+export async function verifikasiPassword(
+  userId: string,
+  password: string,
+  pesanSalah = "Password salah",
+): Promise<void> {
+  if (!password) throw new HTTPException(400, { message: "Password wajib diisi" });
   const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash))) {
-    throw new HTTPException(401, { message: "Password salah" });
+  if (!user || !user.isActive) {
+    throw new HTTPException(401, { message: "Sesi tidak berlaku lagi — silakan masuk kembali" });
+  }
+  if (!(await bcrypt.compare(password, user.passwordHash))) {
+    throw new HTTPException(403, { message: pesanSalah });
   }
 }
 

@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { HTTPException } from "hono/http-exception";
 import { env } from "../../config/env";
 import { zValidator } from "../../lib/validator";
 import type { AppEnv } from "../../middleware/auth";
@@ -28,16 +27,7 @@ export const adminAkunRoutes = new Hono<AppEnv>().post(
   batasGantiPassword,
   zValidator("json", GantiPasswordBody),
   async (c) => {
-    try {
-      const sesi = await gantiPasswordSendiri(c.get("auth"), c.req.valid("json"));
-      return c.json({ ok: true, ...sesi });
-    } catch (e) {
-      // 401 di luar pintu login berarti "sesi berakhir" bagi web: orangnya
-      // dilempar ke halaman login. Salah ketik password bukan itu.
-      if (e instanceof HTTPException && e.status === 401) {
-        throw new HTTPException(403, { message: "Password sekarang salah" });
-      }
-      throw e;
-    }
+    const sesi = await gantiPasswordSendiri(c.get("auth"), c.req.valid("json"));
+    return c.json({ ok: true, ...sesi });
   },
 );

@@ -25,6 +25,19 @@ tanpa akses repo server.
 
 ---
 
+## ⚪️ Password salah di dalam sesi: 403, bukan 401
+
+⚪️ **INFO** — tidak menuntut perubahan kode; versi HP lama ikut tertolong.
+
+- Password yang diminta ulang di dalam sesi dan ternyata salah kini dijawab
+  **403**, dengan `error` yang bisa ditampilkan apa adanya: `POST /profil/password`,
+  `PUT /profil/pin`, `DELETE /onboarding/akun`, dan `PATCH /{mod}/faktur/:key`.
+- Dulu **401**, yang dibaca aplikasi sebagai sesi berakhir: orang yang salah
+  ketik password di Ganti Password atau Hapus Akun terlempar ke halaman login.
+- 401 di luar login kini hanya berarti sesinya memang tidak berlaku lagi.
+
+---
+
 ## 🟡 Pembayaran kembar ditahan: 400 `penjualan_kembar`
 
 🟡 **PERLU DICEK** — tak ada yang perlu diubah selama galat 400 dari

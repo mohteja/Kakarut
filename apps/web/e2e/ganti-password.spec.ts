@@ -11,6 +11,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { BASE, OWNER_EMAIL, OWNER_PASS, SA_EMAIL, SA_PASS, login, sesiApi } from "./util";
 
+const SANDI_LAMA = "SandiLama-1";
 const SANDI_BARU = "Sementara-e2e-ganti";
 const simpan = (page: Page) => page.getByRole("button", { name: "Simpan Password Baru" });
 
@@ -18,6 +19,17 @@ async function isi(page: Page, sekarang: string, baru: string, ulangi = baru) {
   await page.getByLabel("Password sekarang", { exact: true }).fill(sekarang);
   await page.getByLabel("Password baru", { exact: true }).fill(baru);
   await page.getByLabel("Ulangi password baru", { exact: true }).fill(ulangi);
+}
+
+async function karyawanBaru(request: APIRequestContext): Promise<string> {
+  const { token } = await sesiApi(request, OWNER_EMAIL, OWNER_PASS);
+  const email = `ganti.sandi.${Date.now() % 1_000_000}@contoh.id`;
+  const dibuat = await request.post(`${BASE}/api/karyawan`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { nama: "Karyawan Ganti Sandi", email, password: SANDI_LAMA, role: "admin" },
+  });
+  expect(dibuat.status(), "POST /karyawan").toBe(201);
+  return email;
 }
 
 /** Spec lain dan jalan berikutnya memakai password semula, jadi ia selalu dikembalikan. */
@@ -73,18 +85,11 @@ test.describe("super admin", () => {
 });
 
 test("karyawan mengganti password di Profil Saya, dan tab ini tetap masuk", async ({ page, request }) => {
-  const { token } = await sesiApi(request, OWNER_EMAIL, OWNER_PASS);
-  const email = `ganti.sandi.${Date.now() % 1_000_000}@contoh.id`;
-  const dibuat = await request.post(`${BASE}/api/karyawan`, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { nama: "Karyawan Ganti Sandi", email, password: "SandiLama-1", role: "admin" },
-  });
-  expect(dibuat.status(), "POST /karyawan").toBe(201);
-
-  await login(page, email, "SandiLama-1");
+  const email = await karyawanBaru(request);
+  await login(page, email, SANDI_LAMA);
   await expect(page).not.toHaveURL(/\/login/);
   await page.goto("/profil");
-  await isi(page, "SandiLama-1", SANDI_BARU);
+  await isi(page, SANDI_LAMA, SANDI_BARU);
   await simpan(page).click();
   await expect(page.getByText(/Password berhasil diganti/)).toBeVisible();
 
@@ -92,4 +97,25 @@ test("karyawan mengganti password di Profil Saya, dan tab ini tetap masuk", asyn
   // sesi barunya benar-benar tersimpan.
   await page.reload();
   await expect(page.getByRole("main").getByText(email)).toBeVisible();
+});
+
+test("salah ketik password di Profil Saya dijawab di tempat, bukan dilempar ke login", async ({ page, request }) => {
+  const email = await karyawanBaru(request);
+  await login(page, email, SANDI_LAMA);
+  await expect(page).not.toHaveURL(/\/login/);
+  await page.goto("/profil");
+
+  await isi(page, "salah-ketik", SANDI_BARU);
+  await simpan(page).click();
+  await expect(page.getByText("Password sekarang salah")).toBeVisible();
+
+  await page.getByLabel("PIN baru").fill("482915");
+  await page.getByPlaceholder("Password akun Anda").fill("salah-ketik");
+  await page.getByRole("button", { name: "Atur PIN" }).click();
+  await expect(page.getByText("Password salah", { exact: true })).toBeVisible();
+  // Yang sudah diketik tidak hilang: cukup password-nya yang dibetulkan.
+  await expect(page.getByLabel("PIN baru")).toHaveValue("482915");
+
+  await page.reload();
+  await expect(page.getByRole("main").getByText(email), "sesinya masih hidup").toBeVisible();
 });

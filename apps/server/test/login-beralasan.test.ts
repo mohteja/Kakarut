@@ -67,10 +67,10 @@ const DIADILI: { berkas: string; kalimat: string; alasan: string }[] = [
     berkas: "apps/server/src/middleware/auth.ts",
     kalimat: PESAN_LOGIN.passwordSalah,
     alasan:
-      "verifikasiPassword() — konfirmasi aksi merusak (hapus/edit transaksi) untuk sesi " +
+      "verifikasiPassword() — password diminta ulang (hapus akun, atur PIN) untuk sesi " +
       "yang SUDAH masuk. Bunyinya kebetulan sama; pintunya bukan pintu login, dan jalan " +
       "keluarnya bukan /lupa-password. Mengikatnya ke PESAN_LOGIN berarti kalimat yang " +
-      "kelak ditambahi 'lupa password?' ikut muncul di modal hapus transaksi.",
+      "kelak ditambahi 'lupa password?' ikut muncul di dialog hapus akun.",
   },
 ];
 

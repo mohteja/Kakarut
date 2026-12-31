@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { butaKomentar } from "../src/scripts/buta-komentar";
@@ -54,5 +54,38 @@ describe("401 sampai ke layar login DENGAN sebabnya", () => {
     // menyimpang; nilainya wajib lewat konstanta.
     expect(api).not.toMatch(/\?sesi=/);
     expect(login).not.toMatch(/["'`]berakhir["'`]/);
+  });
+});
+
+/**
+ * 401 MILIK SESI SAJA.
+ *
+ * Web dan aplikasi HP mengeluarkan orangnya pada tiap 401 di luar pintu login,
+ * dan aplikasi HP yang sudah terpasang tak bisa diubah dari sini. Jadi satu 401
+ * yang berarti hal lain mengeluarkan orang yang sesinya baik-baik saja: sampai
+ * 2026-12-31 itulah yang terjadi pada salah ketik password di Profil, PIN
+ * refund, dan hapus akun.
+ */
+describe("server menjawab 401 hanya untuk sesi", () => {
+  const SRC = fileURLToPath(new URL("../src/", import.meta.url));
+  const RUMAH = ["middleware/auth.ts", "modules/auth/routes.ts"];
+  const JAWAB_401 = /HTTPException\(\s*401\b|super\(\s*401\b|,\s*401\s*\)/;
+  const kode = (p: string) => butaKomentar(readFileSync(SRC + p, "utf8"));
+
+  it("tak ada jawaban 401 di luar pemeriksa token dan pintu masuk", () => {
+    const berkas = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((p) => p.endsWith(".ts"));
+    const penjawab = berkas.filter((p) => JAWAB_401.test(kode(p))).sort();
+    expect(penjawab).toEqual(RUMAH);
+  });
+
+  it("password yang salah di dalam sesi dijawab 403; 401-nya hanya untuk akun yang sudah mati", () => {
+    const auth = kode("middleware/auth.ts");
+    const fungsi = auth.slice(
+      auth.indexOf("export async function verifikasiPassword"),
+      auth.indexOf("export const requireAuth"),
+    );
+    expect(fungsi).toMatch(/bcrypt\.compare\([^\n]+\{\s*throw new HTTPException\(403,/);
+    expect(fungsi.match(/HTTPException\(401/g)).toHaveLength(1);
+    expect(fungsi).toMatch(/if \(!user \|\| !user\.isActive\) \{\s*throw new HTTPException\(401,/);
   });
 });
